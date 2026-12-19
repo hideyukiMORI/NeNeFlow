@@ -134,7 +134,15 @@ impl Painter {
     }
 
     fn report(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
-        let count = ((state.height - state.diagram_height() - 252) / 26).max(1) as usize;
+        let bar = crate::scroll_bar::ScrollBar::for_state(state);
+        let count = bar.page();
+        if let Some([track, thumb]) = bar.shapes() {
+            cmd.fill(&rect(track), &self.panel);
+            cmd.fill(
+                &mltg::rounded_rect(rect(thumb), (5_f32, 5_f32)),
+                &self.muted,
+            );
+        }
         cmd.push_clip(rect([
             210,
             194 + state.diagram_height(),
