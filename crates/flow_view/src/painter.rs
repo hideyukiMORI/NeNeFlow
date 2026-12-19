@@ -4,6 +4,7 @@ use mltg::{
     Brush, DrawCommand, Factory, Font, Rect, Result, TextAlignment, TextFormat, TextLayout,
 };
 
+mod diagram;
 pub(super) struct Painter {
     factory: Factory,
     font: TextFormat,
@@ -22,7 +23,7 @@ impl Painter {
     pub(super) fn new(factory: Factory) -> Result<Self> {
         Ok(Self {
             font: factory.create_text_format(
-                Font::System("Yu Gothic UI"),
+                Font::System("Meiryo"),
                 15_f32,
                 None,
                 Some("ja-JP"),
@@ -65,14 +66,7 @@ impl Painter {
         Ok(())
     }
 
-    pub(super) fn draw(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
-        let w = state.width;
-        let h = state.height;
-        cmd.clear((0.1, 0.06, 0.1, 1.));
-        cmd.fill(&rect([0, 0, w, 48]), &self.band);
-        cmd.fill(&rect([0, 48, w, 136]), &self.panel);
-        cmd.fill(&rect([0, 184, 194, h - 184]), &self.panel);
-        cmd.fill(&rect([0, h - 34, w, 34]), &self.band);
+    fn logo(&self, cmd: &DrawCommand) {
         for (a, b) in [
             ((20., 34.), (20., 14.)),
             ((20., 14.), (26., 14.)),
@@ -84,12 +78,27 @@ impl Painter {
         ] {
             cmd.stroke(&mltg::line(a, b), &self.accent, 2.5, None);
         }
+    }
+    pub(super) fn draw(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
+        let w = state.width;
+        let h = state.height;
+        cmd.clear((0.1, 0.06, 0.1, 1.));
+        cmd.fill(&rect([0, 0, w, 48]), &self.band);
+        cmd.fill(&rect([0, 48, w, 136]), &self.panel);
+        let dh = state.diagram_height();
+        cmd.fill(&rect([0, 184 + dh, 194, h - 184 - dh]), &self.panel);
+        cmd.fill(&rect([0, h - 34, w, 34]), &self.band);
+        self.logo(cmd);
         self.text(cmd, (54, 13), ("NeNe Flow", |p| &p.accent))?;
         self.text(cmd, (146, 13), ("BPMN 変更レビュー", |p| &p.ink))?;
         self.text(cmd, (w - 114, 13), ("読取専用", |p| &p.mint))?;
-        self.text(cmd, (26, 201), ("変更表", |p| &p.ink))?;
-        if h >= 510 {
-            self.text(cmd, (26, 304), ("操作", |p| &p.muted))?;
+        self.text(cmd, (26, 201 + dh), ("変更表", |p| &p.ink))?;
+        if let Some(data) = &state.diagrams {
+            for (i, line) in data.summary.iter().enumerate() {
+                self.text(cmd, (22, 232 + dh + i as i32 * 26), (line, |p| &p.muted))?;
+            }
+        } else if h - dh >= 510 {
+            self.text(cmd, (26, 304 + dh), ("操作", |p| &p.muted))?;
             for (i, s) in [
                 "Tab　移動",
                 "Enter　決定",
@@ -100,32 +109,45 @@ impl Painter {
             .iter()
             .enumerate()
             {
-                self.text(cmd, (26, 334 + 26 * i as i32), (s, |p| &p.muted))?;
+                self.text(cmd, (26, 334 + dh + 26 * i as i32), (s, |p| &p.muted))?;
             }
         }
         for action in Action::ALL {
             self.button(cmd, state, action)?;
         }
+        if let Some(data) = &state.diagrams
+            && dh > 0
+        {
+            self.diagrams(cmd, data, [w, dh])?;
+        }
         self.report(cmd, state)?;
         self.text(
             cmd,
             (22, h - 28),
-            ("ローカル比較　　条件式は実行しません", |p| &p.muted),
+            (
+                "旧版 / 新版　　式は未評価。文書全体の一致は判定しません。",
+                |p| &p.muted,
+            ),
         )?;
         let pos = format!("{} / {} 行", state.top + 1, state.lines.len());
         self.text(cmd, (w - 164, h - 28), (&pos, |p| &p.ink))
     }
 
     fn report(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
-        let count = ((state.height - 252) / 26).max(1) as usize;
-        cmd.push_clip(rect([210, 194, state.width - 278, state.height - 232]));
+        let count = ((state.height - state.diagram_height() - 252) / 26).max(1) as usize;
+        cmd.push_clip(rect([
+            210,
+            194 + state.diagram_height(),
+            state.width - 278,
+            state.height - 232 - state.diagram_height(),
+        ]));
         for (i, line) in state.lines.iter().skip(state.top).take(count).enumerate() {
             let fragment: String = line
                 .chars()
                 .skip(state.left)
                 .take(state.width as usize / 4)
                 .collect();
-            let y = 202 + 26 * i as i32;
+            let y = 202 + state.diagram_height() + 26 * i as i32;
             if line.starts_with("   旧版") {
                 self.text(cmd, (218, y), (&fragment, |p| &p.accent))?;
             } else if line.starts_with("   新版") {

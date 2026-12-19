@@ -78,3 +78,19 @@ fn hide_layout_preserves_conditions_and_clear_discards_both_views() {
     worker.clear();
     assert!(matches!(worker.poll(), ReviewSnapshot::Empty));
 }
+
+#[test]
+fn approval_pair_has_one_condition_and_one_layout_change() {
+    let mut worker = ReviewWorker::idle();
+    worker.submit(
+        "../flow_storage/fixtures/approval-old.bpmn".into(),
+        "../flow_storage/fixtures/approval-new.bpmn".into(),
+        Origin::ConfirmedSame,
+    );
+    worker.collect();
+    assert!(
+        matches!(worker.snapshot(),ReviewSnapshot::Complete(Ok(text))
+        if text.full().contains("一覧 2件（うち条件 1件、配置 1件")
+        && text.without_layout().contains("amount >= 500000"))
+    );
+}

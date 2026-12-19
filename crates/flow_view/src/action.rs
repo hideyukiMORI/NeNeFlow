@@ -33,8 +33,8 @@ impl Action {
             Self::Origin => [20, 132, 264, 36],
             Self::Compare => [w - 208, 132, 100, 36],
             Self::Cancel => [w - 98, 132, 78, 36],
-            Self::Filter => [20, 236, 156, 38],
-            Self::Up => [w - 58, 204, 36, 36],
+            Self::Filter => [294, 132, 152, 36],
+            Self::Up => [w - 58, h - 124, 36, 36],
             Self::Down => [w - 58, h - 82, 36, 36],
         }
     }
