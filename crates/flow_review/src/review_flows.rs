@@ -4,7 +4,7 @@ use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
 use alloc::collections::BTreeMap;
 use flow_domain::{ElementId, Process};
 
-/// 順序フローと対応ノードの比較。ノード図形や未対応要素の一致を示さない。
+/// 順序フローと対応ノードの比較。未対応要素の一致を示さない。
 pub fn review_flows<'a>(
     old: &'a Process,
     new: &'a Process,

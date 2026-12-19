@@ -425,7 +425,7 @@ fn unknown_content_survives_an_empty_flow_list() -> Result<(), crate::XmlFailure
     use flow_review::{Origin, review_flows};
     let old = parse([ROOT, r#"<process id="p"/>"#, END].concat().as_bytes())?;
     let new = parse([ROOT, r#"<process id="p"><extensionElements><x:data xmlns:x="urn:other"/></extensionElements><laneSet/></process>
-    <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"><d:BPMNPlane><d:BPMNShape/></d:BPMNPlane></d:BPMNDiagram>"#, END].concat().as_bytes())?;
+    <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"><d:BPMNPlane><d:BPMNLabel/></d:BPMNPlane></d:BPMNDiagram>"#, END].concat().as_bytes())?;
     let result = review_flows(&old, &new, Origin::ConfirmedSame);
     assert!(result.is_ok_and(|report| report.rows().is_empty()
         && report.old_limits().extensions() == 0
@@ -459,4 +459,49 @@ fn node_names_require_matching_identity_and_type() -> Result<(), crate::XmlFailu
                 .contains("旧版　タスク ID \"a\"　\"部長承認\""))
     );
     Ok(())
+}
+
+const SHAPE: &str = r#"<d:BPMNShape bpmnElement="a" xmlns:c="http://www.omg.org/spec/DD/20100524/DC">
+ <c:Bounds x="-15" y="12" width="60" height="40"/>
+ <d:BPMNLabel><c:Bounds x="1" y="2" width="3" height="4"/></d:BPMNLabel>
+</d:BPMNShape>"#;
+
+#[test]
+fn node_bounds_and_name_are_independent() -> Result<(), crate::XmlFailure> {
+    use alloc::string::ToString;
+    use flow_review::{ChangeKind, Origin, review_flows};
+    let old = diagram(SHAPE)?;
+    let new = parse([ROOT,r#"<process id="p"><task id="a" name="受付"/><task id="b"/><sequenceFlow id="f" sourceRef="a" targetRef="b"/></process>
+        <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"><d:BPMNPlane bpmnElement="p">"#,
+        &SHAPE.replace("60","70"),"</d:BPMNPlane></d:BPMNDiagram>",END].concat().as_bytes())?;
+    let report = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(report.is_ok_and(|r| {
+        let text = r.to_string();
+        r.count(ChangeKind::Name) == 1
+            && r.count(ChangeKind::Layout) == 1
+            && text.contains("ノードの配置")
+            && text.contains("位置 (-15, 12)　幅 60　高さ 40")
+            && text.contains("幅 70")
+    }));
+    let none = diagram("")?;
+    assert!(
+        review_flows(&old, &none, Origin::ConfirmedSame)
+            .is_ok_and(|r| r.to_string().contains("図形なし"))
+    );
+    Ok(())
+}
+
+#[test]
+fn invalid_node_bounds() {
+    for invalid in [
+        SHAPE.repeat(2),
+        SHAPE.replace("60", "0"),
+        SHAPE.replace("60", "-5"),
+        SHAPE.replace("-15", "NaN"),
+        SHAPE.replace("\"a\"", "\"missing\""),
+        SHAPE.replace("c:Bounds", "d:Bounds"),
+        SHAPE.replace("height=\"40\"", ""),
+    ] {
+        assert!(diagram(&invalid).is_err());
+    }
 }

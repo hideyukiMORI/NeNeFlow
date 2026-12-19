@@ -28,6 +28,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                     | NodeReview::NewOnly(_)
                     | NodeReview::TypeConflict(..) => Some(ChangeKind::Pending),
                     NodeReview::Matched(old, new) => {
+                        fields[1] = (old.bounds() != new.bounds()).then_some(ChangeKind::Layout);
                         (old.name() != new.name()).then_some(ChangeKind::Name)
                     }
                 };

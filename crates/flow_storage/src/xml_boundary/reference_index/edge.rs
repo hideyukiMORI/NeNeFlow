@@ -47,7 +47,7 @@ impl Edge {
     }
 }
 
-fn coordinate(tag: &StartTag<'_>, name: &str) -> Result<f64, XmlRejection> {
+pub(super) fn coordinate(tag: &StartTag<'_>, name: &str) -> Result<f64, XmlRejection> {
     attribute(tag.attrs, name)
         .ok_or(XmlRejection::InvalidWaypoint)?
         .trim()

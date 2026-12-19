@@ -24,7 +24,8 @@ impl Display for ReviewReport<'_> {
         limits(f, "旧版", self.old_limits())?;
         limits(f, "新版", self.new_limits())?;
         for (index, item) in self.changes().enumerate() {
-            writeln!(f, "\n{}. {}", index + 1, label(item.kind()))?;
+            let title = label(item.kind(), item.row());
+            writeln!(f, "\n{}. {}", index + 1, title)?;
             describe(f, item)?;
         }
         Ok(())
@@ -42,7 +43,7 @@ fn limits(f: &mut Formatter<'_>, side: &str, limits: &ComparisonLimits) -> fmt::
     )
 }
 
-fn label(kind: ChangeKind) -> &'static str {
+fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
     match kind {
         ChangeKind::Name => "名称",
         ChangeKind::Pending => "対応確認待ち",
@@ -54,13 +55,18 @@ fn label(kind: ChangeKind) -> &'static str {
         ChangeKind::DefaultBranch => "既定経路",
         ChangeKind::DocumentOrder => "同じ分岐内の文書順",
         ChangeKind::OutgoingOrder => "明示された分岐順",
-        ChangeKind::Layout => "経路の配置",
+        ChangeKind::Layout => match row {
+            FlowReview::Node(_) => "ノードの配置",
+            FlowReview::Matched(_) | FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
+                "経路の配置"
+            }
+        },
     }
 }
 
 fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
     match item.row() {
-        FlowReview::Node(node) => describe_node(f, node),
+        FlowReview::Node(node) => describe_node(f, node, item.kind()),
         FlowReview::OldOnly(flow) => pending(f, "旧版", flow),
         FlowReview::NewOnly(flow) => pending(f, "新版", flow),
         FlowReview::Matched(pair) => {
@@ -156,7 +162,11 @@ fn coordinates(f: &mut Formatter<'_>, flow: &SequenceFlow) -> fmt::Result {
     }
 }
 
-fn describe_node(f: &mut Formatter<'_>, row: &crate::NodeReview<'_>) -> fmt::Result {
+fn describe_node(
+    f: &mut Formatter<'_>,
+    row: &crate::NodeReview<'_>,
+    kind: ChangeKind,
+) -> fmt::Result {
     use crate::NodeReview;
     match row {
         NodeReview::OldOnly(node) => {
@@ -181,6 +191,14 @@ fn describe_node(f: &mut Formatter<'_>, row: &crate::NodeReview<'_>) -> fmt::Res
             node_name(f, "旧版", old)?;
             node_name(f, "新版", new)
         }
+        NodeReview::Matched(old, new) if kind == ChangeKind::Layout => {
+            writeln!(
+                f,
+                "   根拠　同じ ID と種別のノードの矩形を比較。内容は未確認。"
+            )?;
+            node_bounds(f, "旧版", old)?;
+            node_bounds(f, "新版", new)
+        }
         NodeReview::Matched(old, new) => {
             writeln!(
                 f,
@@ -204,5 +222,20 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
     match node.name() {
         Some(name) => writeln!(f, "{name:?}"),
         None => writeln!(f, "名称なし"),
+    }
+}
+
+fn node_bounds(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
+    write!(f, "   {side}　ID {:?}　", node.id().as_str())?;
+    match node.bounds() {
+        None => writeln!(f, "図形なし"),
+        Some(rect) => writeln!(
+            f,
+            "位置 ({}, {})　幅 {}　高さ {}",
+            rect.origin().x(),
+            rect.origin().y(),
+            rect.width(),
+            rect.height()
+        ),
     }
 }
