@@ -1,4 +1,6 @@
 use super::{VALUE, XmlRejection, parse};
+use std::fs::File;
+use std::io::Read;
 fn validate(bytes: &[u8]) -> Result<(), crate::XmlFailure> {
     parse(bytes).map(drop)
 }
@@ -351,7 +353,21 @@ fn purchase_files_keep_both_changes() -> Result<(), crate::OpenFailure> {
             Origin::ConfirmedSame,
         );
         assert!(rows.as_ref().is_ok_and(|report| {
+            use alloc::string::ToString;
             use flow_review::ChangeKind;
+            let text = report.to_string();
+
+            let mut expected = alloc::string::String::new();
+            assert!(
+                File::open("fixtures/purchase-report.txt")
+                    .and_then(|mut file| file.read_to_string(&mut expected))
+                    .is_ok()
+            );
+            assert_eq!(text, expected);
+            assert!(text.contains("一覧 2件（うち条件 1件、配置 1件、対応確認待ち 0件）"));
+            assert!(text.contains("旧版　ID \"route\"　\"amount >= 1000000\""));
+            assert!(text.contains("新版　ID \"route\"　\"amount >= 500000\""));
+            assert!(text.contains("(10, 20) → (45, 20) → (50, 80)"));
             report.count(ChangeKind::Condition) == 1
                 && report.count(ChangeKind::Layout) == 1
                 && report

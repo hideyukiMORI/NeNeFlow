@@ -1,0 +1,155 @@
+use crate::{ChangeItem, ChangeKind, FlowReview, ReviewReport};
+use core::fmt::{self, Display, Formatter};
+use flow_domain::{BranchRole, ComparisonLimits, Condition, FlowSource, SequenceFlow};
+
+impl Display for ReviewReport<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        writeln!(f, "業務フロー変更表　旧版 → 新版")?;
+        writeln!(
+            f,
+            "対象は同一由来・同一プロセスの順序フロー。文書全体の一致は判定しません。"
+        )?;
+        writeln!(
+            f,
+            "条件式は本文を比較し、実行しません。分岐の順序は記載順です。"
+        )?;
+        writeln!(
+            f,
+            "一覧 {}件（うち条件 {}件、配置 {}件、対応確認待ち {}件）",
+            self.changes().count(),
+            self.count(ChangeKind::Condition),
+            self.count(ChangeKind::Layout),
+            self.pending_count()
+        )?;
+        limits(f, "旧版", self.old_limits())?;
+        limits(f, "新版", self.new_limits())?;
+        for (index, item) in self.changes().enumerate() {
+            writeln!(f, "\n{}. {}", index + 1, label(item.kind()))?;
+            describe(f, item)?;
+        }
+        Ok(())
+    }
+}
+
+fn limits(f: &mut Formatter<'_>, side: &str, limits: &ComparisonLimits) -> fmt::Result {
+    writeln!(
+        f,
+        "{side}　未対応のモデル要素 {}件、拡張 {}件、図形要素 {}件、未評価の条件式 {}件",
+        limits.unsupported_model(),
+        limits.extensions(),
+        limits.unsupported_diagram(),
+        limits.unevaluated_conditions()
+    )
+}
+
+fn label(kind: ChangeKind) -> &'static str {
+    match kind {
+        ChangeKind::Pending => "対応確認待ち",
+        ChangeKind::Condition => "条件式",
+        ChangeKind::Language => "式言語",
+        ChangeKind::Source => "接続元",
+        ChangeKind::SourceType => "接続元の種別",
+        ChangeKind::Target => "接続先",
+        ChangeKind::DefaultBranch => "既定経路",
+        ChangeKind::DocumentOrder => "同じ分岐内の文書順",
+        ChangeKind::OutgoingOrder => "明示された分岐順",
+        ChangeKind::Layout => "経路の配置",
+    }
+}
+
+fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
+    match item.row() {
+        FlowReview::OldOnly(flow) => pending(f, "旧版", flow),
+        FlowReview::NewOnly(flow) => pending(f, "新版", flow),
+        FlowReview::Matched(pair) => {
+            writeln!(
+                f,
+                "   根拠　同じプロセス内で順序フローの ID が一致。内容は未確認。"
+            )?;
+            write!(f, "   旧版　ID {:?}　", pair.old_flow().id().as_str())?;
+            value(f, item.kind(), pair.old_flow(), pair.old_language())?;
+            write!(f, "\n   新版　ID {:?}　", pair.new_flow().id().as_str())?;
+            value(f, item.kind(), pair.new_flow(), pair.new_language())?;
+            writeln!(f)
+        }
+    }
+}
+
+fn pending(f: &mut Formatter<'_>, side: &str, flow: &SequenceFlow) -> fmt::Result {
+    writeln!(
+        f,
+        "   根拠　{side}だけに ID {:?} があります。再採番の可能性があります。",
+        flow.id().as_str()
+    )?;
+    writeln!(
+        f,
+        "   {side}　{:?} → {:?}",
+        flow.source().as_str(),
+        flow.target().as_str()
+    )
+}
+
+fn value(
+    f: &mut Formatter<'_>,
+    kind: ChangeKind,
+    flow: &SequenceFlow,
+    language: Option<&str>,
+) -> fmt::Result {
+    match kind {
+        ChangeKind::Pending => Err(fmt::Error),
+        ChangeKind::Condition => match flow.condition() {
+            Condition::Absent => f.write_str("条件なし"),
+            Condition::Expression(text) => write!(f, "{text:?}"),
+        },
+        ChangeKind::Language => match (flow.language(), language) {
+            (Some(explicit), _) => write!(f, "明示 {explicit:?}"),
+            (None, Some(inherited)) => write!(f, "文書から継承 {inherited:?}"),
+            (None, None) => f.write_str("指定なし"),
+        },
+        ChangeKind::Source => write!(f, "{:?}", flow.source().as_str()),
+        ChangeKind::Target => write!(f, "{:?}", flow.target().as_str()),
+        ChangeKind::SourceType => match flow.origin() {
+            FlowSource::Node(_) => f.write_str("排他分岐以外"),
+            FlowSource::Exclusive { .. } => f.write_str("排他分岐"),
+        },
+        ChangeKind::DefaultBranch => match flow.origin() {
+            FlowSource::Exclusive {
+                role: BranchRole::Default,
+                ..
+            } => f.write_str("既定"),
+            FlowSource::Exclusive {
+                role: BranchRole::Regular,
+                ..
+            } => f.write_str("既定以外"),
+            FlowSource::Node(_) => Err(fmt::Error),
+        },
+        ChangeKind::DocumentOrder => match flow.origin() {
+            FlowSource::Exclusive { document, .. } => write!(f, "{document}番目"),
+            FlowSource::Node(_) => Err(fmt::Error),
+        },
+        ChangeKind::OutgoingOrder => match flow.origin() {
+            FlowSource::Exclusive {
+                outgoing: Some(order),
+                ..
+            } => write!(f, "{order}番目"),
+            FlowSource::Exclusive { outgoing: None, .. } => f.write_str("指定なし"),
+            FlowSource::Node(_) => Err(fmt::Error),
+        },
+        ChangeKind::Layout => coordinates(f, flow),
+    }
+}
+
+fn coordinates(f: &mut Formatter<'_>, flow: &SequenceFlow) -> fmt::Result {
+    match flow.layout() {
+        None => f.write_str("図形なし"),
+        Some(layout) => {
+            for (index, point) in layout.points().iter().enumerate() {
+                if index > 0 {
+                    f.write_str(" → ")?;
+                }
+                write!(f, "({}, {})", point.x(), point.y())?;
+            }
+            Ok(())
+        }
+    }
+}

@@ -6,6 +6,11 @@ Windows 11 x64 向け。コード名 Flow（製品名は仮称）。初期段階
 
 [製品構想](docs/VISION.md) · [仕様と受入例](SPECIFICATION.md) · [技術選定](docs/adr/0002-native-rust.md) · [現在地](docs/todo/current.md) · [規約の入口](AGENTS.md)
 
+## 購買の比較例
+
+[旧版](crates/flow_storage/fixtures/purchase-old.bpmn) と [新版](crates/flow_storage/fixtures/purchase-new.bpmn) を比較した [日本語の変更表](crates/flow_storage/fixtures/purchase-report.txt)。
+条件の金額と折れ点が同時に変わり、条件1件・配置1件として残る。式の実行は行わない。
+
 ## 開発を始める
 
 Windows x64、Visual Studio Build Tools の C++ リンカーと Windows SDK、PowerShell 7、Python 3.11 以上、Git、Rust MSVC（eng/rust-version、rustfmt・Clippy 付き）が必要。ルートで実行する。
