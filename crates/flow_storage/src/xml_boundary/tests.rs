@@ -262,3 +262,75 @@ fn ambiguous_condition_is_rejected() {
         );
     }
 }
+
+fn gateway_doc(default: &str, outgoing: &str) -> Result<flow_domain::Process, crate::XmlFailure> {
+    let doc = [
+        ROOT,
+        r#"<process><sequenceFlow id="a" sourceRef="g" targetRef="x"/>
+        <exclusiveGateway id="g" default=""#,
+        default,
+        r#"">"#,
+        outgoing,
+        r#"</exclusiveGateway><task id="x"/>
+        <sequenceFlow id="b" sourceRef="g" targetRef="x"/>
+        <sequenceFlow id="c" sourceRef="x" targetRef="g"/></process>"#,
+        END,
+    ]
+    .concat();
+    parse(doc.as_bytes())
+}
+
+#[test]
+fn gateway_roles_and_order() -> Result<(), crate::XmlFailure> {
+    use flow_domain::{BranchRole, FlowSource};
+    let process = gateway_doc("a", "<outgoing>b</outgoing><outgoing> a </outgoing>")?;
+    assert!(
+        matches!(process.flows().first().map(flow_domain::SequenceFlow::origin),
+        Some(FlowSource::Exclusive {role:BranchRole::Default,document,outgoing:Some(rank),..})
+        if document.get() == 1 && rank.get() == 2)
+    );
+    let implicit = gateway_doc("b", "")?;
+    assert!(matches!(
+        implicit
+            .flows()
+            .first()
+            .map(flow_domain::SequenceFlow::origin),
+        Some(FlowSource::Exclusive {
+            role: BranchRole::Regular,
+            outgoing: None,
+            ..
+        })
+    ));
+    Ok(())
+}
+
+#[test]
+fn invalid_gateway_references() {
+    for (default, outgoing, reason) in [
+        ("c", "", XmlRejection::InvalidDefault),
+        ("missing", "", XmlRejection::InvalidDefault),
+        ("a", "<outgoing>a</outgoing>", XmlRejection::InvalidOutgoing),
+        (
+            "a",
+            "<outgoing>a</outgoing><outgoing>a</outgoing>",
+            XmlRejection::InvalidOutgoing,
+        ),
+        (
+            "a",
+            "<outgoing>a</outgoing><outgoing>c</outgoing>",
+            XmlRejection::InvalidOutgoing,
+        ),
+        (
+            "a",
+            "<outgoing><x/></outgoing>",
+            XmlRejection::InvalidOutgoing,
+        ),
+    ] {
+        assert_eq!(
+            gateway_doc(default, outgoing)
+                .as_ref()
+                .map_err(|e| e.reason()),
+            Err(&reason)
+        );
+    }
+}

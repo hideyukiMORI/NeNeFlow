@@ -3,6 +3,8 @@
 
 extern crate alloc;
 
+mod branch_change;
+pub use branch_change::BranchChange;
 mod flow_review;
 mod matched_flow;
 mod origin;

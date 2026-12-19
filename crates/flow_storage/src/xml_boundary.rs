@@ -79,7 +79,7 @@ impl XmlBoundary {
                 })
             }
             XmlEvent::EndElement { .. } => {
-                self.references.close(self.depth);
+                self.references.close(self.depth)?;
                 self.depth -= 1;
                 self.text_size = 0;
                 Ok(())

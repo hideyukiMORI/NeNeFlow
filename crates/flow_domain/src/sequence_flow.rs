@@ -1,9 +1,9 @@
-use crate::{Condition, ElementId, Expression};
+use crate::{Condition, ElementId, Expression, FlowSource};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct SequenceFlow {
     id: ElementId,
-    source: ElementId,
+    source: FlowSource,
     target: ElementId,
     expression: Option<Expression>,
 }
@@ -11,7 +11,7 @@ pub struct SequenceFlow {
 impl SequenceFlow {
     pub fn new(
         id: ElementId,
-        source: ElementId,
+        source: FlowSource,
         target: ElementId,
         expression: Option<Expression>,
     ) -> Self {
@@ -27,6 +27,9 @@ impl SequenceFlow {
         &self.id
     }
     pub fn source(&self) -> &ElementId {
+        self.source.id()
+    }
+    pub fn origin(&self) -> &FlowSource {
         &self.source
     }
     pub fn target(&self) -> &ElementId {

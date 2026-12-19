@@ -1,6 +1,6 @@
-use super::{XmlRejection, attribute};
+use super::{Gateway, XmlFailure, XmlRejection, attribute};
 use alloc::string::String;
-use flow_domain::{ElementId, Expression, SequenceFlow};
+use flow_domain::{ElementId, Expression, FlowSource, SequenceFlow};
 use xml::attribute::OwnedAttribute;
 use xml::common::TextPosition;
 
@@ -46,8 +46,15 @@ impl Connection {
         }
     }
 
-    pub(super) fn into_flow(self) -> SequenceFlow {
+    pub(super) fn into_flow(
+        self,
+        gateway: Option<&mut Gateway>,
+    ) -> Result<SequenceFlow, XmlFailure> {
+        let source = match gateway {
+            Some(branch) => branch.resolve(self.source, &self.id)?,
+            None => FlowSource::Node(self.source),
+        };
         let expression = self.text.map(|text| Expression::new(text, self.language));
-        SequenceFlow::new(self.id, self.source, self.target, expression)
+        Ok(SequenceFlow::new(self.id, source, self.target, expression))
     }
 }
