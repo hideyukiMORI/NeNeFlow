@@ -29,7 +29,7 @@ pub use process::Process;
 pub use sequence_flow::SequenceFlow;
 
 /// 対応が確定した一本の順序フローについて、条件と経路図形を別々に比較する。
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeSet {
     Unchanged,
     ConditionOnly,

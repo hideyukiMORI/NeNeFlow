@@ -3,6 +3,7 @@ use flow_domain::{ChangeSet, Condition, SequenceFlow};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct MatchedFlow<'a> {
+    changes: ChangeSet,
     old: &'a SequenceFlow,
     new: &'a SequenceFlow,
     old_default: Option<&'a str>,
@@ -17,6 +18,12 @@ impl<'a> MatchedFlow<'a> {
         new_default: Option<&'a str>,
     ) -> Self {
         Self {
+            changes: ChangeSet::compare(
+                old.condition(),
+                new.condition(),
+                &old.layout(),
+                &new.layout(),
+            ),
             old,
             new,
             old_default,
@@ -36,12 +43,7 @@ impl<'a> MatchedFlow<'a> {
     }
 
     pub fn changes(&self) -> ChangeSet {
-        ChangeSet::compare(
-            self.old.condition(),
-            self.new.condition(),
-            &self.old.layout(),
-            &self.new.layout(),
-        )
+        self.changes
     }
 
     pub fn branch_change(&self) -> Option<crate::BranchChange> {
