@@ -7,7 +7,8 @@ use winsafe::{self as w, gui, prelude::*};
 
 pub(super) struct Desktop {
     window: gui::WindowMain,
-    drag: RefCell<Option<(i32, w::guard::ReleaseCaptureGuard)>>,
+    drag: core::cell::Cell<Option<i32>>,
+    capture: RefCell<Option<w::guard::ReleaseCaptureGuard>>,
     state: Rc<RefCell<Controls>>,
     adapter: RefCell<Option<SubclassingAdapter>>,
     changed: core::cell::Cell<bool>,
@@ -23,7 +24,8 @@ impl Desktop {
     ) -> Self {
         Self {
             window,
-            drag: RefCell::new(None),
+            drag: core::cell::Cell::new(None),
+            capture: RefCell::new(None),
             state: Rc::new(RefCell::new(Controls::initial())),
             adapter: RefCell::new(None),
             changed: core::cell::Cell::new(true),
@@ -150,17 +152,20 @@ impl Desktop {
             let y = e.coords.y * 100 / scale;
             let bar = crate::scroll_bar::ScrollBar::for_state(&ui.state.borrow());
             if let Some(offset) = bar.grab(e.coords.x * 100 / scale, y) {
-                let guard = ui.window.hwnd().SetCapture();
-                ui.drag.replace(Some((offset, guard)));
+                ui.drag.set(Some(offset));
                 ui.state.borrow_mut().top = bar.position(y, offset);
-                ui.redraw()?;
+            } else if !ui.state.borrow_mut().press(e.coords.x * 100 / scale, y) {
+                return Ok(());
             }
-            Ok(())
+            ui.capture.replace(Some(ui.window.hwnd().SetCapture()));
+            ui.redraw()
         });
         let ui = self.clone();
         self.window.on().wm_capture_changed(move |_| {
-            drop(ui.drag.take());
-            Ok(())
+            ui.drag.set(None);
+            ui.state.borrow_mut().pressed = None;
+            drop(ui.capture.take());
+            ui.redraw()
         });
     }
 
@@ -185,9 +190,9 @@ impl Desktop {
         events.wm_mouse_move(move |e| {
             let mut state = ui.state.borrow_mut();
             let scale = gui::dpi_x(100);
-            if let Some((offset, _guard)) = ui.drag.borrow().as_ref() {
+            if let Some(offset) = ui.drag.get() {
                 let bar = crate::scroll_bar::ScrollBar::for_state(&state);
-                state.top = bar.position(e.coords.y * 100 / scale, *offset);
+                state.top = bar.position(e.coords.y * 100 / scale, offset);
                 drop(state);
                 return ui.redraw();
             }
@@ -206,7 +211,10 @@ impl Desktop {
         });
         let ui = self.clone();
         events.wm_l_button_up(move |e| {
-            if let Some((offset, guard)) = ui.drag.take() {
+            let Some(guard) = ui.capture.take() else {
+                return Ok(());
+            };
+            if let Some(offset) = ui.drag.take() {
                 drop(guard);
                 let mut state = ui.state.borrow_mut();
                 let bar = crate::scroll_bar::ScrollBar::for_state(&state);
@@ -214,15 +222,12 @@ impl Desktop {
                 drop(state);
                 return ui.redraw();
             }
-            let state = ui.state.borrow();
             let scale = gui::dpi_x(100);
-            let action = Action::hit(
-                state.width,
-                state.height,
-                e.coords.x * 100 / scale,
-                e.coords.y * 100 / scale,
-            );
-            drop(state);
+            let action = ui
+                .state
+                .borrow_mut()
+                .release(e.coords.x * 100 / scale, e.coords.y * 100 / scale);
+            drop(guard);
             ui.act(action)
         });
     }
