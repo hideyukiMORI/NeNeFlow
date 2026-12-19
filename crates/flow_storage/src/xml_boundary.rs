@@ -1,0 +1,134 @@
+use crate::{InputPair, PairFailure, XmlFailure, XmlRejection};
+use xml::attribute::OwnedAttribute;
+use xml::common::Position;
+use xml::name::OwnedName;
+use xml::namespace::Namespace;
+use xml::reader::{ParserConfig, XmlEvent};
+
+const MODEL: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL";
+const VALUE: usize = 1024 * 1024;
+
+impl InputPair {
+    /// XML 構文とルート名を確認する。業務上の妥当性は保証しない。
+    pub fn validate_xml(&self) -> Result<(), PairFailure> {
+        validate(self.old_bytes()).map_err(PairFailure::Old)?;
+        validate(self.new_bytes()).map_err(PairFailure::New)
+    }
+}
+
+struct XmlBoundary {
+    depth: usize,
+    elements: usize,
+    text_size: usize,
+}
+
+fn validate(bytes: &[u8]) -> Result<(), XmlFailure> {
+    let mut reader = ParserConfig::new()
+        .allow_multiple_root_elements(false)
+        .max_entity_expansion_length(0)
+        .max_entity_expansion_depth(0)
+        .max_attributes(256)
+        .max_name_length(4096)
+        .max_data_length(VALUE)
+        .max_attribute_length(VALUE)
+        .coalesce_characters(false)
+        .ignore_comments(false)
+        .create_reader(bytes);
+    let mut state = XmlBoundary {
+        depth: 0,
+        elements: 0,
+        text_size: 0,
+    };
+    loop {
+        let event = reader
+            .next()
+            .map_err(|error| XmlFailure::at(XmlRejection::Syntax, error.position()))?;
+        if event == XmlEvent::EndDocument {
+            return Ok(());
+        }
+        state
+            .accept(event)
+            .map_err(|reason| XmlFailure::at(reason, reader.position()))?;
+    }
+}
+
+impl XmlBoundary {
+    fn accept(&mut self, event: XmlEvent) -> Result<(), XmlRejection> {
+        match event {
+            XmlEvent::Doctype { .. } => Err(XmlRejection::Doctype),
+            XmlEvent::StartElement {
+                name,
+                attributes,
+                namespace,
+            } => self.start(&name, &attributes, &namespace),
+            XmlEvent::EndElement { .. } => {
+                self.depth -= 1;
+                self.text_size = 0;
+                Ok(())
+            }
+            XmlEvent::Characters(text) | XmlEvent::CData(text) | XmlEvent::Whitespace(text) => {
+                self.text_size += text.len();
+                check_value(self.text_size)
+            }
+            XmlEvent::Comment(text) => check_value(text.len()),
+            XmlEvent::ProcessingInstruction { data, .. } => {
+                check_value(data.map_or(0, |text| text.len()))
+            }
+            XmlEvent::StartDocument { .. } | XmlEvent::EndDocument => Ok(()),
+        }
+    }
+
+    fn start(
+        &mut self,
+        name: &OwnedName,
+        attributes: &[OwnedAttribute],
+        namespace: &Namespace,
+    ) -> Result<(), XmlRejection> {
+        self.depth += 1;
+        self.elements += 1;
+        self.text_size = 0;
+        if self.depth == 1
+            && (name.local_name != "definitions" || name.namespace.as_deref() != Some(MODEL))
+        {
+            return Err(XmlRejection::WrongRoot);
+        }
+        if self.depth > 128 {
+            return Err(XmlRejection::Depth);
+        }
+        if self.elements > 100_000 {
+            return Err(XmlRejection::Elements);
+        }
+        if namespace
+            .iter()
+            .map(|(key, value)| key.len() + value.len())
+            .sum::<usize>()
+            > 65536
+        {
+            return Err(XmlRejection::Namespaces);
+        }
+        check_attributes(attributes)
+    }
+}
+
+fn check_value(size: usize) -> Result<(), XmlRejection> {
+    if size > VALUE {
+        return Err(XmlRejection::Value);
+    }
+    Ok(())
+}
+
+fn check_attributes(attributes: &[OwnedAttribute]) -> Result<(), XmlRejection> {
+    for (index, attribute) in attributes.iter().enumerate() {
+        check_value(attribute.value.len())?;
+        if attributes[..index].iter().any(|other| {
+            other.name.namespace == attribute.name.namespace
+                && other.name.local_name == attribute.name.local_name
+        }) {
+            return Err(XmlRejection::DuplicateAttribute);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

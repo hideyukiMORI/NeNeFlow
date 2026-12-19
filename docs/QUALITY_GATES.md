@@ -192,5 +192,5 @@ active は記載範囲のみ。字句検査はコメントも見る。属性の�
 ## 4. 実行順
 
 rustc 版、規約と反例、cargo fmt、Clippy、Release テスト。すべて eng/check.ps1 から実行。
-依存は3 crate のみ、外部依存なし。カバレッジと Windows 境界は未導入。
+自作3 crate と外部依存 xml（ADR 0004）。カバレッジと Windows 境界は未導入。
 GitHub 公開済み。必須チェックの適用と実行結果は GitHub で確認する。統合条件は COMMIT_CONVENTIONS.md に従う。

@@ -1,7 +1,9 @@
 """Run mutations in memory against the same check functions as production."""
 
 
-def prove(source, documents, graph):
+def prove(source, documents, graph, external):
+    package = {"name": "xml", "source": "registry+https://github.com/rust-lang/crates.io-index", "version": "1.0.0"}
+    external(package, "=1.0.0")
     storage = "crates/flow_storage/src/lib.rs"
     source("extern crate std;\nuse std::fs::File;", storage)
     source("pub struct FlowId(u64);", "positive")
@@ -10,6 +12,8 @@ def prove(source, documents, graph):
     documents(body, table)
     graph({"a":[]},{"a":[]})
     cases = [
+        ("CNF-010",external,(package,"1.0.0")),
+        ("CNF-010",external,(dict(package,source=None),"=1.0.0")),
         ("CNF-009",source,("use std::time::Instant;",storage)),
         ("CNF-009",source,("use std::fs::File;","crates/flow_domain/src/lib.rs")),
         ("CNF-009",source,("use std::fs::OpenOptions;",storage)),

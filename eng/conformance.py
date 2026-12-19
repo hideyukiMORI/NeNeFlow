@@ -47,6 +47,11 @@ def graph(actual, approved):
     require(actual == approved, "CNF-010", actual)
 
 
+def external(pkg, requirement):
+    require(pkg["source"] == "registry+https://github.com/rust-lang/crates.io-index"
+            and requirement == "=" + pkg["version"], "CNF-010", pkg["name"])
+
+
 def check():
     docs = "\n".join(read(p) for p in sorted(Path("docs").glob("*.md")) if p.stem != "QUALITY_GATES")
     body, table = read("docs/QUALITY_GATES.md").split("## 3. 強制マトリクス")
@@ -56,13 +61,17 @@ def check():
     actual = {}
     for pkg in metadata["packages"]:
         name = pkg["name"]
+        actual[name] = sorted(dep["name"] for dep in pkg["dependencies"])
+        if name == "xml":
+            requirement = tomllib.loads(read("crates/flow_storage/Cargo.toml"))["dependencies"]["xml"]
+            external(pkg, requirement)
+            continue
         root = Path("crates") / name
         require(Path(pkg["manifest_path"]).resolve() == (root/"Cargo.toml").resolve(), "CNF-010", name)
         manifest = tomllib.loads(read(root/"Cargo.toml"))
         require(manifest.get("lints") == {"workspace":True}, "CNF-005", name)
         require(read(root/"src/lib.rs").startswith("#![no_std]\n#![forbid(unsafe_code)]"), "CNF-009", name)
         require(all(t["kind"] == ["lib"] for t in pkg["targets"]), "CNF-010", name)
-        actual[name] = sorted(dep["name"] for dep in pkg["dependencies"])
     graph(actual, approved)
     for p in Path("crates").rglob("*.rs"):
         source(read(p), p)
@@ -73,5 +82,5 @@ def check():
 
 if __name__ == "__main__":
     from proofs import prove
-    prove(source, documents, graph)
+    prove(source, documents, graph, external)
     check()
