@@ -12,7 +12,7 @@ Windows 11 x64 向け。コード名 Flow（製品名は仮称）。初期段階
 
 ### 図と条件を一緒に見る
 
-[旧版](crates/flow_storage/fixtures/approval-old.bpmn) と [新版](crates/flow_storage/fixtures/approval-new.bpmn) を指定する。申請から部長承認へ向かう経路の折れ点と条件式が変わる。図の「1–2」は変更表の1番と2番を示す。配置を隠すと番号は「1」になる。座標のない要素は描かない。片側4000点を超える場合や描画範囲外のときは両図を省略し、変更表を残す。
+[旧版](crates/flow_storage/fixtures/approval-old.bpmn) と [新版](crates/flow_storage/fixtures/approval-new.bpmn) を指定する。申請から部長承認へ向かう経路の折れ点と条件式が変わる。図の「1–2」は変更表の1番と2番を示す。「次へ」または F8 で次の変更、「前へ」または Shift+F8 で前の変更を表示する。配置を隠すと番号は「1」になる。座標のない要素は描かない。片側4000点を超える場合や描画範囲外のときは両図を省略し、変更表を残す。
 
 ## 購買の比較例
 

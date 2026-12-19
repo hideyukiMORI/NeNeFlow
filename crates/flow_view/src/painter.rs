@@ -126,9 +126,18 @@ impl Painter {
         if let Some(data) = &state.diagrams
             && dh > 0
         {
-            self.diagrams(cmd, data, [w, dh, i32::from(state.hidden)])?;
+            self.diagrams(cmd, data, state)?;
         }
         self.report(cmd, state)?;
+        self.status(cmd, state)
+    }
+
+    fn status(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
+        let (w, h) = (state.width, state.height);
+        if state.selection.count() > 0 {
+            let index = format!("{} / {}", state.selection.number(), state.selection.count());
+            self.text(cmd, (384, 13), (&index, |p| &p.ink))?;
+        }
         self.text(
             cmd,
             (22, h - 28),
@@ -164,11 +173,15 @@ impl Painter {
                 .take(state.width as usize / 4)
                 .collect();
             let y = 202 + state.diagram_height() + 26 * i as i32;
+            if state.selection.start() == Some(state.top + i) {
+                cmd.fill(&rect([211, y - 2, state.width - 282, 25]), &self.focus);
+                cmd.fill(&rect([211, y - 2, 3, 25]), &self.accent);
+            }
             if line.starts_with("   旧版") {
                 self.text(cmd, (218, y), (&fragment, |p| &p.accent))?;
             } else if line.starts_with("   新版") {
                 self.text(cmd, (218, y), (&fragment, |p| &p.mint))?;
-            } else if state.top + i == 0 {
+            } else if state.selection.start() == Some(state.top + i) {
                 self.text(cmd, (218, y), (&fragment, |p| &p.accent))?;
             } else {
                 self.text(cmd, (218, y), (&fragment, |p| &p.ink))?;
@@ -212,6 +225,8 @@ impl Painter {
             Action::Cancel => "中止".into(),
             Action::Up => "↑".into(),
             Action::Down => "↓".into(),
+            Action::Previous => "前へ".into(),
+            Action::Next => "次へ".into(),
         };
         let r = rect(area);
         let rounded = mltg::rounded_rect(r, (5_f32, 5_f32));

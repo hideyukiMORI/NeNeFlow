@@ -27,6 +27,8 @@ impl Action {
             | Self::Compare
             | Self::Cancel
             | Self::Up
+            | Self::Previous
+            | Self::Next
             | Self::Down => None,
         };
         let mut node = Node::new(if toggle.is_some() {
@@ -45,6 +47,8 @@ impl Action {
             Self::Compare => "比較する".into(),
             Self::Cancel => "中止".into(),
             Self::Filter => "配置を隠す".into(),
+            Self::Previous => "前の変更　Shift+F8".into(),
+            Self::Next => "次の変更　F8".into(),
             Self::Up => "変更表を上へ".into(),
             Self::Down => "変更表を下へ".into(),
         };
@@ -74,6 +78,13 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
         nodes.push((a.node_id(), a.node(state)));
     }
     let mut report = Node::new(Role::Label);
+    if state.selection.count() > 0 {
+        report.set_description(format!(
+            "変更 {} / {}",
+            state.selection.number(),
+            state.selection.count()
+        ));
+    }
     report.set_value(state.lines.join("\n"));
     let y = state.diagram_height() + 194;
     report.set_bounds(scale([
