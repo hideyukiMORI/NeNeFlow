@@ -14,6 +14,7 @@ mod desktop;
 mod intent;
 mod labels;
 mod painter;
+mod scroll_bar;
 mod select;
 mod surface;
 use alloc::rc::Rc;

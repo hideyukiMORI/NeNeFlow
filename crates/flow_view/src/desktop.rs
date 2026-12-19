@@ -5,6 +5,7 @@ use winsafe::{self as w, gui, prelude::*};
 
 pub(super) struct Desktop {
     window: gui::WindowMain,
+    drag: RefCell<Option<(i32, w::guard::ReleaseCaptureGuard)>>,
     state: RefCell<Controls>,
     surface: RefCell<Option<Surface>>,
     dispatch: Box<dyn Fn(Intent) -> Option<crate::Presentation>>,
@@ -17,6 +18,7 @@ impl Desktop {
     ) -> Self {
         Self {
             window,
+            drag: RefCell::new(None),
             state: RefCell::new(Controls::initial()),
             surface: RefCell::new(None),
             dispatch: Box::new(dispatch),
@@ -50,6 +52,28 @@ impl Desktop {
             Ok(())
         });
         self.bind_input();
+        self.bind_scroll();
+    }
+
+    fn bind_scroll(self: &Rc<Self>) {
+        let ui = self.clone();
+        self.window.on().wm_l_button_down(move |e| {
+            let scale = gui::dpi_x(100);
+            let y = e.coords.y * 100 / scale;
+            let bar = crate::scroll_bar::ScrollBar::for_state(&ui.state.borrow());
+            if let Some(offset) = bar.grab(e.coords.x * 100 / scale, y) {
+                let guard = ui.window.hwnd().SetCapture();
+                ui.drag.replace(Some((offset, guard)));
+                ui.state.borrow_mut().top = bar.position(y, offset);
+                ui.redraw()?;
+            }
+            Ok(())
+        });
+        let ui = self.clone();
+        self.window.on().wm_capture_changed(move |_| {
+            drop(ui.drag.take());
+            Ok(())
+        });
     }
 
     fn bind_input(self: &Rc<Self>) {
@@ -70,6 +94,12 @@ impl Desktop {
         events.wm_mouse_move(move |e| {
             let mut state = ui.state.borrow_mut();
             let scale = gui::dpi_x(100);
+            if let Some((offset, _guard)) = ui.drag.borrow().as_ref() {
+                let bar = crate::scroll_bar::ScrollBar::for_state(&state);
+                state.top = bar.position(e.coords.y * 100 / scale, *offset);
+                drop(state);
+                return ui.redraw();
+            }
             let hover = Action::hit(
                 state.width,
                 state.height,
@@ -85,6 +115,14 @@ impl Desktop {
         });
         let ui = self.clone();
         events.wm_l_button_up(move |e| {
+            if let Some((offset, guard)) = ui.drag.take() {
+                drop(guard);
+                let mut state = ui.state.borrow_mut();
+                let bar = crate::scroll_bar::ScrollBar::for_state(&state);
+                state.top = bar.position(e.coords.y * 100 / gui::dpi_x(100), offset);
+                drop(state);
+                return ui.redraw();
+            }
             let state = ui.state.borrow();
             let scale = gui::dpi_x(100);
             let action = Action::hit(

@@ -53,6 +53,9 @@ impl Controls {
                 self.show(&text);
                 if let Some(section) = self.lines.iter().position(String::is_empty) {
                     self.lines.rotate_left(section + 1);
+                    self.lines.pop();
+                    let boundary = self.lines.len() - section;
+                    self.lines.insert(boundary, String::new());
                 }
                 self.diagrams = Some(diagrams);
             }
@@ -78,11 +81,8 @@ impl Controls {
     }
 
     pub(super) fn scroll(&mut self, delta: isize) {
-        let page = ((self.height - self.diagram_height() - 252) / 26).max(1) as usize;
-        self.top = self
-            .top
-            .saturating_add_signed(delta)
-            .min(self.lines.len().saturating_sub(page));
+        let bar = crate::scroll_bar::ScrollBar::for_state(self);
+        self.top = self.top.saturating_add_signed(delta).min(bar.last());
     }
 
     pub(super) fn key(&mut self, key: co::VK) -> Option<Action> {
@@ -111,9 +111,9 @@ impl Controls {
         } else if key == co::VK::DOWN {
             self.scroll(1)
         } else if key == co::VK::PRIOR {
-            self.scroll(-8)
+            self.scroll(-(crate::scroll_bar::ScrollBar::for_state(self).page() as isize))
         } else if key == co::VK::NEXT {
-            self.scroll(8)
+            self.scroll(crate::scroll_bar::ScrollBar::for_state(self).page() as isize)
         } else if key == co::VK::LEFT {
             self.left = self.left.saturating_sub(8)
         } else if key == co::VK::RIGHT {
