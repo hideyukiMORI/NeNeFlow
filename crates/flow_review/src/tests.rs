@@ -71,7 +71,12 @@ fn stable_order_and_reversal() -> Result<(), InvalidId> {
             route("m", "end", None, None)?,
         ],
     );
-    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    let rows = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(
         rows.as_ref().is_ok_and(|report| report.pending_count() == 2
             && report.old_limits().unevaluated_conditions() == 1)
@@ -81,7 +86,7 @@ fn stable_order_and_reversal() -> Result<(), InvalidId> {
         if pair.condition_changed() && pair.target_changed() && !pair.source_changed())
     );
     assert!(
-        matches!(review_flows(&new,&old,Origin::ConfirmedSame).as_ref().map(|report| report.rows()), Ok([FlowReview::Matched(pair), FlowReview::OldOnly(_), FlowReview::NewOnly(_)])
+        matches!(review_flows(&crate::ReviewSession::<(),()>::empty().begin(),&new,&old,Origin::ConfirmedSame).as_ref().map(|report| report.rows()), Ok([FlowReview::Matched(pair), FlowReview::OldOnly(_), FlowReview::NewOnly(_)])
         if pair.old_flow().condition() == Expression("50") && pair.new_flow().condition() == Expression("100"))
     );
     Ok(())
@@ -108,7 +113,12 @@ fn distinguish_inherited_and_explicit_languages() -> Result<(), InvalidId> {
             route("a", "end", Some("x"), None)?,
         ],
     );
-    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    let rows = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(
         matches!(rows.as_ref().map(|report| report.rows()), Ok([FlowReview::Matched(a),FlowReview::Matched(b),FlowReview::Matched(c)])
         if !a.condition_changed() && a.effective_language_changed() && !a.explicit_language_changed()
@@ -132,19 +142,39 @@ fn uncertain_identity_is_never_matched() -> Result<(), InvalidId> {
         ],
     );
     assert_eq!(
-        review_flows(&process, &process, Origin::Unconfirmed),
+        review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &process,
+            &process,
+            Origin::Unconfirmed
+        ),
         Err(ReviewRejection::UnconfirmedOrigin)
     );
     assert_eq!(
-        review_flows(&process, &other, Origin::ConfirmedSame),
+        review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &process,
+            &other,
+            Origin::ConfirmedSame
+        ),
         Err(ReviewRejection::DifferentProcess)
     );
     assert_eq!(
-        review_flows(&missing, &missing, Origin::ConfirmedSame),
+        review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &missing,
+            &missing,
+            Origin::ConfirmedSame
+        ),
         Err(ReviewRejection::MissingProcessId)
     );
     assert_eq!(
-        review_flows(&process, &duplicate, Origin::ConfirmedSame),
+        review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &process,
+            &duplicate,
+            Origin::ConfirmedSame
+        ),
         Err(ReviewRejection::DuplicateFlowId)
     );
     Ok(())
@@ -177,7 +207,12 @@ fn isolate_branch_changes() -> Result<(), InvalidId> {
         None,
         vec![source(BranchRole::Default, NonZeroUsize::new(2))?],
     );
-    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    let rows = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(
         matches!(rows.as_ref().map(|report| report.rows()), Ok([FlowReview::Matched(pair)]) if !pair.condition_changed()
         && pair.branch_change().is_some_and(|change| change.default_changed() && change.outgoing_order_changed() && !change.document_order_changed()))
@@ -205,7 +240,12 @@ fn change_kinds_share_order_and_counts() -> Result<(), InvalidId> {
             route("c", "end", None, None)?,
         ],
     );
-    let result = review_flows(&old, &new, Origin::ConfirmedSame);
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(result.is_ok_and(|report| {
         report.pending_count() == 2
             && report.count(ChangeKind::Condition) == 0
@@ -217,8 +257,13 @@ fn change_kinds_share_order_and_counts() -> Result<(), InvalidId> {
             ])
     }));
     assert!(
-        review_flows(&old, &old, Origin::ConfirmedSame)
-            .is_ok_and(|report| report.changes().next().is_none())
+        review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &old,
+            &old,
+            Origin::ConfirmedSame
+        )
+        .is_ok_and(|report| report.changes().next().is_none())
     );
     Ok(())
 }
@@ -243,7 +288,12 @@ fn japanese_report_preserves_input_boundaries() -> Result<(), InvalidId> {
             route("c", "two", Some("行\n次"), None)?,
         ],
     );
-    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    let rows = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(rows.is_ok_and(|report| {
         let text = report.to_string();
         text.contains("旧版　ID \"a\"　条件なし")
@@ -259,9 +309,27 @@ fn japanese_report_preserves_input_boundaries() -> Result<(), InvalidId> {
         vec![route("a", "one", Some("日本語\n\"次\""), None)?],
     );
     assert!(
-        review_flows(&changed, &old, Origin::ConfirmedSame).is_ok_and(|report| report
+        review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &changed,
+            &old,
+            Origin::ConfirmedSame
+        )
+        .is_ok_and(|report| report
             .to_string()
             .contains(r#"旧版　ID "a"　"日本語\n\"次\"""#))
     );
     Ok(())
+}
+
+#[test]
+fn cancelled_comparison_is_not_an_empty_result() {
+    let mut session = crate::ReviewSession::<(), ()>::empty();
+    let request = session.begin();
+    session.cancel();
+    let process = Process::new(None, None, vec![]);
+    assert_eq!(
+        review_flows(&request, &process, &process, Origin::ConfirmedSame),
+        Err(ReviewRejection::Cancelled)
+    );
 }

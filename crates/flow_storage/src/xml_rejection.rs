@@ -1,5 +1,6 @@
 #[derive(Debug, PartialEq, Eq)]
 pub enum XmlRejection {
+    Cancelled,
     Syntax,
     Doctype,
     WrongRoot,

@@ -15,10 +15,13 @@ const VALUE: usize = 1024 * 1024;
 
 impl InputPair {
     /// 単一プロセスの構文と順序フローの参照を確認する。業務上の妥当性は保証しない。
-    pub fn parse_bpmn(&self) -> Result<ParsedPair, PairFailure> {
+    pub fn parse_bpmn(
+        &self,
+        request: &flow_review::ReviewRequest,
+    ) -> Result<ParsedPair, PairFailure> {
         Ok(ParsedPair::from_processes(
-            parse(self.old_bytes()).map_err(PairFailure::Old)?,
-            parse(self.new_bytes()).map_err(PairFailure::New)?,
+            parse(request, self.old_bytes()).map_err(PairFailure::Old)?,
+            parse(request, self.new_bytes()).map_err(PairFailure::New)?,
         ))
     }
 }
@@ -30,7 +33,7 @@ struct XmlBoundary {
     references: ReferenceIndex,
 }
 
-fn parse(bytes: &[u8]) -> Result<Process, XmlFailure> {
+fn parse(request: &flow_review::ReviewRequest, bytes: &[u8]) -> Result<Process, XmlFailure> {
     let mut reader = ParserConfig::new()
         .allow_multiple_root_elements(false)
         .max_entity_expansion_length(0)
@@ -49,11 +52,14 @@ fn parse(bytes: &[u8]) -> Result<Process, XmlFailure> {
         references: ReferenceIndex::new(),
     };
     loop {
+        if request.is_cancelled() {
+            return Err(XmlFailure::at(XmlRejection::Cancelled, reader.position()));
+        }
         let event = reader
             .next()
             .map_err(|error| XmlFailure::at(XmlRejection::Syntax, error.position()))?;
         if event == XmlEvent::EndDocument {
-            return state.references.finish(reader.position());
+            return state.references.finish(request, reader.position());
         }
         state
             .accept(event, reader.position())

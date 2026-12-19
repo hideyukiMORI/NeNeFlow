@@ -10,7 +10,7 @@
 
 ## 1. 承認されたモジュール
 
-実体は flow_domain、flow_review、flow_storage（ADR 0003 / 0004、外部依存は xml のみ）。残る3区画は設計案。導入前に ADR と依存表を更新する。
+実体は flow_domain、flow_review、flow_storage（ADR 0003 / 0004 / 0016、flow_domain・flow_review を参照し外部依存は xml のみ）。残る3区画は設計案。導入前に ADR と依存表を更新する。
 
 
 

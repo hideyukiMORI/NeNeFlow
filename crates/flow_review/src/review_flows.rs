@@ -6,10 +6,12 @@ use flow_domain::{ElementId, Process};
 
 /// 順序フローと対応ノードの比較。未対応要素の一致を示さない。
 pub fn review_flows<'a>(
+    request: &crate::ReviewRequest,
     old: &'a Process,
     new: &'a Process,
     origin: Origin,
 ) -> Result<ReviewReport<'a>, ReviewRejection> {
+    check_request(request)?;
     match origin {
         Origin::Unconfirmed => return Err(ReviewRejection::UnconfirmedOrigin),
         Origin::ConfirmedSame => {}
@@ -21,11 +23,13 @@ pub fn review_flows<'a>(
     }
     let mut rows = BTreeMap::new();
     for flow in old.flows() {
+        check_request(request)?;
         if rows.insert(flow.id(), FlowReview::OldOnly(flow)).is_some() {
             return Err(ReviewRejection::DuplicateFlowId);
         }
     }
     for flow in new.flows() {
+        check_request(request)?;
         let row = match rows.remove(flow.id()) {
             Some(FlowReview::OldOnly(previous)) => FlowReview::Matched(MatchedFlow::pair(
                 previous,
@@ -40,26 +44,35 @@ pub fn review_flows<'a>(
         };
         rows.insert(flow.id(), row);
     }
-    Ok(ReviewReport::new(
+    let report = ReviewReport::new(
         rows.into_values()
-            .chain(nodes(old, new)?.into_values().map(FlowReview::Node))
+            .chain(
+                nodes(request, old, new)?
+                    .into_values()
+                    .map(FlowReview::Node),
+            )
             .collect(),
         old.limits(),
         new.limits(),
-    ))
+    );
+    check_request(request)?;
+    Ok(report)
 }
 
 fn nodes<'a>(
+    request: &crate::ReviewRequest,
     old: &'a Process,
     new: &'a Process,
 ) -> Result<BTreeMap<&'a ElementId, NodeReview<'a>>, ReviewRejection> {
     let mut rows = BTreeMap::new();
     for node in old.nodes() {
+        check_request(request)?;
         if rows.insert(node.id(), NodeReview::OldOnly(node)).is_some() {
             return Err(ReviewRejection::DuplicateNodeId);
         }
     }
     for node in new.nodes() {
+        check_request(request)?;
         let row = match rows.remove(node.id()) {
             Some(NodeReview::OldOnly(previous)) if previous.kind() == node.kind() => {
                 NodeReview::Matched(previous, node)
@@ -73,4 +86,11 @@ fn nodes<'a>(
         rows.insert(node.id(), row);
     }
     Ok(rows)
+}
+
+fn check_request(request: &crate::ReviewRequest) -> Result<(), ReviewRejection> {
+    if request.is_cancelled() {
+        return Err(ReviewRejection::Cancelled);
+    }
+    Ok(())
 }
