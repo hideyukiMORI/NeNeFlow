@@ -12,3 +12,7 @@ version = "0.0.0"
 dependencies = [
  "flow_domain",
 ]
+
+[[package]]
+name = "flow_storage"
+version = "0.0.0"

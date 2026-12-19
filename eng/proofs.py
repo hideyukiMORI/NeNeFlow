@@ -2,12 +2,17 @@
 
 
 def prove(source, documents, graph):
+    storage = "crates/flow_storage/src/lib.rs"
+    source("extern crate std;\nuse std::fs::File;", storage)
     source("pub struct FlowId(u64);", "positive")
     body = "### RS-001 — example\n"
     table = "| RS-001 | planned | review |\n"
     documents(body, table)
     graph({"a":[]},{"a":[]})
     cases = [
+        ("CNF-009",source,("use std::time::Instant;",storage)),
+        ("CNF-009",source,("use std::fs::File;","crates/flow_domain/src/lib.rs")),
+        ("CNF-009",source,("use std::fs::OpenOptions;",storage)),
         ("CNF-001",source,("struct FlowManager;","bad")),
         ("CNF-002",source,("enum A{} struct B;","bad")),
         ("CNF-005",source,("#![allow(warnings)]","bad")),
