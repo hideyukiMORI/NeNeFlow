@@ -21,6 +21,13 @@ pub fn run(dispatch: impl Fn(Intent) -> Option<String> + 'static) -> w::AnyResul
     });
     let controls = Controls::new(&window, Rc::new(dispatch));
     controls.bind(&window);
+    window.on().wm_get_min_max_info(|event| {
+        let (width, height) = gui::dpi(512, 400);
+        let minimum = &mut event.info.ptMinTrackSize;
+        minimum.x = minimum.x.max(width);
+        minimum.y = minimum.y.max(height);
+        Ok(())
+    });
     let owner = window.clone();
     window.on().wm_create(move |_| {
         owner.hwnd().SetTimer(1, 100, None)?;
