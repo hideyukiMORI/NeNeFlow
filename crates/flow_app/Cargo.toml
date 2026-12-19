@@ -1,0 +1,13 @@
+[package]
+name = "flow_app"
+edition = "2024"
+version = "0.0.0"
+publish = false
+license = "MIT"
+
+[lints]
+workspace = true
+
+[dependencies]
+flow_review = { path = "../flow_review" }
+flow_storage = { path = "../flow_storage" }

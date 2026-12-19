@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "flow_app"
+version = "0.0.0"
+dependencies = [
+ "flow_review",
+ "flow_storage",
+]
+
+[[package]]
 name = "flow_domain"
 version = "0.0.0"
 

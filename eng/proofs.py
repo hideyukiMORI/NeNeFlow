@@ -11,7 +11,12 @@ def prove(source, documents, graph, external):
     table = "| RS-001 | planned | review |\n"
     documents(body, table)
     graph({"a":[]},{"a":[]})
+    app = "crates/flow_app/src/review_worker.rs"
+    source("use std::thread::{Builder, JoinHandle};", app)
     cases = [
+        ("CNF-009",source,("use std::time::Instant;",app)),
+        ("CNF-009",source,("use std::fs::File;",app)),
+        ("CNF-009",source,("use std::thread::{Builder, JoinHandle};","crates/flow_review/src/lib.rs")),
         ("CNF-010",external,(package,"1.0.0")),
         ("CNF-010",external,(dict(package,source=None),"=1.0.0")),
         ("CNF-009",source,("use std::time::Instant;",storage)),

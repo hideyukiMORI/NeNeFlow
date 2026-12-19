@@ -18,6 +18,11 @@ def require(condition, rule, detail):
 
 
 def source(code, path):
+    if Path(path).parts[:3] == ("crates", "flow_app", "src"):
+        permitted = {"use std::path::PathBuf;", "use std::thread::{Builder, JoinHandle};"}
+        if Path(path).name == "lib.rs":
+            permitted.add("extern crate std;")
+        code = "\n".join(line for line in code.splitlines() if line not in permitted)
     if Path(path).parts[:3] == ("crates", "flow_storage", "src"):
         permitted = {"use std::fs::File;", "use std::io::Read;", "use std::path::Path;",
                      "use std::vec::Vec;"}

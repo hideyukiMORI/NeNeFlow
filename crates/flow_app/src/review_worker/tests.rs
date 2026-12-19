@@ -1,0 +1,63 @@
+use super::{Origin, ReviewFailure, ReviewSnapshot, ReviewWorker};
+use flow_storage::OpenFailure;
+
+const OLD: &str = "../flow_storage/fixtures/purchase-old.bpmn";
+const NEW: &str = "../flow_storage/fixtures/purchase-new.bpmn";
+
+#[test]
+fn only_the_latest_waiting_pair_survives() {
+    let mut worker = ReviewWorker::idle();
+    worker.submit(OLD.into(), NEW.into(), Origin::ConfirmedSame);
+    worker.submit("missing".into(), NEW.into(), Origin::ConfirmedSame);
+    worker.submit(NEW.into(), OLD.into(), Origin::ConfirmedSame);
+    assert!(worker.active.is_some() && worker.waiting.is_some());
+    worker.collect();
+    assert!(matches!(worker.snapshot(), ReviewSnapshot::Running(_)));
+    assert!(worker.active.is_some() && worker.waiting.is_none());
+    worker.collect();
+    assert!(
+        matches!(worker.poll(),ReviewSnapshot::Complete(Ok(text)) if text.contains("旧版　ID \"route\"　\"amount >= 500000\""))
+    );
+}
+
+#[test]
+fn failed_input_and_cancel_are_distinct() {
+    let mut worker = ReviewWorker::idle();
+    worker.submit(OLD.into(), "missing".into(), Origin::ConfirmedSame);
+    worker.collect();
+    assert!(matches!(
+        worker.poll(),
+        ReviewSnapshot::Complete(Err(ReviewFailure::Open(OpenFailure::New(_))))
+    ));
+    worker.submit(OLD.into(), NEW.into(), Origin::ConfirmedSame);
+    worker.cancel();
+    worker.collect();
+    assert!(matches!(worker.poll(), ReviewSnapshot::Cancelled));
+}
+
+#[test]
+fn report_limit_never_returns_a_fragment() -> Result<(), ReviewFailure> {
+    use crate::report_buffer::ReportBuffer;
+    let mut session = flow_review::ReviewSession::<(), ()>::empty();
+    let request = session.begin();
+    let inputs = flow_storage::InputPair::open(&request, OLD.as_ref(), NEW.as_ref())
+        .map_err(ReviewFailure::Open)?;
+    let pair = inputs.parse_bpmn(&request).map_err(ReviewFailure::Parse)?;
+    let report = flow_review::review_flows(
+        &request,
+        pair.old_process(),
+        pair.new_process(),
+        Origin::ConfirmedSame,
+    )
+    .map_err(ReviewFailure::Compare)?;
+    assert_eq!(
+        ReportBuffer::render(&request, &report, 2),
+        Err(ReviewFailure::ReportTooLarge)
+    );
+    session.cancel();
+    assert_eq!(
+        ReportBuffer::render(&request, &report, 1024),
+        Err(ReviewFailure::Cancelled)
+    );
+    Ok(())
+}
