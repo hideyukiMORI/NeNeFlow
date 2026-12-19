@@ -18,6 +18,7 @@ pub(super) struct Painter {
     muted: Brush,
     accent: Brush,
     mint: Brush,
+    control: Brush,
 }
 
 impl Painter {
@@ -32,10 +33,11 @@ impl Painter {
             paper: factory.create_solid_color_brush((0.1, 0.06, 0.1, 1.))?,
             panel: factory.create_solid_color_brush((0.16, 0.10, 0.16, 1.))?,
             band: factory.create_solid_color_brush((0.19, 0.04, 0.14, 1.))?,
-            focus: factory.create_solid_color_brush((0.32, 0.17, 0.21, 1.))?,
+            focus: factory.create_solid_color_brush((0.25, 0.19, 0.34, 1.))?,
             ink: factory.create_solid_color_brush((0.97, 0.95, 0.96, 1.))?,
             muted: factory.create_solid_color_brush((0.81, 0.74, 0.81, 1.))?,
             accent: factory.create_solid_color_brush((1., 0.68, 0.45, 1.))?,
+            control: factory.create_solid_color_brush((0.82, 0.76, 1., 1.))?,
             mint: factory.create_solid_color_brush((0.51, 0.89, 0.79, 1.))?,
             cache: BTreeMap::new(),
             factory,
@@ -137,6 +139,9 @@ impl Painter {
         if state.selection.count() > 0 {
             let index = format!("{} / {}", state.selection.number(), state.selection.count());
             self.text(cmd, (384, 13), (&index, |p| &p.ink))?;
+            if w >= 868 {
+                self.text(cmd, (572, 13), ("Shift+F8 前へ　F8 次へ", |p| &p.muted))?;
+            }
         }
         self.text(
             cmd,
@@ -175,14 +180,14 @@ impl Painter {
             let y = 202 + state.diagram_height() + 26 * i as i32;
             if state.selection.start() == Some(state.top + i) {
                 cmd.fill(&rect([211, y - 2, state.width - 282, 25]), &self.focus);
-                cmd.fill(&rect([211, y - 2, 3, 25]), &self.accent);
+                cmd.fill(&rect([211, y - 2, 3, 25]), &self.control);
             }
             if line.starts_with("   旧版") {
                 self.text(cmd, (218, y), (&fragment, |p| &p.accent))?;
             } else if line.starts_with("   新版") {
                 self.text(cmd, (218, y), (&fragment, |p| &p.mint))?;
             } else if state.selection.start() == Some(state.top + i) {
-                self.text(cmd, (218, y), (&fragment, |p| &p.accent))?;
+                self.text(cmd, (218, y), (&fragment, |p| &p.control))?;
             } else {
                 self.text(cmd, (218, y), (&fragment, |p| &p.ink))?;
             }
@@ -201,14 +206,14 @@ impl Painter {
         };
         cmd.stroke(
             &mltg::rounded_rect(rect([x, y, 15, 15]), (3_f32, 3_f32)),
-            &self.accent,
+            &self.control,
             1.5,
             None,
         );
         if checked {
             let at = |a: i32, b: i32| ((x + a) as f32, (y + b) as f32);
-            cmd.stroke(&mltg::line(at(3, 7), at(6, 11)), &self.accent, 2., None);
-            cmd.stroke(&mltg::line(at(6, 11), at(12, 4)), &self.accent, 2., None);
+            cmd.stroke(&mltg::line(at(3, 7), at(6, 11)), &self.control, 2., None);
+            cmd.stroke(&mltg::line(at(6, 11), at(12, 4)), &self.control, 2., None);
         }
     }
 
@@ -233,6 +238,10 @@ impl Painter {
         let label = Self::button_label(state, action);
         let r = rect(area);
         let rounded = mltg::rounded_rect(r, (5_f32, 5_f32));
+        if !state.enabled(action) {
+            cmd.stroke(&rounded, &self.panel, 1., None);
+            return self.text(cmd, (x + 11, y + h / 2 - 11), (&label, |p| &p.muted));
+        }
         let primary = action == Action::Compare
             && state.confirmed
             && !state.old.is_empty()
@@ -240,7 +249,7 @@ impl Painter {
         cmd.fill(
             &rounded,
             if primary {
-                &self.accent
+                &self.control
             } else if action == state.focus || state.hover == Some(action) {
                 &self.focus
             } else {

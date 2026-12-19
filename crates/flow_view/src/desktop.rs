@@ -123,7 +123,7 @@ impl Desktop {
             .as_ref()
             .and_then(|rx| rx.try_recv().ok());
         if let Some((action, kind)) = item
-            && self.state.borrow().actions().contains(&action)
+            && self.state.borrow().enabled(action)
         {
             if kind == accesskit::Action::Focus {
                 self.state.borrow_mut().focus = action;
