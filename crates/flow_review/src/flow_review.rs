@@ -6,5 +6,6 @@ use flow_domain::SequenceFlow;
 pub enum FlowReview<'a> {
     OldOnly(&'a SequenceFlow),
     NewOnly(&'a SequenceFlow),
+    Node(crate::NodeReview<'a>),
     Matched(MatchedFlow<'a>),
 }

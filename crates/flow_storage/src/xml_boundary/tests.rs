@@ -380,7 +380,7 @@ fn purchase_files_keep_both_changes() -> Result<(), crate::OpenFailure> {
                     .count()
                     == 1
         }));
-        matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row)])
+        matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row), FlowReview::Node(_), FlowReview::Node(_)])
             if row.changes() == ChangeSet::ConditionAndLayout && row.condition_changed()
             && row.old_flow().condition() == Condition::Expression("amount >= 1000000")
             && row.new_flow().condition() == Condition::Expression("amount >= 500000")
@@ -405,7 +405,7 @@ fn missing_and_invalid_diagrams() -> Result<(), crate::XmlFailure> {
     let new = diagram(edge)?;
     let rows = review_flows(&old, &new, Origin::ConfirmedSame);
     assert!(
-        matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row)]) if row.changes() == ChangeSet::LayoutOnly && row.old_flow().layout().is_none())
+        matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row), FlowReview::Node(_), FlowReview::Node(_)]) if row.changes() == ChangeSet::LayoutOnly && row.old_flow().layout().is_none())
     );
     assert_eq!(new, diagram(&edge.replace("-0", "0.0"))?);
     for invalid in [
@@ -432,5 +432,31 @@ fn unknown_content_survives_an_empty_flow_list() -> Result<(), crate::XmlFailure
         && report.new_limits().extensions() == 1
         && report.new_limits().unsupported_model() == 1
         && report.new_limits().unsupported_diagram() == 1));
+    Ok(())
+}
+
+#[test]
+fn node_names_require_matching_identity_and_type() -> Result<(), crate::XmlFailure> {
+    use alloc::string::ToString;
+    use flow_review::{ChangeKind, Origin, review_flows};
+    let before = r#"<process id="p"><task id="a" name="承認"/><task id="b"/><task id="c" name="承認"/><task id="d"/></process>"#;
+    let after = r#"<process id="p"><task id="a" name="部長承認"/><exclusiveGateway id="b"/><task id="e" name="承認"/><task id="d" name=""/></process>"#;
+    let old = parse([ROOT, before, END].concat().as_bytes())?;
+    let new = parse([ROOT, after, END].concat().as_bytes())?;
+    let report = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(report.is_ok_and(|r| {
+        let text = r.to_string();
+        r.pending_count() == 3
+            && r.count(ChangeKind::Name) == 2
+            && text.contains("新版　タスク ID \"a\"　\"部長承認\"")
+            && text.contains("旧版　タスク ID \"d\"　名称なし")
+            && text.contains("新版　タスク ID \"d\"　\"\"")
+            && text.contains("種別が異なるため")
+    }));
+    assert!(
+        review_flows(&new, &old, Origin::ConfirmedSame).is_ok_and(|r| r.pending_count() == 3
+            && r.to_string()
+                .contains("旧版　タスク ID \"a\"　\"部長承認\""))
+    );
     Ok(())
 }
