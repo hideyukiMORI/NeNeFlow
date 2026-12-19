@@ -212,10 +212,8 @@ impl Painter {
         }
     }
 
-    fn button(&mut self, cmd: &DrawCommand, state: &Controls, action: Action) -> Result<()> {
-        let area = action.bounds(state.width, state.height);
-        let [x, y, _, h] = area;
-        let label = match action {
+    fn button_label(state: &Controls, action: Action) -> String {
+        match action {
             Action::Old => path_label("旧版", &state.old),
             Action::New => path_label("新版", &state.new),
             Action::Swap => "⇄".into(),
@@ -227,7 +225,12 @@ impl Painter {
             Action::Down => "↓".into(),
             Action::Previous => "前へ".into(),
             Action::Next => "次へ".into(),
-        };
+        }
+    }
+    fn button(&mut self, cmd: &DrawCommand, state: &Controls, action: Action) -> Result<()> {
+        let area = action.bounds(state.width, state.height);
+        let [x, y, _, h] = area;
+        let label = Self::button_label(state, action);
         let r = rect(area);
         let rounded = mltg::rounded_rect(r, (5_f32, 5_f32));
         let primary = action == Action::Compare
@@ -244,7 +247,9 @@ impl Painter {
                 &self.paper
             },
         );
-        if action == state.focus {
+        if state.is_pressed(action) {
+            cmd.stroke(&rounded, &self.ink, 3., None);
+        } else if action == state.focus {
             cmd.stroke(&rounded, &self.ink, 2., None);
         }
         cmd.push_clip(r);

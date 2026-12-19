@@ -12,6 +12,7 @@ pub(super) struct Controls {
     pub(super) old: String,
     pub(super) new: String,
     pub(super) focus: Action,
+    pub(super) pressed: Option<Action>,
     pub(super) hover: Option<Action>,
     pub(super) confirmed: bool,
     pub(super) hidden: bool,
@@ -31,6 +32,7 @@ impl Controls {
             old: String::new(),
             new: String::new(),
             focus: Action::Old,
+            pressed: None,
             hover: None,
             confirmed: false,
             hidden: false,
@@ -103,6 +105,24 @@ impl Controls {
         } else {
             &Action::ALL
         }
+    }
+
+    pub(super) fn is_pressed(&self, action: Action) -> bool {
+        self.pressed == Some(action) && self.hover == Some(action)
+    }
+
+    pub(super) fn press(&mut self, x: i32, y: i32) -> bool {
+        self.hover =
+            Action::hit(self.width, self.height, x, y).filter(|a| self.actions().contains(a));
+        self.pressed = self.hover;
+        self.pressed.is_some()
+    }
+
+    pub(super) fn release(&mut self, x: i32, y: i32) -> Option<Action> {
+        self.hover = Action::hit(self.width, self.height, x, y);
+        self.pressed
+            .take()
+            .filter(|a| Some(*a) == self.hover && self.actions().contains(a))
     }
 
     pub(super) fn key(&mut self, key: co::VK) -> Option<Action> {
@@ -290,4 +310,20 @@ fn drop_assigns_in_order_without_submitting() {
     assert!(!state.confirmed);
     state.dropped(alloc::vec!["x".into(), "y".into(), "z".into()], None);
     assert_eq!((state.old.as_str(), state.new.as_str()), ("c", "b"));
+}
+
+#[test]
+fn pointer_release_requires_matching_visible_press() {
+    let mut state = Controls::initial();
+    state.width = 1060;
+    state.height = 680;
+    assert!(state.release(30, 140).is_none());
+    assert!(!state.press(320, 10));
+    assert!(state.press(30, 140));
+    assert!(state.release(310, 140).is_none());
+    assert!(state.press(30, 140));
+    assert!(state.release(-1, 140).is_none());
+    assert!(state.press(30, 140));
+    assert!(state.release(40, 145) == Some(Action::Origin));
+    assert!(state.release(40, 145).is_none());
 }
