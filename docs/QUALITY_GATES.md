@@ -153,7 +153,7 @@ active は記載範囲のみ。字句検査はコメントも見る。属性の�
 | CNF-006 | active | eng/conformance.py docs 直下の規範 ID と表の照合 |
 | CNF-007 | planned | 未実装 |
 | CNF-008 | planned | 未実装 |
-| CNF-009 | active | eng/conformance.py 字句検査と lib.rs 宣言。storage の許可行は ADR 0003 参照 |
+| CNF-009 | active | eng/conformance.py 字句検査と lib.rs 宣言。storage と app の許可行は ADR 0003 / 0017 参照 |
 | CNF-010 | active | eng/conformance.py Cargo metadata と許可表 |
 | GIT-001 | planned | ローカルフックのみ。CI に未接続 |
 | GIT-002 | planned | ローカルフックのみ。CI に未接続 |
@@ -192,5 +192,5 @@ active は記載範囲のみ。字句検査はコメントも見る。属性の�
 ## 4. 実行順
 
 rustc 版、規約と反例、cargo fmt、Clippy、Release テスト。すべて eng/check.ps1 から実行。
-自作3 crate と外部依存 xml（ADR 0004）。カバレッジと Windows 境界は未導入。
+自作4 crate と外部依存 xml（ADR 0004）。カバレッジと Windows 境界は未導入。
 GitHub 公開済み。必須チェックの適用と実行結果は GitHub で確認する。統合条件は COMMIT_CONVENTIONS.md に従う。

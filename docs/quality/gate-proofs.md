@@ -25,3 +25,9 @@ Windows x64 で python -B -X utf8 eng/conformance.py を実行し、反例計13�
 
 CNF-010 に完全固定していない依存と登録元の差し替えを拒否する反例を追加。
 Windows x64 で python -B -X utf8 eng/conformance.py を実行し、計15件の発火を確認。
+
+## Issue #33
+
+Windows x64 で python -B -X utf8 eng/conformance.py を実行。flow_app のスレッド起動用 import の受理と、
+同じ import の flow_review への混入、flow_app での時刻およびファイルの import を CNF-009 で拒否。反例計18件。
+cargo test --offline -p flow_app で実スレッドによる差替え、読取失敗、取消、結果上限の3件が成功。画面と応答時間は未測定。
