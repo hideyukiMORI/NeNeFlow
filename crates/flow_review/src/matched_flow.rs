@@ -40,6 +40,9 @@ impl<'a> MatchedFlow<'a> {
         ))
     }
 
+    pub fn branch_change(&self) -> Option<crate::BranchChange> {
+        crate::BranchChange::compare(self.old.origin(), self.new.origin())
+    }
     pub fn source_changed(&self) -> bool {
         self.old.source() != self.new.source()
     }

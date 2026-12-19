@@ -46,7 +46,7 @@ fn route(
 ) -> Result<SequenceFlow, InvalidId> {
     Ok(SequenceFlow::new(
         ElementId::parse(id)?,
-        ElementId::parse("start")?,
+        flow_domain::FlowSource::Node(ElementId::parse("start")?),
         ElementId::parse(target)?,
         text.map(|value| flow_domain::Expression::new(value.into(), language.map(Into::into))),
     ))
@@ -142,6 +142,41 @@ fn uncertain_identity_is_never_matched() -> Result<(), InvalidId> {
     assert_eq!(
         review_flows(&process, &duplicate, Origin::ConfirmedSame),
         Err(ReviewRejection::DuplicateFlowId)
+    );
+    Ok(())
+}
+
+#[test]
+fn isolate_branch_changes() -> Result<(), InvalidId> {
+    use core::num::NonZeroUsize;
+    use flow_domain::{BranchRole, FlowSource};
+    let source = |role, outgoing| -> Result<SequenceFlow, InvalidId> {
+        Ok(SequenceFlow::new(
+            ElementId::parse("f")?,
+            FlowSource::Exclusive {
+                id: ElementId::parse("g")?,
+                role,
+                document: NonZeroUsize::MIN,
+                outgoing,
+            },
+            ElementId::parse("end")?,
+            None,
+        ))
+    };
+    let old = Process::new(
+        Some(ElementId::parse("p")?),
+        None,
+        vec![source(BranchRole::Regular, Some(NonZeroUsize::MIN))?],
+    );
+    let new = Process::new(
+        Some(ElementId::parse("p")?),
+        None,
+        vec![source(BranchRole::Default, NonZeroUsize::new(2))?],
+    );
+    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(
+        matches!(rows.as_deref(), Ok([FlowReview::Matched(pair)]) if !pair.condition_changed()
+        && pair.branch_change().is_some_and(|change| change.default_changed() && change.outgoing_order_changed() && !change.document_order_changed()))
     );
     Ok(())
 }

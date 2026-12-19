@@ -14,6 +14,8 @@ pub enum XmlRejection {
     ProcessCount,
     OutsideProcess,
     InvalidId,
+    InvalidDefault,
+    InvalidOutgoing,
     DuplicateId,
     MissingSource,
     MissingTarget,

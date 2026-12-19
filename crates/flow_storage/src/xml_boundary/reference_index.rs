@@ -1,5 +1,7 @@
 mod connection;
+mod gateway;
 use flow_domain::{ElementId, Process};
+use gateway::Gateway;
 mod element;
 
 use super::{MODEL, StartTag, XmlFailure, XmlRejection};
@@ -17,6 +19,8 @@ pub(super) struct ReferenceIndex {
     pending: Vec<Connection>,
     process: Option<usize>,
     seen: bool,
+    gateways: BTreeMap<ElementId, Gateway>,
+    open_gateway: Option<ElementId>,
 }
 
 impl ReferenceIndex {
@@ -30,12 +34,17 @@ impl ReferenceIndex {
             pending: Vec::new(),
             process: None,
             seen: false,
+            gateways: BTreeMap::new(),
+            open_gateway: None,
         }
     }
 
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
         if self.condition_depth.is_some() {
             return Err(XmlRejection::NestedCondition);
+        }
+        if let Some(gateway) = self.active_gateway() {
+            gateway.start(&tag)?;
         }
         if tag.name.namespace.as_deref() != Some(MODEL) {
             return Ok(());
@@ -63,6 +72,12 @@ impl ReferenceIndex {
                 return Err(XmlRejection::OutsideProcess);
             }
             let id = id.ok_or(XmlRejection::InvalidId)?;
+            if local == "exclusiveGateway" {
+                self.gateways
+                    .insert(id.clone(), Gateway::read(tag.attrs, tag.position)?);
+                self.open_gateway = Some(id);
+                return Ok(());
+            }
             if matches!(kind, Element::Flow) {
                 self.pending
                     .push(Connection::read(id, tag.attrs, tag.position)?);
@@ -101,14 +116,29 @@ impl ReferenceIndex {
         Ok(())
     }
 
+    fn active_gateway(&mut self) -> Option<&mut Gateway> {
+        self.gateways.get_mut(self.open_gateway.as_ref()?)
+    }
+
     pub(super) fn text(&mut self, value: &str) {
+        if let Some(gateway) = self.active_gateway() {
+            gateway.append(value);
+        }
         if self.condition_depth.is_some()
             && let Some(flow) = self.pending.last_mut()
         {
             flow.append(value);
         }
     }
-    pub(super) fn close(&mut self, depth: usize) {
+    pub(super) fn close(&mut self, depth: usize) -> Result<(), XmlRejection> {
+        if depth == 4
+            && let Some(gateway) = self.active_gateway()
+        {
+            gateway.end()?;
+        }
+        if depth == 3 {
+            self.open_gateway = None;
+        }
         if self.flow_depth == Some(depth) {
             self.flow_depth = None;
         }
@@ -118,9 +148,10 @@ impl ReferenceIndex {
         if self.process == Some(depth) {
             self.process = None;
         }
+        Ok(())
     }
 
-    pub(super) fn finish(self, position: TextPosition) -> Result<Process, XmlFailure> {
+    pub(super) fn finish(mut self, position: TextPosition) -> Result<Process, XmlFailure> {
         if !self.seen {
             return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
         }
@@ -138,7 +169,11 @@ impl ReferenceIndex {
             ) {
                 return Err(XmlFailure::at(XmlRejection::InvalidTarget, flow.position));
             }
-            flows.push(flow.into_flow());
+            let gateway = self.gateways.get_mut(&flow.source);
+            flows.push(flow.into_flow(gateway)?);
+        }
+        for gateway in self.gateways.into_values() {
+            gateway.finish()?;
         }
         Ok(Process::new(self.process_id, self.default_language, flows))
     }

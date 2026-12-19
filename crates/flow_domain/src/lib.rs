@@ -2,8 +2,12 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+mod branch_role;
 mod condition;
 mod element_id;
+mod flow_source;
+pub use branch_role::BranchRole;
+pub use flow_source::FlowSource;
 mod expression;
 mod invalid_id;
 pub use invalid_id::InvalidId;
