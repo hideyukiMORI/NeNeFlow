@@ -34,6 +34,9 @@ impl<'a> ReviewReport<'a> {
         self.changes().filter(|item| item.kind() == kind).count()
     }
 
+    pub fn without_layout(&self) -> impl core::fmt::Display + '_ {
+        crate::report_lines::ReportLines::WithoutLayout(self)
+    }
     pub fn pending_count(&self) -> usize {
         self.count(crate::ChangeKind::Pending)
     }

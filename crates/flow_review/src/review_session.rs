@@ -22,6 +22,11 @@ impl<T, E> ReviewSession<T, E> {
         request
     }
 
+    pub fn clear(&mut self) {
+        self.cancel();
+        self.snapshot = ReviewSnapshot::Empty;
+    }
+
     pub fn cancel(&mut self) {
         if let ReviewSnapshot::Running(request) = &self.snapshot {
             request.cancel();

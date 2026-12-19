@@ -1,5 +1,5 @@
-use crate::{ReviewFailure, review_job::ReviewJob};
-use alloc::string::String;
+use crate::{ReportText, ReviewFailure, review_job::ReviewJob};
+
 use flow_review::{Origin, ReviewRequest, ReviewSession, ReviewSnapshot};
 use std::path::PathBuf;
 use std::thread::{Builder, JoinHandle};
@@ -8,7 +8,7 @@ mod running;
 use running::Running;
 
 pub struct ReviewWorker {
-    session: ReviewSession<String, ReviewFailure>,
+    session: ReviewSession<ReportText, ReviewFailure>,
     active: Option<Running>,
     waiting: Option<ReviewJob>,
 }
@@ -28,16 +28,21 @@ impl ReviewWorker {
         self.launch();
     }
 
+    pub fn clear(&mut self) {
+        self.waiting = None;
+        self.session.clear();
+    }
+
     pub fn cancel(&mut self) {
         self.waiting = None;
         self.session.cancel();
     }
 
-    pub fn snapshot(&self) -> &ReviewSnapshot<String, ReviewFailure> {
+    pub fn snapshot(&self) -> &ReviewSnapshot<ReportText, ReviewFailure> {
         self.session.snapshot()
     }
 
-    pub fn poll(&mut self) -> &ReviewSnapshot<String, ReviewFailure> {
+    pub fn poll(&mut self) -> &ReviewSnapshot<ReportText, ReviewFailure> {
         if self.active.as_ref().is_some_and(Running::finished) {
             self.collect();
         }

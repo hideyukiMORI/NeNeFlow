@@ -1,7 +1,7 @@
 use crate::ReviewFailure;
 use alloc::string::String;
 use core::fmt::{self, Write};
-use flow_review::{ReviewReport, ReviewRequest};
+use flow_review::ReviewRequest;
 
 pub(crate) struct ReportBuffer<'a> {
     request: &'a ReviewRequest,
@@ -22,7 +22,7 @@ impl Write for ReportBuffer<'_> {
 impl ReportBuffer<'_> {
     pub(crate) fn render(
         request: &ReviewRequest,
-        report: &ReviewReport<'_>,
+        report: &impl fmt::Display,
         limit: usize,
     ) -> Result<String, ReviewFailure> {
         let mut buffer = ReportBuffer {

@@ -16,7 +16,7 @@ fn only_the_latest_waiting_pair_survives() {
     assert!(worker.active.is_some() && worker.waiting.is_none());
     worker.collect();
     assert!(
-        matches!(worker.poll(),ReviewSnapshot::Complete(Ok(text)) if text.contains("旧版　ID \"route\"　\"amount >= 500000\""))
+        matches!(worker.poll(),ReviewSnapshot::Complete(Ok(text)) if text.full().contains("旧版　ID \"route\"　\"amount >= 500000\""))
     );
 }
 
@@ -60,4 +60,21 @@ fn report_limit_never_returns_a_fragment() -> Result<(), ReviewFailure> {
         Err(ReviewFailure::Cancelled)
     );
     Ok(())
+}
+
+#[test]
+fn hide_layout_preserves_conditions_and_clear_discards_both_views() {
+    let mut worker = ReviewWorker::idle();
+    worker.submit(OLD.into(), NEW.into(), Origin::ConfirmedSame);
+    worker.collect();
+    assert!(
+        matches!(worker.snapshot(), ReviewSnapshot::Complete(Ok(text))
+        if text.full().contains("2. 経路の配置")
+        && !text.without_layout().contains("経路の配置")
+        && text.without_layout().contains("配置を除いた表示 1件")
+        && text.without_layout().contains("1. 条件式")
+        && text.without_layout().contains("未評価の条件式 1件"))
+    );
+    worker.clear();
+    assert!(matches!(worker.poll(), ReviewSnapshot::Empty));
 }

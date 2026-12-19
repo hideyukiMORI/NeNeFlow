@@ -3,5 +3,7 @@ use alloc::string::String;
 pub enum Intent {
     Compare { old: String, new: String },
     Cancel,
-    Poll,
+    Clear,
+    Poll(crate::LayoutVisibility),
+    Redisplay(crate::LayoutVisibility),
 }

@@ -4,6 +4,17 @@ use flow_domain::{BranchRole, ComparisonLimits, Condition, FlowSource, SequenceF
 
 impl Display for ReviewReport<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        ReportLines::All(self).fmt(f)
+    }
+}
+
+use crate::report_lines::ReportLines;
+
+impl Display for ReportLines<'_, '_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        let report = match self {
+            Self::All(report) | Self::WithoutLayout(report) => report,
+        };
         writeln!(f, "業務フロー変更表　旧版 → 新版")?;
         writeln!(
             f,
@@ -16,14 +27,23 @@ impl Display for ReviewReport<'_> {
         writeln!(
             f,
             "一覧 {}件（うち条件 {}件、配置 {}件、対応確認待ち {}件）",
-            self.changes().count(),
-            self.count(ChangeKind::Condition),
-            self.count(ChangeKind::Layout),
-            self.pending_count()
+            report.changes().count(),
+            report.count(ChangeKind::Condition),
+            report.count(ChangeKind::Layout),
+            report.pending_count()
         )?;
-        limits(f, "旧版", self.old_limits())?;
-        limits(f, "新版", self.new_limits())?;
-        for (index, item) in self.changes().enumerate() {
+        limits(f, "旧版", report.old_limits())?;
+        limits(f, "新版", report.new_limits())?;
+        let visible = || {
+            report.changes().filter(|item| match self {
+                Self::All(_) => true,
+                Self::WithoutLayout(_) => item.kind() != ChangeKind::Layout,
+            })
+        };
+        if matches!(self, Self::WithoutLayout(_)) && report.count(ChangeKind::Layout) > 0 {
+            writeln!(f, "配置を除いた表示 {}件", visible().count())?;
+        }
+        for (index, item) in visible().enumerate() {
             let title = label(item.kind(), item.row());
             writeln!(f, "\n{}. {}", index + 1, title)?;
             describe(f, item)?;

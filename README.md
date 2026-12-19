@@ -8,7 +8,7 @@ Windows 11 x64 向け。コード名 Flow（製品名は仮称）。初期段階
 
 ## 試用画面
 
-下記の開発環境で `cargo run --release --locked -p flow_app` を実行する。「旧版を選択」「新版を選択」で crates/flow_storage/fixtures 内の purchase-old.bpmn と purchase-new.bpmn を順に指定する。同じ由来と確認して「比較する」を押すと条件と配置が各1件表示される。ファイルの再選択や「新旧を入替」で確認を解除し、前の変更表を消す。「中止」で実行中の比較を取り消す。
+下記の開発環境で `cargo run --release --locked -p flow_app` を実行する。「旧版を選択」「新版を選択」で crates/flow_storage/fixtures 内の purchase-old.bpmn と purchase-new.bpmn を順に指定する。同じ由来と確認して「比較する」を押すと条件と配置が各1件表示される。「配置を隠す」を選ぶと条件1件が残る。元に戻してもファイルは読み直さない。ファイルの再選択や「新旧を入替」で確認を解除し、前の変更表を消す。「中止」で実行中の比較を取り消す。
 
 ## 購買の比較例
 

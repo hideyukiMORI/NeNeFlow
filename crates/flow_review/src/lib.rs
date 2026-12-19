@@ -16,6 +16,7 @@ mod node_review;
 mod origin;
 pub use node_review::NodeReview;
 mod completion;
+mod report_lines;
 mod review_flows;
 mod review_report;
 mod review_request;
