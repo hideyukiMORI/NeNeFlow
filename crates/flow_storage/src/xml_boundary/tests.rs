@@ -1,4 +1,8 @@
-use super::{VALUE, XmlRejection, parse};
+use super::{VALUE, XmlRejection};
+use flow_review::ReviewSession;
+fn parse(bytes: &[u8]) -> Result<flow_domain::Process, crate::XmlFailure> {
+    super::parse(&ReviewSession::<(), ()>::empty().begin(), bytes)
+}
 use std::fs::File;
 use std::io::Read;
 fn validate(bytes: &[u8]) -> Result<(), crate::XmlFailure> {
@@ -109,21 +113,23 @@ fn splitting_text_does_not_bypass_limit() {
 #[test]
 fn pair_validation_identifies_the_failed_side() -> Result<(), crate::OpenFailure> {
     use crate::{InputPair, PairFailure};
+    let mut session = ReviewSession::<(), ()>::empty();
+    let request = session.begin();
     let old = "fixtures/old.bpmn".as_ref();
     let new = "fixtures/new.bpmn".as_ref();
     let invalid = "Cargo.toml".as_ref();
-    let pair = InputPair::open(old, new)?;
-    let parsed = pair.parse_bpmn();
+    let pair = InputPair::open(&request, old, new)?;
+    let parsed = pair.parse_bpmn(&request);
     assert!(parsed.is_ok_and(|p| p.old_process() == p.new_process()));
     assert!(matches!(
-        InputPair::open(old, invalid)?.parse_bpmn(),
+        InputPair::open(&request, old, invalid)?.parse_bpmn(&request),
         Err(PairFailure::New(_))
     ));
     assert!(matches!(
-        InputPair::open(invalid, new)?.parse_bpmn(),
+        InputPair::open(&request, invalid, new)?.parse_bpmn(&request),
         Err(PairFailure::Old(_))
     ));
-    assert_eq!(InputPair::open(old, new)?, pair);
+    assert_eq!(InputPair::open(&request, old, new)?, pair);
     Ok(())
 }
 
@@ -341,13 +347,16 @@ fn invalid_gateway_references() {
 fn purchase_files_keep_both_changes() -> Result<(), crate::OpenFailure> {
     use flow_domain::{ChangeSet, Condition};
     use flow_review::{FlowReview, Origin, review_flows};
+    let mut session = ReviewSession::<(), ()>::empty();
+    let request = session.begin();
     let pair = crate::InputPair::open(
+        &request,
         "fixtures/purchase-old.bpmn".as_ref(),
         "fixtures/purchase-new.bpmn".as_ref(),
     )?;
-    let parsed = pair.parse_bpmn();
+    let parsed = pair.parse_bpmn(&request);
     assert!(parsed.is_ok_and(|docs| {
-        let rows = review_flows(
+        let rows = review_flows(&request,
             docs.old_process(),
             docs.new_process(),
             Origin::ConfirmedSame,
@@ -403,7 +412,12 @@ fn missing_and_invalid_diagrams() -> Result<(), crate::XmlFailure> {
     let edge = r#"<d:BPMNEdge bpmnElement="f"><i:waypoint x="-0" y="2.5"/><i:waypoint x="1" y="3"/></d:BPMNEdge>"#;
     let old = diagram("")?;
     let new = diagram(edge)?;
-    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    let rows = review_flows(
+        &ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(
         matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row), FlowReview::Node(_), FlowReview::Node(_)]) if row.changes() == ChangeSet::LayoutOnly && row.old_flow().layout().is_none())
     );
@@ -426,7 +440,12 @@ fn unknown_content_survives_an_empty_flow_list() -> Result<(), crate::XmlFailure
     let old = parse([ROOT, r#"<process id="p"/>"#, END].concat().as_bytes())?;
     let new = parse([ROOT, r#"<process id="p"><extensionElements><x:data xmlns:x="urn:other"/></extensionElements><laneSet/></process>
     <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"><d:BPMNPlane><d:BPMNLabel/></d:BPMNPlane></d:BPMNDiagram>"#, END].concat().as_bytes())?;
-    let result = review_flows(&old, &new, Origin::ConfirmedSame);
+    let result = review_flows(
+        &ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(result.is_ok_and(|report| report.rows().is_empty()
         && report.old_limits().extensions() == 0
         && report.new_limits().extensions() == 1
@@ -443,7 +462,12 @@ fn node_names_require_matching_identity_and_type() -> Result<(), crate::XmlFailu
     let after = r#"<process id="p"><task id="a" name="部長承認"/><exclusiveGateway id="b"/><task id="e" name="承認"/><task id="d" name=""/></process>"#;
     let old = parse([ROOT, before, END].concat().as_bytes())?;
     let new = parse([ROOT, after, END].concat().as_bytes())?;
-    let report = review_flows(&old, &new, Origin::ConfirmedSame);
+    let report = review_flows(
+        &ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(report.is_ok_and(|r| {
         let text = r.to_string();
         r.pending_count() == 3
@@ -454,7 +478,13 @@ fn node_names_require_matching_identity_and_type() -> Result<(), crate::XmlFailu
             && text.contains("種別が異なるため")
     }));
     assert!(
-        review_flows(&new, &old, Origin::ConfirmedSame).is_ok_and(|r| r.pending_count() == 3
+        review_flows(
+            &ReviewSession::<(), ()>::empty().begin(),
+            &new,
+            &old,
+            Origin::ConfirmedSame
+        )
+        .is_ok_and(|r| r.pending_count() == 3
             && r.to_string()
                 .contains("旧版　タスク ID \"a\"　\"部長承認\""))
     );
@@ -474,7 +504,12 @@ fn node_bounds_and_name_are_independent() -> Result<(), crate::XmlFailure> {
     let new = parse([ROOT,r#"<process id="p"><task id="a" name="受付"/><task id="b"/><sequenceFlow id="f" sourceRef="a" targetRef="b"/></process>
         <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"><d:BPMNPlane bpmnElement="p">"#,
         &SHAPE.replace("60","70"),"</d:BPMNPlane></d:BPMNDiagram>",END].concat().as_bytes())?;
-    let report = review_flows(&old, &new, Origin::ConfirmedSame);
+    let report = review_flows(
+        &ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
     assert!(report.is_ok_and(|r| {
         let text = r.to_string();
         r.count(ChangeKind::Name) == 1
@@ -485,8 +520,13 @@ fn node_bounds_and_name_are_independent() -> Result<(), crate::XmlFailure> {
     }));
     let none = diagram("")?;
     assert!(
-        review_flows(&old, &none, Origin::ConfirmedSame)
-            .is_ok_and(|r| r.to_string().contains("図形なし"))
+        review_flows(
+            &ReviewSession::<(), ()>::empty().begin(),
+            &old,
+            &none,
+            Origin::ConfirmedSame
+        )
+        .is_ok_and(|r| r.to_string().contains("図形なし"))
     );
     Ok(())
 }
@@ -504,4 +544,23 @@ fn invalid_node_bounds() {
     ] {
         assert!(diagram(&invalid).is_err());
     }
+}
+
+#[test]
+fn cancelled_pair_cannot_reach_review() -> Result<(), crate::OpenFailure> {
+    use crate::{InputPair, OpenFailure, PairFailure, ReadFailure};
+    let mut session = ReviewSession::<(), ()>::empty();
+    let request = session.begin();
+    let old = "fixtures/old.bpmn".as_ref();
+    let new = "fixtures/new.bpmn".as_ref();
+    let pair = InputPair::open(&request, old, new)?;
+    session.cancel();
+    assert_eq!(
+        InputPair::open(&request, old, new),
+        Err(OpenFailure::Old(ReadFailure::Cancelled))
+    );
+    assert!(
+        matches!(pair.parse_bpmn(&request), Err(PairFailure::Old(error)) if error.reason() == &XmlRejection::Cancelled)
+    );
+    Ok(())
 }
