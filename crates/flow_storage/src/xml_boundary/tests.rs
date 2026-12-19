@@ -1,4 +1,7 @@
-use super::{VALUE, XmlRejection, validate};
+use super::{VALUE, XmlRejection, parse};
+fn validate(bytes: &[u8]) -> Result<(), crate::XmlFailure> {
+    parse(bytes).map(drop)
+}
 
 const ROOT: &str = r#"<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">"#;
 const END: &str = "</definitions>";
@@ -108,13 +111,14 @@ fn pair_validation_identifies_the_failed_side() -> Result<(), crate::OpenFailure
     let new = "fixtures/new.bpmn".as_ref();
     let invalid = "Cargo.toml".as_ref();
     let pair = InputPair::open(old, new)?;
-    assert_eq!(pair.validate_bpmn(), Ok(()));
+    let parsed = pair.parse_bpmn();
+    assert!(parsed.is_ok_and(|p| p.old_process() == p.new_process()));
     assert!(matches!(
-        InputPair::open(old, invalid)?.validate_bpmn(),
+        InputPair::open(old, invalid)?.parse_bpmn(),
         Err(PairFailure::New(_))
     ));
     assert!(matches!(
-        InputPair::open(invalid, new)?.validate_bpmn(),
+        InputPair::open(invalid, new)?.parse_bpmn(),
         Err(PairFailure::Old(_))
     ));
     assert_eq!(InputPair::open(old, new)?, pair);
@@ -188,5 +192,73 @@ fn report_the_original_flow_location() {
         let result = validate(doc.as_bytes());
         assert_eq!(result.as_ref().map_err(|e| e.reason()), Err(&reason));
         assert!(result.is_err_and(|e| e.line() == 2 && e.column() == 1));
+    }
+}
+
+fn expression_doc(content: &str) -> Result<flow_domain::Process, crate::XmlFailure> {
+    let doc = [
+        r#"<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" expressionLanguage="urn:default">"#,
+        r#"<process id="order"><task id="a"/><task id="b"/><sequenceFlow id="f" sourceRef="a" targetRef="b">"#,
+        content, "</sequenceFlow></process>", END
+    ].concat();
+    parse(doc.as_bytes())
+}
+
+#[test]
+fn preserve_condition_and_language() -> Result<(), crate::XmlFailure> {
+    use flow_domain::{Condition, ElementId, SequenceFlow};
+    let process = expression_doc(
+        r#"<conditionExpression language="urn:rule"> 金額 &gt;<![CDATA[= 50]]><!--note-->万 </conditionExpression>"#,
+    )?;
+    assert_eq!(process.id().map(ElementId::as_str), Some("order"));
+    assert_eq!(process.expression_language(), Some("urn:default"));
+    let flow = process.flows().first();
+    assert_eq!(
+        flow.map(SequenceFlow::condition),
+        Some(Condition::Expression(" 金額 >= 50万 "))
+    );
+    assert_eq!(flow.and_then(SequenceFlow::language), Some("urn:rule"));
+    assert_eq!(flow.map(|f| f.source().as_str()), Some("a"));
+    assert_eq!(flow.map(|f| f.target().as_str()), Some("b"));
+    assert_eq!(flow.map(|f| f.id().as_str()), Some("f"));
+    for (body, expected) in [
+        ("", Condition::Absent),
+        ("<conditionExpression/>", Condition::Expression("")),
+        (
+            "<conditionExpression>  </conditionExpression>",
+            Condition::Expression("  "),
+        ),
+    ] {
+        assert_eq!(
+            expression_doc(body)?
+                .flows()
+                .first()
+                .map(SequenceFlow::condition),
+            Some(expected)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn ambiguous_condition_is_rejected() {
+    for (body, expected) in [
+        (
+            "<conditionExpression/><conditionExpression/>",
+            XmlRejection::DuplicateCondition,
+        ),
+        (
+            "<conditionExpression><x/></conditionExpression>",
+            XmlRejection::NestedCondition,
+        ),
+        (
+            "<x><conditionExpression/></x>",
+            XmlRejection::MisplacedCondition,
+        ),
+    ] {
+        assert_eq!(
+            expression_doc(body).as_ref().map_err(|e| e.reason()),
+            Err(&expected)
+        );
     }
 }

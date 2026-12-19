@@ -1,4 +1,5 @@
 mod connection;
+use flow_domain::{ElementId, Process};
 mod element;
 
 use super::{MODEL, StartTag, XmlFailure, XmlRejection};
@@ -8,7 +9,11 @@ use element::Element;
 use xml::{attribute::OwnedAttribute, common::TextPosition};
 
 pub(super) struct ReferenceIndex {
-    ids: BTreeMap<String, Element>,
+    ids: BTreeMap<ElementId, Element>,
+    process_id: Option<ElementId>,
+    default_language: Option<String>,
+    flow_depth: Option<usize>,
+    condition_depth: Option<usize>,
     pending: Vec<Connection>,
     process: Option<usize>,
     seen: bool,
@@ -18,6 +23,10 @@ impl ReferenceIndex {
     pub(super) fn new() -> Self {
         Self {
             ids: BTreeMap::new(),
+            process_id: None,
+            default_language: None,
+            flow_depth: None,
+            condition_depth: None,
             pending: Vec::new(),
             process: None,
             seen: false,
@@ -25,54 +34,97 @@ impl ReferenceIndex {
     }
 
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
-        let StartTag {
-            name,
-            attrs,
-            position,
-            depth,
-        } = tag;
-        if name.namespace.as_deref() != Some(MODEL) {
+        if self.condition_depth.is_some() {
+            return Err(XmlRejection::NestedCondition);
+        }
+        if tag.name.namespace.as_deref() != Some(MODEL) {
             return Ok(());
         }
-        if name.local_name == "process" {
-            if self.seen || depth != 2 {
+        let local = tag.name.local_name.as_str();
+        let kind = Element::named(local);
+        let id = self.register(tag.attrs, kind)?;
+        if tag.depth == 1 {
+            self.default_language = attribute(tag.attrs, "expressionLanguage").map(String::from);
+        }
+        if local == "process" {
+            if self.seen || tag.depth != 2 {
                 return Err(XmlRejection::ProcessCount);
             }
             self.seen = true;
-            self.process = Some(depth);
+            self.process = Some(tag.depth);
+            self.process_id = id;
+            return Ok(());
         }
-        let kind = Element::named(&name.local_name);
-        let id = attribute(attrs, "id");
+        if local == "conditionExpression" {
+            return self.begin_condition(tag);
+        }
         if !matches!(kind, Element::Other) {
-            if self.process != Some(depth - 1) {
+            if self.process != Some(tag.depth - 1) {
                 return Err(XmlRejection::OutsideProcess);
             }
-            id.ok_or(XmlRejection::InvalidId)?;
-        }
-        if let Some(value) = id {
-            if value.is_empty() || value.contains(char::is_whitespace) {
-                return Err(XmlRejection::InvalidId);
+            let id = id.ok_or(XmlRejection::InvalidId)?;
+            if matches!(kind, Element::Flow) {
+                self.pending
+                    .push(Connection::read(id, tag.attrs, tag.position)?);
+                self.flow_depth = Some(tag.depth);
             }
-            if self.ids.insert(value.into(), kind).is_some() {
-                return Err(XmlRejection::DuplicateId);
-            }
-        }
-        if matches!(kind, Element::Flow) {
-            self.pending.push(Connection::read(attrs, position)?);
         }
         Ok(())
     }
 
+    fn register(
+        &mut self,
+        attrs: &[OwnedAttribute],
+        kind: Element,
+    ) -> Result<Option<ElementId>, XmlRejection> {
+        let id = attribute(attrs, "id")
+            .map(ElementId::parse)
+            .transpose()
+            .map_err(|_| XmlRejection::InvalidId)?;
+        if let Some(value) = &id
+            && self.ids.insert(value.clone(), kind).is_some()
+        {
+            return Err(XmlRejection::DuplicateId);
+        }
+        Ok(id)
+    }
+
+    fn begin_condition(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
+        if self.flow_depth != Some(tag.depth - 1) {
+            return Err(XmlRejection::MisplacedCondition);
+        }
+        self.pending
+            .last_mut()
+            .ok_or(XmlRejection::MisplacedCondition)?
+            .begin(tag.attrs)?;
+        self.condition_depth = Some(tag.depth);
+        Ok(())
+    }
+
+    pub(super) fn text(&mut self, value: &str) {
+        if self.condition_depth.is_some()
+            && let Some(flow) = self.pending.last_mut()
+        {
+            flow.append(value);
+        }
+    }
     pub(super) fn close(&mut self, depth: usize) {
+        if self.flow_depth == Some(depth) {
+            self.flow_depth = None;
+        }
+        if self.condition_depth == Some(depth) {
+            self.condition_depth = None;
+        }
         if self.process == Some(depth) {
             self.process = None;
         }
     }
 
-    pub(super) fn finish(self, position: TextPosition) -> Result<(), XmlFailure> {
+    pub(super) fn finish(self, position: TextPosition) -> Result<Process, XmlFailure> {
         if !self.seen {
             return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
         }
+        let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
             if !matches!(
                 self.ids.get(&flow.source),
@@ -86,8 +138,9 @@ impl ReferenceIndex {
             ) {
                 return Err(XmlFailure::at(XmlRejection::InvalidTarget, flow.position));
             }
+            flows.push(flow.into_flow());
         }
-        Ok(())
+        Ok(Process::new(self.process_id, self.default_language, flows))
     }
 }
 

@@ -1,8 +1,20 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+extern crate alloc;
 mod condition;
+mod element_id;
+mod expression;
+mod invalid_id;
+pub use invalid_id::InvalidId;
+mod process;
+mod sequence_flow;
+
 pub use condition::Condition;
+pub use element_id::ElementId;
+pub use expression::Expression;
+pub use process::Process;
+pub use sequence_flow::SequenceFlow;
 
 /// 対応が確定した一本の順序フローについて、条件と経路図形を別々に比較する。
 #[derive(Debug, PartialEq, Eq)]

@@ -1,1 +1,1 @@
-{"flow_domain": [], "flow_review": ["flow_domain"], "flow_storage": ["xml"], "xml": []}
+{"flow_domain": [], "flow_review": ["flow_domain"], "flow_storage": ["flow_domain", "xml"], "xml": []}

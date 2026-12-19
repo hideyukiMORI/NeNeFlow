@@ -9,4 +9,5 @@ license = "MIT"
 workspace = true
 
 [dependencies]
+flow_domain = { path = "../flow_domain" }
 xml = "=1.4.0"
