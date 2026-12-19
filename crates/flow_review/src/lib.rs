@@ -3,6 +3,8 @@
 
 extern crate alloc;
 
+mod layout_visibility;
+pub use layout_visibility::LayoutVisibility;
 mod change_item;
 mod change_kind;
 pub use change_item::ChangeItem;

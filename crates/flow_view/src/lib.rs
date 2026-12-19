@@ -5,20 +5,21 @@ extern crate alloc;
 mod action;
 mod controls;
 mod diagrams;
+mod element_key;
 mod glyph;
 mod presentation;
 pub use diagrams::Diagrams;
 pub use presentation::Presentation;
 mod desktop;
 mod intent;
-mod layout_visibility;
+mod labels;
 mod painter;
 mod select;
 mod surface;
 use alloc::rc::Rc;
 use desktop::Desktop;
+pub use flow_review::LayoutVisibility;
 pub use intent::Intent;
-pub use layout_visibility::LayoutVisibility;
 use winsafe::{self as w, co, gui, prelude::*};
 
 pub fn run(dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static) -> w::AnyResult<()> {

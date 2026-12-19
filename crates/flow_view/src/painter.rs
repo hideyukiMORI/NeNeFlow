@@ -118,7 +118,7 @@ impl Painter {
         if let Some(data) = &state.diagrams
             && dh > 0
         {
-            self.diagrams(cmd, data, [w, dh])?;
+            self.diagrams(cmd, data, [w, dh, i32::from(state.hidden)])?;
         }
         self.report(cmd, state)?;
         self.text(

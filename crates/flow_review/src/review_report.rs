@@ -30,6 +30,16 @@ impl<'a> ReviewReport<'a> {
         self.rows.iter().flat_map(crate::ChangeItem::project)
     }
 
+    pub fn visible_changes(
+        &self,
+        mode: crate::LayoutVisibility,
+    ) -> impl Iterator<Item = crate::ChangeItem<'_, 'a>> {
+        self.changes().filter(move |item| match mode {
+            crate::LayoutVisibility::Visible => true,
+            crate::LayoutVisibility::Hidden => item.kind() != crate::ChangeKind::Layout,
+        })
+    }
+
     pub fn count(&self, kind: crate::ChangeKind) -> usize {
         self.changes().filter(|item| item.kind() == kind).count()
     }
