@@ -1,4 +1,5 @@
-use crate::{InputPair, PairFailure, XmlFailure, XmlRejection};
+use crate::{InputPair, PairFailure, ParsedPair, XmlFailure, XmlRejection};
+use flow_domain::Process;
 use xml::attribute::OwnedAttribute;
 mod reference_index;
 mod start_tag;
@@ -14,9 +15,11 @@ const VALUE: usize = 1024 * 1024;
 
 impl InputPair {
     /// 単一プロセスの構文と順序フローの参照を確認する。業務上の妥当性は保証しない。
-    pub fn validate_bpmn(&self) -> Result<(), PairFailure> {
-        validate(self.old_bytes()).map_err(PairFailure::Old)?;
-        validate(self.new_bytes()).map_err(PairFailure::New)
+    pub fn parse_bpmn(&self) -> Result<ParsedPair, PairFailure> {
+        Ok(ParsedPair::from_processes(
+            parse(self.old_bytes()).map_err(PairFailure::Old)?,
+            parse(self.new_bytes()).map_err(PairFailure::New)?,
+        ))
     }
 }
 
@@ -27,7 +30,7 @@ struct XmlBoundary {
     references: ReferenceIndex,
 }
 
-fn validate(bytes: &[u8]) -> Result<(), XmlFailure> {
+fn parse(bytes: &[u8]) -> Result<Process, XmlFailure> {
     let mut reader = ParserConfig::new()
         .allow_multiple_root_elements(false)
         .max_entity_expansion_length(0)
@@ -83,7 +86,9 @@ impl XmlBoundary {
             }
             XmlEvent::Characters(text) | XmlEvent::CData(text) | XmlEvent::Whitespace(text) => {
                 self.text_size += text.len();
-                check_value(self.text_size)
+                check_value(self.text_size)?;
+                self.references.text(&text);
+                Ok(())
             }
             XmlEvent::Comment(text) => check_value(text.len()),
             XmlEvent::ProcessingInstruction { data, .. } => {

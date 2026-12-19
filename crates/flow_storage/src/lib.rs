@@ -13,6 +13,8 @@ pub use open_failure::OpenFailure;
 pub use read_failure::ReadFailure;
 
 mod pair_failure;
+mod parsed_pair;
+pub use parsed_pair::ParsedPair;
 mod xml_boundary;
 mod xml_failure;
 mod xml_rejection;
