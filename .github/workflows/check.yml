@@ -12,5 +12,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Prepare pinned Rust toolchain
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = (Get-Content -Raw eng/rust-version).Trim()
+          rustup toolchain install $version --profile minimal --component rustfmt --component clippy
+          "RUSTUP_TOOLCHAIN=$version" >> $env:GITHUB_ENV
       - shell: pwsh
         run: pwsh -NoProfile -File ./eng/check.ps1
