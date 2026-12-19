@@ -6,6 +6,7 @@ pub struct SequenceFlow {
     source: FlowSource,
     target: ElementId,
     expression: Option<Expression>,
+    name: Option<alloc::string::String>,
     layout: Option<crate::EdgeLayout>,
 }
 
@@ -21,10 +22,18 @@ impl SequenceFlow {
             source,
             target,
             expression,
+            name: None,
             layout: None,
         }
     }
 
+    pub fn with_name(mut self, name: Option<alloc::string::String>) -> Self {
+        self.name = name;
+        self
+    }
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
     pub fn with_layout(mut self, layout: crate::EdgeLayout) -> Self {
         self.layout = Some(layout);
         self
