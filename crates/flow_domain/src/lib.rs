@@ -3,7 +3,9 @@
 
 extern crate alloc;
 mod branch_role;
+mod comparison_limits;
 mod condition;
+pub use comparison_limits::ComparisonLimits;
 mod edge_layout;
 mod element_id;
 mod layout_rejection;

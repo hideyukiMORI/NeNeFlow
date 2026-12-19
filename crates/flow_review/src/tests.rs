@@ -73,11 +73,15 @@ fn stable_order_and_reversal() -> Result<(), InvalidId> {
     );
     let rows = review_flows(&old, &new, Origin::ConfirmedSame);
     assert!(
-        matches!(rows.as_deref(), Ok([FlowReview::Matched(pair), FlowReview::NewOnly(_), FlowReview::OldOnly(_)])
+        rows.as_ref().is_ok_and(|report| report.pending_count() == 2
+            && report.old_limits().unevaluated_conditions() == 1)
+    );
+    assert!(
+        matches!(rows.as_ref().map(|report| report.rows()), Ok([FlowReview::Matched(pair), FlowReview::NewOnly(_), FlowReview::OldOnly(_)])
         if pair.condition_changed() && pair.target_changed() && !pair.source_changed())
     );
     assert!(
-        matches!(review_flows(&new,&old,Origin::ConfirmedSame).as_deref(), Ok([FlowReview::Matched(pair), FlowReview::OldOnly(_), FlowReview::NewOnly(_)])
+        matches!(review_flows(&new,&old,Origin::ConfirmedSame).as_ref().map(|report| report.rows()), Ok([FlowReview::Matched(pair), FlowReview::OldOnly(_), FlowReview::NewOnly(_)])
         if pair.old_flow().condition() == Expression("50") && pair.new_flow().condition() == Expression("100"))
     );
     Ok(())
@@ -106,7 +110,7 @@ fn distinguish_inherited_and_explicit_languages() -> Result<(), InvalidId> {
     );
     let rows = review_flows(&old, &new, Origin::ConfirmedSame);
     assert!(
-        matches!(rows.as_deref(), Ok([FlowReview::Matched(a),FlowReview::Matched(b),FlowReview::Matched(c)])
+        matches!(rows.as_ref().map(|report| report.rows()), Ok([FlowReview::Matched(a),FlowReview::Matched(b),FlowReview::Matched(c)])
         if !a.condition_changed() && a.effective_language_changed() && !a.explicit_language_changed()
         && !b.effective_language_changed() && !c.effective_language_changed() && c.explicit_language_changed())
     );
@@ -175,7 +179,7 @@ fn isolate_branch_changes() -> Result<(), InvalidId> {
     );
     let rows = review_flows(&old, &new, Origin::ConfirmedSame);
     assert!(
-        matches!(rows.as_deref(), Ok([FlowReview::Matched(pair)]) if !pair.condition_changed()
+        matches!(rows.as_ref().map(|report| report.rows()), Ok([FlowReview::Matched(pair)]) if !pair.condition_changed()
         && pair.branch_change().is_some_and(|change| change.default_changed() && change.outgoing_order_changed() && !change.document_order_changed()))
     );
     Ok(())
