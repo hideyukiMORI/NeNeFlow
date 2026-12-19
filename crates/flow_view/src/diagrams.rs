@@ -1,0 +1,124 @@
+use alloc::{string::String, vec::Vec};
+use flow_domain::Process;
+
+pub struct Diagrams {
+    pub(crate) sides: [Vec<crate::glyph::Glyph>; 2],
+    pub(crate) bounds: [f64; 4],
+    pub(crate) limited: bool,
+    pub(crate) summary: [String; 5],
+}
+
+impl Diagrams {
+    pub fn project(old: &Process, new: &Process, counts: [usize; 3]) -> Self {
+        let a = old.limits();
+        let b = new.limits();
+        let [conditions, layout, pending] = counts;
+        let summary = [
+            alloc::format!("条件 {conditions}　配置 {layout}"),
+            alloc::format!("対応保留　{pending}"),
+            alloc::format!(
+                "対象外　{} / {}",
+                a.unsupported_model() + a.unsupported_diagram(),
+                b.unsupported_model() + b.unsupported_diagram()
+            ),
+            alloc::format!("拡張　{} / {}", a.extensions(), b.extensions()),
+            alloc::format!(
+                "未評価式　{} / {}",
+                a.unevaluated_conditions(),
+                b.unevaluated_conditions()
+            ),
+        ];
+        let mut out = Self {
+            sides: [Vec::new(), Vec::new()],
+            bounds: [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ],
+            limited: false,
+            summary,
+        };
+        for (index, process) in [old, new].into_iter().enumerate() {
+            if !out.collect(index, process) {
+                out.sides = [Vec::new(), Vec::new()];
+                out.limited = true;
+                break;
+            }
+        }
+        out
+    }
+
+    fn collect(&mut self, index: usize, process: &Process) -> bool {
+        use crate::glyph::Glyph;
+        let mut budget = 4000;
+        for edge in process.flows().iter().filter_map(|f| f.layout()) {
+            if edge.points().len() > budget {
+                return false;
+            }
+            budget -= edge.points().len();
+            let mut points = Vec::new();
+            for p in edge.points() {
+                let point = [p.x(), p.y()];
+                if !self.include(point) {
+                    return false;
+                }
+                points.push(point);
+            }
+            self.sides[index].push(Glyph::Route(points));
+        }
+        for node in process.nodes() {
+            if let Some(area) = node.bounds() {
+                if budget == 0 {
+                    return false;
+                }
+                budget -= 1;
+                let a = [area.origin().x(), area.origin().y()];
+                let b = [a[0] + area.width(), a[1] + area.height()];
+                if !self.include(a) || !self.include(b) || b[0] <= a[0] || b[1] <= a[1] {
+                    return false;
+                }
+                let name = node
+                    .name()
+                    .unwrap_or(node.id().as_str())
+                    .chars()
+                    .take(96)
+                    .collect::<String>();
+                self.sides[index].push(Glyph::Node(node.kind(), a, b, name));
+            }
+        }
+        true
+    }
+
+    fn include(&mut self, [x, y]: [f64; 2]) -> bool {
+        if x.abs() > 1e100 || y.abs() > 1e100 {
+            return false;
+        }
+        let [a, b, c, d] = self.bounds;
+        self.bounds = [a.min(x), b.min(y), c.max(x), d.max(y)];
+        true
+    }
+
+    pub(crate) fn has_content(&self) -> bool {
+        self.limited || self.sides.iter().any(|side| !side.is_empty())
+    }
+}
+
+#[test]
+fn empty_and_unsupported_coordinates_never_create_shapes() {
+    let empty = Process::new(None, None, Vec::new());
+    let mut view = Diagrams::project(&empty, &empty, [0; 3]);
+    assert!(!view.has_content());
+    assert!(!view.include([1e110, 2.]));
+    assert!(view.sides.iter().all(Vec::is_empty));
+}
+
+#[test]
+fn shared_extent_keeps_both_origins() {
+    let empty = Process::new(None, None, Vec::new());
+    let mut view = Diagrams::project(&empty, &empty, [0; 3]);
+    assert!(view.include([-30., 20.]));
+    assert!(view.include([100., 50.]));
+    assert!(view.include([0., -10.]));
+    assert_eq!(view.bounds, [-30., -10., 100., 50.]);
+}

@@ -4,19 +4,24 @@
 extern crate alloc;
 mod action;
 mod controls;
+mod diagrams;
+mod glyph;
+mod presentation;
+pub use diagrams::Diagrams;
+pub use presentation::Presentation;
 mod desktop;
 mod intent;
 mod layout_visibility;
 mod painter;
 mod select;
 mod surface;
-use alloc::{rc::Rc, string::String};
+use alloc::rc::Rc;
 use desktop::Desktop;
 pub use intent::Intent;
 pub use layout_visibility::LayoutVisibility;
 use winsafe::{self as w, co, gui, prelude::*};
 
-pub fn run(dispatch: impl Fn(Intent) -> Option<String> + 'static) -> w::AnyResult<()> {
+pub fn run(dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static) -> w::AnyResult<()> {
     let _apartment = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED)?;
     let window = gui::WindowMain::new(gui::WindowMainOpts {
         title: "NeNe Flow   |   BPMN 変更レビュー",
@@ -25,7 +30,7 @@ pub fn run(dispatch: impl Fn(Intent) -> Option<String> + 'static) -> w::AnyResul
         ..Default::default()
     });
     window.on().wm_get_min_max_info(|event| {
-        let (width, height) = gui::dpi(700, 480);
+        let (width, height) = gui::dpi(700, 590);
         let min = &mut event.info.ptMinTrackSize;
         min.x = min.x.max(width);
         min.y = min.y.max(height);

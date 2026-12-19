@@ -36,3 +36,4 @@ ADR は「なぜそう決めたか」「何を却下したか」を書く。
 | [0018](0018-native-review.md) | Windows 試用画面を flow_view に置く | 受理 |
 | [0019](0019-layout-filter.md) | 同じ比較の変更表から配置を除外できるようにする | 受理 |
 | [0020](0020-native-drawing.md) | 画面内の部品を Direct2D と DirectWrite で描く | 受理 |
+| [0021](0021-synced-diagrams.md) | 実座標を共通縮尺で表示する | 受理 |

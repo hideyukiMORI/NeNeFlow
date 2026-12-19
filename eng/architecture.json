@@ -15,6 +15,7 @@
     "xml"
   ],
   "flow_view": [
+    "flow_domain",
     "mltg",
     "winsafe"
   ],

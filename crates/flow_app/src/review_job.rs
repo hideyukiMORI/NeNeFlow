@@ -32,6 +32,6 @@ impl ReviewJob {
         drop(inputs);
         let report = review_flows(request, pair.old_process(), pair.new_process(), self.origin)
             .map_err(ReviewFailure::Compare)?;
-        ReportText::render(request, &report)
+        ReportText::render(request, &report, &pair)
     }
 }

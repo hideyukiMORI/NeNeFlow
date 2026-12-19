@@ -1,5 +1,5 @@
 use crate::{Intent, action::Action, controls::Controls, select::select, surface::Surface};
-use alloc::{boxed::Box, rc::Rc, string::String};
+use alloc::{boxed::Box, rc::Rc};
 use core::cell::RefCell;
 use winsafe::{self as w, gui, prelude::*};
 
@@ -7,13 +7,13 @@ pub(super) struct Desktop {
     window: gui::WindowMain,
     state: RefCell<Controls>,
     surface: RefCell<Option<Surface>>,
-    dispatch: Box<dyn Fn(Intent) -> Option<String>>,
+    dispatch: Box<dyn Fn(Intent) -> Option<crate::Presentation>>,
 }
 
 impl Desktop {
     pub(super) fn new(
         window: gui::WindowMain,
-        dispatch: impl Fn(Intent) -> Option<String> + 'static,
+        dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static,
     ) -> Self {
         Self {
             window,
@@ -44,7 +44,7 @@ impl Desktop {
         events.wm_timer(1, move || {
             let mode = ui.state.borrow().visibility();
             if let Some(text) = (ui.dispatch)(Intent::Poll(mode)) {
-                ui.state.borrow_mut().show(&text);
+                ui.state.borrow_mut().present(text);
                 ui.redraw()?;
             }
             Ok(())
@@ -107,7 +107,7 @@ impl Desktop {
             };
             let intent = self.state.borrow_mut().activate(action, path);
             if let Some(message) = intent.and_then(&self.dispatch) {
-                self.state.borrow_mut().show(&message);
+                self.state.borrow_mut().present(message);
             }
         }
         self.redraw()

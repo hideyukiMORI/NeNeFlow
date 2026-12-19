@@ -1,0 +1,129 @@
+use super::{Painter, rect};
+use crate::{diagrams::Diagrams, glyph::Glyph};
+use flow_domain::NodeKind;
+use mltg::{DrawCommand, Rect, Result};
+
+impl Painter {
+    pub(super) fn diagrams(
+        &mut self,
+        cmd: &DrawCommand,
+        data: &Diagrams,
+        area: [i32; 2],
+    ) -> Result<()> {
+        let [w, h] = area;
+        if data.limited {
+            return self.text(
+                cmd,
+                (24, 210),
+                ("図の表示上限を超えたため変更表のみ表示します", |p| &p.muted),
+            );
+        }
+        let [x, y, r, b] = data.bounds;
+        let scale = ((w / 2 - 72) as f64 / (r - x).max(1.)).min((h - 66) as f64 / (b - y).max(1.));
+        for (i, side) in data.sides.iter().enumerate() {
+            let start = i as i32 * w / 2;
+            let center = (start + w / 4, 184 + h / 2 + 12);
+            let map = |[a, d]: [f64; 2]| {
+                (
+                    (center.0 as f64 + (a - (x + r) * 0.5) * scale) as f32,
+                    (center.1 as f64 + (d - (y + b) * 0.5) * scale) as f32,
+                )
+            };
+            let bounds = rect([start + 2, 184, w / 2 - 4, h - 2]);
+            cmd.fill(&bounds, &self.paper);
+            cmd.push_clip(bounds);
+            if i == 0 {
+                self.text(cmd, (start + 24, 192), ("旧版", |p| &p.accent))?;
+            } else {
+                self.text(cmd, (start + 24, 192), ("新版", |p| &p.mint))?;
+            }
+            if side.is_empty() {
+                self.text(cmd, (center.0 - 38, center.1), ("図形なし", |p| &p.muted))?;
+            }
+            for glyph in side {
+                match glyph {
+                    Glyph::Route(points) => {
+                        let brush = if i == 0 { &self.accent } else { &self.mint };
+                        for pair in points.windows(2) {
+                            cmd.stroke(&mltg::line(map(pair[0]), map(pair[1])), brush, 2., None);
+                        }
+                        for point in points.iter().skip(1).take(points.len().saturating_sub(2)) {
+                            let (a, d) = map(*point);
+                            cmd.fill(&Rect::new((a - 2.5, d - 2.5), (5_f32, 5_f32)), brush);
+                        }
+                        if let [.., from, to] = points.as_slice() {
+                            arrow(cmd, brush, map(*from), map(*to));
+                        }
+                    }
+                    Glyph::Node(kind, a, b, name) => {
+                        self.node(cmd, (map(*a), map(*b)), (*kind, name))?
+                    }
+                }
+            }
+            cmd.pop_clip();
+        }
+        cmd.fill(&rect([w / 2 - 1, 184, 2, h]), &self.panel);
+        Ok(())
+    }
+
+    fn node(
+        &mut self,
+        cmd: &DrawCommand,
+        ((x, y), (r, b)): ((f32, f32), (f32, f32)),
+        (kind, name): (NodeKind, &str),
+    ) -> Result<()> {
+        let area = Rect::from_points((x, y), (r, b));
+        let w = r - x;
+        let h = b - y;
+        let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
+        match kind {
+            NodeKind::Task => {
+                let shape = mltg::rounded_rect(area, (6_f32, 6_f32));
+                cmd.fill(&shape, &self.panel);
+                cmd.stroke(&shape, &self.muted, 1.5, None);
+                if h >= 18. && w >= 18. {
+                    cmd.push_clip(area);
+                    self.text(cmd, (x as i32 + 6, cy as i32 - 10), (name, |p| &p.ink))?;
+                    cmd.pop_clip();
+                }
+            }
+            NodeKind::Start | NodeKind::End => {
+                let stroke = if kind == NodeKind::End { 3. } else { 1.5 };
+                cmd.stroke(
+                    &mltg::rounded_rect(area, (w / 2., h / 2.)),
+                    &self.muted,
+                    stroke,
+                    None,
+                );
+            }
+            NodeKind::Exclusive => {
+                let d = w.min(h) * 0.14;
+                for (a, b) in [
+                    ((cx, y), (r, cy)),
+                    ((r, cy), (cx, b)),
+                    ((cx, b), (x, cy)),
+                    ((x, cy), (cx, y)),
+                    ((cx - d, cy - d), (cx + d, cy + d)),
+                    ((cx - d, cy + d), (cx + d, cy - d)),
+                ] {
+                    cmd.stroke(&mltg::line(a, b), &self.muted, 1.6, None);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn arrow(cmd: &DrawCommand, brush: &mltg::Brush, (a, b): (f32, f32), (x, y): (f32, f32)) {
+    let dx = x - a;
+    let dy = y - b;
+    let unit = dx.abs().max(dy.abs());
+    if unit < 2. {
+        return;
+    }
+    let k = 8_f32.min(unit * 0.6) / unit;
+    for side in [-0.5, 0.5] {
+        let tip = (x - k * (dx + side * dy), y - k * (dy - side * dx));
+        cmd.stroke(&mltg::line(tip, (x, y)), brush, 2., None);
+    }
+}

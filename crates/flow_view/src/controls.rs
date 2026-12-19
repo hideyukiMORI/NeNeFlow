@@ -6,6 +6,7 @@ use alloc::{
 use winsafe::co;
 
 pub(super) struct Controls {
+    pub(super) diagrams: Option<alloc::sync::Arc<crate::Diagrams>>,
     pub(super) old: String,
     pub(super) new: String,
     pub(super) focus: Action,
@@ -22,6 +23,7 @@ pub(super) struct Controls {
 impl Controls {
     pub(super) fn initial() -> Self {
         Self {
+            diagrams: None,
             old: String::new(),
             new: String::new(),
             focus: Action::Old,
@@ -44,14 +46,39 @@ impl Controls {
         }
     }
 
+    pub(super) fn present(&mut self, message: crate::Presentation) {
+        match message {
+            crate::Presentation::Message(text) => self.show(&text),
+            crate::Presentation::Review(text, diagrams) => {
+                self.show(&text);
+                if let Some(section) = self.lines.iter().position(String::is_empty) {
+                    self.lines.rotate_left(section + 1);
+                }
+                self.diagrams = Some(diagrams);
+            }
+        }
+    }
+
+    pub(super) fn diagram_height(&self) -> i32 {
+        match &self.diagrams {
+            None => 0,
+            Some(data) if !data.has_content() => 0,
+            Some(data) if data.limited => 64,
+            Some(_) => ((self.height - 228) / 2)
+                .clamp(80, 380)
+                .min((self.height - 396).max(0)),
+        }
+    }
+
     pub(super) fn show(&mut self, text: &str) {
+        self.diagrams = None;
         self.lines = text.lines().map(ToString::to_string).collect();
         self.top = 0;
         self.left = 0;
     }
 
     pub(super) fn scroll(&mut self, delta: isize) {
-        let page = ((self.height - 252) / 26).max(1) as usize;
+        let page = ((self.height - self.diagram_height() - 252) / 26).max(1) as usize;
         self.top = self
             .top
             .saturating_add_signed(delta)

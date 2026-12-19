@@ -5,7 +5,7 @@ use core::cell::RefCell;
 use flow_app::{ReviewFailure, ReviewWorker};
 use flow_review::{Origin, ReviewSnapshot};
 use flow_storage::{OpenFailure, PairFailure, ReadFailure, XmlFailure};
-use flow_view::{Intent, LayoutVisibility};
+use flow_view::{Intent, LayoutVisibility, Presentation};
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
     flow_view::run(move |intent| dispatch(&mut worker.borrow_mut(), intent))
 }
 
-fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<String> {
+fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<Presentation> {
     let running = matches!(worker.snapshot(), ReviewSnapshot::Running(_));
     match intent {
         Intent::Compare { old, new } => {
@@ -26,7 +26,7 @@ fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<String> {
         }
         Intent::Cancel => {
             worker.cancel();
-            running.then(|| "比較を中止しました。".into())
+            running.then(|| Presentation::Message("比較を中止しました。".into()))
         }
         Intent::Clear => {
             worker.clear();
@@ -44,18 +44,14 @@ fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<String> {
 fn display(
     state: &ReviewSnapshot<flow_app::ReportText, ReviewFailure>,
     mode: LayoutVisibility,
-) -> String {
-    match state {
+) -> Presentation {
+    Presentation::Message(match state {
         ReviewSnapshot::Empty => String::new(),
         ReviewSnapshot::Running(_) => "比較しています…".into(),
         ReviewSnapshot::Cancelled => "比較を中止しました。".into(),
-        ReviewSnapshot::Complete(Ok(text)) => match mode {
-            LayoutVisibility::Visible => text.full(),
-            LayoutVisibility::Hidden => text.without_layout(),
-        }
-        .into(),
+        ReviewSnapshot::Complete(Ok(text)) => return text.presentation(mode),
         ReviewSnapshot::Complete(Err(error)) => diagnose(error),
-    }
+    })
 }
 
 fn diagnose(error: &ReviewFailure) -> String {
