@@ -222,3 +222,46 @@ fn change_kinds_share_order_and_counts() -> Result<(), InvalidId> {
     );
     Ok(())
 }
+
+#[test]
+fn japanese_report_preserves_input_boundaries() -> Result<(), InvalidId> {
+    use alloc::string::ToString;
+    let id = ElementId::parse("p")?;
+    let old = Process::new(
+        Some(id.clone()),
+        None,
+        vec![
+            route("a", "one", None, None)?,
+            route("b", "two", None, None)?,
+        ],
+    );
+    let new = Process::new(
+        Some(id),
+        None,
+        vec![
+            route("a", "one", Some(""), None)?,
+            route("c", "two", Some("行\n次"), None)?,
+        ],
+    );
+    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(rows.is_ok_and(|report| {
+        let text = report.to_string();
+        text.contains("旧版　ID \"a\"　条件なし")
+            && text.contains("新版　ID \"a\"　\"\"")
+            && text.contains("旧版だけに ID \"b\"")
+            && text.contains("新版だけに ID \"c\"")
+            && text.contains("対応確認待ち 2件")
+            && text == report.to_string()
+    }));
+    let changed = Process::new(
+        Some(ElementId::parse("p")?),
+        None,
+        vec![route("a", "one", Some("日本語\n\"次\""), None)?],
+    );
+    assert!(
+        review_flows(&changed, &old, Origin::ConfirmedSame).is_ok_and(|report| report
+            .to_string()
+            .contains(r#"旧版　ID "a"　"日本語\n\"次\"""#))
+    );
+    Ok(())
+}

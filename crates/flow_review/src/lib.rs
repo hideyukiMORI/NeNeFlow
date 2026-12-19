@@ -10,6 +10,7 @@ pub use change_kind::ChangeKind;
 mod branch_change;
 pub use branch_change::BranchChange;
 mod flow_review;
+mod japanese_report;
 mod matched_flow;
 mod origin;
 mod review_flows;
