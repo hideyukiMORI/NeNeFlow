@@ -154,7 +154,7 @@ active は記載範囲のみ。字句検査はコメントも見る。属性の�
 | CNF-007 | planned | 未実装 |
 | CNF-008 | planned | 未実装 |
 | CNF-009 | active | eng/conformance.py 字句検査と lib.rs 宣言。storage と app の許可行は ADR 0003 / 0017 参照 |
-| CNF-010 | active | eng/conformance.py Cargo metadata と許可表、実行入口と UI 機能の固定 |
+| CNF-010 | active | eng/conformance.py Cargo metadata と許可表、実行入口と UI 機能、eng/registry.json の取得版の固定 |
 | GIT-001 | planned | ローカルフックのみ。CI に未接続 |
 | GIT-002 | planned | ローカルフックのみ。CI に未接続 |
 | GIT-003 | planned | ローカルフックのみ。CI に未接続 |

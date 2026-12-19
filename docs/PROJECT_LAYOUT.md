@@ -49,7 +49,7 @@ flow_win32 / flow_storage
     -> flow_review, flow_domain
 
 flow_view
-    -> winsafe（標準コントロールとファイル選択）
+    -> winsafe（窓と入力）、mltg（Direct2D と DirectWrite）
 
 flow_app
     -> すべて（明示的な合成のためだけに）

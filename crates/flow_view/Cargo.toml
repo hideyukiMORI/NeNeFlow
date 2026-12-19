@@ -10,3 +10,4 @@ workspace = true
 
 [dependencies]
 winsafe = { version = "=0.0.29", features = ["gui", "shell"] }
+mltg = "=0.22.1"

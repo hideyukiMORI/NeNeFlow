@@ -1,0 +1,229 @@
+use crate::{action::Action, controls::Controls};
+use alloc::{collections::BTreeMap, format, string::String};
+use mltg::{
+    Brush, DrawCommand, Factory, Font, Rect, Result, TextAlignment, TextFormat, TextLayout,
+};
+
+pub(super) struct Painter {
+    factory: Factory,
+    font: TextFormat,
+    cache: BTreeMap<String, TextLayout>,
+    paper: Brush,
+    panel: Brush,
+    band: Brush,
+    focus: Brush,
+    ink: Brush,
+    muted: Brush,
+    accent: Brush,
+    mint: Brush,
+}
+
+impl Painter {
+    pub(super) fn new(factory: Factory) -> Result<Self> {
+        Ok(Self {
+            font: factory.create_text_format(
+                Font::System("Yu Gothic UI"),
+                15_f32,
+                None,
+                Some("ja-JP"),
+            )?,
+            paper: factory.create_solid_color_brush((0.1, 0.06, 0.1, 1.))?,
+            panel: factory.create_solid_color_brush((0.16, 0.10, 0.16, 1.))?,
+            band: factory.create_solid_color_brush((0.19, 0.04, 0.14, 1.))?,
+            focus: factory.create_solid_color_brush((0.32, 0.17, 0.21, 1.))?,
+            ink: factory.create_solid_color_brush((0.97, 0.95, 0.96, 1.))?,
+            muted: factory.create_solid_color_brush((0.81, 0.74, 0.81, 1.))?,
+            accent: factory.create_solid_color_brush((1., 0.68, 0.45, 1.))?,
+            mint: factory.create_solid_color_brush((0.51, 0.89, 0.79, 1.))?,
+            cache: BTreeMap::new(),
+            factory,
+        })
+    }
+
+    fn text(
+        &mut self,
+        cmd: &DrawCommand,
+        at: (i32, i32),
+        label: (&str, fn(&Self) -> &Brush),
+    ) -> Result<()> {
+        let (s, color) = label;
+        if s.is_empty() {
+            return Ok(());
+        }
+        if self.cache.len() > 320 {
+            self.cache.clear()
+        }
+        if !self.cache.contains_key(s) {
+            let layout =
+                self.factory
+                    .create_text_layout(s, &self.font, TextAlignment::Leading, None)?;
+            self.cache.insert(s.into(), layout);
+        }
+        if let Some(layout) = self.cache.get(s) {
+            cmd.fill(&layout.position((at.0 as f32, at.1 as f32)), color(self));
+        }
+        Ok(())
+    }
+
+    pub(super) fn draw(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
+        let w = state.width;
+        let h = state.height;
+        cmd.clear((0.1, 0.06, 0.1, 1.));
+        cmd.fill(&rect([0, 0, w, 48]), &self.band);
+        cmd.fill(&rect([0, 48, w, 136]), &self.panel);
+        cmd.fill(&rect([0, 184, 194, h - 184]), &self.panel);
+        cmd.fill(&rect([0, h - 34, w, 34]), &self.band);
+        for (a, b) in [
+            ((20., 34.), (20., 14.)),
+            ((20., 14.), (26., 14.)),
+            ((26., 14.), (36., 34.)),
+            ((36., 34.), (42., 34.)),
+            ((42., 34.), (42., 14.)),
+            ((20., 24.), (26., 24.)),
+            ((36., 24.), (42., 24.)),
+        ] {
+            cmd.stroke(&mltg::line(a, b), &self.accent, 2.5, None);
+        }
+        self.text(cmd, (54, 13), ("NeNe Flow", |p| &p.accent))?;
+        self.text(cmd, (146, 13), ("BPMN 変更レビュー", |p| &p.ink))?;
+        self.text(cmd, (w - 114, 13), ("読取専用", |p| &p.mint))?;
+        self.text(cmd, (26, 201), ("変更表", |p| &p.ink))?;
+        if h >= 510 {
+            self.text(cmd, (26, 304), ("操作", |p| &p.muted))?;
+            for (i, s) in [
+                "Tab　移動",
+                "Enter　決定",
+                "Esc　中止",
+                "← →　横移動",
+                "Home　先頭",
+            ]
+            .iter()
+            .enumerate()
+            {
+                self.text(cmd, (26, 334 + 26 * i as i32), (s, |p| &p.muted))?;
+            }
+        }
+        for action in Action::ALL {
+            self.button(cmd, state, action)?;
+        }
+        self.report(cmd, state)?;
+        self.text(
+            cmd,
+            (22, h - 28),
+            ("ローカル比較　　条件式は実行しません", |p| &p.muted),
+        )?;
+        let pos = format!("{} / {} 行", state.top + 1, state.lines.len());
+        self.text(cmd, (w - 164, h - 28), (&pos, |p| &p.ink))
+    }
+
+    fn report(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
+        let count = ((state.height - 252) / 26).max(1) as usize;
+        cmd.push_clip(rect([210, 194, state.width - 278, state.height - 232]));
+        for (i, line) in state.lines.iter().skip(state.top).take(count).enumerate() {
+            let fragment: String = line
+                .chars()
+                .skip(state.left)
+                .take(state.width as usize / 4)
+                .collect();
+            let y = 202 + 26 * i as i32;
+            if line.starts_with("   旧版") {
+                self.text(cmd, (218, y), (&fragment, |p| &p.accent))?;
+            } else if line.starts_with("   新版") {
+                self.text(cmd, (218, y), (&fragment, |p| &p.mint))?;
+            } else if state.top + i == 0 {
+                self.text(cmd, (218, y), (&fragment, |p| &p.accent))?;
+            } else {
+                self.text(cmd, (218, y), (&fragment, |p| &p.ink))?;
+            }
+        }
+        cmd.pop_clip();
+        Ok(())
+    }
+
+    fn checkbox(&self, cmd: &DrawCommand, state: &Controls, action: Action) {
+        let [start, top, _, height] = action.bounds(state.width, state.height);
+        let (x, y) = (start + 12, top + height / 2 - 7);
+        let checked = if action == Action::Origin {
+            state.confirmed
+        } else {
+            state.hidden
+        };
+        cmd.stroke(
+            &mltg::rounded_rect(rect([x, y, 15, 15]), (3_f32, 3_f32)),
+            &self.accent,
+            1.5,
+            None,
+        );
+        if checked {
+            let at = |a: i32, b: i32| ((x + a) as f32, (y + b) as f32);
+            cmd.stroke(&mltg::line(at(3, 7), at(6, 11)), &self.accent, 2., None);
+            cmd.stroke(&mltg::line(at(6, 11), at(12, 4)), &self.accent, 2., None);
+        }
+    }
+
+    fn button(&mut self, cmd: &DrawCommand, state: &Controls, action: Action) -> Result<()> {
+        let area = action.bounds(state.width, state.height);
+        let [x, y, _, h] = area;
+        let label = match action {
+            Action::Old => path_label("旧版", &state.old),
+            Action::New => path_label("新版", &state.new),
+            Action::Swap => "⇄".into(),
+            Action::Origin => "同じ由来の版です".into(),
+            Action::Filter => "配置を隠す".into(),
+            Action::Compare => "比較する".into(),
+            Action::Cancel => "中止".into(),
+            Action::Up => "↑".into(),
+            Action::Down => "↓".into(),
+        };
+        let r = rect(area);
+        let rounded = mltg::rounded_rect(r, (5_f32, 5_f32));
+        let primary = action == Action::Compare;
+        cmd.fill(
+            &rounded,
+            if primary {
+                &self.accent
+            } else if action == state.focus || state.hover == Some(action) {
+                &self.focus
+            } else {
+                &self.paper
+            },
+        );
+        if action == state.focus {
+            cmd.stroke(&rounded, &self.ink, 2., None);
+        }
+        cmd.push_clip(r);
+        let offset = if matches!(action, Action::Origin | Action::Filter) {
+            self.checkbox(cmd, state, action);
+            38
+        } else {
+            11
+        };
+        let at = (x + offset, y + h / 2 - 11);
+        if primary {
+            self.text(cmd, at, (&label, |p| &p.paper))?
+        } else if action == Action::New {
+            self.text(cmd, at, (&label, |p| &p.mint))?
+        } else if action == Action::Old {
+            self.text(cmd, at, (&label, |p| &p.accent))?
+        } else {
+            self.text(cmd, at, (&label, |p| &p.ink))?
+        }
+        cmd.pop_clip();
+        Ok(())
+    }
+}
+
+fn rect([x, y, w, h]: [i32; 4]) -> Rect<f32> {
+    Rect::new((x as f32, y as f32), (w as f32, h as f32))
+}
+
+fn path_label(side: &str, path: &str) -> String {
+    if path.is_empty() {
+        format!("＋　{side}を選択")
+    } else {
+        format!(
+            "{side}　{}",
+            path.rsplit(['/', '\\']).next().unwrap_or(path)
+        )
+    }
+}

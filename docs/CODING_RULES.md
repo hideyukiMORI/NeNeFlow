@@ -154,6 +154,7 @@ UI スレッドのみが描画資源を所有する。比較は世代付き結�
 
 | 依存 | 用途 | 根拠 |
 | --- | --- | --- |
+| mltg | Direct2D と DirectWrite | ADR 0020 |
 | winsafe | flow_view の Win32 UI | ADR 0018 |
 | xml | flow_storage の XML 逐次読取 | ADR 0004 |
 

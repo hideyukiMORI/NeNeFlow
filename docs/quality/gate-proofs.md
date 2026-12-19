@@ -32,3 +32,4 @@ Windows x64 で python -B -X utf8 eng/conformance.py を実行。flow_app のス
 同じ import の flow_review への混入、flow_app での時刻およびファイルの import を CNF-009 で拒否。反例計18件。
 cargo test --offline -p flow_app で実スレッドによる差替え、読取失敗、取消、結果上限の3件が成功。画面と応答時間は未測定。
 CNF-010 / ADR 0018。機能の追加と想定外の実行入口を eng/proofs.py で拒否する。
+CNF-010 / ADR 0020。推移依存の版違いも graph で拒否する。

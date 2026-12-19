@@ -35,3 +35,4 @@ ADR は「なぜそう決めたか」「何を却下したか」を書く。
 | [0017](0017-review-worker.md) | 合成ルートが比較処理の起動と回収を所有する | 受理 |
 | [0018](0018-native-review.md) | Windows 試用画面を flow_view に置く | 受理 |
 | [0019](0019-layout-filter.md) | 同じ比較の変更表から配置を除外できるようにする | 受理 |
+| [0020](0020-native-drawing.md) | 画面内の部品を Direct2D と DirectWrite で描く | 受理 |

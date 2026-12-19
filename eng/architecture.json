@@ -1,1 +1,165 @@
-{"flow_app": ["flow_review", "flow_storage", "flow_view"], "flow_domain": [], "flow_review": ["flow_domain"], "flow_storage": ["flow_domain", "flow_review", "xml"], "flow_view": ["winsafe"], "winsafe": [], "xml": []}
+{
+  "autocfg": [],
+  "flow_app": [
+    "flow_review",
+    "flow_storage",
+    "flow_view"
+  ],
+  "flow_domain": [],
+  "flow_review": [
+    "flow_domain"
+  ],
+  "flow_storage": [
+    "flow_domain",
+    "flow_review",
+    "xml"
+  ],
+  "flow_view": [
+    "mltg",
+    "winsafe"
+  ],
+  "gecl": [
+    "num",
+    "serde"
+  ],
+  "mltg": [
+    "anyhow",
+    "coinit",
+    "gecl",
+    "raw-window-handle",
+    "thiserror",
+    "tokio",
+    "windows",
+    "winit",
+    "witas"
+  ],
+  "num": [
+    "num-bigint",
+    "num-complex",
+    "num-integer",
+    "num-iter",
+    "num-rational",
+    "num-traits"
+  ],
+  "num-bigint": [
+    "arbitrary",
+    "num-integer",
+    "num-traits",
+    "quickcheck",
+    "rand",
+    "serde"
+  ],
+  "num-complex": [
+    "bytecheck",
+    "bytemuck",
+    "num-traits",
+    "rand",
+    "rkyv",
+    "serde"
+  ],
+  "num-integer": [
+    "num-traits"
+  ],
+  "num-iter": [
+    "num-integer",
+    "num-traits"
+  ],
+  "num-rational": [
+    "num-bigint",
+    "num-integer",
+    "num-traits",
+    "serde"
+  ],
+  "num-traits": [
+    "autocfg",
+    "libm"
+  ],
+  "proc-macro2": [
+    "flate2",
+    "quote",
+    "rayon",
+    "rustversion",
+    "tar",
+    "unicode-ident"
+  ],
+  "quote": [
+    "proc-macro2",
+    "rustversion",
+    "trybuild"
+  ],
+  "raw-window-handle": [],
+  "syn": [
+    "anyhow",
+    "automod",
+    "flate2",
+    "insta",
+    "proc-macro2",
+    "quote",
+    "rayon",
+    "ref-cast",
+    "reqwest",
+    "rustversion",
+    "syn-test-suite",
+    "tar",
+    "termcolor",
+    "unicode-ident",
+    "walkdir"
+  ],
+  "thiserror": [
+    "anyhow",
+    "ref-cast",
+    "rustversion",
+    "thiserror-impl",
+    "trybuild"
+  ],
+  "thiserror-impl": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "unicode-ident": [
+    "criterion",
+    "fst",
+    "rand",
+    "roaring",
+    "ucd-trie",
+    "unicode-xid"
+  ],
+  "windows": [
+    "windows-core",
+    "windows-implement",
+    "windows-interface",
+    "windows-targets"
+  ],
+  "windows-core": [
+    "windows-targets"
+  ],
+  "windows-implement": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "windows-interface": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "windows-targets": [
+    "windows_aarch64_gnullvm",
+    "windows_aarch64_msvc",
+    "windows_i686_gnu",
+    "windows_i686_msvc",
+    "windows_x86_64_gnu",
+    "windows_x86_64_gnullvm",
+    "windows_x86_64_msvc"
+  ],
+  "windows_aarch64_gnullvm": [],
+  "windows_aarch64_msvc": [],
+  "windows_i686_gnu": [],
+  "windows_i686_msvc": [],
+  "windows_x86_64_gnu": [],
+  "windows_x86_64_gnullvm": [],
+  "windows_x86_64_msvc": [],
+  "winsafe": [],
+  "xml": []
+}
