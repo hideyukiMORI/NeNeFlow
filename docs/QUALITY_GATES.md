@@ -153,12 +153,12 @@ active は記載範囲のみ。字句検査はコメントも見る。属性の�
 | CNF-006 | active | eng/conformance.py docs 直下の規範 ID と表の照合 |
 | CNF-007 | planned | 未実装 |
 | CNF-008 | planned | 未実装 |
-| CNF-009 | active | eng/conformance.py 字句検査と lib.rs 宣言 |
+| CNF-009 | active | eng/conformance.py 字句検査と lib.rs 宣言。storage の許可行は ADR 0003 参照 |
 | CNF-010 | active | eng/conformance.py Cargo metadata と許可表 |
-| GIT-001 | planned | ローカルフックのみ。リモート未設定 |
-| GIT-002 | planned | ローカルフックのみ。リモート未設定 |
-| GIT-003 | planned | ローカルフックのみ。リモート未設定 |
-| GIT-004 | planned | ローカルフックのみ。リモート未設定 |
+| GIT-001 | planned | ローカルフックのみ。CI に未接続 |
+| GIT-002 | planned | ローカルフックのみ。CI に未接続 |
+| GIT-003 | planned | ローカルフックのみ。CI に未接続 |
+| GIT-004 | planned | ローカルフックのみ。CI に未接続 |
 | QLT-001 | planned | ローカルのみ。CI 未実測 |
 | QLT-002 | planned | ローカルのみ。CI 未実測 |
 | QLT-003 | planned | ローカルのみ。CI 未実測 |
@@ -192,5 +192,5 @@ active は記載範囲のみ。字句検査はコメントも見る。属性の�
 ## 4. 実行順
 
 rustc 版、規約と反例、cargo fmt、Clippy、Release テスト。すべて eng/check.ps1 から実行。
-依存は初期の2 crate のみ、外部依存なし。カバレッジと Windows 境界は未導入。
-GitHub の公開・ruleset・必須チェックは未設定。CI 定義のみ。統合条件は COMMIT_CONVENTIONS.md に従う。
+依存は3 crate のみ、外部依存なし。カバレッジと Windows 境界は未導入。
+GitHub 公開済み。必須チェックの適用と実行結果は GitHub で確認する。統合条件は COMMIT_CONVENTIONS.md に従う。
