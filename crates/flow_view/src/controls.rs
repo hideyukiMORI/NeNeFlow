@@ -7,6 +7,7 @@ use winsafe::co;
 
 pub(super) struct Controls {
     pub(super) diagrams: Option<alloc::sync::Arc<crate::Diagrams>>,
+    pub(super) welcome: bool,
     pub(super) old: String,
     pub(super) new: String,
     pub(super) focus: Action,
@@ -24,13 +25,14 @@ impl Controls {
     pub(super) fn initial() -> Self {
         Self {
             diagrams: None,
+            welcome:true,
             old: String::new(),
             new: String::new(),
             focus: Action::Old,
             hover: None,
             confirmed: false,
             hidden: false,
-            lines: alloc::vec!["旧版と新版の BPMN ファイルを選択してください。".into()],
+            lines: alloc::vec!["旧版と新版の BPMN を選択するかドロップしてください。2件は受け取った順に仮指定し、入替できます。".into()],
             top: 0,
             left: 0,
             width: 0,
@@ -74,6 +76,7 @@ impl Controls {
     }
 
     pub(super) fn show(&mut self, text: &str) {
+        self.welcome = false;
         self.diagrams = None;
         self.lines = text.lines().map(ToString::to_string).collect();
         self.top = 0;
@@ -85,15 +88,23 @@ impl Controls {
         self.top = self.top.saturating_add_signed(delta).min(bar.last());
     }
 
+    pub(super) fn actions(&self) -> &'static [Action] {
+        if self.welcome {
+            &Action::ALL[..7]
+        } else {
+            &Action::ALL
+        }
+    }
+
     pub(super) fn key(&mut self, key: co::VK) -> Option<Action> {
         if key == co::VK::TAB {
             let step = if winsafe::GetKeyState(co::VK::SHIFT).0 {
-                Action::ALL.len() - 1
+                self.actions().len() - 1
             } else {
                 1
             };
-            if let Some(i) = Action::ALL.iter().position(|a| *a == self.focus) {
-                self.focus = Action::ALL[(i + step) % Action::ALL.len()];
+            if let Some(i) = self.actions().iter().position(|a| *a == self.focus) {
+                self.focus = self.actions()[(i + step) % self.actions().len()];
             }
         } else if key == co::VK::RETURN || key == co::VK::SPACE {
             return Some(self.focus);
@@ -132,6 +143,9 @@ impl Controls {
     }
 
     pub(super) fn activate(&mut self, action: Action, path: Option<String>) -> Option<Intent> {
+        if !self.actions().contains(&action) {
+            return None;
+        }
         self.focus = action;
         match action {
             Action::Old => self.old = path?,
@@ -160,6 +174,35 @@ impl Controls {
         }
         self.confirmed = false;
         self.show("新旧のファイルと由来を確認して「比較する」を押してください。");
+        Some(Intent::Clear)
+    }
+
+    pub(super) fn dropped(&mut self, paths: Vec<String>, side: Option<Action>) -> Option<Intent> {
+        match paths.as_slice() {
+            [old, new] => {
+                self.old = old.clone();
+                let intent = self.activate(Action::New, Some(new.clone()));
+                self.show("受け取った順に仮指定しました。旧版と新版を確認し、逆なら ⇄ で入れ替えてください。");
+                intent
+            }
+            [path] => {
+                let action = if side == Some(Action::Old) || side == Some(Action::New) {
+                    side?
+                } else if self.old.is_empty() {
+                    Action::Old
+                } else if self.new.is_empty() {
+                    Action::New
+                } else {
+                    return self.drop_error("差し替える側のファイル欄にドロップしてください。");
+                };
+                self.activate(action, Some(path.clone()))
+            }
+            [] | [_, _, _, ..] => self.drop_error("1 件または 2 件のファイルを指定してください。"),
+        }
+    }
+
+    fn drop_error(&mut self, text: &str) -> Option<Intent> {
+        self.show(text);
         Some(Intent::Clear)
     }
 
@@ -207,4 +250,21 @@ fn picker_cancel_preserves_confirmation_but_swap_invalidates_it() {
     assert!(!state.confirmed);
     assert_eq!(state.old, "b");
     assert_eq!(state.new, "a");
+}
+
+#[test]
+fn drop_assigns_in_order_without_submitting() {
+    let mut state = Controls::initial();
+    assert!(matches!(
+        state.dropped(alloc::vec!["a".into(), "b".into()], None),
+        Some(Intent::Clear)
+    ));
+    assert_eq!(state.old, "a");
+    assert_eq!(state.new, "b");
+    state.activate(Action::Origin, None);
+    state.dropped(alloc::vec!["c".into()], Some(Action::Old));
+    assert_eq!(state.old, "c");
+    assert!(!state.confirmed);
+    state.dropped(alloc::vec!["x".into(), "y".into(), "z".into()], None);
+    assert_eq!((state.old.as_str(), state.new.as_str()), ("c", "b"));
 }

@@ -5,6 +5,7 @@ use mltg::{
 };
 
 mod diagram;
+mod welcome;
 pub(super) struct Painter {
     factory: Factory,
     font: TextFormat,
@@ -86,12 +87,19 @@ impl Painter {
         cmd.fill(&rect([0, 0, w, 48]), &self.band);
         cmd.fill(&rect([0, 48, w, 136]), &self.panel);
         let dh = state.diagram_height();
-        cmd.fill(&rect([0, 184 + dh, 194, h - 184 - dh]), &self.panel);
+
         cmd.fill(&rect([0, h - 34, w, 34]), &self.band);
         self.logo(cmd);
         self.text(cmd, (54, 13), ("NeNe Flow", |p| &p.accent))?;
         self.text(cmd, (146, 13), ("BPMN 変更レビュー", |p| &p.ink))?;
         self.text(cmd, (w - 114, 13), ("読取専用", |p| &p.mint))?;
+        if state.welcome {
+            for &action in state.actions() {
+                self.button(cmd, state, action)?;
+            }
+            return self.welcome(cmd, state);
+        }
+        cmd.fill(&rect([0, 184 + dh, 194, h - 218 - dh]), &self.panel);
         self.text(cmd, (26, 201 + dh), ("変更表", |p| &p.ink))?;
         if let Some(data) = &state.diagrams {
             for (i, line) in data.summary.iter().enumerate() {
@@ -112,7 +120,7 @@ impl Painter {
                 self.text(cmd, (26, 334 + dh + 26 * i as i32), (s, |p| &p.muted))?;
             }
         }
-        for action in Action::ALL {
+        for &action in state.actions() {
             self.button(cmd, state, action)?;
         }
         if let Some(data) = &state.diagrams
@@ -207,7 +215,10 @@ impl Painter {
         };
         let r = rect(area);
         let rounded = mltg::rounded_rect(r, (5_f32, 5_f32));
-        let primary = action == Action::Compare;
+        let primary = action == Action::Compare
+            && state.confirmed
+            && !state.old.is_empty()
+            && !state.new.is_empty();
         cmd.fill(
             &rounded,
             if primary {

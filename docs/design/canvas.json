@@ -1,5 +1,6 @@
 {
   "artboards": [
+    {"file":"Empty.dc.html","x":1340,"y":0,"w":1060,"h":680,"title":"ファイル指定前"},
     {
       "file": "Review.dc.html",
       "x": 0,

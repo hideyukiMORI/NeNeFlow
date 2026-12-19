@@ -38,6 +38,7 @@ impl Desktop {
         let ui = self.clone();
         events.wm_create(move |_| {
             ui.install();
+            ui.window.hwnd().DragAcceptFiles(true);
             ui.window.hwnd().SetTimer(1, 100, None)?;
             Ok(0)
         });
@@ -68,6 +69,38 @@ impl Desktop {
         });
         self.bind_input();
         self.bind_scroll();
+        self.bind_drop();
+    }
+    fn bind_drop(self: &Rc<Self>) {
+        let events = self.window.on();
+        let ui = self.clone();
+        events.wm_drop_files(move |e| {
+            let paths = e
+                .hdrop
+                .DragQueryFile()?
+                .take(3)
+                .collect::<w::SysResult<alloc::vec::Vec<_>>>()?;
+            let (point, client) = e.hdrop.DragQueryPoint();
+            let scale = gui::dpi_x(100);
+            let mut state = ui.state.borrow_mut();
+            let side = client
+                .then(|| {
+                    Action::hit(
+                        state.width,
+                        state.height,
+                        point.x * 100 / scale,
+                        point.y * 100 / scale,
+                    )
+                })
+                .flatten();
+            let intent = state.dropped(paths, side);
+            drop(state);
+            if let Some(command) = intent {
+                (ui.dispatch)(command);
+            }
+            ui.changed.set(true);
+            ui.redraw()
+        });
     }
 
     fn install(&self) {

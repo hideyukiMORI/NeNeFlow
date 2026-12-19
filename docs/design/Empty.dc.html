@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>NeNe Flow　入力前の設計</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#190f19;color:#f7f2f6;font:15px Meiryo,sans-serif;min-width:740px}
+header,footer,section,nav{display:flex;align-items:center;gap:18px;padding:0 24px}
+header,footer{height:54px;background:#300a24}header b{font:600 20px "Segoe UI";color:#ffae74}small{color:#d4c3d4;font-size:13px}
+nav,section{background:#291a29}section{padding-top:22px;display:grid;grid-template-columns:1fr 44px 1fr}
+section div{border:1px dashed #9c748b;background:#21131f;border-radius:7px;padding:18px 22px;color:#ffaf75}
+section div:last-child{color:#85e4c9;border-color:#528e84}section span{text-align:center;color:#ecd3e4;font-size:23px}
+nav{padding-block:18px;color:#d7cad8}nav b{margin-left:auto;padding:8px 26px;border-radius:6px;background:#443443;color:#c9baca}
+main{min-height:390px;height:calc(100vh - 250px);display:grid;justify-items:center;align-content:center;position:relative}
+main:before{content:"";position:absolute;inset:12% 15%;background:radial-gradient(#85647e 1px,transparent 1px) center/20px 20px;mask-image:radial-gradient(ellipse,black,transparent 68%);opacity:.36}
+h1{font-size:25px;letter-spacing:.05em;margin:22px 0 8px}p{margin:5px 0;color:#d8c6d5}
+footer{height:38px;font-size:13px;color:#e3d4df}footer span,header small{margin-left:auto}
+</style>
+<header><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#ff924d" stroke-width="2.6"><path d="M3 24V5h7l8 18h7V4M3 14h6m10 0h6" stroke-linejoin="round"/></svg><b>NeNe Flow</b>　BPMN 変更レビュー<small>読取専用</small></header>
+<section><div>＋　旧版を選択</div><span>⇄</span><div>＋　新版を選択</div></section>
+<nav>□　同じ由来の版です　　　　□　配置を隠す<b>比較する</b>中止</nav>
+<main>
+<svg width="328" height="118" viewBox="0 0 328 118" fill="none" stroke-linejoin="round" stroke-width="2">
+<g stroke="#ffae74"><rect x="16" y="13" width="84" height="92" rx="9" fill="#39212c"/><path d="M31 33H62M31 41H48M32 64H48L61 84H84"/><circle cx="33" cy="64" r="5" fill="#39212c"/><rect x="70" y="77" width="15" height="14" rx="2" fill="#39212c"/></g>
+<g stroke="#85e4c9"><rect x="228" y="13" width="84" height="92" rx="9" fill="#1b3432"/><path d="M243 33H274M243 41H260M244 64H281V84H296"/><circle cx="245" cy="64" r="5" fill="#1b3432"/><rect x="282" y="77" width="15" height="14" rx="2" fill="#1b3432"/></g>
+<path d="M102 59H226" stroke="#92778e" stroke-dasharray="4 6"/><path d="M164 32L191 59L164 86L137 59Z" fill="#342333" stroke="#e0cde0"/><path d="M154 54H174L168 48M174 64H154L160 70" stroke="#f2dcef"/></svg>
+<h1>新旧の BPMN をここにドロップ</h1><p>上の欄をクリックしても選べます。 .bpmn / .xml</p>
+<small>2 件は受け取った順に旧版・新版へ仮指定。⇄ で入替できます。</small>
+</main>
+<footer>ファイルは変更しません。条件式は実行しません。<span>Tab　移動　　　Enter　選択</span></footer>
+</html>
