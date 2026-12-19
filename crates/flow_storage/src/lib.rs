@@ -1,6 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+extern crate alloc;
 extern crate std;
 
 mod input_pair;
