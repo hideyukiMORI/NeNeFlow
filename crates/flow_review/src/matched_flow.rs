@@ -32,12 +32,16 @@ impl<'a> MatchedFlow<'a> {
     }
 
     pub fn condition_changed(&self) -> bool {
-        includes_condition_change(&ChangeSet::compare(
+        includes_condition_change(&self.changes())
+    }
+
+    pub fn changes(&self) -> ChangeSet {
+        ChangeSet::compare(
             self.old.condition(),
             self.new.condition(),
-            &(),
-            &(),
-        ))
+            &self.old.layout(),
+            &self.new.layout(),
+        )
     }
 
     pub fn branch_change(&self) -> Option<crate::BranchChange> {

@@ -4,7 +4,13 @@
 extern crate alloc;
 mod branch_role;
 mod condition;
+mod edge_layout;
 mod element_id;
+mod layout_rejection;
+mod waypoint;
+pub use edge_layout::EdgeLayout;
+pub use layout_rejection::LayoutRejection;
+pub use waypoint::Waypoint;
 mod flow_source;
 pub use branch_role::BranchRole;
 pub use flow_source::FlowSource;

@@ -1,5 +1,7 @@
 mod connection;
+mod edge;
 mod gateway;
+use edge::Edge;
 use flow_domain::{ElementId, Process};
 use gateway::Gateway;
 mod element;
@@ -19,6 +21,8 @@ pub(super) struct ReferenceIndex {
     pending: Vec<Connection>,
     process: Option<usize>,
     seen: bool,
+    edge: Option<Edge>,
+    edges: BTreeMap<ElementId, Edge>,
     gateways: BTreeMap<ElementId, Gateway>,
     open_gateway: Option<ElementId>,
 }
@@ -34,6 +38,8 @@ impl ReferenceIndex {
             pending: Vec::new(),
             process: None,
             seen: false,
+            edge: None,
+            edges: BTreeMap::new(),
             gateways: BTreeMap::new(),
             open_gateway: None,
         }
@@ -45,6 +51,16 @@ impl ReferenceIndex {
         }
         if let Some(gateway) = self.active_gateway() {
             gateway.start(&tag)?;
+        }
+        if Edge::starts(&tag) {
+            if self.edge.is_some() {
+                return Err(XmlRejection::InvalidEdge);
+            }
+            self.edge = Some(Edge::read(&tag)?);
+            return Ok(());
+        }
+        if let Some(edge) = &mut self.edge {
+            edge.child(&tag)?;
         }
         if tag.name.namespace.as_deref() != Some(MODEL) {
             return Ok(());
@@ -139,6 +155,11 @@ impl ReferenceIndex {
         if depth == 3 {
             self.open_gateway = None;
         }
+        if let Some(edge) = self.edge.take_if(|edge| edge.depth == depth)
+            && self.edges.insert(edge.id.clone(), edge).is_some()
+        {
+            return Err(XmlRejection::DuplicateEdge);
+        }
         if self.flow_depth == Some(depth) {
             self.flow_depth = None;
         }
@@ -170,7 +191,14 @@ impl ReferenceIndex {
                 return Err(XmlFailure::at(XmlRejection::InvalidTarget, flow.position));
             }
             let gateway = self.gateways.get_mut(&flow.source);
-            flows.push(flow.into_flow(gateway)?);
+            let parsed = flow.into_flow(gateway)?;
+            flows.push(match self.edges.remove(parsed.id()) {
+                Some(edge) => parsed.with_layout(edge.layout()?),
+                None => parsed,
+            });
+        }
+        if let Some(edge) = self.edges.into_values().next() {
+            return Err(XmlFailure::at(XmlRejection::InvalidEdge, edge.position));
         }
         for gateway in self.gateways.into_values() {
             gateway.finish()?;

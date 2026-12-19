@@ -334,3 +334,58 @@ fn invalid_gateway_references() {
         );
     }
 }
+
+#[test]
+fn purchase_files_keep_both_changes() -> Result<(), crate::OpenFailure> {
+    use flow_domain::{ChangeSet, Condition};
+    use flow_review::{FlowReview, Origin, review_flows};
+    let pair = crate::InputPair::open(
+        "fixtures/purchase-old.bpmn".as_ref(),
+        "fixtures/purchase-new.bpmn".as_ref(),
+    )?;
+    let parsed = pair.parse_bpmn();
+    assert!(parsed.is_ok_and(|docs| {
+        let rows = review_flows(
+            docs.old_process(),
+            docs.new_process(),
+            Origin::ConfirmedSame,
+        );
+        matches!(rows.as_deref(),Ok([FlowReview::Matched(row)])
+            if row.changes() == ChangeSet::ConditionAndLayout && row.condition_changed()
+            && row.old_flow().condition() == Condition::Expression("amount >= 1000000")
+            && row.new_flow().condition() == Condition::Expression("amount >= 500000")
+            && row.new_flow().layout().is_some_and(|edge| edge.points().len() == 3))
+    }));
+    Ok(())
+}
+
+fn diagram(edge: &str) -> Result<flow_domain::Process, crate::XmlFailure> {
+    let input = [ROOT,r#"<process id="p"><task id="a"/><task id="b"/><sequenceFlow id="f" sourceRef="a" targetRef="b"/></process>
+        <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:i="http://www.omg.org/spec/DD/20100524/DI">
+        <d:BPMNPlane bpmnElement="p">"#,edge,"</d:BPMNPlane></d:BPMNDiagram>",END].concat();
+    parse(input.as_bytes())
+}
+
+#[test]
+fn missing_and_invalid_diagrams() -> Result<(), crate::XmlFailure> {
+    use flow_domain::ChangeSet;
+    use flow_review::{FlowReview, Origin, review_flows};
+    let edge = r#"<d:BPMNEdge bpmnElement="f"><i:waypoint x="-0" y="2.5"/><i:waypoint x="1" y="3"/></d:BPMNEdge>"#;
+    let old = diagram("")?;
+    let new = diagram(edge)?;
+    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(
+        matches!(rows.as_deref(),Ok([FlowReview::Matched(row)]) if row.changes() == ChangeSet::LayoutOnly && row.old_flow().layout().is_none())
+    );
+    assert_eq!(new, diagram(&edge.replace("-0", "0.0"))?);
+    for invalid in [
+        edge.repeat(2),
+        edge.replace("-0", "NaN"),
+        edge.replace("-0", "1e900"),
+        edge.replace("\"f\"", "\"missing\""),
+        edge.replace("i:waypoint", "d:waypoint"),
+    ] {
+        assert!(diagram(&invalid).is_err());
+    }
+    Ok(())
+}
