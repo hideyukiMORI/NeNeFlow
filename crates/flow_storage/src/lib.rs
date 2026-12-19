@@ -10,3 +10,12 @@ mod read_failure;
 pub use input_pair::InputPair;
 pub use open_failure::OpenFailure;
 pub use read_failure::ReadFailure;
+
+mod pair_failure;
+mod xml_boundary;
+mod xml_failure;
+mod xml_rejection;
+
+pub use pair_failure::PairFailure;
+pub use xml_failure::XmlFailure;
+pub use xml_rejection::XmlRejection;
