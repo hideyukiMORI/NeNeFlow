@@ -3,8 +3,8 @@ use alloc::vec::Vec;
 use flow_domain::{EdgeLayout, ElementId, Waypoint};
 use xml::common::TextPosition;
 
-const BPMNDI: &str = "http://www.omg.org/spec/BPMN/20100524/DI";
-const DI: &str = "http://www.omg.org/spec/DD/20100524/DI";
+pub(super) const BPMNDI: &str = "http://www.omg.org/spec/BPMN/20100524/DI";
+pub(super) const DI: &str = "http://www.omg.org/spec/DD/20100524/DI";
 
 pub(super) struct Edge {
     pub(super) id: ElementId,

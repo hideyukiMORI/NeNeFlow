@@ -21,6 +21,9 @@ pub(super) struct ReferenceIndex {
     pending: Vec<Connection>,
     process: Option<usize>,
     seen: bool,
+    model: usize,
+    extensions: usize,
+    diagram: usize,
     edge: Option<Edge>,
     edges: BTreeMap<ElementId, Edge>,
     gateways: BTreeMap<ElementId, Gateway>,
@@ -38,6 +41,9 @@ impl ReferenceIndex {
             pending: Vec::new(),
             process: None,
             seen: false,
+            model: 0,
+            extensions: 0,
+            diagram: 0,
             edge: None,
             edges: BTreeMap::new(),
             gateways: BTreeMap::new(),
@@ -45,7 +51,33 @@ impl ReferenceIndex {
         }
     }
 
+    fn count_unsupported(&mut self, name: &xml::name::OwnedName) {
+        match (name.namespace.as_deref(), name.local_name.as_str()) {
+            (
+                Some(MODEL),
+                "definitions"
+                | "process"
+                | "startEvent"
+                | "endEvent"
+                | "exclusiveGateway"
+                | "task"
+                | "sequenceFlow"
+                | "conditionExpression"
+                | "extensionElements",
+            ) => {}
+            (Some(MODEL), "outgoing") if self.open_gateway.is_some() => {}
+            (Some(MODEL), _) => self.model += 1,
+            (Some(edge::BPMNDI), "BPMNDiagram" | "BPMNPlane" | "BPMNEdge") => {}
+            (Some(edge::DI), "waypoint") if self.edge.is_some() => {}
+            (Some(edge::BPMNDI | edge::DI | "http://www.omg.org/spec/DD/20100524/DC"), _) => {
+                self.diagram += 1
+            }
+            _ => self.extensions += 1,
+        }
+    }
+
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
+        self.count_unsupported(tag.name);
         if self.condition_depth.is_some() {
             return Err(XmlRejection::NestedCondition);
         }
@@ -203,7 +235,13 @@ impl ReferenceIndex {
         for gateway in self.gateways.into_values() {
             gateway.finish()?;
         }
-        Ok(Process::new(self.process_id, self.default_language, flows))
+        Ok(
+            Process::new(self.process_id, self.default_language, flows).with_unsupported(
+                self.model,
+                self.extensions,
+                self.diagram,
+            ),
+        )
     }
 }
 

@@ -1,5 +1,6 @@
+use crate::ReviewReport;
 use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
-use alloc::{boxed::Box, collections::BTreeMap};
+use alloc::collections::BTreeMap;
 use flow_domain::Process;
 
 /// 順序フローの比較。ノード図形や未対応要素の一致を示さない。
@@ -7,7 +8,7 @@ pub fn review_flows<'a>(
     old: &'a Process,
     new: &'a Process,
     origin: Origin,
-) -> Result<Box<[FlowReview<'a>]>, ReviewRejection> {
+) -> Result<ReviewReport<'a>, ReviewRejection> {
     match origin {
         Origin::Unconfirmed => return Err(ReviewRejection::UnconfirmedOrigin),
         Origin::ConfirmedSame => {}
@@ -38,5 +39,9 @@ pub fn review_flows<'a>(
         };
         rows.insert(flow.id(), row);
     }
-    Ok(rows.into_values().collect())
+    Ok(ReviewReport::new(
+        rows.into_values().collect(),
+        old.limits(),
+        new.limits(),
+    ))
 }

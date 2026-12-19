@@ -350,7 +350,7 @@ fn purchase_files_keep_both_changes() -> Result<(), crate::OpenFailure> {
             docs.new_process(),
             Origin::ConfirmedSame,
         );
-        matches!(rows.as_deref(),Ok([FlowReview::Matched(row)])
+        matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row)])
             if row.changes() == ChangeSet::ConditionAndLayout && row.condition_changed()
             && row.old_flow().condition() == Condition::Expression("amount >= 1000000")
             && row.new_flow().condition() == Condition::Expression("amount >= 500000")
@@ -375,7 +375,7 @@ fn missing_and_invalid_diagrams() -> Result<(), crate::XmlFailure> {
     let new = diagram(edge)?;
     let rows = review_flows(&old, &new, Origin::ConfirmedSame);
     assert!(
-        matches!(rows.as_deref(),Ok([FlowReview::Matched(row)]) if row.changes() == ChangeSet::LayoutOnly && row.old_flow().layout().is_none())
+        matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row)]) if row.changes() == ChangeSet::LayoutOnly && row.old_flow().layout().is_none())
     );
     assert_eq!(new, diagram(&edge.replace("-0", "0.0"))?);
     for invalid in [
@@ -387,5 +387,20 @@ fn missing_and_invalid_diagrams() -> Result<(), crate::XmlFailure> {
     ] {
         assert!(diagram(&invalid).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn unknown_content_survives_an_empty_flow_list() -> Result<(), crate::XmlFailure> {
+    use flow_review::{Origin, review_flows};
+    let old = parse([ROOT, r#"<process id="p"/>"#, END].concat().as_bytes())?;
+    let new = parse([ROOT, r#"<process id="p"><extensionElements><x:data xmlns:x="urn:other"/></extensionElements><laneSet/></process>
+    <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"><d:BPMNPlane><d:BPMNShape/></d:BPMNPlane></d:BPMNDiagram>"#, END].concat().as_bytes())?;
+    let result = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(result.is_ok_and(|report| report.rows().is_empty()
+        && report.old_limits().extensions() == 0
+        && report.new_limits().extensions() == 1
+        && report.new_limits().unsupported_model() == 1
+        && report.new_limits().unsupported_diagram() == 1));
     Ok(())
 }

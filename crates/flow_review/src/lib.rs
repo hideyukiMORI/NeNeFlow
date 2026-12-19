@@ -9,6 +9,8 @@ mod flow_review;
 mod matched_flow;
 mod origin;
 mod review_flows;
+mod review_report;
+pub use review_report::ReviewReport;
 mod review_rejection;
 use flow_domain::ChangeSet;
 pub use flow_review::FlowReview;
