@@ -9,10 +9,12 @@ pub(super) enum Action {
     Filter,
     Up,
     Down,
+    Previous,
+    Next,
 }
 
 impl Action {
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 11] = [
         Self::Old,
         Self::New,
         Self::Swap,
@@ -22,6 +24,8 @@ impl Action {
         Self::Filter,
         Self::Up,
         Self::Down,
+        Self::Previous,
+        Self::Next,
     ];
 
     pub(super) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
@@ -34,6 +38,8 @@ impl Action {
             Self::Compare => [w - 208, 132, 100, 36],
             Self::Cancel => [w - 98, 132, 78, 36],
             Self::Filter => [294, 132, 152, 36],
+            Self::Previous => [312, 6, 62, 36],
+            Self::Next => [490, 6, 62, 36],
             Self::Up => [w - 58, h - 124, 36, 36],
             Self::Down => [w - 58, h - 82, 36, 36],
         }

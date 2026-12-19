@@ -8,6 +8,7 @@ use winsafe::co;
 pub(super) struct Controls {
     pub(super) diagrams: Option<alloc::sync::Arc<crate::Diagrams>>,
     pub(super) welcome: bool,
+    pub(super) selection: crate::selection::Selection,
     pub(super) old: String,
     pub(super) new: String,
     pub(super) focus: Action,
@@ -26,6 +27,7 @@ impl Controls {
         Self {
             diagrams: None,
             welcome:true,
+            selection:crate::selection::Selection::none(),
             old: String::new(),
             new: String::new(),
             focus: Action::Old,
@@ -59,6 +61,7 @@ impl Controls {
                     let boundary = self.lines.len() - section;
                     self.lines.insert(boundary, String::new());
                 }
+                self.selection = crate::selection::Selection::from_sections(&self.lines);
                 self.diagrams = Some(diagrams);
             }
         }
@@ -76,7 +79,11 @@ impl Controls {
     }
 
     pub(super) fn show(&mut self, text: &str) {
+        self.selection = crate::selection::Selection::none();
         self.welcome = false;
+        if matches!(self.focus, Action::Previous | Action::Next) {
+            self.focus = Action::Compare;
+        }
         self.diagrams = None;
         self.lines = text.lines().map(ToString::to_string).collect();
         self.top = 0;
@@ -91,12 +98,21 @@ impl Controls {
     pub(super) fn actions(&self) -> &'static [Action] {
         if self.welcome {
             &Action::ALL[..7]
+        } else if self.selection.count() == 0 {
+            &Action::ALL[..9]
         } else {
             &Action::ALL
         }
     }
 
     pub(super) fn key(&mut self, key: co::VK) -> Option<Action> {
+        if key == co::VK::F8 && self.selection.count() > 0 {
+            return Some(if winsafe::GetKeyState(co::VK::SHIFT).0 {
+                Action::Previous
+            } else {
+                Action::Next
+            });
+        }
         if key == co::VK::TAB {
             let step = if winsafe::GetKeyState(co::VK::SHIFT).0 {
                 self.actions().len() - 1
@@ -162,6 +178,13 @@ impl Controls {
             Action::Filter => {
                 self.hidden = !self.hidden;
                 return Some(Intent::Redisplay(self.visibility()));
+            }
+            Action::Previous | Action::Next => {
+                let delta = if action == Action::Previous { -1 } else { 1 };
+                self.top = self.selection.jump(delta);
+                self.left = 0;
+                self.scroll(0);
+                return None;
             }
             Action::Up => {
                 self.scroll(-5);

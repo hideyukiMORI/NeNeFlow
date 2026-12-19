@@ -1,5 +1,6 @@
 use crate::element_key::ElementKey;
-use alloc::{collections::BTreeMap, format, string::String};
+use crate::mark::Mark;
+use alloc::collections::BTreeMap;
 type Ranges = [Option<(usize, usize)>; 2];
 use flow_review::{FlowReview, NodeReview, ReviewReport};
 
@@ -36,21 +37,18 @@ impl<'a> Labels<'a> {
         }
         labels
     }
-    pub(super) fn numbers(&self, id: ElementKey<'_>) -> [String; 2] {
+    pub(super) fn numbers(&self, id: ElementKey<'_>) -> [Mark; 2] {
         self.0
             .get(&id)
             .copied()
             .unwrap_or([None, None])
-            .map(|range| match range {
-                Some((a, b)) if a == b => format!("{a}"),
-                Some((a, b)) => format!("{a}–{b}"),
-                None => String::new(),
-            })
+            .map(Mark::new)
     }
 }
 
 #[test]
 fn layout_filter_renumbers_following_nodes() -> Result<(), flow_domain::InvalidId> {
+    use alloc::string::ToString;
     use flow_domain::{Bounds, ElementId, FlowNode, NodeKind, Process};
     use flow_review::{Origin, ReviewSession, review_flows};
     let process = ElementId::parse("p")?;
@@ -73,9 +71,18 @@ fn layout_filter_renumbers_following_nodes() -> Result<(), flow_domain::InvalidI
     assert!(
         review_flows(&request, &old, &new, Origin::ConfirmedSame).is_ok_and(|report| {
             let labels = Labels::new(&report);
-            labels.numbers(ElementKey::Node(&first)) == ["1–2", "1"]
-                && labels.numbers(ElementKey::Node(&next)) == ["3", "2"]
-                && labels.numbers(ElementKey::Flow(&first)) == ["", ""]
+            labels
+                .numbers(ElementKey::Node(&first))
+                .map(|m| m.label().to_string())
+                == ["1–2", "1"]
+                && labels
+                    .numbers(ElementKey::Node(&next))
+                    .map(|m| m.label().to_string())
+                    == ["3", "2"]
+                && labels
+                    .numbers(ElementKey::Flow(&first))
+                    .map(|m| m.label().to_string())
+                    == ["", ""]
         })
     );
     Ok(())

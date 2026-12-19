@@ -8,9 +8,13 @@ impl Painter {
         &mut self,
         cmd: &DrawCommand,
         data: &Diagrams,
-        area: [i32; 3],
+        state: &crate::controls::Controls,
     ) -> Result<()> {
-        let [w, h, mode] = area;
+        let (w, h, mode) = (
+            state.width,
+            state.diagram_height(),
+            usize::from(state.hidden),
+        );
         if data.limited {
             return self.text(
                 cmd,
@@ -46,13 +50,15 @@ impl Painter {
                 self.mint.clone()
             };
             for glyph in side {
+                let mark = glyph.mark(mode);
+                let brush = self.highlight(mark, state, &ink);
                 match glyph {
-                    Glyph::Route(points, numbers) => {
-                        self.route(cmd, (points, &numbers[mode as usize]), (&ink, map))?;
+                    Glyph::Route(points, _numbers) => {
+                        self.route(cmd, (points, mark.label()), (&brush, map))?;
                     }
-                    Glyph::Node(kind, a, b, name, numbers) => {
+                    Glyph::Node(kind, a, b, name, _numbers) => {
                         self.node(cmd, (map(*a), map(*b)), (*kind, name))?;
-                        self.badge(cmd, map(*a), (&numbers[mode as usize], &ink))?;
+                        self.badge(cmd, map(*a), (mark.label(), &brush))?;
                     }
                 }
             }
@@ -60,6 +66,19 @@ impl Painter {
         }
         cmd.fill(&rect([w / 2 - 1, 184, 2, h]), &self.panel);
         Ok(())
+    }
+
+    fn highlight(
+        &self,
+        mark: &crate::mark::Mark,
+        state: &crate::controls::Controls,
+        ink: &mltg::Brush,
+    ) -> mltg::Brush {
+        if mark.includes(state.selection.number()) {
+            ink.clone()
+        } else {
+            self.muted.clone()
+        }
     }
 
     fn route(
