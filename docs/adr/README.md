@@ -33,3 +33,4 @@ ADR は「なぜそう決めたか」「何を却下したか」を書く。
 | [0015](0015-review-generation.md) | 入力の世代は処理中の要求そのもので識別する | 受理 |
 | [0016](0016-cooperative-cancel.md) | 読取と比較の各境界で中止に応じる | 受理 |
 | [0017](0017-review-worker.md) | 合成ルートが比較処理の起動と回収を所有する | 受理 |
+| [0018](0018-native-review.md) | Windows 試用画面を flow_view に置く | 受理 |

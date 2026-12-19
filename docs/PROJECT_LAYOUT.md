@@ -10,7 +10,7 @@
 
 ## 1. 承認されたモジュール
 
-実体は flow_domain、flow_review、flow_storage（ADR 0003 / 0004 / 0016、flow_domain・flow_review を参照し外部依存は xml のみ）。flow_app はワーカーの合成を担当する（ADR 0017）。残る2区画は設計案。導入前に ADR と依存表を更新する。
+実体は flow_domain、flow_review、flow_storage（ADR 0003 / 0004 / 0016、flow_domain・flow_review を参照し外部依存は xml のみ）。flow_app はワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は設計案。導入前に ADR と依存表を更新する。
 
 
 
@@ -49,7 +49,7 @@ flow_win32 / flow_storage
     -> flow_review, flow_domain
 
 flow_view
-    -> flow_review, flow_domain
+    -> winsafe（標準コントロールとファイル選択）
 
 flow_app
     -> すべて（明示的な合成のためだけに）
