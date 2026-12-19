@@ -19,5 +19,8 @@ jobs:
           $version = (Get-Content -Raw eng/rust-version).Trim()
           rustup toolchain install $version --profile minimal --component rustfmt --component clippy
           "RUSTUP_TOOLCHAIN=$version" >> $env:GITHUB_ENV
+      - name: Fetch locked dependencies
+        shell: pwsh
+        run: cargo fetch --locked
       - shell: pwsh
         run: pwsh -NoProfile -File ./eng/check.ps1

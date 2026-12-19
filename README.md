@@ -2,7 +2,7 @@
 
 **業務フローを改訂したとき、誰の判断がどこで変わるのかを、新旧の図から説明できるようにする。**
 
-Windows 11 x64 向け。コード名 Flow（製品名は仮称）。初期段階。新旧ファイルの読取と単一経路の比較をライブラリで提供。XML 解析と画面は未実装。
+Windows 11 x64 向け。コード名 Flow（製品名は仮称）。初期段階。新旧ファイルの読取と単一経路の比較をライブラリで提供。XML の構文とルート名を検査できる。照合と画面は未実装。
 
 [製品構想](docs/VISION.md) · [仕様と受入例](SPECIFICATION.md) · [技術選定](docs/adr/0002-native-rust.md) · [現在地](docs/todo/current.md) · [規約の入口](AGENTS.md)
 
@@ -12,8 +12,9 @@ Windows x64、Visual Studio Build Tools の C++ リンカーと Windows SDK、Po
 
 ~~~powershell
 pwsh -NoProfile -File ./eng/bootstrap.ps1
+cargo fetch --locked
 pwsh -NoProfile -File ./eng/check.ps1
 ~~~
 
-初回だけローカルの Git フックを設定する。検査はオフラインで実行可能。中核は外部 crate を使わない。
+初回だけローカルの Git フックを設定する。初回と Cargo.lock 更新時に依存を取得した後、検査はオフラインで実行可能。中核は外部 crate を使わない。
 AYANE の「一つの意味に一つの正典経路」を採用。検査済みの範囲は [品質ゲート](docs/QUALITY_GATES.md) と [発火記録](docs/quality/gate-proofs.md) を参照。

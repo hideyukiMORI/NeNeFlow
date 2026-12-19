@@ -19,3 +19,4 @@ ADR は「なぜそう決めたか」「何を却下したか」を書く。
 | [0001](0001-strictness-is-mechanically-enforced.md) | 厳格さは機械で強制する | 受理 |
 | [0002](0002-native-rust.md) | 比較と描画を Rust に統一する | 受理 |
 | [0003](0003-read-only-input.md) | 新旧ファイルは flow_storage で上限付きで読む | 受理 |
+| [0004](0004-xml-reader.md) | XML の構文境界を flow_storage に閉じる | 受理 |
