@@ -49,7 +49,7 @@ flow_win32 / flow_storage
     -> flow_review, flow_domain
 
 flow_view
-    -> flow_domain（図形）、flow_review（表示順）、winsafe（窓と入力）、mltg（Direct2D と DirectWrite）
+    -> flow_domain（図形）、flow_review（表示順）、winsafe（窓と入力）、mltg（Direct2D と DirectWrite）、accesskit と accesskit_windows（支援技術）
 
 flow_app
     -> すべて（明示的な合成のためだけに）

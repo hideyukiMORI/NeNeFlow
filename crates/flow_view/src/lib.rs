@@ -2,7 +2,10 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+extern crate std;
+mod accessible;
 mod action;
+mod commands;
 mod controls;
 mod diagrams;
 mod element_key;
@@ -28,6 +31,7 @@ pub fn run(dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static) -
     let window = gui::WindowMain::new(gui::WindowMainOpts {
         title: "NeNe Flow   |   BPMN 変更レビュー",
         size: gui::dpi(1060, 680),
+        style: co::WS::OVERLAPPEDWINDOW | co::WS::CLIPCHILDREN,
         process_dlg_msgs: false,
         ..Default::default()
     });

@@ -1,4 +1,28 @@
 {
+  "accesskit": [
+    "enumn",
+    "pyo3",
+    "schemars",
+    "serde",
+    "serde_json",
+    "uuid"
+  ],
+  "accesskit_consumer": [
+    "accesskit",
+    "hashbrown"
+  ],
+  "accesskit_windows": [
+    "accesskit",
+    "accesskit_consumer",
+    "hashbrown",
+    "parking_lot",
+    "raw-window-handle",
+    "scopeguard",
+    "static_assertions",
+    "windows",
+    "windows-core",
+    "winit"
+  ],
   "autocfg": [],
   "flow_app": [
     "flow_review",
@@ -15,14 +39,43 @@
     "xml"
   ],
   "flow_view": [
+    "accesskit",
+    "accesskit_windows",
     "flow_domain",
     "flow_review",
     "mltg",
     "winsafe"
   ],
+  "foldhash": [
+    "ahash",
+    "chrono",
+    "criterion",
+    "fxhash",
+    "hashbrown",
+    "rand",
+    "rapidhash",
+    "uuid"
+  ],
   "gecl": [
     "num",
     "serde"
+  ],
+  "hashbrown": [
+    "allocator-api2",
+    "bumpalo",
+    "criterion",
+    "equivalent",
+    "fnv",
+    "foldhash",
+    "libc",
+    "rand",
+    "rayon",
+    "rayon",
+    "rustc-std-workspace-alloc",
+    "rustc-std-workspace-core",
+    "serde",
+    "serde_core",
+    "serde_test"
   ],
   "mltg": [
     "anyhow",
@@ -90,6 +143,7 @@
     "trybuild"
   ],
   "raw-window-handle": [],
+  "static_assertions": [],
   "syn": [
     "anyhow",
     "automod",
@@ -127,24 +181,80 @@
     "ucd-trie",
     "unicode-xid"
   ],
-  "windows": [
+  "uuid": [
+    "arbitrary",
+    "borsh",
+    "borsh-derive",
+    "bytemuck",
+    "getrandom",
+    "gungraun",
+    "js-sys",
+    "md-5",
+    "rand",
+    "rustversion",
+    "serde",
+    "serde_core",
+    "serde_derive",
+    "serde_json",
+    "serde_test",
+    "sha1_smol",
+    "slog",
+    "trybuild",
+    "uuid-rng-internal",
+    "wasm-bindgen",
+    "wasm-bindgen",
+    "wasm-bindgen-test",
+    "zerocopy"
+  ],
+  "windows-collections": [
     "windows-core",
+    "windows-strings"
+  ],
+  "windows-core@0.51.1": [
+    "windows-targets"
+  ],
+  "windows-core@0.62.2": [
     "windows-implement",
     "windows-interface",
-    "windows-targets"
+    "windows-link",
+    "windows-result",
+    "windows-strings"
   ],
-  "windows-core": [
-    "windows-targets"
+  "windows-future": [
+    "windows-core",
+    "windows-link",
+    "windows-threading"
   ],
-  "windows-implement": [
+  "windows-implement@0.51.1": [
     "proc-macro2",
     "quote",
     "syn"
   ],
-  "windows-interface": [
+  "windows-implement@0.60.2": [
     "proc-macro2",
     "quote",
     "syn"
+  ],
+  "windows-interface@0.51.1": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "windows-interface@0.59.3": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "windows-link": [],
+  "windows-numerics": [
+    "windows-core",
+    "windows-link"
+  ],
+  "windows-result": [
+    "windows-link"
+  ],
+  "windows-strings": [
+    "windows-link"
   ],
   "windows-targets": [
     "windows_aarch64_gnullvm",
@@ -154,6 +264,21 @@
     "windows_x86_64_gnu",
     "windows_x86_64_gnullvm",
     "windows_x86_64_msvc"
+  ],
+  "windows-threading": [
+    "windows-link"
+  ],
+  "windows@0.51.1": [
+    "windows-core",
+    "windows-implement",
+    "windows-interface",
+    "windows-targets"
+  ],
+  "windows@0.62.2": [
+    "windows-collections",
+    "windows-core",
+    "windows-future",
+    "windows-numerics"
   ],
   "windows_aarch64_gnullvm": [],
   "windows_aarch64_msvc": [],
