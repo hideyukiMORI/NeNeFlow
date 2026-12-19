@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python -B eng/check-author.py

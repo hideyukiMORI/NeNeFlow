@@ -25,3 +25,9 @@ Windows x64 で python -B -X utf8 eng/conformance.py を実行し、反例計13�
 
 CNF-010 に完全固定していない依存と登録元の差し替えを拒否する反例を追加。
 Windows x64 で python -B -X utf8 eng/conformance.py を実行し、計15件の発火を確認。
+
+## Issue #13
+
+Windows x64 のローカルで pre-push と同じ形式の行を python -B eng/check-author.py に渡し、
+非公開用メールの main で終了0、旧初期化コミットで GIT-003 終了1を確認。送信なし。
+eng/merge.ps1 は統合済み PR #8 と旧 HEAD の実行に対して GIT-004 で停止した。
