@@ -20,3 +20,4 @@ ADR は「なぜそう決めたか」「何を却下したか」を書く。
 | [0002](0002-native-rust.md) | 比較と描画を Rust に統一する | 受理 |
 | [0003](0003-read-only-input.md) | 新旧ファイルは flow_storage で上限付きで読む | 受理 |
 | [0004](0004-xml-reader.md) | XML の構文境界を flow_storage に閉じる | 受理 |
+| [0005](0005-bpmn-references.md) | 同じ読取で単一プロセスの参照を検査する | 受理 |

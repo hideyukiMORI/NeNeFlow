@@ -8,4 +8,12 @@ pub enum XmlRejection {
     Value,
     Namespaces,
     DuplicateAttribute,
+    ProcessCount,
+    OutsideProcess,
+    InvalidId,
+    DuplicateId,
+    MissingSource,
+    MissingTarget,
+    InvalidSource,
+    InvalidTarget,
 }
