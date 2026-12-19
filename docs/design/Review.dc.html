@@ -4,7 +4,7 @@
 *{box-sizing:border-box}body{margin:0;background:#190f19;color:#f7f2f6;font:14px "Yu Gothic UI",sans-serif}
 main{width:max(980px,100vw);height:max(680px,100vh);display:grid;grid-template:58px 54px 1fr 36px / 282px 1fr}
 button{appearance:none;background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:0;border-radius:5px}
-button:focus-visible{outline:3px solid #fbc48d;outline-offset:-3px}button:hover{background:#ffffff15}
+button:focus-visible{outline:3px solid #d1c2ff;outline-offset:-3px}button:hover{background:#ffffff15}
 header,nav,footer,.tools,.head,.row,.detail,.line{display:flex;align-items:center;gap:14px}
 header,nav,footer{grid-column:span 2;padding:0 22px}
 header{background:#300a24}header strong{font:600 20px "Segoe UI";letter-spacing:.3px}
@@ -18,7 +18,7 @@ aside{border-right:1px solid #514151;padding:22px 14px;display:flex;flex-directi
 h2{font-size:17px;margin:0 8px 20px}h2 span{margin-left:8px;color:#ffad72}
 .group{margin:26px 9px 10px;font-size:13px;letter-spacing:1px;color:#dac8d9}
 .row{position:relative;text-align:left;width:100%;padding:15px 10px;gap:11px}.row small{display:block;margin-top:6px;font:14px "Yu Gothic UI";color:#e4d9e1}
-.row[aria-pressed=true]{background:#512c36;box-shadow:inset 3px 0 #ff8844}
+.row[aria-pressed=true]{background:#403057;box-shadow:inset 3px 0 #d1c2ff}
 .icon{display:grid;place-items:center;color:#ffb177;width:31px;height:31px;font:17px Consolas;border:1px solid #a9684b;border-radius:6px}
 #layout .icon{color:#bfb0fa;border-color:#8b79bd}
 .limit{border-top:1px solid #514151;padding:14px 8px 0;margin-top:auto;line-height:2;color:#cebfce;font-size:14px}
@@ -51,7 +51,7 @@ footer{background:#300a24;font-size:13px;color:#e5d2e1}.dot{background:#8edbc7;w
 <div class="view"><div class="head"><b class="new">新版</b><code></code></div><div class="frame"><canvas aria-label="新版　申請から金額分岐を経て部長承認へ"></canvas></div></div></div>
 <section class="detail" aria-live="polite"><div class="line"><strong id="field"></strong><small>順序フロー　ID　route</small><small class="end" style="color:#ffca99">式は未評価　旧版 1件 ・ 新版 1件</small></div>
 <div class="values"><div class="old"><code id="before"></code><span id="oldHint"></span></div><div class="new"><code id="after"></code><span id="newHint"></span></div></div><small>照合根拠　同一由来を確認済み　・　プロセスと順序フローの ID が一致</small></section></article>
-<footer><i class="dot"></i>読取専用　　式は実行していません。文書全体の一致は判定しません。<span class="end"><kbd>↑</kbd> <kbd>↓</kbd>　変更を移動</span></footer></main>
+<footer><i class="dot"></i>読取専用　　式は実行していません。文書全体の一致は判定しません。<span class="end"><kbd>Shift+F8</kbd> 前へ　<kbd>F8</kbd> 次へ</span></footer></main>
 <script>
 const $=id=>document.getElementById(id)
 const checked=[false,false]
@@ -108,6 +108,6 @@ $('swap').onclick=()=>{checked.fill(false);reverse=!reverse;update()}
 $('minus').onclick=()=>{scale=Math.max(.8,scale-.1);update()}
 $('plus').onclick=()=>{scale=Math.min(1.1,scale+.1);update()}
 $('zoom').onclick=()=>{scale=1;update()}
-document.onkeydown=e=>{if(!hide&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();change(e.key==='ArrowDown');$(geometry?'layout':'condition').focus()}}
+document.onkeydown=e=>{if(!hide&&e.key==="F8"){e.preventDefault();change(!e.shiftKey);$(geometry?"layout":"condition").focus()}else if(!hide&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();change(e.key==='ArrowDown');$(geometry?'layout':'condition').focus()}}
 window.onresize=update;update()
 </script></html>

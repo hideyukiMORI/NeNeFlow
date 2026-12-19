@@ -53,8 +53,12 @@ impl Action {
             Self::Down => "変更表を下へ".into(),
         };
         node.set_label(label);
-        node.add_action(accesskit::Action::Click);
-        node.add_action(accesskit::Action::Focus);
+        if state.enabled(self) {
+            node.add_action(accesskit::Action::Click);
+            node.add_action(accesskit::Action::Focus);
+        } else {
+            node.set_disabled();
+        }
         node.set_bounds(scale(self.bounds(state.width, state.height)));
         node
     }

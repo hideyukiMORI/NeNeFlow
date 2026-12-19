@@ -107,13 +107,40 @@ impl Controls {
         }
     }
 
+    pub(super) fn enabled(&self, action: Action) -> bool {
+        if action == Action::Previous {
+            self.selection.number() > 1
+        } else if action == Action::Next {
+            self.selection.number() < self.selection.count()
+        } else {
+            self.actions().contains(&action)
+        }
+    }
+
+    fn tab(&mut self) {
+        let actions = self.actions();
+        let step = if winsafe::GetKeyState(co::VK::SHIFT).0 {
+            actions.len() - 1
+        } else {
+            1
+        };
+        if let Some(i) = actions.iter().position(|a| *a == self.focus) {
+            for distance in 1..=actions.len() {
+                let next = actions[(i + step * distance) % actions.len()];
+                if self.enabled(next) {
+                    self.focus = next;
+                    break;
+                }
+            }
+        }
+    }
+
     pub(super) fn is_pressed(&self, action: Action) -> bool {
         self.pressed == Some(action) && self.hover == Some(action)
     }
 
     pub(super) fn press(&mut self, x: i32, y: i32) -> bool {
-        self.hover =
-            Action::hit(self.width, self.height, x, y).filter(|a| self.actions().contains(a));
+        self.hover = Action::hit(self.width, self.height, x, y).filter(|a| self.enabled(*a));
         self.pressed = self.hover;
         self.pressed.is_some()
     }
@@ -122,7 +149,7 @@ impl Controls {
         self.hover = Action::hit(self.width, self.height, x, y);
         self.pressed
             .take()
-            .filter(|a| Some(*a) == self.hover && self.actions().contains(a))
+            .filter(|a| Some(*a) == self.hover && self.enabled(*a))
     }
 
     pub(super) fn key(&mut self, key: co::VK) -> Option<Action> {
@@ -134,14 +161,7 @@ impl Controls {
             });
         }
         if key == co::VK::TAB {
-            let step = if winsafe::GetKeyState(co::VK::SHIFT).0 {
-                self.actions().len() - 1
-            } else {
-                1
-            };
-            if let Some(i) = self.actions().iter().position(|a| *a == self.focus) {
-                self.focus = self.actions()[(i + step) % self.actions().len()];
-            }
+            self.tab();
         } else if key == co::VK::RETURN || key == co::VK::SPACE {
             return Some(self.focus);
         } else if key == co::VK::ESCAPE {
@@ -179,7 +199,7 @@ impl Controls {
     }
 
     pub(super) fn activate(&mut self, action: Action, path: Option<String>) -> Option<Intent> {
-        if !self.actions().contains(&action) {
+        if !self.enabled(action) {
             return None;
         }
         self.focus = action;
@@ -202,6 +222,13 @@ impl Controls {
             Action::Previous | Action::Next => {
                 let delta = if action == Action::Previous { -1 } else { 1 };
                 self.top = self.selection.jump(delta);
+                if !self.enabled(action) {
+                    self.focus = if delta < 0 {
+                        Action::Next
+                    } else {
+                        Action::Previous
+                    };
+                }
                 self.left = 0;
                 self.scroll(0);
                 return None;
@@ -326,4 +353,26 @@ fn pointer_release_requires_matching_visible_press() {
     assert!(state.press(30, 140));
     assert!(state.release(40, 145) == Some(Action::Origin));
     assert!(state.release(40, 145).is_none());
+}
+
+#[test]
+fn navigation_skips_disabled_endpoints() {
+    let mut state = Controls::initial();
+    state.show("review");
+    state.selection = crate::selection::Selection::from_sections(&alloc::vec![
+        "first".into(),
+        "".into(),
+        "second".into(),
+        "".into()
+    ]);
+    assert!(!state.enabled(Action::Previous) && state.enabled(Action::Next));
+    state.activate(Action::Next, None);
+    assert!(state.focus == Action::Previous && !state.enabled(Action::Next));
+    state.activate(Action::Next, None);
+    assert!(state.focus == Action::Previous);
+    state.activate(Action::Previous, None);
+    assert!(state.focus == Action::Next);
+    state.selection =
+        crate::selection::Selection::from_sections(&alloc::vec!["one".into(), "".into()]);
+    assert!(!state.enabled(Action::Previous) && !state.enabled(Action::Next));
 }
