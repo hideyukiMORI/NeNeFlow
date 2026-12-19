@@ -3,6 +3,10 @@
 
 extern crate alloc;
 
+mod change_item;
+mod change_kind;
+pub use change_item::ChangeItem;
+pub use change_kind::ChangeKind;
 mod branch_change;
 pub use branch_change::BranchChange;
 mod flow_review;

@@ -26,13 +26,15 @@ impl<'a> ReviewReport<'a> {
     pub fn new_limits(&self) -> &ComparisonLimits {
         &self.new
     }
+    pub fn changes(&self) -> impl Iterator<Item = crate::ChangeItem<'_, 'a>> {
+        self.rows.iter().flat_map(crate::ChangeItem::project)
+    }
+
+    pub fn count(&self, kind: crate::ChangeKind) -> usize {
+        self.changes().filter(|item| item.kind() == kind).count()
+    }
+
     pub fn pending_count(&self) -> usize {
-        self.rows
-            .iter()
-            .filter(|row| match row {
-                FlowReview::Matched(_) => false,
-                FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => true,
-            })
-            .count()
+        self.count(crate::ChangeKind::Pending)
     }
 }

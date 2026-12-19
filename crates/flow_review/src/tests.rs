@@ -184,3 +184,41 @@ fn isolate_branch_changes() -> Result<(), InvalidId> {
     );
     Ok(())
 }
+
+#[test]
+fn change_kinds_share_order_and_counts() -> Result<(), InvalidId> {
+    use crate::ChangeKind;
+    let id = ElementId::parse("p")?;
+    let old = Process::new(
+        Some(id.clone()),
+        None,
+        vec![
+            route("a", "one", Some("x"), None)?,
+            route("b", "end", None, None)?,
+        ],
+    );
+    let new = Process::new(
+        Some(id),
+        None,
+        vec![
+            route("a", "two", Some("x"), Some("lang"))?,
+            route("c", "end", None, None)?,
+        ],
+    );
+    let result = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(result.is_ok_and(|report| {
+        report.pending_count() == 2
+            && report.count(ChangeKind::Condition) == 0
+            && report.changes().map(|item| item.kind()).eq([
+                ChangeKind::Language,
+                ChangeKind::Target,
+                ChangeKind::Pending,
+                ChangeKind::Pending,
+            ])
+    }));
+    assert!(
+        review_flows(&old, &old, Origin::ConfirmedSame)
+            .is_ok_and(|report| report.changes().next().is_none())
+    );
+    Ok(())
+}

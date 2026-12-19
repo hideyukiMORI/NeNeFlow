@@ -350,6 +350,20 @@ fn purchase_files_keep_both_changes() -> Result<(), crate::OpenFailure> {
             docs.new_process(),
             Origin::ConfirmedSame,
         );
+        assert!(rows.as_ref().is_ok_and(|report| {
+            use flow_review::ChangeKind;
+            report.count(ChangeKind::Condition) == 1
+                && report.count(ChangeKind::Layout) == 1
+                && report
+                    .changes()
+                    .map(|item| item.kind())
+                    .eq([ChangeKind::Condition, ChangeKind::Layout])
+                && report
+                    .changes()
+                    .filter(|item| item.kind() != ChangeKind::Layout)
+                    .count()
+                    == 1
+        }));
         matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row)])
             if row.changes() == ChangeSet::ConditionAndLayout && row.condition_changed()
             && row.old_flow().condition() == Condition::Expression("amount >= 1000000")
