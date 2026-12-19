@@ -1,0 +1,20 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+ xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+ xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:flow:purchase">
+  <process id="purchase">
+    <exclusiveGateway id="limit"/>
+    <task id="approve"/>
+    <sequenceFlow id="route" sourceRef="limit" targetRef="approve">
+      <conditionExpression>amount &gt;= 1000000</conditionExpression>
+    </sequenceFlow>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="purchase">
+      <bpmndi:BPMNEdge id="edge" bpmnElement="route">
+        <di:waypoint x="10" y="20"/>
+        <di:waypoint x="35" y="20"/>
+        <di:waypoint x="50" y="80"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

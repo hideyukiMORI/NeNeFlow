@@ -2,7 +2,7 @@ use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
 use alloc::{boxed::Box, collections::BTreeMap};
 use flow_domain::Process;
 
-/// 条件と言語と接続先に限った比較。図形や未対応要素の一致を示さない。
+/// 順序フローの比較。ノード図形や未対応要素の一致を示さない。
 pub fn review_flows<'a>(
     old: &'a Process,
     new: &'a Process,

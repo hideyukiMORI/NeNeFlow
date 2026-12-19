@@ -6,6 +6,7 @@ pub struct SequenceFlow {
     source: FlowSource,
     target: ElementId,
     expression: Option<Expression>,
+    layout: Option<crate::EdgeLayout>,
 }
 
 impl SequenceFlow {
@@ -20,9 +21,17 @@ impl SequenceFlow {
             source,
             target,
             expression,
+            layout: None,
         }
     }
 
+    pub fn with_layout(mut self, layout: crate::EdgeLayout) -> Self {
+        self.layout = Some(layout);
+        self
+    }
+    pub fn layout(&self) -> Option<&crate::EdgeLayout> {
+        self.layout.as_ref()
+    }
     pub fn id(&self) -> &ElementId {
         &self.id
     }
