@@ -169,5 +169,7 @@ fn changing_input_clears_confirmation_and_invalidates_report() {
         state.activate(Action::Swap, None),
         Some(Intent::Clear)
     ));
-    assert!(!state.confirmed && state.old == "b" && state.new == "a");
+    assert!(!state.confirmed);
+    assert_eq!(state.old, "b");
+    assert_eq!(state.new, "a");
 }
