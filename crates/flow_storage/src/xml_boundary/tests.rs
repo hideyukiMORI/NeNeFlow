@@ -564,3 +564,35 @@ fn cancelled_pair_cannot_reach_review() -> Result<(), crate::OpenFailure> {
     );
     Ok(())
 }
+
+#[test]
+fn flow_names_are_independent_of_conditions_and_layout() -> Result<(), crate::XmlFailure> {
+    use alloc::string::ToString;
+    use flow_review::{ChangeKind, Origin, review_flows};
+    let model = |name: &str, expr: &str| {
+        parse([ROOT,r#"<process id="p"><task id="a"/><task id="b"/><sequenceFlow id="f" sourceRef="a" targetRef="b" "#,name,"><conditionExpression>",expr,"</conditionExpression></sequenceFlow></process>",END].concat().as_bytes())
+    };
+    let old = model(r#"name="承認""#, "A")?;
+    let new = model(r#"name="差戻し""#, "B")?;
+    let absent = model("", "B")?;
+    let empty = model(r#"name="""#, "B")?;
+    let mut session = ReviewSession::<(), ()>::empty();
+    let request = session.begin();
+    assert!(
+        review_flows(&request, &old, &new, Origin::ConfirmedSame).is_ok_and(|report| {
+            let text = report.without_layout().to_string();
+            report.count(ChangeKind::Condition) == 1
+                && report.count(ChangeKind::Name) == 1
+                && text.contains("経路の名称")
+                && text.contains("承認")
+                && text.contains("差戻し")
+        })
+    );
+    assert!(
+        review_flows(&request, &absent, &empty, Origin::ConfirmedSame).is_ok_and(|report| {
+            let text = report.to_string();
+            report.changes().count() == 1 && text.contains("名称なし") && text.contains("\"\"")
+        })
+    );
+    Ok(())
+}

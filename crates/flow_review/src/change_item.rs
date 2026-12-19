@@ -16,7 +16,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
     }
 
     pub(crate) fn project(row: &'row FlowReview<'data>) -> impl Iterator<Item = Self> {
-        let mut fields = [None; 9];
+        let mut fields = [None; 10];
         match row {
             FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
                 fields[0] = Some(ChangeKind::Pending)
@@ -53,7 +53,9 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                         .outgoing_order_changed()
                         .then_some(ChangeKind::OutgoingOrder);
                 }
-                fields[8] = match pair.changes() {
+                fields[8] =
+                    (pair.old_flow().name() != pair.new_flow().name()).then_some(ChangeKind::Name);
+                fields[9] = match pair.changes() {
                     ChangeSet::Unchanged | ChangeSet::ConditionOnly => None,
                     ChangeSet::LayoutOnly | ChangeSet::ConditionAndLayout => {
                         Some(ChangeKind::Layout)

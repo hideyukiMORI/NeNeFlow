@@ -9,6 +9,7 @@ pub(super) struct Connection {
     pub(super) source: ElementId,
     pub(super) target: ElementId,
     pub(super) position: TextPosition,
+    name: Option<String>,
     text: Option<String>,
     language: Option<String>,
 }
@@ -26,6 +27,7 @@ impl Connection {
             source: ElementId::parse(source).map_err(|_| XmlRejection::InvalidSource)?,
             target: ElementId::parse(target).map_err(|_| XmlRejection::InvalidTarget)?,
             position,
+            name: attribute(attrs, "name").map(String::from),
             text: None,
             language: None,
         })
@@ -55,6 +57,6 @@ impl Connection {
             None => FlowSource::Node(self.source),
         };
         let expression = self.text.map(|text| Expression::new(text, self.language));
-        Ok(SequenceFlow::new(self.id, source, self.target, expression))
+        Ok(SequenceFlow::new(self.id, source, self.target, expression).with_name(self.name))
     }
 }

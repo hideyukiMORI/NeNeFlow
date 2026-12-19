@@ -65,6 +65,7 @@ fn limits(f: &mut Formatter<'_>, side: &str, limits: &ComparisonLimits) -> fmt::
 
 fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
     match kind {
+        ChangeKind::Name if matches!(row, FlowReview::Matched(_)) => "経路の名称",
         ChangeKind::Name => "名称",
         ChangeKind::Pending => "対応確認待ち",
         ChangeKind::Condition => "条件式",
@@ -124,7 +125,8 @@ fn value(
     language: Option<&str>,
 ) -> fmt::Result {
     match kind {
-        ChangeKind::Name | ChangeKind::Pending => Err(fmt::Error),
+        ChangeKind::Name => name_value(f, flow.name()),
+        ChangeKind::Pending => Err(fmt::Error),
         ChangeKind::Condition => match flow.condition() {
             Condition::Absent => f.write_str("条件なし"),
             Condition::Expression(text) => write!(f, "{text:?}"),
@@ -239,9 +241,14 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         NodeKind::Exclusive => "排他分岐",
     };
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
-    match node.name() {
-        Some(name) => writeln!(f, "{name:?}"),
-        None => writeln!(f, "名称なし"),
+    name_value(f, node.name())?;
+    writeln!(f)
+}
+
+fn name_value(f: &mut Formatter<'_>, name: Option<&str>) -> fmt::Result {
+    match name {
+        Some(value) => write!(f, "{value:?}"),
+        None => f.write_str("名称なし"),
     }
 }
 
