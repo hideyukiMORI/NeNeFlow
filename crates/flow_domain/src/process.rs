@@ -6,6 +6,7 @@ pub struct Process {
     id: Option<ElementId>,
     expression_language: Option<String>,
     flows: Vec<SequenceFlow>,
+    nodes: Vec<crate::FlowNode>,
     model: usize,
     extensions: usize,
     diagram: usize,
@@ -21,6 +22,7 @@ impl Process {
             id,
             expression_language,
             flows,
+            nodes: Vec::new(),
             model: 0,
             extensions: 0,
             diagram: 0,
@@ -32,6 +34,14 @@ impl Process {
         self.extensions = extensions;
         self.diagram = diagram;
         self
+    }
+
+    pub fn with_nodes(mut self, nodes: Vec<crate::FlowNode>) -> Self {
+        self.nodes = nodes;
+        self
+    }
+    pub fn nodes(&self) -> &[crate::FlowNode] {
+        &self.nodes
     }
 
     pub fn limits(&self) -> crate::ComparisonLimits {

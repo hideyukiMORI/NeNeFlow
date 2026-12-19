@@ -9,5 +9,5 @@ Flow。公開リポジトリ hideyukiMORI/NeNeFlow。製品名は仮称。統合
 
 ## 次の候補
 
-FR-004〜006。ReviewReport::changes と count で変更項目別の一覧と件数を取得可能。ReviewReport の表示で日本語の根拠・新旧値を確認できる。次はノードの比較。
+FR-004〜006。ReviewReport::changes と count で変更項目別の一覧と件数を取得可能。ReviewReport の表示で日本語の根拠・新旧値を確認できる。開始・終了イベント、タスク、排他分岐の名称も比較する。次はノードの図形。
 画面、保存、キャンセル、性能計測も未実装。

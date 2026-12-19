@@ -1,9 +1,10 @@
+use crate::NodeReview;
 use crate::ReviewReport;
 use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
 use alloc::collections::BTreeMap;
-use flow_domain::Process;
+use flow_domain::{ElementId, Process};
 
-/// 順序フローの比較。ノード図形や未対応要素の一致を示さない。
+/// 順序フローと対応ノードの比較。ノード図形や未対応要素の一致を示さない。
 pub fn review_flows<'a>(
     old: &'a Process,
     new: &'a Process,
@@ -33,15 +34,43 @@ pub fn review_flows<'a>(
                 new.expression_language(),
             )),
             None => FlowReview::NewOnly(flow),
-            Some(FlowReview::Matched(_) | FlowReview::NewOnly(_)) => {
+            Some(FlowReview::Matched(_) | FlowReview::NewOnly(_) | FlowReview::Node(_)) => {
                 return Err(ReviewRejection::DuplicateFlowId);
             }
         };
         rows.insert(flow.id(), row);
     }
     Ok(ReviewReport::new(
-        rows.into_values().collect(),
+        rows.into_values()
+            .chain(nodes(old, new)?.into_values().map(FlowReview::Node))
+            .collect(),
         old.limits(),
         new.limits(),
     ))
+}
+
+fn nodes<'a>(
+    old: &'a Process,
+    new: &'a Process,
+) -> Result<BTreeMap<&'a ElementId, NodeReview<'a>>, ReviewRejection> {
+    let mut rows = BTreeMap::new();
+    for node in old.nodes() {
+        if rows.insert(node.id(), NodeReview::OldOnly(node)).is_some() {
+            return Err(ReviewRejection::DuplicateNodeId);
+        }
+    }
+    for node in new.nodes() {
+        let row = match rows.remove(node.id()) {
+            Some(NodeReview::OldOnly(previous)) if previous.kind() == node.kind() => {
+                NodeReview::Matched(previous, node)
+            }
+            Some(NodeReview::OldOnly(previous)) => NodeReview::TypeConflict(previous, node),
+            None => NodeReview::NewOnly(node),
+            Some(
+                NodeReview::Matched(..) | NodeReview::NewOnly(_) | NodeReview::TypeConflict(..),
+            ) => return Err(ReviewRejection::DuplicateNodeId),
+        };
+        rows.insert(node.id(), row);
+    }
+    Ok(rows)
 }

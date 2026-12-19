@@ -7,7 +7,7 @@ impl Display for ReviewReport<'_> {
         writeln!(f, "業務フロー変更表　旧版 → 新版")?;
         writeln!(
             f,
-            "対象は同一由来・同一プロセスの順序フロー。文書全体の一致は判定しません。"
+            "対象は同一由来・同一プロセスの順序フローと対応ノード。文書全体の一致は判定しません。"
         )?;
         writeln!(
             f,
@@ -44,6 +44,7 @@ fn limits(f: &mut Formatter<'_>, side: &str, limits: &ComparisonLimits) -> fmt::
 
 fn label(kind: ChangeKind) -> &'static str {
     match kind {
+        ChangeKind::Name => "名称",
         ChangeKind::Pending => "対応確認待ち",
         ChangeKind::Condition => "条件式",
         ChangeKind::Language => "式言語",
@@ -59,6 +60,7 @@ fn label(kind: ChangeKind) -> &'static str {
 
 fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
     match item.row() {
+        FlowReview::Node(node) => describe_node(f, node),
         FlowReview::OldOnly(flow) => pending(f, "旧版", flow),
         FlowReview::NewOnly(flow) => pending(f, "新版", flow),
         FlowReview::Matched(pair) => {
@@ -96,7 +98,7 @@ fn value(
     language: Option<&str>,
 ) -> fmt::Result {
     match kind {
-        ChangeKind::Pending => Err(fmt::Error),
+        ChangeKind::Name | ChangeKind::Pending => Err(fmt::Error),
         ChangeKind::Condition => match flow.condition() {
             Condition::Absent => f.write_str("条件なし"),
             Condition::Expression(text) => write!(f, "{text:?}"),
@@ -151,5 +153,56 @@ fn coordinates(f: &mut Formatter<'_>, flow: &SequenceFlow) -> fmt::Result {
             }
             Ok(())
         }
+    }
+}
+
+fn describe_node(f: &mut Formatter<'_>, row: &crate::NodeReview<'_>) -> fmt::Result {
+    use crate::NodeReview;
+    match row {
+        NodeReview::OldOnly(node) => {
+            writeln!(
+                f,
+                "   根拠　旧版だけにあるノード。再採番の可能性があります。"
+            )?;
+            node_name(f, "旧版", node)
+        }
+        NodeReview::NewOnly(node) => {
+            writeln!(
+                f,
+                "   根拠　新版だけにあるノード。再採番の可能性があります。"
+            )?;
+            node_name(f, "新版", node)
+        }
+        NodeReview::TypeConflict(old, new) => {
+            writeln!(
+                f,
+                "   根拠　ID が同じでも種別が異なるため対応は未確定です。"
+            )?;
+            node_name(f, "旧版", old)?;
+            node_name(f, "新版", new)
+        }
+        NodeReview::Matched(old, new) => {
+            writeln!(
+                f,
+                "   根拠　同じプロセス内で ID と種別が一致。内容は未確認。"
+            )?;
+            node_name(f, "旧版", old)?;
+            node_name(f, "新版", new)
+        }
+    }
+}
+
+fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
+    use flow_domain::NodeKind;
+    let kind = match node.kind() {
+        NodeKind::Start => "開始イベント",
+        NodeKind::End => "終了イベント",
+        NodeKind::Task => "タスク",
+        NodeKind::Exclusive => "排他分岐",
+    };
+    write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
+    match node.name() {
+        Some(name) => writeln!(f, "{name:?}"),
+        None => writeln!(f, "名称なし"),
     }
 }

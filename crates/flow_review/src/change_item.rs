@@ -21,6 +21,17 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
                 fields[0] = Some(ChangeKind::Pending)
             }
+            FlowReview::Node(node) => {
+                use crate::NodeReview;
+                fields[0] = match node {
+                    NodeReview::OldOnly(_)
+                    | NodeReview::NewOnly(_)
+                    | NodeReview::TypeConflict(..) => Some(ChangeKind::Pending),
+                    NodeReview::Matched(old, new) => {
+                        (old.name() != new.name()).then_some(ChangeKind::Name)
+                    }
+                };
+            }
             FlowReview::Matched(pair) => {
                 fields[0] = pair.condition_changed().then_some(ChangeKind::Condition);
                 fields[1] = (pair.explicit_language_changed() || pair.effective_language_changed())

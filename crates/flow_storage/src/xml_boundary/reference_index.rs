@@ -2,7 +2,7 @@ mod connection;
 mod edge;
 mod gateway;
 use edge::Edge;
-use flow_domain::{ElementId, Process};
+use flow_domain::{ElementId, FlowNode, NodeKind, Process};
 use gateway::Gateway;
 mod element;
 
@@ -18,6 +18,7 @@ pub(super) struct ReferenceIndex {
     default_language: Option<String>,
     flow_depth: Option<usize>,
     condition_depth: Option<usize>,
+    nodes: Vec<FlowNode>,
     pending: Vec<Connection>,
     process: Option<usize>,
     seen: bool,
@@ -38,6 +39,7 @@ impl ReferenceIndex {
             default_language: None,
             flow_depth: None,
             condition_depth: None,
+            nodes: Vec::new(),
             pending: Vec::new(),
             process: None,
             seen: false,
@@ -97,6 +99,10 @@ impl ReferenceIndex {
         if tag.name.namespace.as_deref() != Some(MODEL) {
             return Ok(());
         }
+        self.model_element(tag)
+    }
+
+    fn model_element(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
         let local = tag.name.local_name.as_str();
         let kind = Element::named(local);
         let id = self.register(tag.attrs, kind)?;
@@ -120,7 +126,14 @@ impl ReferenceIndex {
                 return Err(XmlRejection::OutsideProcess);
             }
             let id = id.ok_or(XmlRejection::InvalidId)?;
-            if local == "exclusiveGateway" {
+            if let Element::Node(node_kind) = kind {
+                self.nodes.push(FlowNode::new(
+                    id.clone(),
+                    node_kind,
+                    attribute(tag.attrs, "name").map(String::from),
+                ));
+            }
+            if matches!(kind, Element::Node(NodeKind::Exclusive)) {
                 self.gateways
                     .insert(id.clone(), Gateway::read(tag.attrs, tag.position)?);
                 self.open_gateway = Some(id);
@@ -212,13 +225,17 @@ impl ReferenceIndex {
         for flow in self.pending {
             if !matches!(
                 self.ids.get(&flow.source),
-                Some(Element::Start | Element::Step)
+                Some(Element::Node(
+                    NodeKind::Start | NodeKind::Task | NodeKind::Exclusive
+                ))
             ) {
                 return Err(XmlFailure::at(XmlRejection::InvalidSource, flow.position));
             }
             if !matches!(
                 self.ids.get(&flow.target),
-                Some(Element::End | Element::Step)
+                Some(Element::Node(
+                    NodeKind::End | NodeKind::Task | NodeKind::Exclusive
+                ))
             ) {
                 return Err(XmlFailure::at(XmlRejection::InvalidTarget, flow.position));
             }
@@ -235,13 +252,9 @@ impl ReferenceIndex {
         for gateway in self.gateways.into_values() {
             gateway.finish()?;
         }
-        Ok(
-            Process::new(self.process_id, self.default_language, flows).with_unsupported(
-                self.model,
-                self.extensions,
-                self.diagram,
-            ),
-        )
+        Ok(Process::new(self.process_id, self.default_language, flows)
+            .with_nodes(self.nodes)
+            .with_unsupported(self.model, self.extensions, self.diagram))
     }
 }
 

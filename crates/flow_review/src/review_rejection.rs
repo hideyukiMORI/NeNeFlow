@@ -4,4 +4,5 @@ pub enum ReviewRejection {
     MissingProcessId,
     DifferentProcess,
     DuplicateFlowId,
+    DuplicateNodeId,
 }
