@@ -70,7 +70,7 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
     let mut root = Node::new(Role::Window);
     root.set_label("NeNe Flow　BPMN 変更レビュー");
     let mut nodes = Vec::new();
-    for a in Action::ALL {
+    for &a in state.actions() {
         nodes.push((a.node_id(), a.node(state)));
     }
     let mut report = Node::new(Role::Label);
