@@ -1,6 +1,10 @@
 use crate::{InputPair, PairFailure, XmlFailure, XmlRejection};
 use xml::attribute::OwnedAttribute;
-use xml::common::Position;
+mod reference_index;
+mod start_tag;
+use reference_index::ReferenceIndex;
+use start_tag::StartTag;
+use xml::common::{Position, TextPosition};
 use xml::name::OwnedName;
 use xml::namespace::Namespace;
 use xml::reader::{ParserConfig, XmlEvent};
@@ -9,8 +13,8 @@ const MODEL: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 const VALUE: usize = 1024 * 1024;
 
 impl InputPair {
-    /// XML 構文とルート名を確認する。業務上の妥当性は保証しない。
-    pub fn validate_xml(&self) -> Result<(), PairFailure> {
+    /// 単一プロセスの構文と順序フローの参照を確認する。業務上の妥当性は保証しない。
+    pub fn validate_bpmn(&self) -> Result<(), PairFailure> {
         validate(self.old_bytes()).map_err(PairFailure::Old)?;
         validate(self.new_bytes()).map_err(PairFailure::New)
     }
@@ -20,6 +24,7 @@ struct XmlBoundary {
     depth: usize,
     elements: usize,
     text_size: usize,
+    references: ReferenceIndex,
 }
 
 fn validate(bytes: &[u8]) -> Result<(), XmlFailure> {
@@ -38,30 +43,40 @@ fn validate(bytes: &[u8]) -> Result<(), XmlFailure> {
         depth: 0,
         elements: 0,
         text_size: 0,
+        references: ReferenceIndex::new(),
     };
     loop {
         let event = reader
             .next()
             .map_err(|error| XmlFailure::at(XmlRejection::Syntax, error.position()))?;
         if event == XmlEvent::EndDocument {
-            return Ok(());
+            return state.references.finish(reader.position());
         }
         state
-            .accept(event)
+            .accept(event, reader.position())
             .map_err(|reason| XmlFailure::at(reason, reader.position()))?;
     }
 }
 
 impl XmlBoundary {
-    fn accept(&mut self, event: XmlEvent) -> Result<(), XmlRejection> {
+    fn accept(&mut self, event: XmlEvent, position: TextPosition) -> Result<(), XmlRejection> {
         match event {
             XmlEvent::Doctype { .. } => Err(XmlRejection::Doctype),
             XmlEvent::StartElement {
                 name,
                 attributes,
                 namespace,
-            } => self.start(&name, &attributes, &namespace),
+            } => {
+                self.start(&name, &attributes, &namespace)?;
+                self.references.record(StartTag {
+                    name: &name,
+                    attrs: &attributes,
+                    position,
+                    depth: self.depth,
+                })
+            }
             XmlEvent::EndElement { .. } => {
+                self.references.close(self.depth);
                 self.depth -= 1;
                 self.text_size = 0;
                 Ok(())
