@@ -72,9 +72,12 @@ def check():
     documents(docs+"\n"+body, table)
     approved = json.loads(read("eng/architecture.json"))
     metadata = json.loads(subprocess.check_output(["cargo","metadata","--format-version","1","--frozen"]))
+    registry = json.loads(read("eng/registry.json"))
+    graph({p["name"]:p["version"] for p in metadata["packages"] if p["source"]}, registry)
     actual = {}
     for pkg in metadata["packages"]:
         name = pkg["name"]
+        require(name not in actual, "CNF-010", name)
         actual[name] = sorted(dep["name"] for dep in pkg["dependencies"])
         if name == "winsafe":
             dep = tomllib.loads(read("crates/flow_view/Cargo.toml"))["dependencies"]["winsafe"]
@@ -84,6 +87,11 @@ def check():
         if name == "xml":
             requirement = tomllib.loads(read("crates/flow_storage/Cargo.toml"))["dependencies"]["xml"]
             external(pkg, requirement)
+            continue
+        if name in registry:
+            if name == "mltg":
+                external(pkg, tomllib.loads(read("crates/flow_view/Cargo.toml"))["dependencies"]["mltg"])
+            external(pkg, "=" + registry[name])
             continue
         root = Path("crates") / name
         require(Path(pkg["manifest_path"]).resolve() == (root/"Cargo.toml").resolve(), "CNF-010", name)

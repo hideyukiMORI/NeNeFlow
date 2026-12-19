@@ -14,6 +14,7 @@ def prove(source, documents, graph, external, ui_dependency, targets):
     app = "crates/flow_app/src/review_worker.rs"
     source("use std::thread::{Builder, JoinHandle};", app)
     cases = [
+        ("CNF-010",graph,({"windows":"0.58.0"},{"windows":"0.51.1"})),
         ("CNF-010",targets,("flow_view",[["lib"],["bin"]])),
         ("CNF-010",ui_dependency,({"version":"=0.0.29","features":["gui","shell","net"]},)),
         ("CNF-009",source,("use std::time::Instant;",app)),

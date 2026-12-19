@@ -1,184 +1,173 @@
-use super::{Intent, select::select};
-use alloc::{rc::Rc, string::String};
-use winsafe::{self as w, co, gui, prelude::*};
+use crate::{Intent, LayoutVisibility, action::Action};
+use alloc::{
+    string::{String, ToString},
+    vec::Vec,
+};
+use winsafe::co;
 
-#[derive(Clone)]
 pub(super) struct Controls {
-    old: gui::Edit,
-    new: gui::Edit,
-    layout_filter: gui::CheckBox,
-    confirmed: gui::CheckBox,
-    report: gui::Edit,
-    dispatch: Rc<dyn Fn(Intent) -> Option<String>>,
-}
-
-fn button(window: &gui::WindowMain, text: &str, x: i32, y: i32) -> gui::Button {
-    gui::Button::new(
-        window,
-        gui::ButtonOpts {
-            text,
-            position: gui::dpi(x, y),
-            width: gui::dpi_x(112),
-            height: gui::dpi_y(32),
-            ..Default::default()
-        },
-    )
-}
-
-fn path(window: &gui::WindowMain, y: i32) -> gui::Edit {
-    gui::Edit::new(
-        window,
-        gui::EditOpts {
-            position: gui::dpi(144, y),
-            width: gui::dpi_x(672),
-            height: gui::dpi_y(28),
-            control_style: co::ES::READONLY | co::ES::AUTOHSCROLL,
-            resize_behavior: (gui::Horz::Resize, gui::Vert::None),
-            ..Default::default()
-        },
-    )
+    pub(super) old: String,
+    pub(super) new: String,
+    pub(super) focus: Action,
+    pub(super) hover: Option<Action>,
+    pub(super) confirmed: bool,
+    pub(super) hidden: bool,
+    pub(super) lines: Vec<String>,
+    pub(super) top: usize,
+    pub(super) left: usize,
+    pub(super) width: i32,
+    pub(super) height: i32,
 }
 
 impl Controls {
-    pub(super) fn new(
-        window: &gui::WindowMain,
-        dispatch: Rc<dyn Fn(Intent) -> Option<String>>,
-    ) -> Self {
+    pub(super) fn initial() -> Self {
         Self {
-            old: path(window, 22),
-            new: path(window, 64),
-            dispatch,
-            confirmed: gui::CheckBox::new(
-                window,
-                gui::CheckBoxOpts {
-                    text: "同じプロセスから作成した新旧の版です",
-                    position: gui::dpi(24, 110),
-                    size: gui::dpi(294, 32),
-                    ..Default::default()
-                },
-            ),
-            layout_filter: gui::CheckBox::new(
-                window,
-                gui::CheckBoxOpts {
-                    text: "配置を隠す",
-                    position: gui::dpi(324, 110),
-                    size: gui::dpi(124, 32),
-                    ..Default::default()
-                },
-            ),
-            report: gui::Edit::new(
-                window,
-                gui::EditOpts {
-                    text: "旧版と新版の BPMN ファイルを選んでください。入力ファイルは変更しません。",
-                    position: gui::dpi(24, 198),
-                    width: gui::dpi_x(792),
-                    height: gui::dpi_y(378),
-                    control_style: co::ES::MULTILINE | co::ES::READONLY | co::ES::AUTOVSCROLL,
-                    window_style: co::WS::CHILD
-                        | co::WS::VISIBLE
-                        | co::WS::TABSTOP
-                        | co::WS::VSCROLL,
-                    resize_behavior: (gui::Horz::Resize, gui::Vert::Resize),
-                    ..Default::default()
-                },
-            ),
+            old: String::new(),
+            new: String::new(),
+            focus: Action::Old,
+            hover: None,
+            confirmed: false,
+            hidden: false,
+            lines: alloc::vec!["旧版と新版の BPMN ファイルを選択してください。".into()],
+            top: 0,
+            left: 0,
+            width: 0,
+            height: 0,
         }
     }
 
-    pub(super) fn bind(&self, window: &gui::WindowMain) {
-        self.choose(
-            window,
-            button(window, "旧版を選択", 24, 20),
-            self.old.clone(),
-        );
-        self.choose(
-            window,
-            button(window, "新版を選択", 24, 62),
-            self.new.clone(),
-        );
-        let ui = self.clone();
-        button(window, "新旧を入替", 24, 150)
-            .on()
-            .bn_clicked(move || {
-                let old = ui.old.text()?;
-                ui.old.set_text(&ui.new.text()?)?;
-                ui.new.set_text(&old)?;
-                ui.reset()
-            });
-        let ui = self.clone();
-        button(window, "比較する", 148, 150)
-            .on()
-            .bn_clicked(move || ui.compare());
-        let ui = self.clone();
-        button(window, "中止", 272, 150).on().bn_clicked(move || {
-            if let Some(message) = (ui.dispatch)(Intent::Cancel) {
-                ui.report.set_text(&message)?;
-            }
-            Ok(())
-        });
-        let ui = self.clone();
-        self.layout_filter
-            .on()
-            .bn_clicked(move || ui.update(Intent::Redisplay(ui.visibility())));
-        let ui = self.clone();
-        self.confirmed.on().bn_clicked(move || {
-            if !ui.confirmed.is_checked() {
-                ui.reset()?;
-            }
-            Ok(())
-        });
-    }
-
-    fn choose(&self, window: &gui::WindowMain, picker: gui::Button, field: gui::Edit) {
-        let ui = self.clone();
-        let owner = window.clone();
-        picker.on().bn_clicked(move || {
-            if let Some(path) = select(&owner)? {
-                field.set_text(&path)?;
-                ui.reset()?;
-            }
-            Ok(())
-        });
-    }
-
-    fn reset(&self) -> w::AnyResult<()> {
-        (self.dispatch)(Intent::Clear);
-        self.confirmed.set_check(false);
-        self.report
-            .set_text("新旧のファイルと由来を確認して「比較する」を押してください。")?;
-        Ok(())
-    }
-
-    fn compare(&self) -> w::AnyResult<()> {
-        let old = self.old.text()?;
-        let new = self.new.text()?;
-        if old.is_empty() || new.is_empty() {
-            self.report.set_text("旧版と新版を両方選んでください。")?;
-        } else if !self.confirmed.is_checked() {
-            self.report
-                .set_text("同じ由来の版であることを確認してください。")?;
-        } else if let Some(message) = (self.dispatch)(Intent::Compare { old, new }) {
-            self.report.set_text(&message)?;
-        }
-        Ok(())
-    }
-
-    pub(super) fn refresh(&self) -> w::AnyResult<()> {
-        self.update(Intent::Poll(self.visibility()))
-    }
-
-    fn visibility(&self) -> crate::LayoutVisibility {
-        if self.layout_filter.is_checked() {
-            crate::LayoutVisibility::Hidden
+    pub(super) fn visibility(&self) -> LayoutVisibility {
+        if self.hidden {
+            LayoutVisibility::Hidden
         } else {
-            crate::LayoutVisibility::Visible
+            LayoutVisibility::Visible
         }
     }
 
-    fn update(&self, intent: Intent) -> w::AnyResult<()> {
-        if let Some(message) = (self.dispatch)(intent) {
-            self.report.set_text(&message.replace('\n', "\r\n"))?;
-        }
-        Ok(())
+    pub(super) fn show(&mut self, text: &str) {
+        self.lines = text.lines().map(ToString::to_string).collect();
+        self.top = 0;
+        self.left = 0;
     }
+
+    pub(super) fn scroll(&mut self, delta: isize) {
+        let page = ((self.height - 252) / 26).max(1) as usize;
+        self.top = self
+            .top
+            .saturating_add_signed(delta)
+            .min(self.lines.len().saturating_sub(page));
+    }
+
+    pub(super) fn key(&mut self, key: co::VK) -> Option<Action> {
+        if key == co::VK::TAB {
+            let step = if winsafe::GetKeyState(co::VK::SHIFT).0 {
+                Action::ALL.len() - 1
+            } else {
+                1
+            };
+            if let Some(i) = Action::ALL.iter().position(|a| *a == self.focus) {
+                self.focus = Action::ALL[(i + step) % Action::ALL.len()];
+            }
+        } else if key == co::VK::RETURN || key == co::VK::SPACE {
+            return Some(self.focus);
+        } else if key == co::VK::ESCAPE {
+            return Some(Action::Cancel);
+        } else {
+            self.navigate(key)
+        }
+        None
+    }
+
+    fn navigate(&mut self, key: co::VK) {
+        if key == co::VK::UP {
+            self.scroll(-1)
+        } else if key == co::VK::DOWN {
+            self.scroll(1)
+        } else if key == co::VK::PRIOR {
+            self.scroll(-8)
+        } else if key == co::VK::NEXT {
+            self.scroll(8)
+        } else if key == co::VK::LEFT {
+            self.left = self.left.saturating_sub(8)
+        } else if key == co::VK::RIGHT {
+            self.left = self.left.saturating_add(8).min(
+                self.lines
+                    .iter()
+                    .map(|line| line.chars().count())
+                    .max()
+                    .unwrap_or(0)
+                    .saturating_sub(12),
+            )
+        } else if key == co::VK::HOME {
+            self.top = 0;
+            self.left = 0
+        }
+    }
+
+    pub(super) fn activate(&mut self, action: Action, path: Option<String>) -> Option<Intent> {
+        self.focus = action;
+        match action {
+            Action::Old => self.old = path?,
+            Action::New => self.new = path?,
+            Action::Swap => core::mem::swap(&mut self.old, &mut self.new),
+            Action::Origin => {
+                self.confirmed = !self.confirmed;
+                if self.confirmed {
+                    return None;
+                }
+            }
+            Action::Compare => return self.compare(),
+            Action::Cancel => return Some(Intent::Cancel),
+            Action::Filter => {
+                self.hidden = !self.hidden;
+                return Some(Intent::Redisplay(self.visibility()));
+            }
+            Action::Up => {
+                self.scroll(-5);
+                return None;
+            }
+            Action::Down => {
+                self.scroll(5);
+                return None;
+            }
+        }
+        self.confirmed = false;
+        self.show("新旧のファイルと由来を確認して「比較する」を押してください。");
+        Some(Intent::Clear)
+    }
+
+    fn compare(&mut self) -> Option<Intent> {
+        if self.old.is_empty() || self.new.is_empty() {
+            self.show("旧版と新版を両方選んでください。");
+        } else if !self.confirmed {
+            self.show("同じ由来の版であることを確認してください。");
+        } else {
+            return Some(Intent::Compare {
+                old: self.old.clone(),
+                new: self.new.clone(),
+            });
+        }
+        None
+    }
+}
+
+#[test]
+fn changing_input_clears_confirmation_and_invalidates_report() {
+    let mut state = Controls::initial();
+    assert!(matches!(
+        state.activate(Action::Old, Some("a".into())),
+        Some(Intent::Clear)
+    ));
+    state.activate(Action::New, Some("b".into()));
+    assert!(state.activate(Action::Compare, None).is_none());
+    state.activate(Action::Origin, None);
+    assert!(
+        matches!(state.activate(Action::Compare,None),Some(Intent::Compare{old,new}) if old=="a" && new=="b")
+    );
+    assert!(state.activate(Action::Old, None).is_none() && state.confirmed);
+    assert!(matches!(
+        state.activate(Action::Swap, None),
+        Some(Intent::Clear)
+    ));
+    assert!(!state.confirmed && state.old == "b" && state.new == "a");
 }
