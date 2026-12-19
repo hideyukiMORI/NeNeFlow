@@ -64,9 +64,7 @@ fn diagnose(error: &ReviewFailure) -> String {
         ReviewFailure::Open(OpenFailure::New(e)) => read_error("新版", e),
         ReviewFailure::Parse(PairFailure::Old(e)) => parse_error("旧版", e),
         ReviewFailure::Parse(PairFailure::New(e)) => parse_error("新版", e),
-        ReviewFailure::Compare(e) => {
-            format!("比較できません。プロセス ID と各要素の ID を確認してください。({e:?})")
-        }
+        ReviewFailure::Compare(e) => comparison_reason(e).into(),
         ReviewFailure::Cancelled => "比較を中止しました。".into(),
         ReviewFailure::ReportTooLarge => "変更表が表示上限を超えました。".into(),
         ReviewFailure::StartFailed => "比較処理を開始できませんでした。".into(),
@@ -76,10 +74,10 @@ fn diagnose(error: &ReviewFailure) -> String {
 
 fn parse_error(side: &str, e: &XmlFailure) -> String {
     format!(
-        "{side}を解析できません。{} 行 {} 列付近の BPMN を確認してください。({:?})",
+        "{side}を解析できません。{} 行 {} 列付近。{}",
         e.line(),
         e.column(),
-        e.reason()
+        xml_reason(e.reason())
     )
 }
 
@@ -92,4 +90,94 @@ fn read_error(side: &str, e: &ReadFailure) -> String {
         ReadFailure::Cancelled => "読み取りを中止しました。",
     };
     format!("{side}を読み取れません。{reason}")
+}
+
+fn comparison_reason(reason: &flow_review::ReviewRejection) -> &'static str {
+    use flow_review::ReviewRejection;
+    match reason {
+        ReviewRejection::Cancelled => "比較を中止しました。",
+        ReviewRejection::UnconfirmedOrigin => "新旧の版が同じ由来であることを確認してください。",
+        ReviewRejection::MissingProcessId => {
+            "プロセスの ID がありません。両方の process 要素を確認してください。"
+        }
+        ReviewRejection::DifferentProcess => {
+            "新旧のプロセス ID が異なります。同じプロセスの版を選んでください。"
+        }
+        ReviewRejection::DuplicateFlowId => "順序フローの ID が重複しています。",
+        ReviewRejection::DuplicateNodeId => "ノードの ID が重複しています。",
+    }
+}
+
+fn xml_reason(reason: &flow_storage::XmlRejection) -> &'static str {
+    use flow_storage::XmlRejection;
+    match reason {
+        XmlRejection::Cancelled => "解析を中止しました。",
+        XmlRejection::Syntax => "XML の構文、文字コード、値の長さを確認してください。",
+        XmlRejection::Doctype => "安全のため DOCTYPE を含むファイルは開けません。",
+        XmlRejection::WrongRoot => {
+            "ルート要素が BPMN の definitions ではありません。名前空間も確認してください。"
+        }
+        XmlRejection::Depth => "XML の入れ子が上限の128階層を超えています。",
+        XmlRejection::Elements => "XML の要素数が上限の10万件を超えています。",
+        XmlRejection::Value => "XML の値が上限の 1 MiB を超えています。",
+        XmlRejection::Namespaces => "名前空間の宣言が上限の 64 KiB を超えています。",
+        XmlRejection::DuplicateAttribute => "同じ属性が重複しています。",
+        XmlRejection::DuplicateCondition => "同じ順序フローに複数の条件式があります。",
+        XmlRejection::MisplacedCondition => {
+            "条件式の位置を確認してください。順序フロー直下の条件式に対応しています。"
+        }
+        XmlRejection::NestedCondition => {
+            "条件式の中に子要素があります。文字列の条件式に対応しています。"
+        }
+        XmlRejection::ProcessCount => "process 要素が1つの BPMN を選んでください。",
+        XmlRejection::OutsideProcess => {
+            "要素の所属を確認してください。プロセスの外に配置されています。"
+        }
+        XmlRejection::InvalidId => "要素の ID がないか、形式が不正です。",
+        XmlRejection::InvalidEdge => "BPMNEdge と参照先の順序フローを確認してください。",
+        XmlRejection::InvalidShape => "BPMNShape と参照先のノードを確認してください。",
+        XmlRejection::InvalidBounds => "図形の位置と大きさを表す Bounds を確認してください。",
+        XmlRejection::DuplicateShape => "同じ要素の図形が重複しています。",
+        XmlRejection::DuplicateEdge => "同じ順序フローの線が重複しています。",
+        XmlRejection::InvalidWaypoint => "線の折れ点の数と座標を確認してください。",
+        XmlRejection::InvalidDefault => "分岐の既定経路を指定する default 属性を確認してください。",
+        XmlRejection::InvalidOutgoing => {
+            "分岐から出る経路と outgoing の参照や順序を確認してください。"
+        }
+        XmlRejection::DuplicateId => {
+            "要素の ID が重複しています。同じ ID の要素を確認してください。"
+        }
+        XmlRejection::MissingSource => "順序フローの接続元を示す sourceRef がありません。",
+        XmlRejection::MissingTarget => "順序フローの接続先を示す targetRef がありません。",
+        XmlRejection::InvalidSource => "順序フローの sourceRef と接続元の ID を確認してください。",
+        XmlRejection::InvalidTarget => "順序フローの targetRef と接続先の ID を確認してください。",
+    }
+}
+
+#[test]
+fn duplicate_task_shows_side_position_and_reason() -> Result<(), flow_storage::OpenFailure> {
+    let mut session = flow_review::ReviewSession::<(), ()>::empty();
+    let request = session.begin();
+    let input = flow_storage::InputPair::open(
+        &request,
+        "../flow_storage/fixtures/purchase-old.bpmn".as_ref(),
+        "../flow_storage/fixtures/duplicate-task.bpmn".as_ref(),
+    )?;
+    let message = input
+        .parse_bpmn(&request)
+        .err()
+        .map(|error| diagnose(&ReviewFailure::Parse(error)));
+    assert!(
+        message.is_some_and(|text| text.starts_with("新版を解析できません。4 行 ")
+            && text.contains("列付近。要素の ID が重複"))
+    );
+    Ok(())
+}
+
+#[test]
+fn different_process_identifies_the_mismatch() {
+    let message = diagnose(&ReviewFailure::Compare(
+        flow_review::ReviewRejection::DifferentProcess,
+    ));
+    assert!(message.contains("新旧のプロセス ID が異なります"));
 }

@@ -1,0 +1,6 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:flow:purchase">
+  <process id="purchase">
+    <task id="approve"/>
+    <task id="approve"/>
+  </process>
+</definitions>
