@@ -20,3 +20,8 @@ python eng/measure.py による M1〜M8 の14件の入力と実測診断は [pha
 
 flow_storage の限定 import の正例、時刻の参照・中核のファイル参照・OpenOptions の反例を追加。
 Windows x64 で python -B -X utf8 eng/conformance.py を実行し、反例計13件と規約検査の成功を確認。
+
+## Issue #5
+
+CNF-010 に完全固定していない依存と登録元の差し替えを拒否する反例を追加。
+Windows x64 で python -B -X utf8 eng/conformance.py を実行し、計15件の発火を確認。

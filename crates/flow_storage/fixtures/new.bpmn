@@ -1,0 +1,7 @@
+<b:definitions xmlns:b="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:flow:test">
+  <b:process id="order">
+    <b:startEvent id="start"/>
+    <b:endEvent id="end"/>
+    <b:sequenceFlow id="route" sourceRef="start" targetRef="end"/>
+  </b:process>
+</b:definitions>
