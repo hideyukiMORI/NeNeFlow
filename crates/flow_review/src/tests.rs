@@ -33,3 +33,115 @@ fn identical_pair() {
     assert_eq!(change, ChangeSet::Unchanged);
     assert!(!includes_condition_change(&change));
 }
+
+use crate::{FlowReview, Origin, ReviewRejection, review_flows};
+use alloc::vec;
+use flow_domain::{ElementId, InvalidId, Process, SequenceFlow};
+
+fn route(
+    id: &str,
+    target: &str,
+    text: Option<&str>,
+    language: Option<&str>,
+) -> Result<SequenceFlow, InvalidId> {
+    Ok(SequenceFlow::new(
+        ElementId::parse(id)?,
+        ElementId::parse("start")?,
+        ElementId::parse(target)?,
+        text.map(|value| flow_domain::Expression::new(value.into(), language.map(Into::into))),
+    ))
+}
+
+#[test]
+fn stable_order_and_reversal() -> Result<(), InvalidId> {
+    let id = ElementId::parse("p")?;
+    let old = Process::new(
+        Some(id.clone()),
+        None,
+        vec![
+            route("z", "end", None, None)?,
+            route("a", "one", Some("100"), None)?,
+        ],
+    );
+    let new = Process::new(
+        Some(id),
+        None,
+        vec![
+            route("a", "two", Some("50"), None)?,
+            route("m", "end", None, None)?,
+        ],
+    );
+    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(
+        matches!(rows.as_deref(), Ok([FlowReview::Matched(pair), FlowReview::NewOnly(_), FlowReview::OldOnly(_)])
+        if pair.condition_changed() && pair.target_changed() && !pair.source_changed())
+    );
+    assert!(
+        matches!(review_flows(&new,&old,Origin::ConfirmedSame).as_deref(), Ok([FlowReview::Matched(pair), FlowReview::OldOnly(_), FlowReview::NewOnly(_)])
+        if pair.old_flow().condition() == Expression("50") && pair.new_flow().condition() == Expression("100"))
+    );
+    Ok(())
+}
+
+#[test]
+fn distinguish_inherited_and_explicit_languages() -> Result<(), InvalidId> {
+    let id = ElementId::parse("p")?;
+    let old = Process::new(
+        Some(id.clone()),
+        Some("first".into()),
+        vec![
+            route("a", "end", Some("x"), None)?,
+            route("b", "end", None, None)?,
+            route("c", "end", Some("x"), None)?,
+        ],
+    );
+    let new = Process::new(
+        Some(id),
+        Some("second".into()),
+        vec![
+            route("c", "end", Some("x"), Some("first"))?,
+            route("b", "end", None, None)?,
+            route("a", "end", Some("x"), None)?,
+        ],
+    );
+    let rows = review_flows(&old, &new, Origin::ConfirmedSame);
+    assert!(
+        matches!(rows.as_deref(), Ok([FlowReview::Matched(a),FlowReview::Matched(b),FlowReview::Matched(c)])
+        if !a.condition_changed() && a.effective_language_changed() && !a.explicit_language_changed()
+        && !b.effective_language_changed() && !c.effective_language_changed() && c.explicit_language_changed())
+    );
+    Ok(())
+}
+
+#[test]
+fn uncertain_identity_is_never_matched() -> Result<(), InvalidId> {
+    let id = ElementId::parse("p")?;
+    let process = Process::new(Some(id.clone()), None, vec![]);
+    let other = Process::new(Some(ElementId::parse("q")?), None, vec![]);
+    let missing = Process::new(None, None, vec![]);
+    let duplicate = Process::new(
+        Some(id),
+        None,
+        vec![
+            route("a", "end", None, None)?,
+            route("a", "end", None, None)?,
+        ],
+    );
+    assert_eq!(
+        review_flows(&process, &process, Origin::Unconfirmed),
+        Err(ReviewRejection::UnconfirmedOrigin)
+    );
+    assert_eq!(
+        review_flows(&process, &other, Origin::ConfirmedSame),
+        Err(ReviewRejection::DifferentProcess)
+    );
+    assert_eq!(
+        review_flows(&missing, &missing, Origin::ConfirmedSame),
+        Err(ReviewRejection::MissingProcessId)
+    );
+    assert_eq!(
+        review_flows(&process, &duplicate, Origin::ConfirmedSame),
+        Err(ReviewRejection::DuplicateFlowId)
+    );
+    Ok(())
+}
