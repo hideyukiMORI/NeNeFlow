@@ -4,6 +4,8 @@
 extern crate alloc;
 mod controls;
 mod intent;
+mod layout_visibility;
+pub use layout_visibility::LayoutVisibility;
 mod select;
 use alloc::{rc::Rc, string::String};
 use controls::Controls;

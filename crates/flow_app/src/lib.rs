@@ -5,6 +5,8 @@ extern crate alloc;
 extern crate std;
 
 mod report_buffer;
+mod report_text;
+pub use report_text::ReportText;
 mod review_failure;
 mod review_job;
 mod review_worker;

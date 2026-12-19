@@ -5,7 +5,7 @@ use core::cell::RefCell;
 use flow_app::{ReviewFailure, ReviewWorker};
 use flow_review::{Origin, ReviewSnapshot};
 use flow_storage::{OpenFailure, PairFailure, ReadFailure, XmlFailure};
-use flow_view::Intent;
+use flow_view::{Intent, LayoutVisibility};
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
@@ -22,25 +22,38 @@ fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<String> {
                 PathBuf::from(new),
                 Origin::ConfirmedSame,
             );
-            Some(display(worker.snapshot()))
+            Some(display(worker.snapshot(), LayoutVisibility::Visible))
         }
         Intent::Cancel => {
             worker.cancel();
             running.then(|| "比較を中止しました。".into())
         }
-        Intent::Poll => {
+        Intent::Clear => {
+            worker.clear();
+            None
+        }
+        Intent::Redisplay(mode) => matches!(worker.snapshot(), ReviewSnapshot::Complete(Ok(_)))
+            .then(|| display(worker.snapshot(), mode)),
+        Intent::Poll(mode) => {
             let state = worker.poll();
-            (running && !matches!(state, ReviewSnapshot::Running(_))).then(|| display(state))
+            (running && !matches!(state, ReviewSnapshot::Running(_))).then(|| display(state, mode))
         }
     }
 }
 
-fn display(state: &ReviewSnapshot<String, ReviewFailure>) -> String {
+fn display(
+    state: &ReviewSnapshot<flow_app::ReportText, ReviewFailure>,
+    mode: LayoutVisibility,
+) -> String {
     match state {
         ReviewSnapshot::Empty => String::new(),
         ReviewSnapshot::Running(_) => "比較しています…".into(),
         ReviewSnapshot::Cancelled => "比較を中止しました。".into(),
-        ReviewSnapshot::Complete(Ok(text)) => text.clone(),
+        ReviewSnapshot::Complete(Ok(text)) => match mode {
+            LayoutVisibility::Visible => text.full(),
+            LayoutVisibility::Hidden => text.without_layout(),
+        }
+        .into(),
         ReviewSnapshot::Complete(Err(error)) => diagnose(error),
     }
 }

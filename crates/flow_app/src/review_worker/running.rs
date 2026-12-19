@@ -1,21 +1,21 @@
-use super::{JoinHandle, ReviewFailure, ReviewRequest, ReviewSession, String};
+use super::{JoinHandle, ReportText, ReviewFailure, ReviewRequest, ReviewSession};
 
 pub(super) struct Running {
     request: ReviewRequest,
-    handle: JoinHandle<Result<String, ReviewFailure>>,
+    handle: JoinHandle<Result<ReportText, ReviewFailure>>,
 }
 
 impl Running {
     pub(super) fn new(
         request: ReviewRequest,
-        handle: JoinHandle<Result<String, ReviewFailure>>,
+        handle: JoinHandle<Result<ReportText, ReviewFailure>>,
     ) -> Self {
         Self { request, handle }
     }
     pub(super) fn finished(&self) -> bool {
         self.handle.is_finished()
     }
-    pub(super) fn finish(self, session: &mut ReviewSession<String, ReviewFailure>) {
+    pub(super) fn finish(self, session: &mut ReviewSession<ReportText, ReviewFailure>) {
         let result = self
             .handle
             .join()

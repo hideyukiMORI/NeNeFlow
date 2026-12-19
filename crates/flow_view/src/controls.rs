@@ -6,6 +6,7 @@ use winsafe::{self as w, co, gui, prelude::*};
 pub(super) struct Controls {
     old: gui::Edit,
     new: gui::Edit,
+    layout_filter: gui::CheckBox,
     confirmed: gui::CheckBox,
     report: gui::Edit,
     dispatch: Rc<dyn Fn(Intent) -> Option<String>>,
@@ -52,7 +53,16 @@ impl Controls {
                 gui::CheckBoxOpts {
                     text: "同じプロセスから作成した新旧の版です",
                     position: gui::dpi(24, 110),
-                    size: gui::dpi(360, 32),
+                    size: gui::dpi(294, 32),
+                    ..Default::default()
+                },
+            ),
+            layout_filter: gui::CheckBox::new(
+                window,
+                gui::CheckBoxOpts {
+                    text: "配置を隠す",
+                    position: gui::dpi(324, 110),
+                    size: gui::dpi(124, 32),
                     ..Default::default()
                 },
             ),
@@ -107,6 +117,10 @@ impl Controls {
             Ok(())
         });
         let ui = self.clone();
+        self.layout_filter
+            .on()
+            .bn_clicked(move || ui.update(Intent::Redisplay(ui.visibility())));
+        let ui = self.clone();
         self.confirmed.on().bn_clicked(move || {
             if !ui.confirmed.is_checked() {
                 ui.reset()?;
@@ -128,7 +142,7 @@ impl Controls {
     }
 
     fn reset(&self) -> w::AnyResult<()> {
-        (self.dispatch)(Intent::Cancel);
+        (self.dispatch)(Intent::Clear);
         self.confirmed.set_check(false);
         self.report
             .set_text("新旧のファイルと由来を確認して「比較する」を押してください。")?;
@@ -150,7 +164,19 @@ impl Controls {
     }
 
     pub(super) fn refresh(&self) -> w::AnyResult<()> {
-        if let Some(message) = (self.dispatch)(Intent::Poll) {
+        self.update(Intent::Poll(self.visibility()))
+    }
+
+    fn visibility(&self) -> crate::LayoutVisibility {
+        if self.layout_filter.is_checked() {
+            crate::LayoutVisibility::Hidden
+        } else {
+            crate::LayoutVisibility::Visible
+        }
+    }
+
+    fn update(&self, intent: Intent) -> w::AnyResult<()> {
+        if let Some(message) = (self.dispatch)(intent) {
             self.report.set_text(&message.replace('\n', "\r\n"))?;
         }
         Ok(())
