@@ -1,0 +1,82 @@
+use crate::element_key::ElementKey;
+use alloc::{collections::BTreeMap, format, string::String};
+type Ranges = [Option<(usize, usize)>; 2];
+use flow_review::{FlowReview, NodeReview, ReviewReport};
+
+pub(super) struct Labels<'a>(BTreeMap<ElementKey<'a>, Ranges>);
+
+impl<'a> Labels<'a> {
+    pub(super) fn empty() -> Self {
+        Self(BTreeMap::new())
+    }
+    pub(super) fn new(report: &'a ReviewReport<'_>) -> Self {
+        let mut labels = Self::empty();
+        for (slot, mode) in [
+            flow_review::LayoutVisibility::Visible,
+            flow_review::LayoutVisibility::Hidden,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (i, item) in report.visible_changes(mode).enumerate() {
+                let id = match item.row() {
+                    FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => ElementKey::Flow(f.id()),
+                    FlowReview::Matched(pair) => ElementKey::Flow(pair.old_flow().id()),
+                    FlowReview::Node(node) => match node {
+                        NodeReview::OldOnly(n)
+                        | NodeReview::NewOnly(n)
+                        | NodeReview::Matched(n, _)
+                        | NodeReview::TypeConflict(n, _) => ElementKey::Node(n.id()),
+                    },
+                };
+                let numbers = labels.0.entry(id).or_insert([None, None]);
+                let range = numbers[slot].get_or_insert((i + 1, i + 1));
+                range.1 = i + 1;
+            }
+        }
+        labels
+    }
+    pub(super) fn numbers(&self, id: ElementKey<'_>) -> [String; 2] {
+        self.0
+            .get(&id)
+            .copied()
+            .unwrap_or([None, None])
+            .map(|range| match range {
+                Some((a, b)) if a == b => format!("{a}"),
+                Some((a, b)) => format!("{a}–{b}"),
+                None => String::new(),
+            })
+    }
+}
+
+#[test]
+fn layout_filter_renumbers_following_nodes() -> Result<(), flow_domain::InvalidId> {
+    use flow_domain::{Bounds, ElementId, FlowNode, NodeKind, Process};
+    use flow_review::{Origin, ReviewSession, review_flows};
+    let process = ElementId::parse("p")?;
+    let first = ElementId::parse("first")?;
+    let next = ElementId::parse("next")?;
+    let model = |name: &str, x: f64| {
+        let mut node = FlowNode::new(first.clone(), NodeKind::Task, Some(name.into()));
+        if let Ok(bounds) = Bounds::new(x, 0., 40., 20.) {
+            node = node.with_bounds(bounds);
+        }
+        Process::new(Some(process.clone()), None, alloc::vec![]).with_nodes(alloc::vec![
+            node,
+            FlowNode::new(next.clone(), NodeKind::Task, Some(name.into()))
+        ])
+    };
+    let old = model("申請", 0.);
+    let new = model("申請書", 20.);
+    let mut session = ReviewSession::<(), ()>::empty();
+    let request = session.begin();
+    assert!(
+        review_flows(&request, &old, &new, Origin::ConfirmedSame).is_ok_and(|report| {
+            let labels = Labels::new(&report);
+            labels.numbers(ElementKey::Node(&first)) == ["1–2", "1"]
+                && labels.numbers(ElementKey::Node(&next)) == ["3", "2"]
+                && labels.numbers(ElementKey::Flow(&first)) == ["", ""]
+        })
+    );
+    Ok(())
+}

@@ -22,11 +22,7 @@ impl ReportText {
         let diagrams = alloc::sync::Arc::new(flow_view::Diagrams::project(
             pair.old_process(),
             pair.new_process(),
-            [
-                report.count(ChangeKind::Condition),
-                report.count(ChangeKind::Layout),
-                report.pending_count(),
-            ],
+            report,
         ));
         Ok(Self {
             full,

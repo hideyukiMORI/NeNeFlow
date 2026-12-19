@@ -35,9 +35,9 @@ impl Display for ReportLines<'_, '_> {
         limits(f, "旧版", report.old_limits())?;
         limits(f, "新版", report.new_limits())?;
         let visible = || {
-            report.changes().filter(|item| match self {
-                Self::All(_) => true,
-                Self::WithoutLayout(_) => item.kind() != ChangeKind::Layout,
+            report.visible_changes(match self {
+                Self::All(_) => crate::LayoutVisibility::Visible,
+                Self::WithoutLayout(_) => crate::LayoutVisibility::Hidden,
             })
         };
         if matches!(self, Self::WithoutLayout(_)) && report.count(ChangeKind::Layout) > 0 {

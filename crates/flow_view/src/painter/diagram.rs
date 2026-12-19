@@ -8,9 +8,9 @@ impl Painter {
         &mut self,
         cmd: &DrawCommand,
         data: &Diagrams,
-        area: [i32; 2],
+        area: [i32; 3],
     ) -> Result<()> {
-        let [w, h] = area;
+        let [w, h, mode] = area;
         if data.limited {
             return self.text(
                 cmd,
@@ -40,23 +40,19 @@ impl Painter {
             if side.is_empty() {
                 self.text(cmd, (center.0 - 38, center.1), ("図形なし", |p| &p.muted))?;
             }
+            let ink = if i == 0 {
+                self.accent.clone()
+            } else {
+                self.mint.clone()
+            };
             for glyph in side {
                 match glyph {
-                    Glyph::Route(points) => {
-                        let brush = if i == 0 { &self.accent } else { &self.mint };
-                        for pair in points.windows(2) {
-                            cmd.stroke(&mltg::line(map(pair[0]), map(pair[1])), brush, 2., None);
-                        }
-                        for point in points.iter().skip(1).take(points.len().saturating_sub(2)) {
-                            let (a, d) = map(*point);
-                            cmd.fill(&Rect::new((a - 2.5, d - 2.5), (5_f32, 5_f32)), brush);
-                        }
-                        if let [.., from, to] = points.as_slice() {
-                            arrow(cmd, brush, map(*from), map(*to));
-                        }
+                    Glyph::Route(points, numbers) => {
+                        self.route(cmd, (points, &numbers[mode as usize]), (&ink, map))?;
                     }
-                    Glyph::Node(kind, a, b, name) => {
-                        self.node(cmd, (map(*a), map(*b)), (*kind, name))?
+                    Glyph::Node(kind, a, b, name, numbers) => {
+                        self.node(cmd, (map(*a), map(*b)), (*kind, name))?;
+                        self.badge(cmd, map(*a), (&numbers[mode as usize], &ink))?;
                     }
                 }
             }
@@ -64,6 +60,48 @@ impl Painter {
         }
         cmd.fill(&rect([w / 2 - 1, 184, 2, h]), &self.panel);
         Ok(())
+    }
+
+    fn route(
+        &mut self,
+        cmd: &DrawCommand,
+        (points, mark): (&[[f64; 2]], &str),
+        (ink, map): (&mltg::Brush, impl Fn([f64; 2]) -> (f32, f32)),
+    ) -> Result<()> {
+        let brush = if mark.is_empty() { &self.muted } else { ink };
+        for pair in points.windows(2) {
+            cmd.stroke(&mltg::line(map(pair[0]), map(pair[1])), brush, 2., None);
+        }
+        for point in points.iter().skip(1).take(points.len().saturating_sub(2)) {
+            let (a, d) = map(*point);
+            cmd.fill(&Rect::new((a - 2.5, d - 2.5), (5_f32, 5_f32)), brush);
+        }
+        if let [.., from, to] = points {
+            arrow(cmd, brush, map(*from), map(*to));
+        }
+        if let [first, second, ..] = points {
+            let (x, y) = map(*first);
+            let (u, v) = map(*second);
+            self.badge(cmd, ((x + u) / 2., (y + v) / 2.), (mark, ink))?;
+        }
+
+        Ok(())
+    }
+    fn badge(
+        &mut self,
+        cmd: &DrawCommand,
+        (x, y): (f32, f32),
+        (label, ink): (&str, &mltg::Brush),
+    ) -> Result<()> {
+        if label.is_empty() {
+            return Ok(());
+        }
+        let width = 14. + label.chars().count() as f32 * 10.;
+        let left = x - width / 2.;
+        let bounds = Rect::new((left, y - 27.), (width, 24_f32));
+        let pill = mltg::rounded_rect(bounds, (5_f32, 5_f32));
+        cmd.fill(&pill, ink);
+        self.text(cmd, (left as i32 + 7, y as i32 - 27), (label, |p| &p.paper))
     }
 
     fn node(

@@ -1,3 +1,4 @@
+use crate::labels::Labels;
 use alloc::{string::String, vec::Vec};
 use flow_domain::Process;
 
@@ -9,7 +10,17 @@ pub struct Diagrams {
 }
 
 impl Diagrams {
-    pub fn project(old: &Process, new: &Process, counts: [usize; 3]) -> Self {
+    pub fn project(old: &Process, new: &Process, report: &flow_review::ReviewReport<'_>) -> Self {
+        use flow_review::ChangeKind;
+        let counts = [
+            report.count(ChangeKind::Condition),
+            report.count(ChangeKind::Layout),
+            report.pending_count(),
+        ];
+        Self::assemble(old, new, counts, &Labels::new(report))
+    }
+
+    fn assemble(old: &Process, new: &Process, counts: [usize; 3], labels: &Labels<'_>) -> Self {
         let a = old.limits();
         let b = new.limits();
         let [conditions, layout, pending] = counts;
@@ -40,7 +51,7 @@ impl Diagrams {
             summary,
         };
         for (index, process) in [old, new].into_iter().enumerate() {
-            if !out.collect(index, process) {
+            if !out.collect(index, process, labels) {
                 out.sides = [Vec::new(), Vec::new()];
                 out.limited = true;
                 break;
@@ -49,10 +60,11 @@ impl Diagrams {
         out
     }
 
-    fn collect(&mut self, index: usize, process: &Process) -> bool {
+    fn collect(&mut self, index: usize, process: &Process, labels: &Labels<'_>) -> bool {
         use crate::glyph::Glyph;
         let mut budget = 4000;
-        for edge in process.flows().iter().filter_map(|f| f.layout()) {
+        for flow in process.flows() {
+            let Some(edge) = flow.layout() else { continue };
             if edge.points().len() > budget {
                 return false;
             }
@@ -65,7 +77,10 @@ impl Diagrams {
                 }
                 points.push(point);
             }
-            self.sides[index].push(Glyph::Route(points));
+            self.sides[index].push(Glyph::Route(
+                points,
+                labels.numbers(crate::element_key::ElementKey::Flow(flow.id())),
+            ));
         }
         for node in process.nodes() {
             if let Some(area) = node.bounds() {
@@ -84,7 +99,13 @@ impl Diagrams {
                     .chars()
                     .take(96)
                     .collect::<String>();
-                self.sides[index].push(Glyph::Node(node.kind(), a, b, name));
+                self.sides[index].push(Glyph::Node(
+                    node.kind(),
+                    a,
+                    b,
+                    name,
+                    labels.numbers(crate::element_key::ElementKey::Node(node.id())),
+                ));
             }
         }
         true
@@ -107,7 +128,7 @@ impl Diagrams {
 #[test]
 fn empty_and_unsupported_coordinates_never_create_shapes() {
     let empty = Process::new(None, None, Vec::new());
-    let mut view = Diagrams::project(&empty, &empty, [0; 3]);
+    let mut view = Diagrams::assemble(&empty, &empty, [0; 3], &Labels::empty());
     assert!(!view.has_content());
     assert!(!view.include([1e110, 2.]));
     assert!(view.sides.iter().all(Vec::is_empty));
@@ -116,7 +137,7 @@ fn empty_and_unsupported_coordinates_never_create_shapes() {
 #[test]
 fn shared_extent_keeps_both_origins() {
     let empty = Process::new(None, None, Vec::new());
-    let mut view = Diagrams::project(&empty, &empty, [0; 3]);
+    let mut view = Diagrams::assemble(&empty, &empty, [0; 3], &Labels::empty());
     assert!(view.include([-30., 20.]));
     assert!(view.include([100., 50.]));
     assert!(view.include([0., -10.]));

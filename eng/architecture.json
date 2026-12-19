@@ -16,6 +16,7 @@
   ],
   "flow_view": [
     "flow_domain",
+    "flow_review",
     "mltg",
     "winsafe"
   ],
