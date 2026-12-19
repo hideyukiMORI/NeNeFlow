@@ -1,0 +1,69 @@
+"""Local contract checks. No third-party Python packages."""
+import json
+import re
+import subprocess
+import tomllib
+from pathlib import Path
+
+RULE = r"(?:ARC|RS|QLT|GIT|CNF)-[0-9]{3}"
+
+
+def read(path):
+    return Path(path).read_text(encoding="utf8")
+
+
+def require(condition, rule, detail):
+    if not condition:
+        raise ValueError(f"{rule}: {detail}")
+
+
+def source(code, path):
+    names = re.findall(r"\b(?:enum|struct|trait|union)\s+(\w+)", code)
+    require(not any(re.search(r"(Manager|Helper|Utils?|Common)$", n) for n in names), "CNF-001", path)
+    require(len(names) <= 1, "CNF-002", path)
+    require(not re.search(r"#\s*!?\s*\[\s*(allow|expect|cfg_attr|rustfmt::skip)\b", code), "CNF-005", path)
+    require(not re.search(r"\b(std\s*(::|;)|(?:option_env|env|include(?:_bytes|_str)?)\s*!|extern\s+crate\s+std)", code), "CNF-009", path)
+    require(not re.search(r"\bderive\s*\([^)]*\bDefault\b", code), "RS-016", path)
+
+
+def documents(body, table):
+    ids = re.findall(r"^### ("+RULE+r") —|^\| ("+chr(96)+RULE+chr(96)+r") \|", body, re.M)
+    keys = [(a or b).strip(chr(96)) for a,b in ids]
+    rows = re.findall(r"^\| ("+RULE+r") \| (?:active|planned|不能|不採用) \|", table, re.M)
+    require(len(keys) == len(set(keys)) and len(rows) == len(set(rows)) and
+            set(keys) == set(rows) == set(re.findall(RULE, body+table)),
+            "CNF-006", (set(keys)^set(rows), set(re.findall(RULE,body+table))-set(keys)))
+
+
+def graph(actual, approved):
+    require(actual == approved, "CNF-010", actual)
+
+
+def check():
+    docs = "\n".join(read(p) for p in sorted(Path("docs").glob("*.md")) if p.stem != "QUALITY_GATES")
+    body, table = read("docs/QUALITY_GATES.md").split("## 3. 強制マトリクス")
+    documents(docs+"\n"+body, table)
+    approved = json.loads(read("eng/architecture.json"))
+    metadata = json.loads(subprocess.check_output(["cargo","metadata","--format-version","1","--frozen"]))
+    actual = {}
+    for pkg in metadata["packages"]:
+        name = pkg["name"]
+        root = Path("crates") / name
+        require(Path(pkg["manifest_path"]).resolve() == (root/"Cargo.toml").resolve(), "CNF-010", name)
+        manifest = tomllib.loads(read(root/"Cargo.toml"))
+        require(manifest.get("lints") == {"workspace":True}, "CNF-005", name)
+        require(read(root/"src/lib.rs").startswith("#![no_std]\n#![forbid(unsafe_code)]"), "CNF-009", name)
+        require(all(t["kind"] == ["lib"] for t in pkg["targets"]), "CNF-010", name)
+        actual[name] = sorted(dep["name"] for dep in pkg["dependencies"])
+    graph(actual, approved)
+    for p in Path("crates").rglob("*.rs"):
+        source(read(p), p)
+    for p in [Path("Cargo.toml"),Path("clippy.toml"),*Path("crates").rglob("*.toml")]:
+        require(not re.search(r"baseline|suppressions|ignoreFailures|['\"]allow['\"]",read(p),re.I),"CNF-005",p)
+    print("conformance OK")
+
+
+if __name__ == "__main__":
+    from proofs import prove
+    prove(source, documents, graph)
+    check()

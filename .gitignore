@@ -1,0 +1,6 @@
+/target/
+/build/
+/out/
+__pycache__/
+*.pdb
+*.tmp

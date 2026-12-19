@@ -1,0 +1,17 @@
+# 初期検査の発火記録
+
+Windows x64 MSVC、2026-12-19。Rust の版は eng/rust-version。ローカルのみ。
+python eng/measure.py による M1〜M8 の14件の入力と実測診断は [phase0.json](phase0.json)。
+
+単一ゲート pwsh -NoProfile -File ./eng/check.ps1 の先頭で eng/proofs.py が本番検査関数に正例と次の違反を投入し、期待した規則 ID を照合する。作業木には違反を書き込まない。
+
+| 対象 | 実際に拒否した例 |
+| --- | --- |
+| CNF-001 / 002 | FlowManager、同一ファイルの enum と struct |
+| CNF-005 | allow(warnings) |
+| CNF-006 | 表の行漏れ、重複定義、未定義の参照 |
+| CNF-009 | std::time の import、env! |
+| CNF-010 | 許可されない依存辺 |
+| RS-016 | derive(Default) |
+
+10件の発火を確認。整形、Clippy、Release の比較4例も成功。これは検査関数の発火記録。リモートでの実行・ブランチ保護・GUI・速度の検証は含まない。

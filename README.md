@@ -1,0 +1,19 @@
+# NeNe Flow
+
+**業務フローを改訂したとき、誰の判断がどこで変わるのかを、新旧の図から説明できるようにする。**
+
+Windows 11 x64 向け。コード名 Flow（製品名は仮称）。初期段階は比較のライブラリと開発基盤のみ。画面やファイルの読込はまだない。
+
+[製品構想](docs/VISION.md) · [仕様と受入例](SPECIFICATION.md) · [技術選定](docs/adr/0002-native-rust.md) · [現在地](docs/todo/current.md) · [規約の入口](AGENTS.md)
+
+## 開発を始める
+
+Windows x64、Visual Studio Build Tools の C++ リンカーと Windows SDK、PowerShell 7、Python 3.11 以上、Git、Rust MSVC（eng/rust-version、rustfmt・Clippy 付き）が必要。ルートで実行する。
+
+~~~powershell
+pwsh -NoProfile -File ./eng/bootstrap.ps1
+pwsh -NoProfile -File ./eng/check.ps1
+~~~
+
+初回だけローカルの Git フックを設定する。検査はオフラインで実行可能。中核は外部 crate を使わない。
+AYANE の「一つの意味に一つの正典経路」を採用。検査済みの範囲は [品質ゲート](docs/QUALITY_GATES.md) と [発火記録](docs/quality/gate-proofs.md) を参照。

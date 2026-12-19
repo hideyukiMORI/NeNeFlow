@@ -1,0 +1,16 @@
+name: check
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize, edited]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.pull_request.draft == false
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: pwsh -NoProfile -File ./eng/check.ps1

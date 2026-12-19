@@ -1,0 +1,25 @@
+#![no_std]
+#![forbid(unsafe_code)]
+
+mod condition;
+pub use condition::Condition;
+
+/// 対応が確定した一本の順序フローについて、条件と経路図形を別々に比較する。
+#[derive(Debug, PartialEq, Eq)]
+pub enum ChangeSet {
+    Unchanged,
+    ConditionOnly,
+    LayoutOnly,
+    ConditionAndLayout,
+}
+
+impl ChangeSet {
+    pub fn compare<L: Eq>(old: Condition<'_>, new: Condition<'_>, before: &L, after: &L) -> Self {
+        match (old != new, before != after) {
+            (false, false) => Self::Unchanged,
+            (true, false) => Self::ConditionOnly,
+            (false, true) => Self::LayoutOnly,
+            (true, true) => Self::ConditionAndLayout,
+        }
+    }
+}

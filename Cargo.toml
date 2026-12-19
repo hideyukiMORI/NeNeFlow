@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.lints.rust]
+warnings = "deny"
+unsafe_code = "forbid"
+unfulfilled_lint_expectations = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "forbid"
+expect_used = "forbid"
+panic = "forbid"
+wildcard_enum_match_arm = "deny"
+cognitive_complexity = "deny"
+too_many_lines = "deny"
+too_many_arguments = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+overflow-checks = true
+
+[workspace.lints.cargo]
+unused_dependencies = 'deny'

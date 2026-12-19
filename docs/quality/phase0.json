@@ -1,0 +1,86 @@
+[
+  {
+    "case": "M1",
+    "source": "enum E{A,B} fn f(x:E){match x{E::A=>()}}",
+    "result": "E0004",
+    "message": "non-exhaustive patterns: `E::B` not covered"
+  },
+  {
+    "case": "M1-wild",
+    "source": "enum E{A,B} fn f(x:E){match x{_=>()}}",
+    "result": "ok",
+    "message": "accepted"
+  },
+  {
+    "case": "M2",
+    "source": "mod a{pub struct Id(u64);} fn f(mut i:a::Id){i.0=3;}",
+    "result": "E0616",
+    "message": "field `0` of struct `Id` is private"
+  },
+  {
+    "case": "M3",
+    "source": "fn f(){let x:u32;drop(x);}",
+    "result": "E0381",
+    "message": "used binding `x` isn't initialized"
+  },
+  {
+    "case": "M3-field",
+    "source": "struct S{x:u8,y:u8} fn f(){let s=S{x:0};}",
+    "result": "E0063",
+    "message": "missing field `y` in initializer of `S`"
+  },
+  {
+    "case": "M4",
+    "source": "mod a{pub struct Id(u64);} fn f(){let i=a::Id(1);}",
+    "result": "E0603",
+    "message": "tuple struct constructor `Id` is private"
+  },
+  {
+    "case": "M4-type",
+    "source": "struct Id(u64); fn f(i:Id){} fn g(){f(1);}",
+    "result": "E0308",
+    "message": "mismatched types"
+  },
+  {
+    "case": "M4-default",
+    "source": "#[derive(Default)] struct Id(u64); fn f(){let i=Id::default();}",
+    "result": "ok",
+    "message": "accepted"
+  },
+  {
+    "case": "M5",
+    "source": "#![no_std]\nfn f(){std::time::Instant::now();}",
+    "result": "E0433",
+    "message": "cannot find module or crate `std` in this scope"
+  },
+  {
+    "case": "M5-env",
+    "source": "#![no_std]\nconst V:&str=env!(\"PATH\");",
+    "result": "ok",
+    "message": "accepted"
+  },
+  {
+    "case": "M6",
+    "source": "fn f(){flow_ui::render();}",
+    "result": "E0433",
+    "message": "cannot find module or crate `flow_ui` in this scope"
+  },
+  {
+    "case": "M7",
+    "source": "#![forbid(unsafe_code)]\n#[allow(unsafe_code)] fn f(){}",
+    "result": "E0453",
+    "message": "allow(unsafe_code) incompatible with previous forbid"
+  },
+  {
+    "case": "M7-stale",
+    "source": "#![deny(unfulfilled_lint_expectations)]\n#[expect(unused_variables)] pub fn f(){}",
+    "result": "unfulfilled_lint_expectations",
+    "message": "this lint expectation is unfulfilled"
+  },
+  {
+    "case": "M8",
+    "source": "#![allow(warnings)]\nfn f(){let x=1;}",
+    "result": "ok",
+    "message": "accepted"
+  }
+]

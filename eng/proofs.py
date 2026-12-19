@@ -1,0 +1,30 @@
+"""Run mutations in memory against the same check functions as production."""
+
+
+def prove(source, documents, graph):
+    source("pub struct FlowId(u64);", "positive")
+    body = "### RS-001 — example\n"
+    table = "| RS-001 | planned | review |\n"
+    documents(body, table)
+    graph({"a":[]},{"a":[]})
+    cases = [
+        ("CNF-001",source,("struct FlowManager;","bad")),
+        ("CNF-002",source,("enum A{} struct B;","bad")),
+        ("CNF-005",source,("#![allow(warnings)]","bad")),
+        ("CNF-006",documents,(body,"")),
+        ("CNF-006",documents,(body*2,table)),
+        ("CNF-006",documents,(body+"RS-002",table)),
+        ("CNF-009",source,("use std::time::Instant;","bad")),
+        ("CNF-009",source,('env!("PATH")',"bad")),
+        ("CNF-010",graph,({"a":["b"]},{"a":[]})),
+        ("RS-016",source,("#[derive(Default)] struct Id(u8);","bad")),
+    ]
+    for rule, check, args in cases:
+        try:
+            check(*args)
+        except ValueError as error:
+            if not str(error).startswith(rule+":"):
+                raise
+        else:
+            raise RuntimeError(f"missed {rule}")
+    print(f"negative proofs OK ({len(cases)})")
