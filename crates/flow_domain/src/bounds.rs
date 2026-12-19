@@ -1,0 +1,34 @@
+use crate::{LayoutRejection, Waypoint};
+
+#[derive(Debug, PartialEq)]
+pub struct Bounds {
+    origin: Waypoint,
+    width: f64,
+    height: f64,
+}
+
+// 有限座標と正の有限寸法からのみ生成する。
+impl Eq for Bounds {}
+
+impl Bounds {
+    pub fn new(x: f64, y: f64, width: f64, height: f64) -> Result<Self, LayoutRejection> {
+        let origin = Waypoint::new(x, y)?;
+        if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+            return Err(LayoutRejection::InvalidSize);
+        }
+        Ok(Self {
+            origin,
+            width,
+            height,
+        })
+    }
+    pub fn origin(&self) -> &Waypoint {
+        &self.origin
+    }
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+    pub fn height(&self) -> f64 {
+        self.height
+    }
+}

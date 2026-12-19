@@ -1,5 +1,7 @@
 mod connection;
 mod edge;
+mod shape;
+use shape::Shape;
 mod gateway;
 use edge::Edge;
 use flow_domain::{ElementId, FlowNode, NodeKind, Process};
@@ -26,6 +28,8 @@ pub(super) struct ReferenceIndex {
     extensions: usize,
     diagram: usize,
     edge: Option<Edge>,
+    shape: Option<Shape>,
+    shapes: BTreeMap<ElementId, Shape>,
     edges: BTreeMap<ElementId, Edge>,
     gateways: BTreeMap<ElementId, Gateway>,
     open_gateway: Option<ElementId>,
@@ -47,13 +51,16 @@ impl ReferenceIndex {
             extensions: 0,
             diagram: 0,
             edge: None,
+            shape: None,
+            shapes: BTreeMap::new(),
             edges: BTreeMap::new(),
             gateways: BTreeMap::new(),
             open_gateway: None,
         }
     }
 
-    fn count_unsupported(&mut self, name: &xml::name::OwnedName) {
+    fn count_unsupported(&mut self, tag: &StartTag<'_>) {
+        let name = tag.name;
         match (name.namespace.as_deref(), name.local_name.as_str()) {
             (
                 Some(MODEL),
@@ -69,25 +76,38 @@ impl ReferenceIndex {
             ) => {}
             (Some(MODEL), "outgoing") if self.open_gateway.is_some() => {}
             (Some(MODEL), _) => self.model += 1,
-            (Some(edge::BPMNDI), "BPMNDiagram" | "BPMNPlane" | "BPMNEdge") => {}
+            (Some(edge::BPMNDI), "BPMNDiagram" | "BPMNPlane" | "BPMNEdge" | "BPMNShape") => {}
+            (Some(shape::DC), "Bounds")
+                if self
+                    .shape
+                    .as_ref()
+                    .is_some_and(|s| s.depth + 1 == tag.depth) => {}
             (Some(edge::DI), "waypoint") if self.edge.is_some() => {}
-            (Some(edge::BPMNDI | edge::DI | "http://www.omg.org/spec/DD/20100524/DC"), _) => {
-                self.diagram += 1
-            }
+            (Some(edge::BPMNDI | edge::DI | shape::DC), _) => self.diagram += 1,
             _ => self.extensions += 1,
         }
     }
 
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
-        self.count_unsupported(tag.name);
+        self.count_unsupported(&tag);
         if self.condition_depth.is_some() {
             return Err(XmlRejection::NestedCondition);
         }
         if let Some(gateway) = self.active_gateway() {
             gateway.start(&tag)?;
         }
+        if Shape::starts(&tag) {
+            if self.shape.is_some() || self.edge.is_some() {
+                return Err(XmlRejection::InvalidShape);
+            }
+            self.shape = Some(Shape::read(&tag)?);
+            return Ok(());
+        }
+        if let Some(shape) = &mut self.shape {
+            shape.child(&tag)?;
+        }
         if Edge::starts(&tag) {
-            if self.edge.is_some() {
+            if self.edge.is_some() || self.shape.is_some() {
                 return Err(XmlRejection::InvalidEdge);
             }
             self.edge = Some(Edge::read(&tag)?);
@@ -200,6 +220,11 @@ impl ReferenceIndex {
         if depth == 3 {
             self.open_gateway = None;
         }
+        if let Some(shape) = self.shape.take_if(|s| s.depth == depth)
+            && self.shapes.insert(shape.id.clone(), shape).is_some()
+        {
+            return Err(XmlRejection::DuplicateShape);
+        }
         if let Some(edge) = self.edge.take_if(|edge| edge.depth == depth)
             && self.edges.insert(edge.id.clone(), edge).is_some()
         {
@@ -217,10 +242,32 @@ impl ReferenceIndex {
         Ok(())
     }
 
+    fn resolve_nodes(&mut self) -> Result<Vec<FlowNode>, XmlFailure> {
+        let mut nodes = Vec::with_capacity(self.nodes.len());
+        for node in self.nodes.drain(..) {
+            nodes.push(match self.shapes.remove(node.id()) {
+                Some(shape) => node.with_bounds(
+                    shape
+                        .bounds
+                        .ok_or(XmlFailure::at(XmlRejection::InvalidBounds, shape.position))?,
+                ),
+                None => node,
+            });
+        }
+        for shape in self.shapes.values() {
+            if !matches!(self.ids.get(&shape.id), Some(Element::Other)) {
+                return Err(XmlFailure::at(XmlRejection::InvalidShape, shape.position));
+            }
+            self.diagram += 1;
+        }
+        Ok(nodes)
+    }
+
     pub(super) fn finish(mut self, position: TextPosition) -> Result<Process, XmlFailure> {
         if !self.seen {
             return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
         }
+        let nodes = self.resolve_nodes()?;
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
             if !matches!(
@@ -253,7 +300,7 @@ impl ReferenceIndex {
             gateway.finish()?;
         }
         Ok(Process::new(self.process_id, self.default_language, flows)
-            .with_nodes(self.nodes)
+            .with_nodes(nodes)
             .with_unsupported(self.model, self.extensions, self.diagram))
     }
 }
