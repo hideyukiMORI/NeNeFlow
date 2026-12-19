@@ -57,6 +57,15 @@ def external(pkg, requirement):
             and requirement == "=" + pkg["version"], "CNF-010", pkg["name"])
 
 
+def ui_dependency(dep):
+    require(dep == {"version":"=0.0.29", "features":["gui", "shell"]}, "CNF-010", "winsafe")
+
+
+def targets(name, kinds):
+    expected = [["bin"], ["lib"]] if name == "flow_app" else [["lib"]]
+    require(sorted(kinds) == expected, "CNF-010", name)
+
+
 def check():
     docs = "\n".join(read(p) for p in sorted(Path("docs").glob("*.md")) if p.stem != "QUALITY_GATES")
     body, table = read("docs/QUALITY_GATES.md").split("## 3. 強制マトリクス")
@@ -67,6 +76,11 @@ def check():
     for pkg in metadata["packages"]:
         name = pkg["name"]
         actual[name] = sorted(dep["name"] for dep in pkg["dependencies"])
+        if name == "winsafe":
+            dep = tomllib.loads(read("crates/flow_view/Cargo.toml"))["dependencies"]["winsafe"]
+            ui_dependency(dep)
+            external(pkg, dep["version"])
+            continue
         if name == "xml":
             requirement = tomllib.loads(read("crates/flow_storage/Cargo.toml"))["dependencies"]["xml"]
             external(pkg, requirement)
@@ -76,7 +90,12 @@ def check():
         manifest = tomllib.loads(read(root/"Cargo.toml"))
         require(manifest.get("lints") == {"workspace":True}, "CNF-005", name)
         require(read(root/"src/lib.rs").startswith("#![no_std]\n#![forbid(unsafe_code)]"), "CNF-009", name)
-        require(all(t["kind"] == ["lib"] for t in pkg["targets"]), "CNF-010", name)
+        targets(name, [t["kind"] for t in pkg["targets"]])
+        for target in pkg["targets"]:
+            entry = root/"src"/("main.rs" if target["kind"] == ["bin"] else "lib.rs")
+            require(Path(target["src_path"]).resolve() == entry.resolve(), "CNF-010", name)
+            if target["kind"] == ["bin"]:
+                require(read(entry).startswith("#![forbid(unsafe_code)]"), "CNF-009", name)
     graph(actual, approved)
     for p in Path("crates").rglob("*.rs"):
         source(read(p), p)
@@ -87,5 +106,5 @@ def check():
 
 if __name__ == "__main__":
     from proofs import prove
-    prove(source, documents, graph, external)
+    prove(source, documents, graph, external, ui_dependency, targets)
     check()
