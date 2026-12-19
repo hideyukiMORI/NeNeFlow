@@ -164,6 +164,14 @@ fn changing_input_clears_confirmation_and_invalidates_report() {
     assert!(
         matches!(state.activate(Action::Compare,None),Some(Intent::Compare{old,new}) if old=="a" && new=="b")
     );
+}
+
+#[test]
+fn picker_cancel_preserves_confirmation_but_swap_invalidates_it() {
+    let mut state = Controls::initial();
+    state.activate(Action::Old, Some("a".into()));
+    state.activate(Action::New, Some("b".into()));
+    state.activate(Action::Origin, None);
     assert!(state.activate(Action::Old, None).is_none() && state.confirmed);
     assert!(matches!(
         state.activate(Action::Swap, None),
