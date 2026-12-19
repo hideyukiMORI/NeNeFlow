@@ -1,12 +1,17 @@
 use crate::{Intent, action::Action, controls::Controls, select::select, surface::Surface};
+use accesskit_windows::SubclassingAdapter;
 use alloc::{boxed::Box, rc::Rc};
 use core::cell::RefCell;
+use std::sync::mpsc::{Receiver, sync_channel};
 use winsafe::{self as w, gui, prelude::*};
 
 pub(super) struct Desktop {
     window: gui::WindowMain,
     drag: RefCell<Option<(i32, w::guard::ReleaseCaptureGuard)>>,
-    state: RefCell<Controls>,
+    state: Rc<RefCell<Controls>>,
+    adapter: RefCell<Option<SubclassingAdapter>>,
+    changed: core::cell::Cell<bool>,
+    receiver: RefCell<Option<Receiver<(Action, accesskit::Action)>>>,
     surface: RefCell<Option<Surface>>,
     dispatch: Box<dyn Fn(Intent) -> Option<crate::Presentation>>,
 }
@@ -19,7 +24,10 @@ impl Desktop {
         Self {
             window,
             drag: RefCell::new(None),
-            state: RefCell::new(Controls::initial()),
+            state: Rc::new(RefCell::new(Controls::initial())),
+            adapter: RefCell::new(None),
+            changed: core::cell::Cell::new(true),
+            receiver: RefCell::new(None),
             surface: RefCell::new(None),
             dispatch: Box::new(dispatch),
         }
@@ -29,11 +37,13 @@ impl Desktop {
         let events = self.window.on();
         let ui = self.clone();
         events.wm_create(move |_| {
+            ui.install();
             ui.window.hwnd().SetTimer(1, 100, None)?;
             Ok(0)
         });
         let ui = self.clone();
         events.wm_destroy(move || {
+            ui.adapter.take();
             ui.surface.take();
             Ok(())
         });
@@ -41,18 +51,61 @@ impl Desktop {
         let ui = self.clone();
         events.wm_paint(move || ui.paint());
         let ui = self.clone();
-        events.wm_size(move |_| ui.redraw());
+        events.wm_size(move |_| {
+            ui.changed.set(true);
+            ui.redraw()
+        });
         let ui = self.clone();
         events.wm_timer(1, move || {
+            ui.command()?;
             let mode = ui.state.borrow().visibility();
             if let Some(text) = (ui.dispatch)(Intent::Poll(mode)) {
                 ui.state.borrow_mut().present(text);
+                ui.changed.set(true);
                 ui.redraw()?;
             }
             Ok(())
         });
         self.bind_input();
         self.bind_scroll();
+    }
+
+    fn install(&self) {
+        let (send, receive) = sync_channel(32);
+        self.receiver.replace(Some(receive));
+        let hwnd = accesskit_windows::HWND(self.window.hwnd().ptr());
+        self.adapter.replace(Some(SubclassingAdapter::new(
+            hwnd,
+            crate::accessible::Accessible(self.state.clone()),
+            crate::commands::Commands(send),
+        )));
+    }
+
+    fn command(&self) -> w::AnyResult<()> {
+        let item = self
+            .receiver
+            .borrow()
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok());
+        if let Some((action, kind)) = item {
+            if kind == accesskit::Action::Focus {
+                self.state.borrow_mut().focus = action;
+                self.changed.set(true);
+                self.redraw()?;
+            } else {
+                self.act(Some(action))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn publish(&self) {
+        let events = self.adapter.borrow_mut().as_mut().and_then(|adapter| {
+            adapter.update_if_active(|| crate::accessible::tree(&self.state.borrow()))
+        });
+        if let Some(events) = events {
+            events.raise();
+        }
     }
 
     fn bind_scroll(self: &Rc<Self>) {
@@ -88,6 +141,9 @@ impl Desktop {
         let ui = self.clone();
         events.wm_key_down(move |e| {
             let action = ui.state.borrow_mut().key(e.vkey_code);
+            if e.vkey_code == winsafe::co::VK::TAB {
+                ui.changed.set(true);
+            }
             ui.act(action)
         });
         let ui = self.clone();
@@ -144,6 +200,7 @@ impl Desktop {
                 None
             };
             let intent = self.state.borrow_mut().activate(action, path);
+            self.changed.set(true);
             if let Some(message) = intent.and_then(&self.dispatch) {
                 self.state.borrow_mut().present(message);
             }
@@ -169,6 +226,11 @@ impl Desktop {
         state.width = rect.right * 100 / scale;
         state.height = rect.bottom * 100 / scale;
         state.scroll(0);
+        drop(state);
+        if self.changed.replace(false) {
+            self.publish();
+        }
+        let state = self.state.borrow();
         let mut slot = self.surface.borrow_mut();
         if slot.is_none() {
             *slot = Some(Surface::new(hwnd, size, scale)?);

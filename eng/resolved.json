@@ -1,0 +1,188 @@
+{
+  "accesskit": [
+    "uuid"
+  ],
+  "accesskit_consumer": [
+    "accesskit",
+    "hashbrown"
+  ],
+  "accesskit_windows": [
+    "accesskit",
+    "accesskit_consumer",
+    "hashbrown",
+    "static_assertions",
+    "windows-core@0.62.2",
+    "windows@0.62.2"
+  ],
+  "autocfg": [],
+  "flow_app": [
+    "flow_review",
+    "flow_storage",
+    "flow_view"
+  ],
+  "flow_domain": [],
+  "flow_review": [
+    "flow_domain"
+  ],
+  "flow_storage": [
+    "flow_domain",
+    "flow_review",
+    "xml"
+  ],
+  "flow_view": [
+    "accesskit",
+    "accesskit_windows",
+    "flow_domain",
+    "flow_review",
+    "mltg",
+    "winsafe"
+  ],
+  "foldhash": [],
+  "gecl": [
+    "num"
+  ],
+  "hashbrown": [
+    "foldhash"
+  ],
+  "mltg": [
+    "gecl",
+    "raw-window-handle",
+    "thiserror",
+    "windows@0.51.1"
+  ],
+  "num": [
+    "num-bigint",
+    "num-complex",
+    "num-integer",
+    "num-iter",
+    "num-rational",
+    "num-traits"
+  ],
+  "num-bigint": [
+    "num-integer",
+    "num-traits"
+  ],
+  "num-complex": [
+    "num-traits"
+  ],
+  "num-integer": [
+    "num-traits"
+  ],
+  "num-iter": [
+    "num-integer",
+    "num-traits"
+  ],
+  "num-rational": [
+    "num-bigint",
+    "num-integer",
+    "num-traits"
+  ],
+  "num-traits": [
+    "autocfg"
+  ],
+  "proc-macro2": [
+    "unicode-ident"
+  ],
+  "quote": [
+    "proc-macro2"
+  ],
+  "raw-window-handle": [],
+  "static_assertions": [],
+  "syn": [
+    "proc-macro2",
+    "quote",
+    "unicode-ident"
+  ],
+  "thiserror": [
+    "thiserror-impl"
+  ],
+  "thiserror-impl": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "unicode-ident": [],
+  "uuid": [],
+  "windows-collections": [
+    "windows-core@0.62.2"
+  ],
+  "windows-core@0.51.1": [
+    "windows-targets"
+  ],
+  "windows-core@0.62.2": [
+    "windows-implement@0.60.2",
+    "windows-interface@0.59.3",
+    "windows-link",
+    "windows-result",
+    "windows-strings"
+  ],
+  "windows-future": [
+    "windows-core@0.62.2",
+    "windows-link",
+    "windows-threading"
+  ],
+  "windows-implement@0.51.1": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "windows-implement@0.60.2": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "windows-interface@0.51.1": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "windows-interface@0.59.3": [
+    "proc-macro2",
+    "quote",
+    "syn"
+  ],
+  "windows-link": [],
+  "windows-numerics": [
+    "windows-core@0.62.2",
+    "windows-link"
+  ],
+  "windows-result": [
+    "windows-link"
+  ],
+  "windows-strings": [
+    "windows-link"
+  ],
+  "windows-targets": [
+    "windows_aarch64_gnullvm",
+    "windows_aarch64_msvc",
+    "windows_i686_gnu",
+    "windows_i686_msvc",
+    "windows_x86_64_gnu",
+    "windows_x86_64_gnullvm",
+    "windows_x86_64_msvc"
+  ],
+  "windows-threading": [
+    "windows-link"
+  ],
+  "windows@0.51.1": [
+    "windows-core@0.51.1",
+    "windows-implement@0.51.1",
+    "windows-interface@0.51.1",
+    "windows-targets"
+  ],
+  "windows@0.62.2": [
+    "windows-collections",
+    "windows-core@0.62.2",
+    "windows-future",
+    "windows-numerics"
+  ],
+  "windows_aarch64_gnullvm": [],
+  "windows_aarch64_msvc": [],
+  "windows_i686_gnu": [],
+  "windows_i686_msvc": [],
+  "windows_x86_64_gnu": [],
+  "windows_x86_64_gnullvm": [],
+  "windows_x86_64_msvc": [],
+  "winsafe": [],
+  "xml": []
+}

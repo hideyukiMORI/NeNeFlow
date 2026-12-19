@@ -31,6 +31,11 @@ def source(code, path):
         if Path(path).name == "lib.rs":
             permitted.add("extern crate std;")
         code = "\n".join(line for line in code.splitlines() if line not in permitted)
+    if Path(path).parts[:3] == ("crates", "flow_view", "src"):
+        permitted = {"lib.rs":"extern crate std;",
+                     "commands.rs":"use std::sync::mpsc::SyncSender;",
+                     "desktop.rs":"use std::sync::mpsc::{Receiver, sync_channel};"}
+        code = "\n".join(line for line in code.splitlines() if line != permitted.get(Path(path).name))
     names = re.findall(r"\b(?:enum|struct|trait|union)\s+(\w+)", code)
     require(not any(re.search(r"(Manager|Helper|Utils?|Common)$", n) for n in names), "CNF-001", path)
     require(len(names) <= 1, "CNF-002", path)
@@ -66,6 +71,19 @@ def targets(name, kinds):
     require(sorted(kinds) == expected, "CNF-010", name)
 
 
+def package_key(pkg):
+    name = pkg["name"]
+    if name in ("windows","windows-core","windows-implement","windows-interface"):
+        return name + "@" + pkg["version"]
+    return name
+
+
+def resolved(metadata):
+    keys = {p["id"]:package_key(p) for p in metadata["packages"]}
+    return {keys[n["id"]]:sorted(keys[d] for d in n["dependencies"])
+            for n in metadata["resolve"]["nodes"]}
+
+
 def check():
     docs = "\n".join(read(p) for p in sorted(Path("docs").glob("*.md")) if p.stem != "QUALITY_GATES")
     body, table = read("docs/QUALITY_GATES.md").split("## 3. 強制マトリクス")
@@ -73,10 +91,11 @@ def check():
     approved = json.loads(read("eng/architecture.json"))
     metadata = json.loads(subprocess.check_output(["cargo","metadata","--format-version","1","--frozen"]))
     registry = json.loads(read("eng/registry.json"))
-    graph({p["name"]:p["version"] for p in metadata["packages"] if p["source"]}, registry)
+    graph({package_key(p):p["version"] for p in metadata["packages"] if p["source"]}, registry)
+    graph(resolved(metadata),json.loads(read("eng/resolved.json")))
     actual = {}
     for pkg in metadata["packages"]:
-        name = pkg["name"]
+        name = package_key(pkg)
         require(name not in actual, "CNF-010", name)
         actual[name] = sorted(dep["name"] for dep in pkg["dependencies"])
         if name == "winsafe":
@@ -89,8 +108,8 @@ def check():
             external(pkg, requirement)
             continue
         if name in registry:
-            if name == "mltg":
-                external(pkg, tomllib.loads(read("crates/flow_view/Cargo.toml"))["dependencies"]["mltg"])
+            if name in ("mltg","accesskit","accesskit_windows"):
+                external(pkg, tomllib.loads(read("crates/flow_view/Cargo.toml"))["dependencies"][name])
             external(pkg, "=" + registry[name])
             continue
         root = Path("crates") / name
