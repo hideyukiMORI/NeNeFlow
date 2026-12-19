@@ -70,9 +70,9 @@ impl Controls {
                 window,
                 gui::EditOpts {
                     text: "旧版と新版の BPMN ファイルを選んでください。入力ファイルは変更しません。",
-                    position: gui::dpi(24, 160),
+                    position: gui::dpi(24, 198),
                     width: gui::dpi_x(792),
-                    height: gui::dpi_y(416),
+                    height: gui::dpi_y(378),
                     control_style: co::ES::MULTILINE | co::ES::READONLY | co::ES::AUTOVSCROLL,
                     window_style: co::WS::CHILD
                         | co::WS::VISIBLE
@@ -97,7 +97,7 @@ impl Controls {
             self.new.clone(),
         );
         let ui = self.clone();
-        button(window, "新旧を入替", 456, 110)
+        button(window, "新旧を入替", 24, 150)
             .on()
             .bn_clicked(move || {
                 let old = ui.old.text()?;
@@ -106,11 +106,11 @@ impl Controls {
                 ui.reset()
             });
         let ui = self.clone();
-        button(window, "比較する", 580, 110)
+        button(window, "比較する", 148, 150)
             .on()
             .bn_clicked(move || ui.compare());
         let ui = self.clone();
-        button(window, "中止", 704, 110).on().bn_clicked(move || {
+        button(window, "中止", 272, 150).on().bn_clicked(move || {
             if let Some(message) = (ui.dispatch)(Intent::Cancel) {
                 ui.report.set_text(&message)?;
             }
