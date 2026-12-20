@@ -1,7 +1,7 @@
 use super::{VALUE, XmlRejection};
 use flow_review::ReviewSession;
 fn parse(bytes: &[u8]) -> Result<flow_domain::Process, crate::XmlFailure> {
-    super::parse(&ReviewSession::<(), ()>::empty().begin(), bytes)
+    super::parse(&|| false, bytes)
 }
 use std::fs::File;
 use std::io::Read;

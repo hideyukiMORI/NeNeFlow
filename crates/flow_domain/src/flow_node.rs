@@ -34,10 +34,15 @@ impl FlowNode {
     }
 
     pub(crate) fn set_name(&mut self, name: Option<&str>) -> Result<(), crate::DiagramRejection> {
+        self.check_name(name)?;
+        self.name = name.map(Into::into);
+        Ok(())
+    }
+
+    pub(crate) fn check_name(&self, name: Option<&str>) -> Result<(), crate::DiagramRejection> {
         if self.kind == NodeKind::Task && name.is_none_or(|text| text.trim().is_empty()) {
             return Err(crate::DiagramRejection::TaskNameRequired);
         }
-        self.name = name.map(Into::into);
         Ok(())
     }
 

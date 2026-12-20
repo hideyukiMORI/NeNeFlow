@@ -9,6 +9,7 @@ pub struct Process {
     expression_language: Option<String>,
     flows: Arc<Vec<SequenceFlow>>,
     nodes: Arc<Vec<FlowNode>>,
+    review_only: bool,
     model: usize,
     extensions: usize,
     diagram: usize,
@@ -25,10 +26,21 @@ impl Process {
             expression_language,
             flows: Arc::new(flows),
             nodes: Arc::new(Vec::new()),
+            review_only: false,
             model: 0,
             extensions: 0,
             diagram: 0,
         }
+    }
+
+    /// 比較用の投影から元の文書を復元できるとは限らない。
+    pub fn into_review_only(mut self) -> Self {
+        self.review_only = true;
+        self
+    }
+
+    pub fn is_review_only(&self) -> bool {
+        self.review_only
     }
 
     pub fn with_unsupported(mut self, model: usize, extensions: usize, diagram: usize) -> Self {
