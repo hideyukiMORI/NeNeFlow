@@ -69,8 +69,9 @@ def external(pkg, requirement):
             and requirement == "=" + pkg["version"], "CNF-010", pkg["name"])
 
 
-def ui_dependency(dep):
+def ui_dependency(dep, storage):
     require(dep == {"version":"=0.0.29", "features":["dwm", "gui", "shell"]}, "CNF-010", "winsafe")
+    require(storage == {"version":"=0.0.29", "features":["advapi"]}, "CNF-010", "winsafe storage")
 
 
 def targets(name, kinds):
@@ -109,7 +110,7 @@ def check():
         actual[name] = sorted(dep["name"] for dep in pkg["dependencies"])
         if name == "winsafe":
             dep = tomllib.loads(read("crates/flow_view/Cargo.toml"))["dependencies"]["winsafe"]
-            ui_dependency(dep)
+            ui_dependency(dep, tomllib.loads(read("crates/flow_storage/Cargo.toml"))["dependencies"]["winsafe"])
             external(pkg, dep["version"])
             continue
         if name == "xml":

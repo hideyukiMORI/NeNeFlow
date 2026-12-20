@@ -75,6 +75,7 @@ version = "0.0.0"
 dependencies = [
  "flow_domain",
  "flow_review",
+ "winsafe",
  "xml",
 ]
 

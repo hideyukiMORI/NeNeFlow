@@ -36,6 +36,8 @@ mod select;
 mod selection;
 mod surface;
 mod theme;
+pub use theme::Theme;
+mod picker;
 use alloc::rc::Rc;
 use desktop::Desktop;
 pub use flow_review::LayoutVisibility;

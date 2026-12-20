@@ -4,6 +4,9 @@
 extern crate alloc;
 extern crate std;
 
+mod preference;
+pub use preference::{PreferenceFailure, load_theme, store_theme};
+
 mod bpmn;
 mod bpmn_failure;
 pub use bpmn::{read_bpmn, write_bpmn};

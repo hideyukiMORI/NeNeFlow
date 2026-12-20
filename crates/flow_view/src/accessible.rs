@@ -31,9 +31,15 @@ impl Action {
             | Self::Resume => None,
             Self::Origin => Some(state.confirmed),
             Self::Filter => Some(state.hidden),
-            Self::Base(i) => state.preview.map(|t| t == t.with_base(i)),
+            Self::Base(i) => state
+                .preview
+                .map(|t| Some(t.index()) == state.picker.base(i)),
             Self::Accent(i) => state.preview.map(|t| t == t.with_accent(i)),
             Self::Themes
+            | Self::Search
+            | Self::ClearSearch
+            | Self::PageBack
+            | Self::PageNext
             | Self::Apply
             | Self::Back
             | Self::Reset
@@ -50,7 +56,7 @@ impl Action {
     }
     fn node(self, state: &Controls) -> Node {
         let toggle = self.toggle(state);
-        let mut node = Node::new(if self == Self::Field {
+        let mut node = Node::new(if matches!(self, Self::Field | Self::Search) {
             Role::TextInput
         } else if matches!(self, Self::Base(_) | Self::Accent(_)) {
             Role::RadioButton
@@ -62,7 +68,12 @@ impl Action {
         if let Some(on) = toggle {
             node.set_toggled(Toggled::from(on));
         }
-        let label = match self {
+        node.set_label(self.accessible_label(state));
+        self.configure_node(state, node)
+    }
+
+    fn accessible_label(self, state: &Controls) -> alloc::string::String {
+        match self {
             Self::Field => state.modal.as_ref().map_or("", |m| m.title).into(),
             Self::Accept => state.modal.as_ref().map_or("", |m| m.accept()).into(),
             Self::Keep => "保存".into(),
@@ -74,7 +85,11 @@ impl Action {
                 .unwrap_or_default(),
             Self::Resume => "作図に戻る".into(),
             Self::Themes => format!("テーマ　{}", state.theme.title()),
-            Self::Base(i) => format!("ベース　{}", state.theme.with_base(i).base_name()),
+            Self::Base(i) => format!("配色　{}", state.picker.label(i)),
+            Self::Search => "テーマ名で検索".into(),
+            Self::ClearSearch => "検索をクリア".into(),
+            Self::PageBack => "前のページ".into(),
+            Self::PageNext => "次のページ".into(),
             Self::Accent(i) => format!("アクセント　{}", state.theme.with_accent(i).accent_name()),
             Self::Reset => "既定に戻す".into(),
             Self::Back => "キャンセル".into(),
@@ -90,8 +105,13 @@ impl Action {
             Self::Next => "次の変更　F8".into(),
             Self::Up => "変更表を上へ".into(),
             Self::Down => "変更表を下へ".into(),
-        };
-        node.set_label(label);
+        }
+    }
+    fn configure_node(self, state: &Controls, mut node: Node) -> Node {
+        if self == Self::Search {
+            node.set_value(state.picker.query.as_str());
+            node.add_action(accesskit::Action::SetValue);
+        }
         if self == Self::Field
             && let Some(input) = state.modal.as_ref().and_then(|m| m.input.as_ref())
         {
@@ -124,6 +144,9 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
     root.set_label("NeNe Flow　BPMN 変更レビュー");
     let mut nodes = Vec::new();
     for &a in state.actions() {
+        if matches!(a, Action::Base(_)) && !state.enabled(a) {
+            continue;
+        }
         if let Action::Draw(tool) = a
             && state.editor.as_ref().is_some_and(|e| !e.visible(tool))
         {
@@ -134,7 +157,12 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
     if let Some(modal) = &state.modal {
         root.set_label(format!("NeNe Flow　{}　{}", modal.title, modal.feedback()));
     } else if let Some(theme) = state.preview {
-        root.set_label(format!("テーマ選択　{}", theme.title()));
+        root.set_label(format!(
+            "テーマ選択　{}　{}　{}",
+            theme.title(),
+            state.picker.position(),
+            state.theme_error.unwrap_or("")
+        ));
     } else if let Some(editor) = state.editor.as_ref().filter(|e| e.active) {
         root.set_label("NeNe Flow　業務フローの作図");
         let mut info = Node::new(Role::Label);

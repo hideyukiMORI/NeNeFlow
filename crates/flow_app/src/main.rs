@@ -26,6 +26,15 @@ fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
 fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<Presentation> {
     let running = matches!(worker.snapshot(), ReviewSnapshot::Running(_));
     match intent {
+        Intent::LoadTheme => Some(Presentation::Theme(load_theme().map_err(preference_error))),
+        Intent::SaveTheme(theme) => {
+            let (name, accent) = theme.names();
+            Some(Presentation::Theme(
+                flow_storage::store_theme(name, accent)
+                    .map(|()| theme)
+                    .map_err(preference_error),
+            ))
+        }
         Intent::Compare { old, new } => {
             worker.submit(
                 PathBuf::from(old),
@@ -48,6 +57,23 @@ fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<Presentation> {
             let state = worker.poll();
             (running && !matches!(state, ReviewSnapshot::Running(_))).then(|| display(state, mode))
         }
+    }
+}
+
+fn load_theme() -> Result<flow_view::Theme, flow_storage::PreferenceFailure> {
+    let Some((name, accent)) = flow_storage::load_theme()? else {
+        return Ok(flow_view::Theme::NAVY);
+    };
+    flow_view::Theme::from_names(&name, &accent).ok_or(flow_storage::PreferenceFailure::Invalid)
+}
+
+fn preference_error(error: flow_storage::PreferenceFailure) -> &'static str {
+    use flow_storage::PreferenceFailure;
+    match error {
+        PreferenceFailure::Version => "未対応の設定です。適用すると現在の形式で上書きします",
+        PreferenceFailure::Invalid => "設定が不正です。適用すると選んだ配色で上書きします",
+        PreferenceFailure::Read => "テーマ設定を読み込めません。アクセス権を確認してください",
+        PreferenceFailure::Write => "保存できません。アクセス権を確認して再試行してください",
     }
 }
 

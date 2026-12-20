@@ -31,6 +31,9 @@ impl Desktop {
         let mut controls = Controls::initial();
         controls.editor = Some(editor);
         controls.focus = Action::Draw(Tool::Canvas);
+        if let Some(message) = dispatch(Intent::LoadTheme) {
+            controls.present(message);
+        }
         Self {
             window,
             after_save: core::cell::Cell::new(files::AfterSave::Stay),
@@ -142,6 +145,13 @@ impl Desktop {
             && self.state.borrow().enabled(action)
         {
             if kind.action == accesskit::Action::SetValue {
+                if action == Action::Search
+                    && let Some(accesskit::ActionData::Value(value)) = &kind.data
+                {
+                    self.state.borrow_mut().search(value);
+                    self.changed.set(true);
+                    return self.redraw();
+                }
                 if action == Action::Field
                     && let Some(accesskit::ActionData::Value(value)) = kind.data
                     && let Some(input) = self
@@ -216,7 +226,15 @@ impl Desktop {
         let events = self.window.on();
         let ui = self.clone();
         events.wm_mouse_wheel(move |e| {
-            if ui.state.borrow().preview.is_some() || ui.state.borrow().modal.is_some() {
+            if ui.state.borrow().preview.is_some() {
+                let action = if e.wheel_distance > 0 {
+                    Action::PageBack
+                } else {
+                    Action::PageNext
+                };
+                return ui.act(Some(action));
+            }
+            if ui.state.borrow().modal.is_some() {
                 return Ok(());
             }
             if let Some(editor) = ui.state.borrow_mut().drawing() {
@@ -237,6 +255,9 @@ impl Desktop {
                 return ui.modal_key(e.vkey_code);
             }
             let action = ui.state.borrow_mut().key(e.vkey_code);
+            if ui.state.borrow().preview.is_some() && action.is_none() {
+                ui.frame_colors();
+            }
             ui.changed.set(true);
             ui.act(action)
         });

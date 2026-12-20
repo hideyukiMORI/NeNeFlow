@@ -6,7 +6,7 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ## 実装 TODO
 
-M1 の共通 UI として [#82 テーマ選択](https://github.com/hideyukiMORI/NeNeFlow/issues/82) を比較画面に実装。既定は Navy / Azure。25ベース×5アクセントを起動中に切替可能。#70 で作図面、独自モーダルとタイトルバーにも反映。
+共通 UI の [#82 テーマ選択](https://github.com/hideyukiMORI/NeNeFlow/issues/82) を #70 で作図面・独自モーダル・タイトルバーへ展開。[#89](https://github.com/hideyukiMORI/NeNeFlow/issues/89) で共通125テーマと Navy、標準と5色のアクセント、名前検索、即時プレビューと再起動後の復元に更新した。既定の Navy の標準色は Azure。[実画面](../design/Themes-89.png)。
 
 状態と受入結果の正本は [GitHub](https://github.com/hideyukiMORI/NeNeFlow/milestones)。先行欄は実装に必要な項目。完了時はこの要約と次の着手点を更新する。
 
