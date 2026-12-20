@@ -1,0 +1,80 @@
+use super::Painter;
+use alloc::{format, string::String};
+use mltg::{Result, TextAlignment, TextLayout};
+
+impl Painter {
+    pub(super) fn fitted_caption(
+        &self,
+        text: &str,
+        (w, h): (f32, f32),
+        align: TextAlignment,
+    ) -> Result<TextLayout> {
+        let measure = |s: &str| -> Result<TextLayout> {
+            let mut layout =
+                self.factory
+                    .create_text_layout(s, &self.font, align, Some((w, h).into()))?;
+            layout.reset_size();
+            Ok(layout)
+        };
+        let fits = |t: &TextLayout| t.size().width <= w && t.size().height <= h;
+        let length = text.chars().take(257).count();
+        if length <= 256 {
+            let full = measure(text)?;
+            if fits(&full) {
+                return Ok(full);
+            }
+        }
+        let mut low = 0;
+        let mut high = length;
+        let mut best = measure("…")?;
+        while low + 1 < high {
+            let keep = (low + high) / 2;
+            let next = measure(&abbreviate(text, keep))?;
+            if fits(&next) {
+                best = next;
+                low = keep;
+            } else {
+                high = keep;
+            }
+        }
+        Ok(best)
+    }
+}
+
+// 条件の末尾にある比較対象も残す。省略位置で数字の列を分断しない。
+fn abbreviate(value: &str, keep: usize) -> String {
+    let head = keep / 3;
+    let tail = keep - head;
+    let left = value
+        .char_indices()
+        .nth(head)
+        .map_or(value.len(), |(i, _)| i);
+    let right = value
+        .char_indices()
+        .rev()
+        .nth(tail)
+        .map_or(0, |(i, ch)| i + ch.len_utf8());
+    let (prefix, suffix) = (&value[..left], &value[right..]);
+    let digit = |c: char| {
+        c.is_ascii_digit() || ('０'..='９').contains(&c) || matches!(c, ',' | '.' | '，' | '．')
+    };
+    let prefix = if value[left..].starts_with(digit) {
+        prefix.trim_end_matches(digit)
+    } else {
+        prefix
+    };
+    let suffix = if value[..right].ends_with(digit) {
+        suffix.trim_start_matches(digit)
+    } else {
+        suffix
+    };
+    format!("{}…{}", prefix.trim_end(), suffix.trim_start())
+}
+
+#[test]
+fn abbreviated_conditions_keep_ends_without_partial_amounts() {
+    let s = "予算外の支出で、申請金額が100万円以上となる場合";
+    assert_eq!(abbreviate(s, 18), "予算外の支出…100万円以上となる場合");
+    assert!(!abbreviate(s, 15).contains("…00万円"));
+    assert_eq!(abbreviate("甲乙丙丁戊𠮷野", 3), "甲…𠮷野");
+}
