@@ -31,8 +31,10 @@ impl Desktop {
         let mut controls = Controls::initial();
         controls.editor = Some(editor);
         controls.focus = Action::Draw(Tool::Canvas);
-        if let Some(message) = dispatch(Intent::LoadTheme) {
-            controls.present(message);
+        for intent in [Intent::LoadTheme, Intent::LoadGrid] {
+            if let Some(message) = dispatch(intent) {
+                controls.present(message);
+            }
         }
         Self {
             window,

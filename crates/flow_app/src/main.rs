@@ -26,6 +26,12 @@ fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
 fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<Presentation> {
     let running = matches!(worker.snapshot(), ReviewSnapshot::Running(_));
     match intent {
+        Intent::LoadGrid => Some(Presentation::Grid(load_grid().map_err(grid_error))),
+        Intent::SaveGrid(grid) => Some(Presentation::Grid(
+            flow_storage::store_grid(grid.enabled(), grid.spacing())
+                .map(|()| grid)
+                .map_err(grid_error),
+        )),
         Intent::LoadTheme => Some(Presentation::Theme(load_theme().map_err(preference_error))),
         Intent::SaveTheme(theme) => {
             let (name, accent) = theme.names();
@@ -62,6 +68,23 @@ fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<Presentation> {
             let state = worker.poll();
             (running && !matches!(state, ReviewSnapshot::Running(_))).then(|| display(state, mode))
         }
+    }
+}
+
+fn load_grid() -> Result<flow_view::Grid, flow_storage::PreferenceFailure> {
+    let Some((enabled, spacing)) = flow_storage::load_grid()? else {
+        return Ok(flow_view::Grid::INITIAL);
+    };
+    flow_view::Grid::new(enabled, spacing).ok_or(flow_storage::PreferenceFailure::Invalid)
+}
+
+fn grid_error(error: flow_storage::PreferenceFailure) -> &'static str {
+    use flow_storage::PreferenceFailure;
+    match error {
+        PreferenceFailure::Version => "グリッド設定が未対応の版です。初期値を使用します",
+        PreferenceFailure::Invalid => "グリッド設定が不正です。初期値を使用します",
+        PreferenceFailure::Read => "グリッド設定を読み込めません。初期値を使用します",
+        PreferenceFailure::Write => "グリッド設定を保存できません。アクセス権を確認してください",
     }
 }
 

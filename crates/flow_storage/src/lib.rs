@@ -5,7 +5,7 @@ extern crate alloc;
 extern crate std;
 
 mod preference;
-pub use preference::{PreferenceFailure, load_theme, store_theme};
+pub use preference::{PreferenceFailure, load_grid, load_theme, store_grid, store_theme};
 
 mod bpmn;
 mod document_access;

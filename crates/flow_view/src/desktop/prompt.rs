@@ -115,7 +115,9 @@ impl Desktop {
         };
         state.focus = modal.previous;
         if action == Action::Dismiss {
-            if let Some(editor) = state.drawing() {
+            if modal.tool != Some(crate::tool::Tool::Spacing)
+                && let Some(editor) = state.drawing()
+            {
                 editor.cancel();
             }
             return self.redraw();

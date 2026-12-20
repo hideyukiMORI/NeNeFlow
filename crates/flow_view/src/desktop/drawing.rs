@@ -88,7 +88,7 @@ impl Desktop {
         let mut state = self.state.borrow_mut();
         let size = (state.width, state.height);
         if let Some(editor) = state.drawing() {
-            editor.activate(tool, size, choice.as_deref().or(value));
+            let intent = editor.activate(tool, size, choice.as_deref().or(value));
             state.focus = if editor.guides.open {
                 editor.guide_focus()
             } else if editor.library.open {
@@ -98,6 +98,9 @@ impl Desktop {
             } else {
                 Action::Old
             };
+            if let Some(message) = intent.and_then(&self.dispatch) {
+                state.present(message);
+            }
         }
         if tool == Tool::Book(B::Compare)
             && let Some(message) = state.compare_versions().and_then(&self.dispatch)

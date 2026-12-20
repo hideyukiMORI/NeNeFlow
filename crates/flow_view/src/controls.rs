@@ -78,6 +78,11 @@ impl Controls {
 
     pub(super) fn present(&mut self, message: crate::Presentation) {
         match message {
+            crate::Presentation::Grid(result) => {
+                if let Some(e) = self.editor.as_mut() {
+                    e.present_grid(result);
+                }
+            }
             crate::Presentation::Theme(Ok(theme)) => {
                 self.theme = theme;
                 if let Some(e) = self.editor.as_mut()

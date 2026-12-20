@@ -30,6 +30,8 @@ mod alignment;
 mod drag_preview;
 mod editor;
 mod gesture;
+mod grid;
+pub use grid::Grid;
 mod input;
 mod modal;
 mod sheet;
