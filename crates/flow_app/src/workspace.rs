@@ -5,9 +5,13 @@ use flow_view::{Drawing, FileStatus, Sheet};
 use std::path::PathBuf;
 use std::thread::{Builder, JoinHandle};
 
+mod book;
+use flow_view::Edition;
 type Job = JoinHandle<Result<DocumentFile, FileFailure>>;
 
 pub(super) struct Workspace {
+    ledger: Option<flow_storage::Ledger>,
+    edition: Option<Edition>,
     session: EditSession,
     file: Option<alloc::sync::Arc<DocumentFile>>,
     job: Option<(FileStatus, Job)>,
@@ -15,12 +19,17 @@ pub(super) struct Workspace {
 impl Workspace {
     pub(super) fn blank() -> Result<Self, &'static str> {
         Ok(Self {
+            ledger: None,
+            edition: None,
             session: EditSession::blank().map_err(reason)?,
             file: None,
             job: None,
         })
     }
     fn dirty(&self) -> bool {
+        if let Some(edition) = self.edition {
+            return self.draft_dirty(edition);
+        }
         self.file.as_ref().map_or_else(
             || {
                 !self.session.process().nodes().is_empty()
@@ -36,19 +45,36 @@ impl Workspace {
             .and_then(|f| f.path().file_name())
             .map(|n| n.to_string_lossy().into_owned());
         let status = self.job.as_ref().map_or(FileStatus::Idle, |(s, _)| *s);
-        Sheet::new(
+        let sheet = Sheet::new(
             self.session.process().clone(),
             self.session.can_undo(),
             self.session.can_redo(),
         )
         .with_file(name, self.dirty(), status)
-        .with_external_notice(self.file.as_ref().and_then(|f| source_notice(f.access())))
+        .with_external_notice(self.file.as_ref().and_then(|f| source_notice(f.access())));
+        match &self.ledger {
+            Some(book) => sheet.with_ledger(
+                book.path().to_string_lossy().into_owned(),
+                book.entries(),
+                self.edition,
+            ),
+            None => sheet,
+        }
     }
     pub(super) fn apply(&mut self, request: Drawing<'_>) -> Result<Sheet, &'static str> {
         if matches!(self.job, Some((FileStatus::Opening, _))) && !matches!(request, Drawing::Poll) {
             return Err("開いています");
         }
+        if matches!(self.edition, Some(Edition::Current(_)))
+            && matches!(
+                request,
+                Drawing::Edit(_) | Drawing::Undo | Drawing::Redo | Drawing::Save(_)
+            )
+        {
+            return Err("現行版は閲覧専用です");
+        }
         match request {
+            Drawing::Book(command) => self.book_action(command)?,
             Drawing::Print { path, theme } => self.print(path, theme)?,
             Drawing::Poll => self.poll()?,
             Drawing::Open(path) => {
@@ -60,7 +86,9 @@ impl Workspace {
                 if self.job.is_some() {
                     return Err("保存しています");
                 }
-                *self = Self::blank()?;
+                let mut next = Self::blank()?;
+                next.ledger = self.ledger.take();
+                *self = next;
             }
             Drawing::Undo => {
                 self.session = self.session.undo().ok_or("取り消せる操作がありません")?
@@ -86,6 +114,11 @@ impl Workspace {
         })
     }
     fn save(&mut self, destination: Option<&str>) -> Result<(), &'static str> {
+        if destination.is_none()
+            && let Some(Edition::Draft(id)) = self.edition
+        {
+            return self.save_draft(id);
+        }
         let p = self.session.process().clone();
         if p.is_review_only() {
             return Err("読取専用の図は保存できません");
@@ -138,6 +171,7 @@ impl Workspace {
                 }
             };
         }
+        self.edition = None;
         self.file = Some(alloc::sync::Arc::new(saved));
         Ok(())
     }

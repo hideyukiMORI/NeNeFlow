@@ -6,6 +6,7 @@ use mltg::{
 
 mod diagram;
 mod editor;
+mod library;
 mod modal;
 mod picker;
 mod welcome;

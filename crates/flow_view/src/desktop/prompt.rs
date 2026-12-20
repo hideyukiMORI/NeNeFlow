@@ -38,6 +38,18 @@ impl Desktop {
         if self.state.borrow().preview.is_some() {
             self.act(Some(Action::Back))?;
         }
+        if self
+            .state
+            .borrow()
+            .editor
+            .as_ref()
+            .is_some_and(|e| e.library.open && e.sheet.dirty)
+        {
+            self.finish_tool(
+                crate::tool::Tool::Book(crate::book_tool::BookTool::Back),
+                None,
+            )?;
+        }
         let state = self.state.borrow();
         if state
             .editor

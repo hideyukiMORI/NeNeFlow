@@ -1,4 +1,5 @@
 pub enum Drawing<'a> {
+    Book(crate::BookCommand<'a>),
     New,
     Open(&'a str),
     Save(Option<&'a str>),

@@ -163,6 +163,12 @@ impl Controls {
         }
         if self.preview.is_some() {
             &Action::PICKER
+        } else if self
+            .editor
+            .as_ref()
+            .is_some_and(|e| e.active && e.library.open)
+        {
+            &crate::book_tool::BookTool::ACTIONS
         } else if self.editing() {
             &crate::tool::Tool::ACTIONS
         } else {
@@ -247,6 +253,15 @@ impl Controls {
         }
         if key == co::VK::ESCAPE {
             self.pressed = None;
+        }
+        let focus = self.focus;
+        if key != co::VK::TAB
+            && let Some(editor) = self.drawing()
+            && editor.library.open
+        {
+            let action = editor.book_key(key, focus);
+            self.focus = editor.book_focus();
+            return action;
         }
         if self.editing() && key != co::VK::TAB {
             if key == co::VK::RETURN || key == co::VK::SPACE {

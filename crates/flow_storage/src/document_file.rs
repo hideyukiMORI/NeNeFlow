@@ -83,7 +83,7 @@ pub fn create_preview(path: &Path, html: &str) -> Result<(), Failure> {
     store(path, html.as_bytes(), None, None)
 }
 
-fn store(
+pub(crate) fn store(
     path: &Path,
     bytes: &[u8],
     prior: Option<&[u8]>,
@@ -100,7 +100,7 @@ fn store(
     }
     outcome
 }
-fn snapshot(path: &Path) -> Result<(File, Vec<u8>), Failure> {
+pub(crate) fn snapshot(path: &Path) -> Result<(File, Vec<u8>), Failure> {
     if !symlink_metadata(path).is_ok_and(|m| m.is_file()) {
         return Err(Failure::Read);
     }

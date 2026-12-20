@@ -164,7 +164,11 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
             state.theme_error.unwrap_or("")
         ));
     } else if let Some(editor) = state.editor.as_ref().filter(|e| e.active) {
-        root.set_label("NeNe Flow　業務フローの作図");
+        root.set_label(if editor.library.open {
+            "NeNe Flow　業務一覧"
+        } else {
+            "NeNe Flow　業務フローの作図"
+        });
         let mut info = Node::new(Role::Label);
         info.set_value(editor.description());
         nodes.push((NodeId(100), info));

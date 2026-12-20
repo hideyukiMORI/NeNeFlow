@@ -9,12 +9,14 @@ use flow_domain::{
     BranchRole, Condition, Edit, ElementId, FlowNode, FlowSource, NodeKind, SequenceFlow,
 };
 
+mod book;
 mod keyboard;
 mod pointer;
 type Dispatch = dyn Fn(Drawing<'_>) -> Result<Sheet, &'static str>;
 
 pub(crate) struct Editor {
     pub(crate) sheet: Sheet,
+    pub(crate) library: crate::library::Library,
     pub(crate) active: bool,
     pub(crate) view: Viewport,
     pub(crate) tool: Tool,
@@ -29,6 +31,7 @@ impl Editor {
     pub(crate) fn new(sheet: Sheet, dispatch: Box<Dispatch>) -> Self {
         Self {
             sheet,
+            library: crate::library::Library::new(),
             dispatch,
             active: true,
             view: Viewport::initial(),
@@ -92,6 +95,23 @@ impl Editor {
         })
     }
     pub(crate) fn visible(&self, tool: Tool) -> bool {
+        if let Tool::Book(crate::book_tool::BookTool::Row(i)) = tool {
+            return self.library.row(&self.sheet, i).is_some();
+        }
+        if self.sheet.current()
+            && matches!(
+                tool,
+                Tool::AddLane
+                    | Tool::LaneUp
+                    | Tool::LaneDown
+                    | Tool::Align
+                    | Tool::Place(_)
+                    | Tool::Connect
+                    | Tool::Select
+            )
+        {
+            return false;
+        }
         if self.sheet.read_only() && tool == Tool::Condition {
             return self.flow().is_some() && !self.condition().is_empty();
         }
@@ -107,10 +127,18 @@ impl Editor {
         if self.sheet.status == crate::FileStatus::Opening {
             return false;
         }
+        if let Tool::Book(b) = tool {
+            return self.library.open && self.can_activate(Tool::Book(b));
+        }
+        if self.library.open {
+            return false;
+        }
         if self.sheet.read_only()
+            && !(tool == Tool::Print && self.sheet.current())
             && !matches!(
                 tool,
                 Tool::New
+                    | Tool::Library
                     | Tool::Open
                     | Tool::Review
                     | Tool::Select
@@ -124,8 +152,12 @@ impl Editor {
         {
             return false;
         }
+        self.can_activate(tool)
+    }
+    fn can_activate(&self, tool: Tool) -> bool {
         match tool {
-            Tool::New | Tool::Open | Tool::Save | Tool::SaveAs | Tool::Review => {
+            Tool::Book(b) => self.library.available(&self.sheet, b),
+            Tool::New | Tool::Library | Tool::Open | Tool::Save | Tool::SaveAs | Tool::Review => {
                 self.sheet.status == crate::FileStatus::Idle
             }
             Tool::Print => {
@@ -162,6 +194,8 @@ impl Editor {
     }
     pub(crate) fn label(&self, tool: Tool) -> String {
         match tool {
+            Tool::Library => "業務一覧".into(),
+            Tool::Book(b) => self.library.label(&self.sheet, b),
             Tool::Select if self.sheet.read_only() => "選択".into(),
             Tool::Canvas if self.sheet.read_only() => {
                 format!("読取専用キャンバス　{}%", self.view.zoom)
@@ -198,6 +232,9 @@ impl Editor {
         }
     }
     pub(crate) fn description(&self) -> String {
+        if self.library.open {
+            return self.book_description();
+        }
         let p = &self.sheet.process;
         format!(
             "工程 {}　経路 {}　選択 {} {}　{}　{}　{}　{}　{}",
@@ -209,8 +246,19 @@ impl Editor {
             self.condition(),
             self.hint(),
             self.sheet.title(),
-            self.sheet.status_label()
+            self.status()
         )
+    }
+    fn status(&self) -> String {
+        if let Some(b) = self.sheet.business() {
+            return format!(
+                "{}　業務 {:04}　第{}版",
+                self.sheet.status_label(),
+                b.id().number(),
+                b.revision().number()
+            );
+        }
+        self.sheet.status_label().into()
     }
     pub(crate) fn hint(&self) -> &'static str {
         if !self.notice.is_empty() {
@@ -270,6 +318,8 @@ impl Editor {
         self.notice = "";
         match tool {
             Tool::Open | Tool::Save | Tool::SaveAs | Tool::Print => {}
+            Tool::Library => self.show_book(),
+            Tool::Book(b) => self.book_action(b, size, value),
             Tool::Select | Tool::Place(_) | Tool::Connect => {
                 self.cancel();
                 self.tool = tool;
@@ -365,6 +415,9 @@ impl Editor {
     }
 
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if let Tool::Book(b) = tool {
+            return self.book_prompt(b);
+        }
         if tool == Tool::Name {
             return Some(("名称を編集", self.name().into()));
         }

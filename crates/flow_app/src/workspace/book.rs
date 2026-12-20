@@ -1,0 +1,115 @@
+use super::{EditSession, Edition, PathBuf, Workspace, file_error};
+use flow_storage::{Ledger, LedgerFailure};
+use flow_view::{BookCommand, BusinessId};
+
+const MISSING: &str = "対象の業務が見つかりません";
+type Done = Result<(), &'static str>;
+
+fn reason(error: LedgerFailure) -> &'static str {
+    match error {
+        LedgerFailure::Version => "未対応の台帳バージョンです",
+        LedgerFailure::Format => "台帳の形式または図が不正です。拡張子は .flowbook です",
+        LedgerFailure::Size => "台帳の上限（32 MiB）を超えています",
+        LedgerFailure::Name => "業務名を1〜120文字で入力してください",
+        LedgerFailure::Unavailable => "登録する工程または対象の業務を確認してください",
+        LedgerFailure::Storage(e) => file_error(e),
+    }
+}
+impl Workspace {
+    pub(super) fn draft_dirty(&self, edition: Edition) -> bool {
+        match edition {
+            Edition::Current(_) => false,
+            Edition::Draft(id) => self
+                .ledger
+                .as_ref()
+                .and_then(|l| l.get(id))
+                .is_none_or(|b| b.working_copy() != self.session.process()),
+        }
+    }
+    fn book(&mut self) -> Result<&mut Ledger, &'static str> {
+        self.ledger.as_mut().ok_or("台帳を作成するか開いてください")
+    }
+    pub(super) fn book_action(&mut self, command: BookCommand<'_>) -> Done {
+        if self.job.is_some() {
+            return Err("ファイル処理中です");
+        }
+        match command {
+            BookCommand::Create(_) | BookCommand::Open(_) if self.edition.is_some() => {
+                Err("新規作成か BPMN を開いてから台帳を切り替えてください")
+            }
+            BookCommand::Create(path) => {
+                self.ledger = Some(Ledger::create(&PathBuf::from(path)).map_err(reason)?);
+                Ok(())
+            }
+            BookCommand::Open(path) => {
+                self.ledger = Some(Ledger::open(&PathBuf::from(path)).map_err(reason)?);
+                Ok(())
+            }
+            BookCommand::Register(name) => {
+                if self.edition.is_some() {
+                    return Err("単独の業務図から登録してください");
+                }
+                let process = self.session.process().clone();
+                let id = self.book()?.register(name, process).map_err(reason)?;
+                self.file = None;
+                self.edition = Some(Edition::Draft(id));
+                Ok(())
+            }
+            BookCommand::Rename(id, name) => self.book()?.rename(id, name).map_err(reason),
+            BookCommand::Select(edition) => self.select_edition(edition),
+        }
+    }
+    fn select_edition(&mut self, edition: Edition) -> Done {
+        if self.dirty() {
+            return Err("作図に戻り変更を保存してください");
+        }
+        let item = self.book()?.get(edition.business()).ok_or(MISSING)?;
+        let process = match edition {
+            Edition::Current(rev) => {
+                if item.revision() != rev {
+                    return Err(MISSING);
+                }
+                item.current()
+            }
+            Edition::Draft(_) => item.working_copy(),
+        };
+        self.session = EditSession::resume(process.clone()).ok_or(MISSING)?;
+        self.file = None;
+        self.edition = Some(edition);
+        Ok(())
+    }
+    pub(super) fn save_draft(&mut self, id: BusinessId) -> Done {
+        if self.job.is_some() {
+            return Err("ファイル処理中です");
+        }
+        let p = self.session.process().clone();
+        self.book()?.save_draft(id, p).map_err(reason)
+    }
+}
+
+#[test]
+fn ledger_current_is_read_only_and_dirty_draft_prevents_switching() -> Done {
+    use flow_view::Drawing;
+    let mut w = Workspace::blank()?;
+    w.apply(Drawing::Book(BookCommand::Open(
+        "../../docs/design/営業部.flowbook",
+    )))?;
+    let id = BusinessId::new(1).ok_or(MISSING)?;
+    let rev = w.book()?.get(id).ok_or(MISSING)?.revision();
+    let current = || Drawing::Book(BookCommand::Select(Edition::Current(rev)));
+    w.apply(current())?;
+    let before = w.session.clone();
+    let edit = || Drawing::Edit(flow_edit::Edit::AddLane("監査"));
+    assert!(w.apply(edit()).is_err());
+    assert!(w.apply(Drawing::Save(None)).is_err());
+    assert_eq!(w.session, before);
+    w.apply(Drawing::Book(BookCommand::Select(Edition::Draft(id))))?;
+    assert_ne!(w.session.process(), before.process());
+    w.apply(edit())?;
+    assert!(w.apply(current()).is_err());
+    assert!(w.dirty());
+    w.apply(Drawing::Undo)?;
+    w.apply(current())?;
+    assert_eq!(w.session, before);
+    Ok(())
+}

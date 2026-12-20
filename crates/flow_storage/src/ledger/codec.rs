@@ -1,0 +1,106 @@
+use super::{Business, BusinessId, Failure};
+use crate::{input_pair::MAX_BYTES, read_bpmn, write_bpmn};
+use alloc::vec::Vec;
+const SIGNATURE: &[u8] = b"NeNeFlowBook\n";
+const VERSION: u32 = 1;
+pub(super) fn next_id(len: usize) -> Result<BusinessId, Failure> {
+    u32::try_from(len + 1)
+        .ok()
+        .and_then(BusinessId::new)
+        .ok_or(Failure::Size)
+}
+fn field(out: &mut Vec<u8>, value: &[u8]) -> Result<(), Failure> {
+    if out.len() + value.len() + 4 > MAX_BYTES {
+        return Err(Failure::Size);
+    }
+    out.extend_from_slice(&(value.len() as u32).to_le_bytes());
+    out.extend_from_slice(value);
+    Ok(())
+}
+pub(super) fn encode(entries: &[Business]) -> Result<Vec<u8>, Failure> {
+    let mut out = SIGNATURE.to_vec();
+    out.extend_from_slice(&VERSION.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    for entry in entries {
+        out.extend_from_slice(&entry.id().number().to_le_bytes());
+        out.extend_from_slice(&entry.revision().number().to_le_bytes());
+        field(&mut out, entry.name().as_bytes())?;
+        let current = write_bpmn(entry.current()).map_err(|_| Failure::Format)?;
+        field(&mut out, &current)?;
+        let draft = entry
+            .draft()
+            .map(write_bpmn)
+            .transpose()
+            .map_err(|_| Failure::Format)?;
+        field(&mut out, draft.as_deref().unwrap_or(&[]))?;
+    }
+    Ok(out)
+}
+
+fn number(data: &mut &[u8]) -> Result<u32, Failure> {
+    let (value, rest) = data.split_first_chunk::<4>().ok_or(Failure::Format)?;
+    *data = rest;
+    Ok(u32::from_le_bytes(*value))
+}
+fn take<'a>(data: &mut &'a [u8]) -> Result<&'a [u8], Failure> {
+    let len = number(data)? as usize;
+    let (value, rest) = data.split_at_checked(len).ok_or(Failure::Format)?;
+    *data = rest;
+    Ok(value)
+}
+fn entry(data: &mut &[u8], id: BusinessId) -> Result<Business, Failure> {
+    if number(data)? != id.number() || number(data)? != 1 {
+        return Err(Failure::Format);
+    }
+    let name = core::str::from_utf8(take(data)?).map_err(|_| Failure::Format)?;
+    let current = read_bpmn(take(data)?).map_err(|_| Failure::Format)?;
+    let item = Business::first(id, name, current)
+        .filter(|b| b.name() == name)
+        .ok_or(Failure::Format)?;
+    let payload = take(data)?;
+    if payload.is_empty() {
+        return Ok(item);
+    }
+    item.with_draft(read_bpmn(payload).map_err(|_| Failure::Format)?)
+        .ok_or(Failure::Format)
+}
+pub(super) fn decode(bytes: &[u8]) -> Result<Vec<Business>, Failure> {
+    let mut data = bytes.strip_prefix(SIGNATURE).ok_or(Failure::Format)?;
+    if number(&mut data)? != VERSION {
+        return Err(Failure::Version);
+    }
+    let count = number(&mut data)?;
+    let mut entries = Vec::new();
+    for _ in 0..count {
+        entries.push(entry(&mut data, next_id(entries.len())?)?);
+    }
+    if !data.is_empty() {
+        return Err(Failure::Format);
+    }
+    Ok(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::DocumentFile;
+    #[test]
+    fn ledger_rejects_unknown_schema_truncation_and_duplicate_id() -> Result<(), Failure> {
+        let p = DocumentFile::open("fixtures/draft-v1.bpmn".as_ref())?
+            .process()
+            .clone();
+        let a = Business::first(next_id(0)?, "申請", p.clone()).ok_or(Failure::Name)?;
+        let b = Business::first(next_id(1)?, "申請", p).ok_or(Failure::Name)?;
+        let bytes = encode(&[a.clone(), b.clone()])?;
+        assert_eq!(decode(&bytes)?, [a.clone(), b]);
+        let mut version = bytes.clone();
+        version[SIGNATURE.len()] = 2;
+        assert_eq!(decode(&version), Err(Failure::Version));
+        assert!(decode(&encode(&[a.clone(), a])?).is_err());
+        assert!(decode(&bytes[..bytes.len() - 1]).is_err());
+        let mut bad = bytes;
+        bad.push(1);
+        assert!(decode(&bad).is_err());
+        Ok(())
+    }
+}
