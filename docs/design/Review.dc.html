@@ -1,43 +1,43 @@
 <!doctype html>
 <html lang="ja"><meta charset="utf-8"><title>NeNe Flow　変更レビュー設計</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#190f19;color:#f7f2f6;font:14px "Yu Gothic UI",sans-serif}
-main{width:max(980px,100vw);height:max(680px,100vh);display:grid;grid-template:58px 54px 1fr 36px / 282px 1fr}
-button{appearance:none;background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:0;border-radius:5px}
-button:focus-visible{outline:3px solid #d1c2ff;outline-offset:-3px}button:hover{background:#ffffff15}
-header,nav,footer,.tools,.head,.row,.detail,.line{display:flex;align-items:center;gap:14px}
-header,nav,footer{grid-column:span 2;padding:0 22px}
-header{background:#300a24}header strong{font:600 20px "Segoe UI";letter-spacing:.3px}
-header span{border-left:1px solid #94627c;padding-left:20px;margin-left:6px}
-.end{margin-left:auto}small,.sub{color:#cbbacb;font-size:13px}
-nav,.tools,aside,.detail{background:#291a29}nav,.tools,.head{border-bottom:1px solid #514151}
-nav{gap:18px}nav b,.head b{font-size:13px;padding:3px 9px;border-radius:4px;background:#463648}
-nav span{font:14px Consolas}nav button,.tools button{padding:7px 12px;border:1px solid #89758a}
-nav button{line-height:16px}.new{color:#84e4ca}.old{color:#ffb177}nav .new,.head .new{background:#193e3c}
-aside{border-right:1px solid #514151;padding:22px 14px;display:flex;flex-direction:column}
-h2{font-size:17px;margin:0 8px 20px}h2 span{margin-left:8px;color:#ffad72}
-.group{margin:26px 9px 10px;font-size:13px;letter-spacing:1px;color:#dac8d9}
-.row{position:relative;text-align:left;width:100%;padding:15px 10px;gap:11px}.row small{display:block;margin-top:6px;font:14px "Yu Gothic UI";color:#e4d9e1}
-.row[aria-pressed=true]{background:#403057;box-shadow:inset 3px 0 #d1c2ff}
-.icon{display:grid;place-items:center;color:#ffb177;width:31px;height:31px;font:17px Consolas;border:1px solid #a9684b;border-radius:6px}
-#layout .icon{color:#bfb0fa;border-color:#8b79bd}
-.limit{border-top:1px solid #514151;padding:14px 8px 0;margin-top:auto;line-height:2;color:#cebfce;font-size:14px}
-article{display:grid;grid-template-rows:50px 1fr auto;min-width:0}
-.tools{padding:0 20px}.tools button{height:36px;min-width:40px;line-height:16px}.tools em{font-style:normal;color:#ffc190}
+*{box-sizing:border-box}body{margin:0;background:#0a1425;color:#eff6ff;font:13px "Yu Gothic UI",sans-serif}
+main{width:max(980px,100vw);height:max(680px,100vh);display:grid;grid-template:36px 34px 1fr 28px / 232px 1fr}
+button{appearance:none;background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:0;border-radius:2px}
+button:focus-visible{outline:3px solid #65bdff;outline-offset:-3px}button:hover{background:#ffffff15}
+header,nav,footer,.tools,.head,.row,.detail,.line{display:flex;align-items:center;gap:9px}
+header,nav,footer{grid-column:span 2;padding:0 12px}
+header{background:#0e1b31}header strong{font:600 14px "Segoe UI";letter-spacing:.3px}
+header span{border-left:1px solid #526b85;padding-left:20px;margin-left:6px}
+.end{margin-left:auto}small,.sub{color:#bbcce0;font-size:13px}
+nav,.tools,aside,.detail{background:#11223b}nav,.tools,.head{border-bottom:1px solid #293e56}
+nav{gap:10px}nav b,.head b{font-size:13px;padding:3px 9px;border-radius:2px;background:#16385e}
+nav span{font:13px Consolas}nav button,.tools button{padding:3px 8px;border:1px solid #526b85}
+nav button{line-height:16px}.new{color:#68e6bb}.old{color:#ffb579}nav .new,.head .new{background:#193e3c}
+aside{border-right:1px solid #293e56;padding:9px 5px;display:flex;flex-direction:column}
+h2{font-size:14px;margin:0 6px 9px}h2 span{margin-left:8px;color:#ffb579}
+.group{margin:13px 7px 5px;font-size:13px;letter-spacing:1px;color:#bbcce0}
+.row{position:relative;text-align:left;width:100%;padding:5px 6px;gap:6px}.row small{display:block;margin-top:2px;font:13px "Yu Gothic UI";color:#bbcce0}
+.row[aria-pressed=true]{background:#16385e;box-shadow:inset 3px 0 #65bdff}
+.icon{display:grid;place-items:center;color:#ffb579;width:22px;height:22px;font:14px Consolas;border:1px solid #a9684b;border-radius:2px}
+#layout .icon{color:#65bdff;border-color:#4d81bc}
+.limit{border-top:1px solid #293e56;padding:6px 6px 0;margin-top:auto;line-height:1.6;color:#bbcce0;font-size:14px}
+article{display:grid;grid-template-rows:34px 1fr auto;min-width:0}
+.tools{padding:0 12px}.tools button{height:26px;min-width:30px;line-height:16px}.tools em{font-style:normal;color:#ffc190}
 .views{display:grid;grid-template-columns:1fr 1fr;min-height:0}
-.view{display:flex;flex-direction:column;min-width:0}.view:first-child{border-right:1px solid #74586e}
-.head{padding:0 18px;height:46px}.head code{color:#dbcddd}
+.view{display:flex;flex-direction:column;min-width:0}.view:first-child{border-right:1px solid #526b85}
+.head{padding:0 12px;height:30px}.head code{color:#bbcce0}
 .frame{position:relative;flex:1}canvas{position:absolute;width:100%;height:100%}
-.detail{display:block;padding:16px 24px 18px;border-top:1px solid #75586e}
-.detail strong{font-size:16px}.values{display:grid;grid-template-columns:1fr 1fr;margin:13px 0 12px}
-.values div{border-left:3px solid;padding-left:14px}.values code{font:600 18px Consolas}
-.values span{display:block;color:#e2d7df;margin-top:4px}
-footer{background:#300a24;font-size:13px;color:#e5d2e1}.dot{background:#8edbc7;width:8px;height:8px;border-radius:50%}
-[hidden]{display:none}kbd{font:12px Consolas;color:#d0bdcc;border:1px solid #826e80;padding:1px 5px;border-radius:3px}
+.detail{display:block;padding:8px 12px;border-top:1px solid #526b85}
+.detail strong{font-size:16px}.values{display:grid;grid-template-columns:1fr 1fr;margin:6px 0}
+.values div{border-left:3px solid;padding-left:14px}.values code{font:600 15px Consolas}
+.values span{display:block;color:#bbcce0;margin-top:4px}
+footer{background:#0e1b31;font-size:13px;color:#bbcce0}.dot{background:#68e6bb;width:8px;height:8px;border-radius:50%}
+[hidden]{display:none}kbd{font:12px Consolas;color:#bbcce0;border:1px solid #526b85;padding:1px 5px;border-radius:2px}
 @media(forced-colors:active){button{outline:1px solid ButtonText}.row[aria-pressed=true]{outline:3px solid Highlight}}
 </style>
 <main>
-<header><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#ff924d" stroke-width="2.6"><path d="M3 24V5h7l8 18h7V4M3 14h6m10 0h6" stroke-linejoin="round"/></svg><strong>NeNe Flow</strong><span>購買申請の承認</span><small class="end">変更レビュー　 /　設計サンプル</small></header>
+<header><svg width="18" height="18" viewBox="0 0 28 28" fill="none" stroke="#65bdff" stroke-width="2.6"><path d="M3 24V5h7l8 18h7V4M3 14h6m10 0h6" stroke-linejoin="round"/></svg><strong>NeNe Flow</strong><span>購買申請の承認</span><small class="end">変更レビュー　 /　設計サンプル</small></header>
 <nav aria-label="比較ファイル"><b class="old">A</b><span id="a"></span><button id="swap" aria-label="新旧を入れ替える">⇄　入替</button><b class="new">B</b><span id="b"></span><small class="end">プロセス　purchase</small></nav>
 <aside><h2>変更一覧 <span id="count">2</span></h2>
 <button id="filter" class="line" aria-pressed="false" style="padding:7px 10px"><span id="mark" class="icon" style="width:18px;height:18px;font-size:13px"></span>配置を隠す</button>
@@ -59,8 +59,8 @@ let geometry=location.hash==='#layout', reverse=false, hide=false, scale=1
 function draw(canvas,right){
  const c=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio
  canvas.width=w*d;canvas.height=h*d;c.scale(d,d)
- const fresh=reverse!==right,ink=fresh?'#83e3c9':'#ffaf75',bg=fresh?'#183934':'#422731'
- c.fillStyle='#4c384b'
+ const fresh=reverse!==right,ink=fresh?'#68e6bb':'#ffb579',bg=fresh?'#183934':'#422731'
+ c.fillStyle='#16385e'
  for(let i=14;i<w;i+=20)for(let j=14;j<h;j+=20)c.fillRect(i,j,1.5,1.5)
  c.translate(w/2,h/2)
  const s=Math.min(w/462,h/340)*scale;c.scale(s,s)
@@ -69,27 +69,27 @@ function draw(canvas,right){
  if(arrow){const [x,y]=points.at(-1),[u,v]=points.at(-2);c.save();c.translate(x,y);c.rotate(Math.atan2(y-v,x-u));c.beginPath();c.moveTo(0,0);c.lineTo(-10,-5);c.lineTo(-10,5);c.fillStyle=color;c.fill();c.restore()}
  }
  function box(x,y,w,h,r,fill,stroke){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=1.6;c.stroke()}
- function label(x,y,str,color='#f6edf5',font='600 15px "Yu Gothic UI"'){c.fillStyle=color;c.font=font;c.textAlign='center';c.textBaseline='middle';c.fillText(str,x,y)}
- const dim='#b4a1b4'
+ function label(x,y,str,color='#eff6ff',font='600 15px "Yu Gothic UI"'){c.fillStyle=color;c.font=font;c.textAlign='center';c.textBaseline='middle';c.fillText(str,x,y)}
+ const dim='#bbcce0'
  path([[-152,-88],[-111,-88]],dim,2,true)
- box(-207,-113,55,50,9,'#312233',dim);label(-180,-88,'申請')
- c.save();c.translate(-80,-88);c.rotate(Math.PI/4);box(-21,-21,42,42,2,'#352639',dim);c.restore()
- path([[-87,-95],[-73,-81]],'#e6d8e6',3);path([[-73,-95],[-87,-81]],'#e6d8e6',3)
- label(-80,-137,'金額判定','#d6c5d7')
- path([[-80,-58],[-80,62]],dim,2,true);label(-116,6,'その他','#c4afc3')
- box(-139,63,118,58,9,'#302334',dim);label(-80,92,'通常承認')
+ box(-207,-113,55,50,9,'#11223b',dim);label(-180,-88,'申請')
+ c.save();c.translate(-80,-88);c.rotate(Math.PI/4);box(-21,-21,42,42,2,'#11223b',dim);c.restore()
+ path([[-87,-95],[-73,-81]],'#bbcce0',3);path([[-73,-95],[-87,-81]],'#bbcce0',3)
+ label(-80,-137,'金額判定','#bbcce0')
+ path([[-80,-58],[-80,62]],dim,2,true);label(-116,6,'その他','#bbcce0')
+ box(-139,63,118,58,9,'#11223b',dim);label(-80,92,'通常承認')
  const bend=fresh?169:104
  const route=[[-50,-88],[bend,-88],[bend,15],[135,15],[135,62]]
  if(geometry){path(route,bg,9);path(route,ink,3,true)}else path(route,dim,2,true)
  if(geometry){box(bend-6,-94,12,12,2,ink,'white');box(bend-6,9,12,12,2,ink,'white')}
- box(74,63,122,58,9,'#302334',dim);label(135,92,'部長承認')
- box(-44,-65,136,39,7,geometry?'#302334':bg,geometry?dim:ink);label(24,-45,fresh?'50 万円以上':'100 万円以上',geometry?'#ebdeeb':ink,'bold 17px "Yu Gothic UI"')
+ box(74,63,122,58,9,'#11223b',dim);label(135,92,'部長承認')
+ box(-44,-65,136,39,7,geometry?'#11223b':bg,geometry?dim:ink);label(24,-45,fresh?'50 万円以上':'100 万円以上',geometry?'#bbcce0':ink,'bold 17px "Yu Gothic UI"')
 }
 function update(){
  const done=checked[Number(geometry)]
  $('confirm').textContent=done?'✓　確認済み':'○　未確認'
  $('confirm').setAttribute('aria-pressed',done)
- $('confirm').style.color=done?'#84e4ca':'#ffc190'
+ $('confirm').style.color=done?'#68e6bb':'#ffc190'
  const pick=(a,b)=>reverse?[b,a]:[a,b]
  const values=geometry?pick('x = 104','x = 169'):pick('amount >= 1000000','amount >= 500000')
  const hints=geometry?['折れ点の横位置','折れ点の横位置']:pick('100 万円以上','50 万円以上')

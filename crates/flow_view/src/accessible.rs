@@ -111,13 +111,7 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
             ));
         }
         report.set_value(state.lines.join("\n"));
-        let y = state.diagram_height() + 194;
-        report.set_bounds(scale([
-            210,
-            y,
-            (state.width - 278).max(1),
-            (state.height - y - 38).max(1),
-        ]));
+        report.set_bounds(scale(state.report_bounds()));
         nodes.push((NodeId(100), report));
     }
     root.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());

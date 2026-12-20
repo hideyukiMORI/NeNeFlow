@@ -9,15 +9,15 @@ pub(super) struct ScrollBar {
 
 impl ScrollBar {
     pub(super) fn for_state(s: &Controls) -> Self {
-        let y = 194 + s.diagram_height();
-        let h = (s.height - y - 132).max(32);
-        let page = ((s.height - s.diagram_height() - 252) / 26).max(1) as usize;
+        let [_, y, _, height] = s.report_bounds();
+        let h = (height - 66).max(32);
+        let page = (height / Controls::LINE_HEIGHT).max(1) as usize;
         let count = s.lines.len();
         let last = count.saturating_sub(page);
         let size = (h as usize * page / count.max(1)).clamp(24, h as usize) as i32;
         let travel = (h - size) as usize;
         let offset = (s.top.min(last) * travel / last.max(1)) as i32;
-        let x = s.width - 40;
+        let x = s.width - 25;
         Self {
             track: [x - 2, y, 4, h],
             thumb: [x - 5, y + offset, 10, size],
@@ -67,8 +67,8 @@ fn empty_short_and_long_documents() {
     let bar = ScrollBar::for_state(&state);
     assert_eq!(bar.position(-500, 8), 0);
     assert_eq!(bar.position(1000, 8), 1000 - bar.page());
-    assert_eq!(bar.grab(860, 202), Some(8));
-    assert_eq!(bar.grab(820, 202), None);
+    assert_eq!(bar.grab(875, state.report_bounds()[1] + 8), Some(8));
+    assert_eq!(bar.grab(820, state.report_bounds()[1] + 8), None);
     state.scroll(isize::MAX);
     let end = ScrollBar::for_state(&state);
     assert_eq!(end.thumb[1] + end.thumb[3], end.track[1] + end.track[3]);
@@ -79,6 +79,10 @@ fn page_moves_by_visible_rows_and_resize_clamps_the_end() {
     let mut state = Controls::initial();
     state.height = 680;
     state.show(&"x\n".repeat(40));
+    let page = ScrollBar::for_state(&state).page();
+    state.key(winsafe::co::VK::NEXT);
+    assert_eq!(state.top, page.min(40 - page));
+    state.show(&"x\n".repeat(page * 2 + 1));
     state.key(winsafe::co::VK::NEXT);
     assert_eq!(state.top, ScrollBar::for_state(&state).page());
     state.scroll(isize::MAX);

@@ -74,14 +74,28 @@ impl Controls {
         }
     }
 
+    pub(super) const TOOL_BOTTOM: i32 = 106;
+    pub(super) const LINE_HEIGHT: i32 = 22;
+    pub(super) const STATUS_HEIGHT: i32 = 28;
+
+    pub(super) fn report_bounds(&self) -> [i32; 4] {
+        let top = Self::TOOL_BOTTOM + self.diagram_height() + 6;
+        [
+            170,
+            top,
+            (self.width - 218).max(1),
+            (self.height - top - Self::STATUS_HEIGHT - 4).max(1),
+        ]
+    }
+
     pub(super) fn diagram_height(&self) -> i32 {
         match &self.diagrams {
             None => 0,
             Some(data) if !data.has_content() => 0,
             Some(data) if data.limited => 64,
-            Some(_) => ((self.height - 228) / 2)
+            Some(_) => ((self.height - Self::TOOL_BOTTOM - Self::STATUS_HEIGHT) / 2)
                 .clamp(80, 380)
-                .min((self.height - 396).max(0)),
+                .min((self.height - Self::TOOL_BOTTOM - 184).max(0)),
         }
     }
 
@@ -105,7 +119,13 @@ impl Controls {
     pub(super) fn actions(&self) -> &'static [Action] {
         if self.preview.is_some() {
             &Action::PICKER
-        } else if self.welcome {
+        } else {
+            self.review_actions()
+        }
+    }
+
+    pub(super) fn review_actions(&self) -> &'static [Action] {
+        if self.welcome {
             &Action::ALL[..8]
         } else if self.selection.count() == 0 {
             &Action::ALL[..10]
@@ -118,6 +138,10 @@ impl Controls {
         if !self.actions().contains(&action) {
             return false;
         }
+        self.available(action)
+    }
+
+    pub(super) fn available(&self, action: Action) -> bool {
         if action == Action::Previous {
             self.selection.number() > 1
         } else if action == Action::Next {
@@ -506,15 +530,15 @@ fn pointer_release_requires_matching_visible_press() {
     let mut state = Controls::initial();
     state.width = 1060;
     state.height = 680;
-    assert!(state.release(30, 140).is_none());
+    assert!(state.release(30, 82).is_none());
     assert!(!state.press(320, 10));
-    assert!(state.press(30, 140));
-    assert!(state.release(310, 140).is_none());
-    assert!(state.press(30, 140));
+    assert!(state.press(30, 82));
+    assert!(state.release(210, 82).is_none());
+    assert!(state.press(30, 82));
     assert!(state.release(-1, 140).is_none());
-    assert!(state.press(30, 140));
-    assert!(state.release(40, 145) == Some(Action::Origin));
-    assert!(state.release(40, 145).is_none());
+    assert!(state.press(30, 82));
+    assert!(state.release(40, 88) == Some(Action::Origin));
+    assert!(state.release(40, 88).is_none());
 }
 
 #[test]

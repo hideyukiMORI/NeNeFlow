@@ -1,4 +1,5 @@
 use super::{Painter, rect};
+use crate::controls::Controls;
 use crate::{diagrams::Diagrams, glyph::Glyph};
 use flow_domain::NodeKind;
 use mltg::{DrawCommand, Rect, Result};
@@ -15,10 +16,11 @@ impl Painter {
             state.diagram_height(),
             usize::from(state.hidden),
         );
+        let top = Controls::TOOL_BOTTOM;
         if data.limited {
             return self.text(
                 cmd,
-                (24, 210),
+                (12, top + 16),
                 ("図の表示上限を超えたため変更表のみ表示します", |p| &p.muted),
             );
         }
@@ -26,21 +28,22 @@ impl Painter {
         let scale = ((w / 2 - 72) as f64 / (r - x).max(1.)).min((h - 66) as f64 / (b - y).max(1.));
         for (i, side) in data.sides.iter().enumerate() {
             let start = i as i32 * w / 2;
-            let center = (start + w / 4, 184 + h / 2 + 12);
+            let center = (start + w / 4, top + h / 2 + 12);
             let map = |[a, d]: [f64; 2]| {
                 (
                     (center.0 as f64 + (a - (x + r) * 0.5) * scale) as f32,
                     (center.1 as f64 + (d - (y + b) * 0.5) * scale) as f32,
                 )
             };
-            let bounds = rect([start + 2, 184, w / 2 - 4, h - 2]);
+            let bounds = rect([start + 2, top, w / 2 - 4, h - 2]);
             cmd.fill(&bounds, &self.paper);
             cmd.push_clip(bounds);
-            if i == 0 {
-                self.text(cmd, (start + 24, 192), ("旧版", |p| &p.accent))?;
+            let label: (&str, fn(&Self) -> &mltg::Brush) = if i == 0 {
+                ("旧版", |p| &p.accent)
             } else {
-                self.text(cmd, (start + 24, 192), ("新版", |p| &p.mint))?;
-            }
+                ("新版", |p| &p.mint)
+            };
+            self.text(cmd, (start + 12, top + 4), label)?;
             if side.is_empty() {
                 self.text(cmd, (center.0 - 38, center.1), ("図形なし", |p| &p.muted))?;
             }
@@ -64,7 +67,7 @@ impl Painter {
             }
             cmd.pop_clip();
         }
-        cmd.fill(&rect([w / 2 - 1, 184, 2, h]), &self.panel);
+        cmd.fill(&rect([w / 2 - 1, top, 2, h]), &self.panel);
         Ok(())
     }
 
@@ -93,7 +96,7 @@ impl Painter {
         }
         for point in points.iter().skip(1).take(points.len().saturating_sub(2)) {
             let (a, d) = map(*point);
-            cmd.fill(&Rect::new((a - 2.5, d - 2.5), (5_f32, 5_f32)), brush);
+            cmd.fill(&Rect::new((a - 2.5, d - 2.5), (2_f32, 2_f32)), brush);
         }
         if let [.., from, to] = points {
             arrow(cmd, brush, map(*from), map(*to));
@@ -117,7 +120,7 @@ impl Painter {
         }
         let width = 14. + label.chars().count() as f32 * 10.;
         let left = x - width / 2.;
-        let bounds = Rect::new((left, y - 27.), (width, 24_f32));
+        let bounds = Rect::new((left, y - 27.), (width, 20_f32));
         let pill = mltg::rounded_rect(bounds, (5_f32, 5_f32));
         cmd.fill(&pill, ink);
         self.text(cmd, (left as i32 + 7, y as i32 - 27), (label, |p| &p.paper))
@@ -135,7 +138,7 @@ impl Painter {
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
         match kind {
             NodeKind::Task => {
-                let shape = mltg::rounded_rect(area, (6_f32, 6_f32));
+                let shape = mltg::rounded_rect(area, (4_f32, 4_f32));
                 cmd.fill(&shape, &self.panel);
                 cmd.stroke(&shape, &self.muted, 1.5, None);
                 if h >= 18. && w >= 18. {

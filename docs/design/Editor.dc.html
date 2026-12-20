@@ -4,110 +4,126 @@
 <title>NeNe Flow　購買申請の編集画面案</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px "Yu Gothic UI",sans-serif}
-main{display:grid;grid-template:54px 58px 1fr 36px / 200px 1fr 278px;height:max(100vh,640px);min-width:1100px}
-header,nav,footer,.tool,.zoom{display:flex;align-items:center;gap:18px}
-header,nav,footer{grid-column:1/-1;padding:0 22px}
-header{background:var(--band)}
-header b{color:var(--accent);font:600 20px "Segoe UI";margin-right:18px}
-header strong{padding-left:26px;border-left:1px solid var(--border)}
-small,footer,.muted{color:var(--muted);font-size:13px}
+:root{--border:color-mix(in srgb,var(--muted) 20%,var(--paper));--line:color-mix(in srgb,var(--muted) 60%,var(--paper))}
+body{margin:0;background:var(--paper);color:var(--ink);font:13px "Yu Gothic UI","Meiryo",sans-serif}
+main{display:grid;grid-template:36px 32px 1fr 28px / 166px 1fr 236px;height:max(100vh,540px);min-width:980px}
+header,nav,footer,.tool,#theme,.row{display:flex;align-items:center}
+header,nav,footer{grid-column:1/-1;padding:0 12px;gap:14px}
+header,footer{background:var(--band)}
+header b,.active,.selected,footer strong{color:var(--accent)}
+header b{font:600 14px "Segoe UI"}
+.tab{align-self:end;display:flex;align-items:center;justify-content:space-between;background:var(--paper);height:31px;width:196px;padding:0 10px;border-bottom:2px solid var(--accent)}
+small,footer,.muted,h2{color:var(--muted);font-size:12px}
 .end{margin-left:auto}
 nav,aside{background:var(--panel)}
-nav{border-bottom:1px solid var(--border);gap:24px}
-.save{padding:7px 20px;border-radius:5px;background:var(--accent);color:var(--paper)}
-.divider{height:22px;border-left:1px solid var(--border)}
-aside{padding:24px 16px;border-right:1px solid var(--border)}
-aside:last-of-type{border-left:1px solid var(--border);padding:24px}
-h2{font-size:14px;margin:0 0 18px;color:var(--muted)}
-.tool{padding:10px 12px;margin-bottom:7px}
-.tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
-.active{color:var(--accent);background:var(--focus);border-radius:5px}
-hr{border:0;border-top:1px solid var(--border);margin:24px 0}
-section{position:relative;background:radial-gradient(var(--border) 1px,transparent 1px) center/22px 22px}
+nav{border-bottom:1px solid var(--border)}
+.save{color:var(--accent)}
+.divider{height:15px;border-left:1px solid var(--line)}
+aside{border-right:1px solid var(--border)}
+aside:last-of-type{border-left:1px solid var(--border);border-right:none}
+h2{font-weight:600;padding:0 12px;line-height:28px;margin:0;background:var(--band)}
+.tool{gap:7px;padding:0 8px;height:22px;margin:0 4px}
+.tool svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.active,.selected{background:var(--focus);box-shadow:inset 2px 0 var(--accent)}
+.group{padding:4px 0}
+.row{height:24px;padding:0 10px;gap:7px}
+.tree .row{height:22px;padding-left:26px}
+.tree .row:first-child{padding-left:12px}
+.tree .row:before{content:"";width:10px;height:7px;border:1px solid var(--muted);border-radius:1px}
+.tree .row:first-child:before{display:none}
+.tree .selected:before{border-color:var(--accent)}
+section{position:relative;background:radial-gradient(var(--border) .85px,transparent 1px) center/18px 18px}
 .diagram{position:absolute;inset:0;width:100%;height:100%}
-text{fill:var(--ink);text-anchor:middle;font-size:16px}
-.note{fill:var(--muted);font-size:14px}
-.zoom{position:absolute;bottom:24px;right:24px;padding:10px 16px;background:var(--panel);border:1px solid var(--border);border-radius:7px;font-size:14px}
-h3{font-size:20px;margin:0 0 6px}
-.field{padding:9px 12px;margin:8px 0 18px;border:1px solid var(--outline);border-radius:5px;background:var(--paper)}
-.info{display:grid;grid-template-columns:1fr 1fr;column-gap:10px;margin-top:14px}
+text{fill:var(--ink);text-anchor:middle;font-size:14px}
+.note{fill:var(--muted);font-size:12px}
+.field{padding:0 6px;border-bottom:1px solid var(--border);background:var(--paper);line-height:22px;flex:1}
+.properties{padding:5px 0}
+.properties small{width:60px}
+.info{display:grid;grid-template-columns:1fr 1fr;padding:5px 10px;gap:3px 10px}
+.info div{display:flex;align-items:center;gap:6px}
+.info small{width:26px;white-space:nowrap}
 .info .field{font-family:Consolas,monospace}
-footer{background:var(--band)}
-:root{--border:color-mix(in srgb,var(--muted) 23%,var(--paper));--outline:color-mix(in srgb,var(--muted) 74%,var(--paper))}
-button,select{font:inherit;color:var(--ink);border-radius:6px;border:1px solid var(--outline);background:var(--paper);padding:5px 9px;cursor:pointer}
-button:hover,select:hover,:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-#theme{display:flex;gap:10px;align-items:center;font-size:14px}
-#theme output{color:var(--accent);font:14px Consolas,monospace}
-#theme label{display:flex;align-items:center;gap:6px}
-#theme label:before{content:"";width:12px;height:12px;border-radius:50%;background:var(--paper);border:1px solid var(--muted)}
+button,select{font:inherit;color:var(--ink);border-radius:1px;border:1px solid var(--border);background:var(--paper);padding:1px 6px;cursor:pointer;height:23px}
+button:hover,select:hover,:focus-visible{outline:1px solid var(--accent);outline-offset:0}
+#theme{gap:6px;font-size:12px}
+#theme output{color:var(--accent);font:12px Consolas,monospace}
+#theme label{display:flex;align-items:center;gap:4px}
+#theme label:before{content:"";width:10px;height:10px;background:var(--paper);border:1px solid var(--muted)}
 #theme label+label:before{background:var(--accent);border-color:transparent}
-.active{box-shadow:inset 3px 0 var(--accent)}
-.diagram rect[stroke]{filter:drop-shadow(0 0 9px color-mix(in srgb,var(--accent) 22%,transparent))}
 </style>
 <main>
-<header><b>NeNe Flow</b><strong>購買申請.bpmn</strong><small>●　未保存</small><div id="theme" class="end">
+<header><b>NeNe Flow</b><span class="tab">購買申請.bpmn <small>●</small></span><span>＋</span><small>未保存</small><div id="theme" class="end">
 <span>配色プレビュー</span><output id="number" aria-live="polite"></output>
 <label><select aria-label="ベース" id="base"></select></label>
 <label><select aria-label="アクセント" id="accent"></select></label>
 <button id="reset">既定に戻す</button></div></header>
-<nav><span>＋ 新規作成</span><span>開く</span><b class="save">保存</b><span>別名保存</span><i class="divider"></i><span>↶　元に戻す</span><span class="muted">↷　やり直す</span><span class="end">ツール　⌄</span></nav>
+<nav><span>新規作成</span><span>開く</span><b class="save">保存</b><span>別名保存</span><i class="divider"></i><span>↶ 元に戻す</span><span class="muted">↷ やり直す</span><span class="end">ツール　⌄</span></nav>
 <aside>
-<h2>作図ツール</h2>
+<h2>⌄　作図ツール</h2><div class="group">
 <div class="tool active"><svg viewBox="0 0 24 24"><path d="M4 2L21 13L13 14L9 22Z"/></svg>選択・移動</div>
 <div class="tool"><svg viewBox="0 0 24 24"><path d="M2 19H10V5H22M17 1L22 5L17 9"/></svg>接続</div>
-<hr>
-<h2>部品</h2>
+</div><h2>⌄　部品</h2><div class="group">
 <div class="tool"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>開始イベント</div>
 <div class="tool"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4"/></svg>タスク</div>
 <div class="tool"><svg viewBox="0 0 24 24"><path d="M12 1L23 12L12 23L1 12ZM9 9L15 15M9 15L15 9"/></svg>排他分岐</div>
 <div class="tool"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-width="4"/></svg>終了イベント</div>
+</div>
+<h2>⌄　業務の構成</h2>
+<div class="group tree">
+<div class="row">⌄　購買申請</div><div class="row">申請する</div><div class="row selected">部長承認</div>
+<div class="row">通常承認</div><div class="row">発注する</div></div>
 </aside>
 <section>
 <svg class="diagram" viewBox="0 0 920 540" role="img" aria-label="購買申請。50万円以上は部長承認、それ以外は通常承認を経て発注する。部長承認を選択中。">
 <defs>
 <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="var(--muted)" d="M0 0L10 5L0 10Z"/></marker>
 </defs>
-<g fill="none" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)">
+<g fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr)">
 <path d="M72 270H119"/><path d="M257 270H308"/>
 <path d="M340 238V140H430"/><path d="M340 302V400H430"/>
 <path d="M568 140H640V238"/><path d="M568 400H640V302"/>
 <path d="M672 270H715"/><path d="M811 270H851"/>
 </g>
-<g fill="var(--panel)" stroke="var(--muted)" stroke-width="2">
+<g fill="var(--panel)" stroke="var(--muted)" stroke-width="1.5">
 <circle cx="54" cy="270" r="18"/><circle cx="870" cy="270" r="18" stroke-width="5"/>
-<rect x="119" y="232" width="138" height="76" rx="12"/>
+<rect x="119" y="232" width="138" height="76" rx="5"/>
 <path d="M340 238l32 32-32 32-32-32ZM640 238l32 32-32 32-32-32Z"/>
 <path d="M330 260l20 20m0-20l-20 20M630 260l20 20m0-20l-20 20M332 316l16 10" stroke-width="3"/>
-<rect x="430" y="362" width="138" height="76" rx="12"/>
-<rect x="715" y="232" width="96" height="76" rx="12"/>
-<rect x="430" y="102" width="138" height="76" rx="12" fill="var(--focus)" stroke="var(--accent)" stroke-width="3"/>
+<rect x="430" y="362" width="138" height="76" rx="5"/>
+<rect x="715" y="232" width="96" height="76" rx="5"/>
+<rect x="430" y="102" width="138" height="76" rx="5" fill="var(--focus)" stroke="var(--accent)" stroke-width="2"/>
 </g>
 <g fill="var(--accent)">
-<circle cx="430" cy="140" r="5"/><circle cx="568" cy="140" r="5"/>
-<circle cx="499" cy="102" r="5"/><circle cx="499" cy="178" r="5"/>
+<circle cx="430" cy="140" r="3.5"/><circle cx="568" cy="140" r="3.5"/>
+<circle cx="499" cy="102" r="3.5"/><circle cx="499" cy="178" r="3.5"/>
 </g>
 <text x="54" y="320" class="note">開始</text><text x="870" y="320" class="note">終了</text>
 <text x="188" y="276">申請する</text><text x="275" y="194" class="note">50万円以上</text>
 <text x="275" y="356" class="note">それ以外</text><text x="499" y="146">部長承認</text>
 <text x="499" y="406">通常承認</text><text x="763" y="276">発注する</text>
 </svg>
-<div class="zoom">－　 100%　 ＋ <i class="divider"></i> 全体表示</div>
 </section>
 <aside>
-<h2>プロパティ</h2>
-<h3>部長承認</h3><small>タスク</small><hr>
-<small>名称</small><div class="field">部長承認</div>
-<small>要素 ID</small><div class="field">Task_Approval</div>
-<hr><h2>位置とサイズ</h2>
+<h2>⌄　プロパティ</h2>
+<div class="properties">
+<div class="row"><small>種類</small>タスク</div>
+<div class="row"><small>名称</small><span class="field">部長承認</span></div>
+<div class="row"><small>要素 ID</small><span class="field">Task_Approval</span></div>
+</div>
+<h2>⌄　位置とサイズ</h2>
 <div class="info">
 <div><small>X</small><div class="field">430</div></div>
 <div><small>Y</small><div class="field">102</div></div>
 <div><small>幅</small><div class="field">138</div></div>
 <div><small>高さ</small><div class="field">76</div></div>
 </div>
+<h2>⌄　接続</h2>
+<div class="properties">
+<div class="row"><small>入力</small>排他分岐　→　部長承認</div>
+<div class="row"><small>出力</small>部長承認　→　合流</div>
+</div>
 </aside>
-<footer>編集画面案　｜　タスクを選択中　｜　ドラッグで移動　・　接続点から経路を作成　・　Esc で解除<span class="end">BPMN 2.0　／　単一プロセス</span></footer>
+<footer><strong>選択</strong>部長承認　｜　タスク <span>Esc で解除</span><span class="end">編集画面案</span><span>BPMN 2.0</span><i class="divider"></i><span>－　100%　＋　 全体表示</span></footer>
 </main>
 <script>
 // 設計用の見本。製品の正本は flow_view/src/theme.rs と theme/base.rs。
