@@ -10,6 +10,10 @@ pub(crate) struct Modal {
 }
 impl Modal {
     pub(crate) const INPUT: [Action; 3] = [Action::Field, Action::Dismiss, Action::Accept];
+    pub(crate) const UNSAVED: [Action; 3] = [Action::Dismiss, Action::Keep, Action::Accept];
+    pub(crate) fn unsaved(&self) -> bool {
+        self.input.is_none() && self.tool != Some(Tool::Delete)
+    }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn edit(tool: Tool, title: &'static str, value: String, previous: Action) -> Self {
         Self {
@@ -84,4 +88,28 @@ fn input_is_centered_on_canvas_and_blocks_background_actions() {
             assert!(s.hit(left + aw / 2, top + ah / 2) == Some(a));
         }
     }
+}
+
+#[test]
+fn only_unsaved_prompts_offer_save_and_block_file_actions() {
+    let mut s = crate::controls::Controls::initial();
+    for tool in [Some(Tool::New), Some(Tool::Open), None] {
+        s.modal = Some(Modal::confirm(
+            tool,
+            "変更を保存しますか？".into(),
+            Action::Draw(Tool::Canvas),
+        ));
+        assert!(s.actions() == Modal::UNSAVED);
+        assert!(!s.enabled(Action::Draw(Tool::Save)));
+        for a in Modal::UNSAVED {
+            let [x, y, w, h] = a.bounds(s.width, s.height);
+            assert!(s.hit(x + w / 2, y + h / 2) == Some(a));
+        }
+    }
+    s.modal = Some(Modal::confirm(
+        Some(Tool::Delete),
+        "削除しますか？".into(),
+        Action::Draw(Tool::Canvas),
+    ));
+    assert!(!s.enabled(Action::Keep));
 }

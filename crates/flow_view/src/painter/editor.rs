@@ -19,8 +19,21 @@ impl Painter {
         self.text(cmd, (39, 7), ("NeNe Flow", |p| &p.ink))?;
         cmd.fill(&rect([134, 0, 186, 36]), &self.panel);
         cmd.fill(&rect([134, 34, 186, 2]), &self.control);
-        self.text(cmd, (146, 7), ("新しい業務フロー", |p| &p.ink))?;
-        self.text(cmd, (266, 7), ("未保存", |p| &p.accent))?;
+        cmd.push_clip(rect([146, 0, 107, 36]));
+        self.text(cmd, (146, 7), (e.sheet.title(), |p| &p.ink))?;
+        cmd.pop_clip();
+        self.text(
+            cmd,
+            (256, 7),
+            (
+                e.sheet.status_label(),
+                if e.sheet.dirty {
+                    |p| &p.accent
+                } else {
+                    |p| &p.muted
+                },
+            ),
+        )?;
         self.text(
             cmd,
             (w - 164, 41),
@@ -71,7 +84,7 @@ impl Painter {
             e.sheet.process.flows().len()
         );
         if w >= 850 {
-            self.caption(cmd, (w - 300, h - 23), "保存は未対応")?;
+            self.caption(cmd, (w - 300, h - 23), "Ctrl+S  保存")?;
         }
         let label = self.factory.create_text_layout(
             &count,
@@ -505,10 +518,13 @@ fn label_origin((x, y): (f32, f32), (w, h): (f32, f32), used: &[Area]) -> (f32, 
             left < r + 4. && left + w > l - 4. && top < b + 4. && top + h > t - 4.
         })
     };
-    for shift in [0., -8., 8., -16., 16., -24., 24.] {
-        let left = x - w / 2. + shift;
-        if clear(left, y - h / 2.) {
-            return (left, y - h / 2.);
+    for dy in [0., -8., 8., -16., 16.] {
+        let top = y - h / 2. + dy;
+        for shift in [0., -8., 8., -16., 16., -24., 24.] {
+            let left = x - w / 2. + shift;
+            if clear(left, top) {
+                return (left, top);
+            }
         }
     }
     for step in 0..6 {
@@ -535,4 +551,10 @@ fn a_route_caption_avoids_the_adjacent_task() {
     let (x, y) = label_origin(center, size, &[((278., 92.), (410., 162.))]);
     assert!(x + size.0 <= 274.);
     assert_eq!(y, 128.);
+    let (_, top) = label_origin(
+        center,
+        size,
+        &[((278., 92.), (410., 162.)), ((120., 152.), (200., 216.))],
+    );
+    assert!((top + 12. - 140.).abs() <= 8.);
 }

@@ -26,6 +26,19 @@ impl EditSession {
         })
     }
 
+    /// 単一文書として検証済みの図から新しい編集履歴を開始する。
+    pub fn resume(process: Process) -> Option<Self> {
+        if process.is_review_only() || process.id().is_none() {
+            return None;
+        }
+        Some(Self {
+            ids: Ids::resume(&process),
+            process,
+            past: VecDeque::new(),
+            future: Vec::new(),
+        })
+    }
+
     pub fn process(&self) -> &Process {
         &self.process
     }

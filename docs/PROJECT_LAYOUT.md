@@ -10,7 +10,7 @@
 
 ## 1. 承認されたモジュール
 
-実体は flow_domain、flow_edit（ADR 0025 / 0026）、flow_review、flow_storage（ADR 0003 / 0004 / 0016 / 0028、flow_domain・flow_review を参照し外部依存は xml のみ）。flow_app は編集セッション、ワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は設計案。導入前に ADR と依存表を更新する。
+実体は flow_domain、flow_edit（ADR 0025 / 0026）、flow_review、flow_storage（ADR 0003 / 0004 / 0016 / 0028 / 0029、flow_domain・flow_review を参照し外部依存は xml のみ）。flow_app は編集セッション、ワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は設計案。導入前に ADR と依存表を更新する。
 
 
 
@@ -92,7 +92,7 @@ UI 状態・直列化注釈・永続化・現在時刻を持たない。**produc
 
 ### `flow_storage`
 
-永続化ポートの実装。保存形式の版と移行（ARC-009）。DTO はここに閉じる。編集用の read_bpmn と write_bpmn は比較と同じ XML 境界を使う（ADR 0028）。
+永続化ポートの実装。保存形式の版と移行（ARC-009）。DTO はここに閉じる。編集用の read_bpmn と write_bpmn は比較と同じ XML 境界を使う（ADR 0028）。DocumentFile が一時ファイルと原本の照合、置換を担う（ADR 0029）。
 
 ### `flow_view`
 

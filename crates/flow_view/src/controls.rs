@@ -133,6 +133,8 @@ impl Controls {
         if let Some(modal) = &self.modal {
             return if modal.input.is_some() {
                 &crate::modal::Modal::INPUT
+            } else if modal.unsaved() {
+                &crate::modal::Modal::UNSAVED
             } else {
                 &crate::modal::Modal::CONFIRM
             };
@@ -281,7 +283,9 @@ impl Controls {
         self.focus = action;
         match action {
             Action::Resume => return self.resume(),
-            Action::Draw(_) | Action::Dismiss | Action::Accept | Action::Field => return None,
+            Action::Draw(_) | Action::Keep | Action::Dismiss | Action::Accept | Action::Field => {
+                return None;
+            }
             Action::Themes => {
                 self.preview = Some(self.theme);
                 self.focus = self.theme.selected_base();
@@ -300,12 +304,7 @@ impl Controls {
                 return None;
             }
             Action::Apply | Action::Back => {
-                let preview = self.preview.take()?;
-                if action == Action::Apply {
-                    self.theme = preview;
-                }
-                self.focus = Action::Themes;
-                return None;
+                return self.close_theme(action);
             }
             Action::Old => self.old = path?,
             Action::New => self.new = path?,
@@ -334,6 +333,15 @@ impl Controls {
         self.confirmed = false;
         self.show("新旧のファイルと由来を確認して「比較する」を押してください。");
         Some(Intent::Clear)
+    }
+
+    fn close_theme(&mut self, action: Action) -> Option<Intent> {
+        let preview = self.preview.take()?;
+        if action == Action::Apply {
+            self.theme = preview;
+        }
+        self.focus = Action::Themes;
+        None
     }
 
     fn resume(&mut self) -> Option<Intent> {

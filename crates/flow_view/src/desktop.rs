@@ -6,10 +6,12 @@ use std::sync::mpsc::{Receiver, sync_channel};
 use winsafe::{self as w, gui, prelude::*};
 
 mod drawing;
+mod files;
 mod prompt;
 use crate::tool::Tool;
 pub(super) struct Desktop {
     window: gui::WindowMain,
+    after_save: core::cell::Cell<files::AfterSave>,
     drag: core::cell::Cell<Option<i32>>,
     capture: RefCell<Option<w::guard::ReleaseCaptureGuard>>,
     state: Rc<RefCell<Controls>>,
@@ -31,6 +33,7 @@ impl Desktop {
         controls.focus = Action::Draw(Tool::Canvas);
         Self {
             window,
+            after_save: core::cell::Cell::new(files::AfterSave::Stay),
             drag: core::cell::Cell::new(None),
             capture: RefCell::new(None),
             state: Rc::new(RefCell::new(controls)),
@@ -70,6 +73,7 @@ impl Desktop {
         events.wm_timer(1, move || {
             if ui.window.hwnd().IsWindowEnabled() {
                 ui.command()?;
+                ui.poll_file()?;
             }
             let mode = ui.state.borrow().visibility();
             if let Some(text) = (ui.dispatch)(Intent::Poll(mode)) {

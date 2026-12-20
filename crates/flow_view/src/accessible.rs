@@ -23,7 +23,12 @@ impl Action {
 
     fn toggle(self, state: &Controls) -> Option<bool> {
         match self {
-            Self::Field | Self::Accept | Self::Dismiss | Self::Draw(_) | Self::Resume => None,
+            Self::Keep
+            | Self::Field
+            | Self::Accept
+            | Self::Dismiss
+            | Self::Draw(_)
+            | Self::Resume => None,
             Self::Origin => Some(state.confirmed),
             Self::Filter => Some(state.hidden),
             Self::Base(i) => state.preview.map(|t| t == t.with_base(i)),
@@ -60,6 +65,7 @@ impl Action {
         let label = match self {
             Self::Field => state.modal.as_ref().map_or("", |m| m.title).into(),
             Self::Accept => state.modal.as_ref().map_or("", |m| m.accept()).into(),
+            Self::Keep => "保存".into(),
             Self::Dismiss => "キャンセル".into(),
             Self::Draw(tool) => state
                 .editor

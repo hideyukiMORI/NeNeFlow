@@ -1,0 +1,120 @@
+use super::Desktop;
+use crate::{
+    Drawing, FileStatus,
+    action::Action,
+    select::{destination, select},
+    tool::Tool,
+};
+use winsafe as w;
+
+#[derive(Clone, Copy)]
+pub(super) enum AfterSave {
+    Stay,
+    New,
+    Open,
+    Close,
+}
+
+impl Desktop {
+    pub(super) fn save_before(&self, tool: Option<Tool>) -> w::AnyResult<()> {
+        let next = if tool == Some(Tool::New) {
+            AfterSave::New
+        } else if tool == Some(Tool::Open) {
+            AfterSave::Open
+        } else {
+            AfterSave::Close
+        };
+        self.file_action(Tool::Save, next)
+    }
+
+    pub(super) fn file_action(&self, tool: Tool, next: AfterSave) -> w::AnyResult<()> {
+        let need_path = {
+            let state = self.state.borrow();
+            let Some(e) = state.editor.as_ref() else {
+                return Ok(());
+            };
+            if e.sheet.status != FileStatus::Idle {
+                return Ok(());
+            }
+            e.sheet.file.is_none() || tool == Tool::SaveAs
+        };
+        let choice = if tool == Tool::Open {
+            select(&self.window)
+        } else if need_path {
+            destination(&self.window)
+        } else {
+            Ok(None)
+        };
+        let mut state = self.state.borrow_mut();
+        let Some(e) = state.editor.as_mut() else {
+            return Ok(());
+        };
+        e.active = true;
+        e.cancel();
+        let request = match &choice {
+            Ok(Some(path)) if tool == Tool::Open => Some(Drawing::Open(path)),
+            Ok(Some(path)) => Some(Drawing::Save(Some(path))),
+            Ok(None) if tool != Tool::Open && !need_path => Some(Drawing::Save(None)),
+            Ok(None) => {
+                e.notice = "ファイル選択をキャンセルしました";
+                None
+            }
+            Err(_) => {
+                e.notice = "ファイルを選択できませんでした";
+                None
+            }
+        };
+        if let Some(command) = request
+            && e.apply(command)
+        {
+            self.after_save.set(next);
+        }
+        state.focus = Action::Draw(Tool::Canvas);
+        self.changed.set(true);
+        self.redraw()
+    }
+
+    pub(super) fn poll_file(&self) -> w::AnyResult<()> {
+        let mut state = self.state.borrow_mut();
+        let size = (state.width, state.height);
+        let Some(e) = state.drawing() else {
+            return Ok(());
+        };
+        let status = e.sheet.status;
+        if status == FileStatus::Idle {
+            return Ok(());
+        }
+        let mut next = AfterSave::Stay;
+        match (e.dispatch)(Drawing::Poll) {
+            Ok(sheet) if sheet.status != FileStatus::Idle => return Ok(()),
+            Ok(sheet) => {
+                e.sheet = sheet;
+                if status == FileStatus::Opening {
+                    e.cancel();
+                    e.selected = None;
+                    e.view.fit(&e.sheet.process, size);
+                    e.cursor = (218, 240);
+                    e.notice = "開きました";
+                } else if e.sheet.dirty {
+                    e.notice = "保存中の編集が残っています。もう一度保存してください";
+                } else {
+                    e.notice = "保存しました";
+                    next = self.after_save.get();
+                }
+            }
+            Err(message) => {
+                e.sheet.status = FileStatus::Idle;
+                e.notice = message;
+            }
+        }
+        self.after_save.set(AfterSave::Stay);
+        self.changed.set(true);
+        drop(state);
+        match next {
+            AfterSave::Stay => self.redraw(),
+            AfterSave::Open => self.file_action(Tool::Open, AfterSave::Stay),
+            AfterSave::New => self.finish_tool(Tool::New, None),
+            AfterSave::Close => self.close_editor(),
+        }
+    }
+}

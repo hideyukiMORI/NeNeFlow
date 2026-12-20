@@ -32,6 +32,9 @@ impl Editor {
         }
     }
     pub(crate) fn key(&mut self, key: VK, size: (i32, i32)) -> Option<Tool> {
+        if self.sheet.status == crate::FileStatus::Opening {
+            return None;
+        }
         if key == VK::ESCAPE {
             self.cancel();
             self.selected = None;
@@ -51,7 +54,12 @@ impl Editor {
             return None;
         }
         if ctrl {
+            if key == VK::CHAR_S && winsafe::GetKeyState(VK::SHIFT).0 {
+                return Some(Tool::SaveAs);
+            }
             return [
+                (VK::CHAR_O, Tool::Open),
+                (VK::CHAR_S, Tool::Save),
                 (VK::CHAR_N, Tool::New),
                 (VK::CHAR_Z, Tool::Undo),
                 (VK::CHAR_Y, Tool::Redo),

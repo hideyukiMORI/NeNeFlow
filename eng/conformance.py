@@ -26,6 +26,13 @@ def source(code, path):
     if Path(path).parts[:3] == ("crates", "flow_storage", "src"):
         permitted = {"use std::fs::File;", "use std::io::Read;", "use std::path::Path;",
                      "use std::vec::Vec;"}
+        if Path(path).as_posix() == "crates/flow_storage/src/document_file.rs":
+            permitted.update({"use std::fs::{hard_link, remove_file, rename, symlink_metadata};",
+                              "use std::io::{ErrorKind, Write};", "use std::path::PathBuf;",
+                              "use std::os::windows::fs::OpenOptionsExt;"})
+        if Path(path).as_posix() == "crates/flow_storage/src/document_file/tests.rs":
+            permitted.update({"use std::fs::{create_dir, remove_dir, remove_file};",
+                              "use std::io::Write;"})
         if Path(path).name == "tests.rs":
             permitted.add("use std::io::{ErrorKind, Result};")
         if Path(path).name == "lib.rs":

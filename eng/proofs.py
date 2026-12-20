@@ -6,6 +6,7 @@ def prove(source, documents, graph, external, ui_dependency, targets, approved):
     external(package, "=1.0.0")
     storage = "crates/flow_storage/src/lib.rs"
     source("extern crate std;\nuse std::fs::File;", storage)
+    source("use std::io::{ErrorKind, Write};", "crates/flow_storage/src/document_file.rs")
     source("pub struct FlowId(u64);", "positive")
     body = "### RS-001 — example\n"
     table = "| RS-001 | planned | review |\n"
@@ -18,6 +19,8 @@ def prove(source, documents, graph, external, ui_dependency, targets, approved):
     editing = {name: approved[name] for name in ("flow_domain", "flow_edit")}
     graph({"flow_edit": ["flow_domain"], "flow_domain": []}, editing)
     cases = [
+        ("CNF-009",source,("use std::io::{ErrorKind, Write};",storage)),
+        ("CNF-009",source,("use std::fs::{hard_link, remove_file, rename, symlink_metadata};","crates/flow_storage/src/input_pair.rs")),
         ("CNF-009",source,("extern crate std;",edit)),
         ("CNF-009",source,("use std::time::Instant;",edit)),
         ("CNF-010",graph,(dict(editing, flow_edit=["flow_domain", "flow_review"]), editing)),

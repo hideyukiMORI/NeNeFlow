@@ -59,12 +59,16 @@ impl Painter {
     fn modal_buttons(&self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
         let (w, h) = (s.width, s.height);
         for (a, label) in [
+            (Action::Keep, "保存"),
             (Action::Accept, m.accept()),
             (Action::Dismiss, "キャンセル"),
         ] {
+            if a == Action::Keep && !m.unsaved() {
+                continue;
+            }
             let bounds = a.bounds(w, h);
             let shape = rect(bounds);
-            let primary = a == Action::Accept && m.input.is_some();
+            let primary = a == Action::Keep || (a == Action::Accept && m.input.is_some());
             cmd.fill(
                 &shape,
                 if s.hover == Some(a) {

@@ -7,16 +7,18 @@ use flow_review::{Origin, ReviewSnapshot};
 use flow_storage::{OpenFailure, PairFailure, ReadFailure, XmlFailure};
 use flow_view::{Intent, LayoutVisibility, Presentation};
 use std::path::PathBuf;
+extern crate alloc;
 mod drawing;
+mod workspace;
 
 fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
     let worker = RefCell::new(ReviewWorker::idle());
-    let session = flow_edit::EditSession::blank().map_err(drawing::reason)?;
-    let sheet = drawing::sheet(&session);
+    let session = workspace::Workspace::blank()?;
+    let sheet = session.sheet();
     let session = RefCell::new(session);
     flow_view::run(
         sheet,
-        move |request| drawing::apply(&mut session.borrow_mut(), request),
+        move |request| session.borrow_mut().apply(request),
         move |intent| dispatch(&mut worker.borrow_mut(), intent),
     )
 }

@@ -1,0 +1,69 @@
+use super::OpenOptionsExt;
+use super::{DocumentFile, Failure};
+use std::fs::File;
+use std::fs::{create_dir, remove_dir, remove_file};
+use std::io::Write;
+use std::path::Path;
+
+#[test]
+fn verified_replacement_protects_original_and_external_changes() -> Result<(), Failure> {
+    let dir = Path::new("../../target/flow-file-roundtrip-72");
+    create_dir(dir).map_err(|_| Failure::Write)?;
+    let path = dir.join("購買申請.bpmn");
+    let outcome = exercise(dir, &path);
+    if path.exists() {
+        remove_file(&path).map_err(|_| Failure::Write)?;
+    }
+    remove_dir(dir).map_err(|_| Failure::Write)?;
+    outcome
+}
+
+fn exercise(dir: &Path, path: &Path) -> Result<(), Failure> {
+    let fixture = DocumentFile::open(Path::new("fixtures/draft-v1.bpmn"))?;
+    let p = fixture.process();
+    let changed = p
+        .renamed(p.nodes()[1].id(), Some("承認"))
+        .map_err(|_| Failure::Verify)?;
+    let saved = DocumentFile::create(path, p)?;
+    assert!(matches!(
+        DocumentFile::create(path, &changed),
+        Err(Failure::Conflict)
+    ));
+    assert!(matches!(
+        DocumentFile::create(&dir.join("missing/file.bpmn"), p),
+        Err(Failure::Write)
+    ));
+    lock_original(path, &saved, &changed)?;
+    assert_eq!(DocumentFile::open(path)?.bytes, fixture.bytes);
+    let next = saved.replace(&changed)?;
+    assert_eq!(DocumentFile::open(path)?.process(), &changed);
+    assert!(matches!(saved.replace(p), Err(Failure::Conflict)));
+    assert_eq!(DocumentFile::open(path)?.bytes, next.bytes);
+    check_external(path, &next, p)
+}
+fn check_external(
+    path: &Path,
+    next: &DocumentFile,
+    p: &flow_domain::Process,
+) -> Result<(), Failure> {
+    File::create(path)
+        .and_then(|mut f| f.write_all(b"outside"))
+        .map_err(|_| Failure::Write)?;
+    assert!(matches!(next.replace(p), Err(Failure::Conflict)));
+    assert_eq!(super::snapshot(path)?.1, b"outside");
+    Ok(())
+}
+fn lock_original(
+    path: &Path,
+    saved: &DocumentFile,
+    changed: &flow_domain::Process,
+) -> Result<(), Failure> {
+    let lock = File::options()
+        .read(true)
+        .share_mode(0)
+        .open(path)
+        .map_err(|_| Failure::Read)?;
+    assert!(saved.replace(changed).is_err());
+    drop(lock);
+    Ok(())
+}

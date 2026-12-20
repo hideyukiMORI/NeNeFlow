@@ -59,3 +59,19 @@ fn rejection_preserves_the_document_and_next_id() -> Result<(), EditRejection> {
     assert_eq!(first.place_task("部長承認", 430.0, 102.0)?, expected);
     Ok(())
 }
+
+#[test]
+fn reloaded_ids_survive_gaps_and_history_starts_empty() -> Result<(), crate::EditRejection> {
+    let edited = crate::EditSession::blank()?
+        .place_task("一", 0., 0.)?
+        .place_task("二", 180., 0.)?;
+    let p = edited.process();
+    let with_gap = p.removed(p.nodes()[0].id())?;
+    let resumed =
+        crate::EditSession::resume(with_gap.clone()).ok_or(crate::EditRejection::IdExhausted)?;
+    assert!(!resumed.can_undo() && !resumed.can_redo());
+    let continued = resumed.place_task("三", 360., 0.)?;
+    assert_eq!(continued.process().nodes()[1].id().as_str(), "Task_3");
+    assert!(crate::EditSession::resume(with_gap.into_review_only()).is_none());
+    Ok(())
+}

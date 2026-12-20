@@ -10,6 +10,8 @@
 | [M4 担当と手順書の運用](https://github.com/hideyukiMORI/NeNeFlow/milestone/4) | 現行版の工程から担当・手順書に到達でき、参照切れや改訂時の要確認事項が分かる。 | OP-003 |
 | [M5 見直しと保守](https://github.com/hideyukiMORI/NeNeFlow/milestone/5) | 改訂の影響を確認し、見直しを記録できる。業務図・版・関連情報をバックアップから復元できる。 | OP-004、OP-005 |
 
+M1 は2026-12-20に[購買申請の保存と再開](quality/gate-proofs.md#issue-72)を確認。次の着手点は M2 の ED-006。
+
 ## 実装の順序
 
 ```text

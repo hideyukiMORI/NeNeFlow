@@ -26,15 +26,21 @@ impl Desktop {
         if self.state.borrow().modal.is_some() {
             return self.modal_action(Action::Dismiss);
         }
+        if self.state.borrow().preview.is_some() {
+            self.act(Some(Action::Back))?;
+        }
         let state = self.state.borrow();
         if state
             .editor
             .as_ref()
-            .is_some_and(|e| e.sheet.undo || !e.sheet.process.nodes().is_empty())
+            .is_some_and(|e| e.sheet.status != crate::FileStatus::Idle)
         {
+            return Ok(());
+        }
+        if state.editor.as_ref().is_some_and(|e| e.sheet.dirty) {
             let modal = Modal::confirm(
                 None,
-                "保存は未対応です。作図を破棄して終了しますか？".into(),
+                "作図の変更を保存してから終了しますか？".into(),
                 state.focus,
             );
             drop(state);
@@ -89,6 +95,10 @@ impl Desktop {
             }
             return self.redraw();
         }
+        if action == Action::Keep {
+            drop(state);
+            return self.save_before(modal.tool);
+        }
         if let Some(tool) = modal.tool {
             let value = modal.input.as_ref().map(|i| i.text.as_str());
             drop(state);
@@ -116,10 +126,10 @@ impl Desktop {
             return self.modal_action(Action::Dismiss);
         }
         if key == VK::RETURN || (key == VK::SPACE && state.focus != Action::Field) {
-            let action = if state.focus == Action::Dismiss {
-                Action::Dismiss
-            } else {
+            let action = if state.focus == Action::Field {
                 Action::Accept
+            } else {
+                state.focus
             };
             drop(state);
             return self.modal_action(action);

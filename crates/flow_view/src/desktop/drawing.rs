@@ -39,6 +39,9 @@ impl Desktop {
         self.finish_tool(tool, None)
     }
     pub(super) fn finish_tool(&self, tool: Tool, value: Option<&str>) -> w::AnyResult<()> {
+        if matches!(tool, Tool::Save | Tool::Open | Tool::SaveAs) {
+            return self.file_action(tool, super::files::AfterSave::Stay);
+        }
         let mut state = self.state.borrow_mut();
         let size = (state.width, state.height);
         if let Some(editor) = state.drawing() {
@@ -56,7 +59,9 @@ impl Desktop {
 
     pub(super) fn canvas_down(&self, p: (i32, i32)) -> bool {
         let mut state = self.state.borrow_mut();
-        if state.hit(p.0, p.1) != Some(Action::Draw(Tool::Canvas)) {
+        if !state.enabled(Action::Draw(Tool::Canvas))
+            || state.hit(p.0, p.1) != Some(Action::Draw(Tool::Canvas))
+        {
             return false;
         }
         if let Some(editor) = state.drawing() {
