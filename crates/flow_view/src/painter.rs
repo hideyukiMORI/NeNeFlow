@@ -5,8 +5,11 @@ use mltg::{
 };
 
 mod diagram;
+mod picker;
 mod welcome;
+use crate::theme::{Theme, rgb};
 pub(super) struct Painter {
+    theme: Theme,
     factory: Factory,
     font: TextFormat,
     cache: BTreeMap<String, TextLayout>,
@@ -22,23 +25,27 @@ pub(super) struct Painter {
 }
 
 impl Painter {
-    pub(super) fn new(factory: Factory) -> Result<Self> {
+    pub(super) fn theme(&self) -> Theme {
+        self.theme
+    }
+    pub(super) fn new(factory: Factory, theme: Theme) -> Result<Self> {
         Ok(Self {
+            theme,
             font: factory.create_text_format(
                 Font::System("Meiryo"),
                 15_f32,
                 None,
                 Some("ja-JP"),
             )?,
-            paper: factory.create_solid_color_brush((0.1, 0.06, 0.1, 1.))?,
-            panel: factory.create_solid_color_brush((0.16, 0.10, 0.16, 1.))?,
-            band: factory.create_solid_color_brush((0.19, 0.04, 0.14, 1.))?,
-            focus: factory.create_solid_color_brush((0.25, 0.19, 0.34, 1.))?,
-            ink: factory.create_solid_color_brush((0.97, 0.95, 0.96, 1.))?,
-            muted: factory.create_solid_color_brush((0.81, 0.74, 0.81, 1.))?,
-            accent: factory.create_solid_color_brush((1., 0.68, 0.45, 1.))?,
-            control: factory.create_solid_color_brush((0.82, 0.76, 1., 1.))?,
-            mint: factory.create_solid_color_brush((0.51, 0.89, 0.79, 1.))?,
+            paper: factory.create_solid_color_brush(rgb(theme.paper()))?,
+            panel: factory.create_solid_color_brush(rgb(theme.panel()))?,
+            band: factory.create_solid_color_brush(rgb(theme.band()))?,
+            focus: factory.create_solid_color_brush(rgb(theme.focus()))?,
+            ink: factory.create_solid_color_brush(rgb(theme.ink()))?,
+            muted: factory.create_solid_color_brush(rgb(theme.muted()))?,
+            accent: factory.create_solid_color_brush(rgb(theme.old()))?,
+            control: factory.create_solid_color_brush(rgb(theme.control()))?,
+            mint: factory.create_solid_color_brush(rgb(theme.new_side()))?,
             cache: BTreeMap::new(),
             factory,
         })
@@ -79,22 +86,32 @@ impl Painter {
             ((20., 24.), (26., 24.)),
             ((36., 24.), (42., 24.)),
         ] {
-            cmd.stroke(&mltg::line(a, b), &self.accent, 2.5, None);
+            cmd.stroke(&mltg::line(a, b), &self.control, 2.5, None);
         }
     }
     pub(super) fn draw(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
         let w = state.width;
         let h = state.height;
-        cmd.clear((0.1, 0.06, 0.1, 1.));
+        cmd.clear(rgb(self.theme.paper()));
+        if state.preview.is_some() {
+            return self.picker(cmd, state);
+        }
         cmd.fill(&rect([0, 0, w, 48]), &self.band);
         cmd.fill(&rect([0, 48, w, 136]), &self.panel);
         let dh = state.diagram_height();
 
         cmd.fill(&rect([0, h - 34, w, 34]), &self.band);
         self.logo(cmd);
-        self.text(cmd, (54, 13), ("NeNe Flow", |p| &p.accent))?;
-        self.text(cmd, (146, 13), ("BPMN 変更レビュー", |p| &p.ink))?;
-        self.text(cmd, (w - 114, 13), ("読取専用", |p| &p.mint))?;
+        self.text(cmd, (54, 13), ("NeNe Flow", |p| &p.control))?;
+        let title = if w >= 780 {
+            "BPMN 変更レビュー"
+        } else {
+            "比較・読取専用"
+        };
+        self.text(cmd, (146, 13), (title, |p| &p.ink))?;
+        if w >= 780 {
+            self.text(cmd, (w - 204, 13), ("読取専用", |p| &p.muted))?;
+        }
         if state.welcome {
             for &action in state.actions() {
                 self.button(cmd, state, action)?;
@@ -139,7 +156,7 @@ impl Painter {
         if state.selection.count() > 0 {
             let index = format!("{} / {}", state.selection.number(), state.selection.count());
             self.text(cmd, (384, 13), (&index, |p| &p.ink))?;
-            if w >= 868 {
+            if w >= 980 {
                 self.text(cmd, (572, 13), ("Shift+F8 前へ　F8 次へ", |p| &p.muted))?;
             }
         }
@@ -219,6 +236,12 @@ impl Painter {
 
     fn button_label(state: &Controls, action: Action) -> String {
         match action {
+            Action::Themes => "テーマ".into(),
+            Action::Base(i) => state.theme.with_base(i).base_name().into(),
+            Action::Accent(i) => state.theme.with_accent(i).accent_name().into(),
+            Action::Reset => "既定に戻す".into(),
+            Action::Back => "キャンセル".into(),
+            Action::Apply => "適用".into(),
             Action::Old => path_label("旧版", &state.old),
             Action::New => path_label("新版", &state.new),
             Action::Swap => "⇄".into(),
@@ -232,6 +255,21 @@ impl Painter {
             Action::Next => "次へ".into(),
         }
     }
+    fn label_offset(&self, cmd: &DrawCommand, state: &Controls, action: Action) -> i32 {
+        if matches!(
+            action,
+            Action::Apply | Action::Back | Action::Reset | Action::Themes
+        ) {
+            (action.bounds(state.width, state.height)[2]
+                - Self::button_label(state, action).chars().count() as i32 * 15)
+                / 2
+        } else if matches!(action, Action::Origin | Action::Filter) {
+            self.checkbox(cmd, state, action);
+            38
+        } else {
+            11
+        }
+    }
     fn button(&mut self, cmd: &DrawCommand, state: &Controls, action: Action) -> Result<()> {
         let area = action.bounds(state.width, state.height);
         let [x, y, _, h] = area;
@@ -242,10 +280,11 @@ impl Painter {
             cmd.stroke(&rounded, &self.panel, 1., None);
             return self.text(cmd, (x + 11, y + h / 2 - 11), (&label, |p| &p.muted));
         }
-        let primary = action == Action::Compare
-            && state.confirmed
-            && !state.old.is_empty()
-            && !state.new.is_empty();
+        let primary = action == Action::Apply
+            || action == Action::Compare
+                && state.confirmed
+                && !state.old.is_empty()
+                && !state.new.is_empty();
         cmd.fill(
             &rounded,
             if primary {
@@ -262,12 +301,7 @@ impl Painter {
             cmd.stroke(&rounded, &self.ink, 2., None);
         }
         cmd.push_clip(r);
-        let offset = if matches!(action, Action::Origin | Action::Filter) {
-            self.checkbox(cmd, state, action);
-            38
-        } else {
-            11
-        };
+        let offset = self.label_offset(cmd, state, action);
         let at = (x + offset, y + h / 2 - 11);
         if primary {
             self.text(cmd, at, (&label, |p| &p.paper))?

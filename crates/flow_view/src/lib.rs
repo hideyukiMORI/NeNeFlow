@@ -22,6 +22,7 @@ mod scroll_bar;
 mod select;
 mod selection;
 mod surface;
+mod theme;
 use alloc::rc::Rc;
 use desktop::Desktop;
 pub use flow_review::LayoutVisibility;

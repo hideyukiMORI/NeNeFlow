@@ -14,7 +14,7 @@ impl Surface {
         let context = Context::new(Direct2D::new()?)?;
         context.set_scale_factor(scale as f32 / 100.);
         let target = context.create_render_target(window.ptr(), size)?;
-        let painter = Painter::new(context.create_factory())?;
+        let painter = Painter::new(context.create_factory(), crate::theme::Theme::NAVY)?;
         Ok(Self {
             target,
             painter,
@@ -23,6 +23,10 @@ impl Surface {
         })
     }
     pub(super) fn draw(&mut self, size: (u32, u32), state: &Controls) -> Result<()> {
+        let theme = state.preview.unwrap_or(state.theme);
+        if self.painter.theme() != theme {
+            self.painter = Painter::new(self.context.create_factory(), theme)?;
+        }
         if self.size != size {
             self.context.resize_target(&mut self.target, size)?;
             self.size = size;

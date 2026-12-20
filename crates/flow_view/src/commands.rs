@@ -12,10 +12,7 @@ impl ActionHandler for Commands {
         {
             return;
         }
-        if let Some(action) = Action::ALL
-            .into_iter()
-            .find(|a| a.node_id() == request.target_node)
-        {
+        if let Some(action) = Action::all_actions().find(|a| a.node_id() == request.target_node) {
             let _sent = self.0.try_send((action, request.action));
         }
     }

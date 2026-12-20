@@ -14,14 +14,24 @@ impl ActivationHandler for Accessible {
 
 impl Action {
     pub(super) fn node_id(self) -> NodeId {
-        NodeId(self as u64 + 1)
+        NodeId(
+            Action::all_actions()
+                .position(|a| a == self)
+                .map_or(0, |i| i as u64 + 1),
+        )
     }
 
     fn node(self, state: &Controls) -> Node {
         let toggle = match self {
             Self::Origin => Some(state.confirmed),
             Self::Filter => Some(state.hidden),
-            Self::Old
+            Self::Base(i) => state.preview.map(|t| t == t.with_base(i)),
+            Self::Accent(i) => state.preview.map(|t| t == t.with_accent(i)),
+            Self::Themes
+            | Self::Apply
+            | Self::Back
+            | Self::Reset
+            | Self::Old
             | Self::New
             | Self::Swap
             | Self::Compare
@@ -31,7 +41,9 @@ impl Action {
             | Self::Next
             | Self::Down => None,
         };
-        let mut node = Node::new(if toggle.is_some() {
+        let mut node = Node::new(if matches!(self, Self::Base(_) | Self::Accent(_)) {
+            Role::RadioButton
+        } else if toggle.is_some() {
             Role::CheckBox
         } else {
             Role::Button
@@ -40,6 +52,12 @@ impl Action {
             node.set_toggled(Toggled::from(on));
         }
         let label = match self {
+            Self::Themes => format!("テーマ　{}", state.theme.title()),
+            Self::Base(i) => format!("ベース　{}", state.theme.with_base(i).base_name()),
+            Self::Accent(i) => format!("アクセント　{}", state.theme.with_accent(i).accent_name()),
+            Self::Reset => "既定に戻す".into(),
+            Self::Back => "キャンセル".into(),
+            Self::Apply => format!("適用　{}", state.preview.unwrap_or(state.theme).title()),
             Self::Old => format!("旧版を選択　{}", state.old),
             Self::New => format!("新版を選択　{}", state.new),
             Self::Swap => "旧版と新版を入れ替える".into(),
@@ -81,23 +99,27 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
     for &a in state.actions() {
         nodes.push((a.node_id(), a.node(state)));
     }
-    let mut report = Node::new(Role::Label);
-    if state.selection.count() > 0 {
-        report.set_description(format!(
-            "変更 {} / {}",
-            state.selection.number(),
-            state.selection.count()
-        ));
+    if let Some(theme) = state.preview {
+        root.set_label(format!("テーマ選択　{}", theme.title()));
+    } else {
+        let mut report = Node::new(Role::Label);
+        if state.selection.count() > 0 {
+            report.set_description(format!(
+                "変更 {} / {}",
+                state.selection.number(),
+                state.selection.count()
+            ));
+        }
+        report.set_value(state.lines.join("\n"));
+        let y = state.diagram_height() + 194;
+        report.set_bounds(scale([
+            210,
+            y,
+            (state.width - 278).max(1),
+            (state.height - y - 38).max(1),
+        ]));
+        nodes.push((NodeId(100), report));
     }
-    report.set_value(state.lines.join("\n"));
-    let y = state.diagram_height() + 194;
-    report.set_bounds(scale([
-        210,
-        y,
-        (state.width - 278).max(1),
-        (state.height - y - 38).max(1),
-    ]));
-    nodes.push((NodeId(100), report));
     root.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());
     nodes.insert(0, (NodeId(0), root));
     TreeUpdate {

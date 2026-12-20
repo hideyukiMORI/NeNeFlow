@@ -4,39 +4,53 @@
 <title>NeNe Flow　購買申請の編集画面案</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#211721;color:#faf4fd;font:15px "Yu Gothic UI",sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px "Yu Gothic UI",sans-serif}
 main{display:grid;grid-template:54px 58px 1fr 36px / 200px 1fr 278px;height:max(100vh,640px);min-width:1100px}
 header,nav,footer,.tool,.zoom{display:flex;align-items:center;gap:18px}
 header,nav,footer{grid-column:1/-1;padding:0 22px}
-header{background:#350f29}
-header b{font:600 20px "Segoe UI";margin-right:18px}
-header strong{padding-left:26px;border-left:1px solid #79536d}
-small,footer,.muted{color:#cbbdce;font-size:13px}
+header{background:var(--band)}
+header b{color:var(--accent);font:600 20px "Segoe UI";margin-right:18px}
+header strong{padding-left:26px;border-left:1px solid var(--border)}
+small,footer,.muted{color:var(--muted);font-size:13px}
 .end{margin-left:auto}
-nav,aside{background:#2c202e}
-nav{border-bottom:1px solid #514052;gap:24px}
-.save{padding:7px 20px;border-radius:5px;background:#d4c2ff;color:#241736}
-.divider{height:22px;border-left:1px solid #655069}
-aside{padding:24px 16px;border-right:1px solid #514052}
-aside:last-of-type{border-left:1px solid #514052;padding:24px}
-h2{font-size:14px;margin:0 0 18px;color:#d9ccdd}
+nav,aside{background:var(--panel)}
+nav{border-bottom:1px solid var(--border);gap:24px}
+.save{padding:7px 20px;border-radius:5px;background:var(--accent);color:var(--paper)}
+.divider{height:22px;border-left:1px solid var(--border)}
+aside{padding:24px 16px;border-right:1px solid var(--border)}
+aside:last-of-type{border-left:1px solid var(--border);padding:24px}
+h2{font-size:14px;margin:0 0 18px;color:var(--muted)}
 .tool{padding:10px 12px;margin-bottom:7px}
 .tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
-.active{color:#e6d9ff;background:#4c3862;border-radius:5px}
-hr{border:0;border-top:1px solid #514052;margin:24px 0}
-section{position:relative;background:radial-gradient(#423343 1px,transparent 1px) center/22px 22px}
+.active{color:var(--accent);background:var(--focus);border-radius:5px}
+hr{border:0;border-top:1px solid var(--border);margin:24px 0}
+section{position:relative;background:radial-gradient(var(--border) 1px,transparent 1px) center/22px 22px}
 .diagram{position:absolute;inset:0;width:100%;height:100%}
-text{fill:#faf4fd;text-anchor:middle;font-size:16px}
-.note{fill:#d3c8db;font-size:14px}
-.zoom{position:absolute;bottom:24px;right:24px;padding:10px 16px;background:#382c3b;border:1px solid #63526a;border-radius:7px;font-size:14px}
+text{fill:var(--ink);text-anchor:middle;font-size:16px}
+.note{fill:var(--muted);font-size:14px}
+.zoom{position:absolute;bottom:24px;right:24px;padding:10px 16px;background:var(--panel);border:1px solid var(--border);border-radius:7px;font-size:14px}
 h3{font-size:20px;margin:0 0 6px}
-.field{padding:9px 12px;margin:8px 0 18px;border:1px solid #796986;border-radius:5px;background:#201723}
+.field{padding:9px 12px;margin:8px 0 18px;border:1px solid var(--outline);border-radius:5px;background:var(--paper)}
 .info{display:grid;grid-template-columns:1fr 1fr;column-gap:10px;margin-top:14px}
 .info .field{font-family:Consolas,monospace}
-footer{background:#351f39}
+footer{background:var(--band)}
+:root{--border:color-mix(in srgb,var(--muted) 23%,var(--paper));--outline:color-mix(in srgb,var(--muted) 74%,var(--paper))}
+button,select{font:inherit;color:var(--ink);border-radius:6px;border:1px solid var(--outline);background:var(--paper);padding:5px 9px;cursor:pointer}
+button:hover,select:hover,:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#theme{display:flex;gap:10px;align-items:center;font-size:14px}
+#theme output{color:var(--accent);font:14px Consolas,monospace}
+#theme label{display:flex;align-items:center;gap:6px}
+#theme label:before{content:"";width:12px;height:12px;border-radius:50%;background:var(--paper);border:1px solid var(--muted)}
+#theme label+label:before{background:var(--accent);border-color:transparent}
+.active{box-shadow:inset 3px 0 var(--accent)}
+.diagram rect[stroke]{filter:drop-shadow(0 0 9px color-mix(in srgb,var(--accent) 22%,transparent))}
 </style>
 <main>
-<header><b>NeNe Flow</b><strong>購買申請.bpmn</strong><small>●　未保存</small><small class="end">編集画面案　／　静的サンプル</small></header>
+<header><b>NeNe Flow</b><strong>購買申請.bpmn</strong><small>●　未保存</small><div id="theme" class="end">
+<span>配色プレビュー</span><output id="number" aria-live="polite"></output>
+<label><select aria-label="ベース" id="base"></select></label>
+<label><select aria-label="アクセント" id="accent"></select></label>
+<button id="reset">既定に戻す</button></div></header>
 <nav><span>＋ 新規作成</span><span>開く</span><b class="save">保存</b><span>別名保存</span><i class="divider"></i><span>↶　元に戻す</span><span class="muted">↷　やり直す</span><span class="end">ツール　⌄</span></nav>
 <aside>
 <h2>作図ツール</h2>
@@ -52,24 +66,24 @@ footer{background:#351f39}
 <section>
 <svg class="diagram" viewBox="0 0 920 540" role="img" aria-label="購買申請。50万円以上は部長承認、それ以外は通常承認を経て発注する。部長承認を選択中。">
 <defs>
-<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#d5c9db" d="M0 0L10 5L0 10Z"/></marker>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="var(--muted)" d="M0 0L10 5L0 10Z"/></marker>
 </defs>
-<g fill="none" stroke="#d5c9db" stroke-width="2" marker-end="url(#arr)">
+<g fill="none" stroke="var(--muted)" stroke-width="2" marker-end="url(#arr)">
 <path d="M72 270H119"/><path d="M257 270H308"/>
 <path d="M340 238V140H430"/><path d="M340 302V400H430"/>
 <path d="M568 140H640V238"/><path d="M568 400H640V302"/>
 <path d="M672 270H715"/><path d="M811 270H851"/>
 </g>
-<g fill="#35293a" stroke="#d5c9db" stroke-width="2">
+<g fill="var(--panel)" stroke="var(--muted)" stroke-width="2">
 <circle cx="54" cy="270" r="18"/><circle cx="870" cy="270" r="18" stroke-width="5"/>
 <rect x="119" y="232" width="138" height="76" rx="12"/>
 <path d="M340 238l32 32-32 32-32-32ZM640 238l32 32-32 32-32-32Z"/>
 <path d="M330 260l20 20m0-20l-20 20M630 260l20 20m0-20l-20 20M332 316l16 10" stroke-width="3"/>
 <rect x="430" y="362" width="138" height="76" rx="12"/>
 <rect x="715" y="232" width="96" height="76" rx="12"/>
-<rect x="430" y="102" width="138" height="76" rx="12" fill="#533973" stroke="#d8c2ff" stroke-width="3"/>
+<rect x="430" y="102" width="138" height="76" rx="12" fill="var(--focus)" stroke="var(--accent)" stroke-width="3"/>
 </g>
-<g fill="#deceff">
+<g fill="var(--accent)">
 <circle cx="430" cy="140" r="5"/><circle cx="568" cy="140" r="5"/>
 <circle cx="499" cy="102" r="5"/><circle cx="499" cy="178" r="5"/>
 </g>
@@ -93,6 +107,67 @@ footer{background:#351f39}
 <div><small>高さ</small><div class="field">76</div></div>
 </div>
 </aside>
-<footer>タスクを選択中　｜　ドラッグで移動　・　接続点から経路を作成　・　Esc で解除<span class="end">BPMN 2.0　／　単一プロセス</span></footer>
+<footer>編集画面案　｜　タスクを選択中　｜　ドラッグで移動　・　接続点から経路を作成　・　Esc で解除<span class="end">BPMN 2.0　／　単一プロセス</span></footer>
 </main>
+<script>
+// 設計用の見本。製品の正本は flow_view/src/theme.rs と theme/base.rs。
+const bases = [
+  ["Navy","0a1425","11223b","0e1b31","16385e"],
+  ["Ocean","061e2b","0c3040","092735","0f3d50"],
+  ["Ink","0d1020","1a2035","12182b","2b3350"],
+  ["Storm","151f2c","222f40","182736","2c3a4c"],
+  ["Cobalt","071332","142355","0c1c43","1c3564"],
+  ["Carbon","101216","1c1f26","15181f","333944"],
+  ["Onyx","030407","101115","090b0f","24262e"],
+  ["Graphite","1b1c20","2a2b31","222327","36383f"],
+  ["Mocha","221919","332726","291e1e","433231"],
+  ["Copper","24170e","372417","2d1d14","463322"],
+  ["Pine","0a1c19","112f2a","0e2521","193d37"],
+  ["Lagoon","03191e","082b31","052329","0a383f"],
+  ["Moss","121c10","212d1e","192517","303b29"],
+  ["Plum","201321","302034","29182d","432d4b"],
+  ["Berry","260f1c","3a192b","301223","4c263e"],
+  ["Frost","f4f8ff","ffffff","e7effb","d5e6fc"],
+  ["Porcelain","ffffff","f5f7fa","ebedf2","dfe5ed"],
+  ["Silver","e8edf3","f5f8fc","dfe5ed","d1dce9"],
+  ["Glacier","effbfe","f8feff","ddf3fa","c9e9f6"],
+  ["Mint","effaf4","fbfffc","e0f3e9","cdebdc"],
+  ["Linen","f9f5ec","fffdfa","f2ebdc","eae1cd"],
+  ["Sand","fff4df","fffbf3","f9eace","f1dbb7"],
+  ["Sakura","fff3f6","fffbfc","fae7ee","f7d9e3"],
+  ["Lilac","f7f4ff","fdfbff","ebe6fa","e2dbf7"],
+  ["Sage","f1f6ea","fbfff8","e6efdd","dbe8ce"]
+];
+const accents = ["Azure","Iris","Rose","Cyan","Lime"];
+const dark = ["eff6ff","bbcce0","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"];
+const light = ["112339","374658","004da7","5836a5","922364","005b76","515c00"];
+const base = document.getElementById('base');
+const accent = document.getElementById('accent');
+for (const [name] of bases) base.add(new Option(name));
+for (const name of accents) accent.add(new Option(name));
+function paint() {
+  const b = base.selectedIndex, a = accent.selectedIndex;
+  const [,paper,panel,band,focus] = bases[b];
+  const tones = b < 15 ? dark : light;
+  const [ink,muted] = tones;
+  const root = document.documentElement.style;
+  for(const [key,value] of Object.entries({paper,panel,band,focus,ink,muted,accent:tones[a+2]}))
+    root.setProperty('--'+key,'#'+value);
+  root.colorScheme = b < 15 ? 'dark' : 'light';
+  const n = b * 5 + a + 1;
+  document.getElementById('number').value = String(n).padStart(3,'0')+' / 125';
+  return n;
+}
+function showPreset() {
+  const n = Number(location.hash.slice(1));
+  const index = Number.isInteger(n) && n >= 1 && n <= 125 ? n-1 : 0;
+  base.selectedIndex = Math.floor(index/5);
+  accent.selectedIndex = index%5;
+  paint();
+}
+base.onchange = accent.onchange = () => {location.hash = paint()};
+document.getElementById('reset').onclick = () => {location.hash = 1; showPreset()};
+window.onhashchange = showPreset;
+showPreset();
+</script>
 </html>
