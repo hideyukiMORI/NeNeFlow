@@ -8,6 +8,7 @@ mod diagram;
 mod editor;
 mod guides;
 mod library;
+mod maintenance;
 mod modal;
 mod picker;
 mod welcome;

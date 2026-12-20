@@ -18,7 +18,10 @@ def prove(source, documents, graph, external, ui_dependency, targets, approved):
     source("#![no_std]\nuse flow_domain::Process;", edit)
     editing = {name: approved[name] for name in ("flow_domain", "flow_edit")}
     graph({"flow_edit": ["flow_domain"], "flow_domain": []}, editing)
+    source("winsafe::GetLocalTime()", "crates/flow_win32/src/lib.rs")
     cases = [
+        ("CNF-009",source,("use winsafe::GetLocalTime as now;", "crates/flow_view/src/lib.rs")),
+        ("CNF-009",source,("winsafe::GetSystemTime()", storage)),
         ("CNF-009",source,("use std::io::{ErrorKind, Write};",storage)),
         ("CNF-009",source,("use std::fs::{hard_link, remove_file, rename, symlink_metadata};","crates/flow_storage/src/input_pair.rs")),
         ("CNF-009",source,("extern crate std;",edit)),

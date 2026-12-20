@@ -39,7 +39,9 @@ impl Painter {
                 None,
             );
             self.input_text(cmd, input, field)?;
+            cmd.push_clip(rect([x + 16, y + 92, width - 32, 24]));
             self.text(cmd, (x + 16, y + 92), (m.feedback(), |p| &p.accent))?;
+            cmd.pop_clip();
         } else {
             let layout = self.factory.create_text_layout(
                 &m.message,

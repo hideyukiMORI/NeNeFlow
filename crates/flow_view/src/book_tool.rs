@@ -2,6 +2,11 @@ use crate::{action::Action, tool::Tool};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BookTool {
     Back,
+    Maintenance,
+    Owner,
+    Due,
+    Record,
+    Records,
     Create,
     Open,
     Register,
@@ -20,8 +25,9 @@ pub(crate) enum BookTool {
 impl BookTool {
     pub(crate) const HISTORY_ROWS: usize = 5;
     pub(crate) const ROWS: usize = 10;
-    pub(crate) const ACTIONS: [Action; 13 + Self::ROWS] = Self::actions(&[
+    pub(crate) const ACTIONS: [Action; 14 + Self::ROWS] = Self::actions(&[
         Self::Back,
+        Self::Maintenance,
         Self::Create,
         Self::Open,
         Self::Register,
@@ -35,6 +41,20 @@ impl BookTool {
         Self::Previous,
         Self::Next,
     ]);
+    pub(crate) const PLANS: [Action; 10 + Self::ROWS] = Self::actions(&[
+        Self::Back,
+        Self::Maintenance,
+        Self::Search,
+        Self::Owner,
+        Self::Due,
+        Self::Record,
+        Self::Records,
+        Self::Current,
+        Self::Previous,
+        Self::Next,
+    ]);
+    pub(crate) const RECORDS: [Action; 4 + Self::HISTORY_ROWS] =
+        Self::actions(&[Self::Back, Self::Maintenance, Self::Previous, Self::Next]);
     pub(crate) const VERSIONS: [Action; 7 + Self::HISTORY_ROWS] = Self::actions(&[
         Self::Back,
         Self::History,
@@ -59,6 +79,11 @@ impl BookTool {
     }
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         match self {
+            Self::Maintenance => [w - 226, 5, 104, 26],
+            Self::Owner => [12, h - 44, 94, 28],
+            Self::Due => [112, h - 44, 86, 28],
+            Self::Records => [204, h - 44, 94, 28],
+            Self::Record => [w - 134, h - 44, 122, 28],
             Self::Back => [w - 116, 5, 104, 26],
             Self::Create => [12, 42, 84, 26],
             Self::Open => [100, 42, 90, 26],
@@ -78,6 +103,11 @@ impl BookTool {
     }
     pub(crate) fn label(self) -> &'static str {
         match self {
+            Self::Maintenance => "見直し一覧",
+            Self::Owner => "担当を設定",
+            Self::Due => "期限を設定",
+            Self::Record => "確認を記録",
+            Self::Records => "確認履歴",
             Self::Back => "作図に戻る",
             Self::Create => "新規台帳",
             Self::Open => "台帳を開く",
@@ -100,7 +130,12 @@ impl BookTool {
 #[test]
 fn ledger_book_actions_have_distinct_targets_and_accessible_ids() {
     use BookTool as B;
-    for group in [&B::ACTIONS[..], &B::VERSIONS[..]] {
+    for group in [
+        &B::ACTIONS[..],
+        &B::VERSIONS[..],
+        &B::PLANS[..],
+        &B::RECORDS[..],
+    ] {
         for a in group {
             let [x, y, w, h] = a.bounds(680, 420);
             assert!(Action::find(group, 680, 420, (x + w / 2, y + h / 2)) == Some(*a));

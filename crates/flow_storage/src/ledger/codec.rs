@@ -2,8 +2,9 @@ use super::{Business, BusinessId, Failure};
 use crate::{input_pair::MAX_BYTES, read_bpmn, write_bpmn};
 use alloc::vec::Vec;
 const SIGNATURE: &[u8] = b"NeNeFlowBook\n";
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 mod guides;
+mod maintenance;
 pub(super) fn next_id(len: usize) -> Result<BusinessId, Failure> {
     u32::try_from(len + 1)
         .ok()
@@ -33,6 +34,7 @@ pub(super) fn encode(entries: &[Business]) -> Result<Vec<u8>, Failure> {
             let diagram = write_bpmn(version.process()).map_err(|_| Failure::Format)?;
             field(&mut out, &diagram)?;
             guides::encode(&mut out, version)?;
+            maintenance::encode(&mut out, version.maintenance())?;
         }
         let draft = entry
             .draft()
@@ -60,6 +62,16 @@ fn take<'a>(data: &mut &'a [u8]) -> Result<&'a [u8], Failure> {
     *data = rest;
     Ok(value)
 }
+fn text<'a>(data: &mut &'a [u8]) -> Result<&'a str, Failure> {
+    core::str::from_utf8(take(data)?).map_err(|_| Failure::Format)
+}
+fn details(data: &mut &[u8], format: u32, item: Business) -> Result<Business, Failure> {
+    let item = guides::load(data, format, item)?;
+    if format < 4 {
+        return Ok(item);
+    }
+    Ok(item.with_maintenance(maintenance::load(data)?))
+}
 fn entry(data: &mut &[u8], id: BusinessId, format: u32) -> Result<Business, Failure> {
     let business = number(data)?;
     let count = number(data)?;
@@ -71,7 +83,7 @@ fn entry(data: &mut &[u8], id: BusinessId, format: u32) -> Result<Business, Fail
     let mut item = Business::first(id, name, current)
         .filter(|b| b.name() == name)
         .ok_or(Failure::Format)?;
-    item = guides::load(data, format, item)?;
+    item = details(data, format, item)?;
     for _ in 1..count {
         let reason = core::str::from_utf8(take(data)?).map_err(|_| Failure::Format)?;
         if reason.trim() != reason {
@@ -82,7 +94,7 @@ fn entry(data: &mut &[u8], id: BusinessId, format: u32) -> Result<Business, Fail
             .with_draft(diagram)
             .and_then(|b| b.published(reason))
             .ok_or(Failure::Format)?;
-        item = guides::load(data, format, item)?;
+        item = details(data, format, item)?;
     }
     let payload = take(data)?;
     if !payload.is_empty() {
@@ -95,7 +107,7 @@ fn entry(data: &mut &[u8], id: BusinessId, format: u32) -> Result<Business, Fail
 pub(super) fn decode(bytes: &[u8]) -> Result<Vec<Business>, Failure> {
     let mut data = bytes.strip_prefix(SIGNATURE).ok_or(Failure::Format)?;
     let version = number(&mut data)?;
-    if !matches!(version, 1 | 2 | VERSION) {
+    if !matches!(version, 1..=VERSION) {
         return Err(Failure::Version);
     }
     let count = number(&mut data)?;
@@ -123,7 +135,7 @@ mod tests {
         let bytes = encode(&[a.clone(), b.clone()])?;
         assert_eq!(decode(&bytes)?, [a.clone(), b]);
         let mut version = bytes.clone();
-        version[SIGNATURE.len()] = 4;
+        version[SIGNATURE.len()] = 5;
         assert_eq!(decode(&version), Err(Failure::Version));
         assert!(decode(&encode(&[a.clone(), a])?).is_err());
         assert!(decode(&bytes[..bytes.len() - 1]).is_err());

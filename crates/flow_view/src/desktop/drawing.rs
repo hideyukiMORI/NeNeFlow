@@ -46,6 +46,17 @@ impl Desktop {
                     item.revision().number() + 1
                 );
             }
+            if tool == Tool::Book(crate::book_tool::BookTool::Record)
+                && let Some(editor) = self.state.borrow().editor.as_ref()
+                && let Some(item) = editor.library.chosen(&editor.sheet)
+            {
+                modal.message = alloc::format!(
+                    "業務 {:04}　 第{}版　 {}",
+                    item.id().number(),
+                    item.revision().number(),
+                    item.name()
+                );
+            }
             return self.open_modal(modal);
         }
         self.finish_tool(tool, None)

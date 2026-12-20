@@ -49,6 +49,7 @@ dependencies = [
  "flow_review",
  "flow_storage",
  "flow_view",
+ "flow_win32",
 ]
 
 [[package]]
@@ -88,6 +89,14 @@ dependencies = [
  "flow_domain",
  "flow_review",
  "mltg",
+ "winsafe",
+]
+
+[[package]]
+name = "flow_win32"
+version = "0.0.0"
+dependencies = [
+ "flow_domain",
  "winsafe",
 ]
 

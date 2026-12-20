@@ -110,6 +110,24 @@ impl Ledger {
             .ok_or(Failure::Guide)?;
         self.replace(updated)
     }
+    pub fn maintain(
+        &mut self,
+        id: RevisionId,
+        today: flow_domain::Day,
+        change: flow_domain::MaintenanceChange<'_>,
+    ) -> Result<(), Failure> {
+        let item = self
+            .get(id.business())
+            .filter(|b| b.revision() == id)
+            .ok_or(Failure::Revision)?;
+        let invalid = if matches!(change, flow_domain::MaintenanceChange::Owner(_)) {
+            Failure::ReviewOwner
+        } else {
+            Failure::Maintenance
+        };
+        let updated = item.clone().maintain(id, today, change).ok_or(invalid)?;
+        self.replace(updated)
+    }
     fn replace(&mut self, item: Business) -> Result<(), Failure> {
         let mut entries = self.entries.as_ref().clone();
         let index = item.id().number() as usize - 1;

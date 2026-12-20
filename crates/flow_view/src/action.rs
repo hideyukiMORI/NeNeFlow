@@ -68,6 +68,7 @@ impl Action {
     };
 
     pub(super) fn all_actions() -> impl Iterator<Item = Self> {
+        use crate::book_tool::BookTool as B;
         Self::ALL
             .into_iter()
             .chain(Self::PICKER)
@@ -82,9 +83,10 @@ impl Action {
             ])
             .chain(crate::guide_tool::GuideTool::ACTIONS)
             .chain(crate::book_tool::BookTool::ACTIONS)
-            .chain([Self::Draw(crate::tool::Tool::Book(
-                crate::book_tool::BookTool::Restore,
-            ))])
+            .chain(
+                [B::Restore, B::Owner, B::Due, B::Record, B::Records]
+                    .map(|b| Self::Draw(crate::tool::Tool::Book(b))),
+            )
             .chain(crate::modal::Modal::INPUT)
             .chain([Self::Keep])
     }

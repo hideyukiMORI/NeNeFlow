@@ -3,6 +3,7 @@ use crate::{action::Action, input::Input, tool::Tool};
 use alloc::string::String;
 
 pub(crate) struct Modal {
+    pub(crate) result: Option<String>,
     pub(crate) tool: Option<Tool>,
     pub(crate) title: &'static str,
     pub(crate) message: String,
@@ -18,6 +19,7 @@ impl Modal {
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn edit(tool: Tool, title: &'static str, value: String, previous: Action) -> Self {
         Self {
+            result: None,
             tool: Some(tool),
             title,
             message: String::new(),
@@ -36,6 +38,7 @@ impl Modal {
             "未保存の業務フロー"
         };
         Self {
+            result: None,
             tool,
             title,
             message,
@@ -50,8 +53,33 @@ impl Modal {
             &self.message
         }
     }
+    pub(crate) fn advance_check(&mut self) -> bool {
+        if self.tool != Some(Tool::Book(crate::book_tool::BookTool::Record))
+            || self.result.is_some()
+        {
+            return false;
+        }
+        let Some(field) = &self.input else {
+            return false;
+        };
+        if !flow_domain::CheckRecord::valid_result(&field.text) {
+            self.message = "確認結果を1〜120文字で入力してください".into();
+            return true;
+        }
+        self.result = Some(field.text.clone());
+        self.title = "次回予定　2 / 2（YYYY-MM-DD）";
+        self.message = "明日以降の日付を入力。空欄で予定なし".into();
+        self.input = Some(Input::new(String::new()));
+        true
+    }
     pub(crate) fn accept(&self) -> &'static str {
-        if self.input.is_some() {
+        if self.tool == Some(Tool::Book(crate::book_tool::BookTool::Record)) {
+            if self.result.is_some() {
+                "記録する"
+            } else {
+                "次へ"
+            }
+        } else if self.input.is_some() {
             "確定"
         } else if self.tool == Some(Tool::Guide(G::Transfer)) {
             "引き継ぐ"
@@ -125,4 +153,21 @@ fn only_unsaved_prompts_offer_save_and_block_file_actions() {
         Action::Draw(Tool::Canvas),
     ));
     assert!(!s.enabled(Action::Keep));
+}
+
+#[test]
+fn maintenance_modal_requires_result_before_the_date() {
+    let mut m = Modal::edit(
+        Tool::Book(crate::book_tool::BookTool::Record),
+        "結果",
+        String::new(),
+        Action::Field,
+    );
+    assert!(m.advance_check());
+    assert!(m.result.is_none());
+    m.input = Some(Input::new("変更なし".into()));
+    assert!(m.advance_check());
+    assert_eq!(m.result.as_deref(), Some("変更なし"));
+    assert!(!m.advance_check());
+    assert_eq!(m.accept(), "記録する");
 }

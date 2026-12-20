@@ -18,6 +18,8 @@ def require(condition, rule, detail):
 
 
 def source(code, path):
+    if Path(path).parts[:3] != ("crates", "flow_win32", "src"):
+        require(not re.search(r"\bGet(?:LocalTime|SystemTime\w*|TickCount\w*)\b", code), "CNF-009", path)
     if Path(path).parts[:3] == ("crates", "flow_app", "src"):
         permitted = {"use std::path::PathBuf;", "use std::thread::{Builder, JoinHandle};"}
         if Path(path).name == "lib.rs":
@@ -111,6 +113,8 @@ def check():
         if name == "winsafe":
             dep = tomllib.loads(read("crates/flow_view/Cargo.toml"))["dependencies"]["winsafe"]
             ui_dependency(dep, tomllib.loads(read("crates/flow_storage/Cargo.toml"))["dependencies"]["winsafe"])
+            clock = tomllib.loads(read("crates/flow_win32/Cargo.toml"))["dependencies"]["winsafe"]
+            require(clock == {"version":"=0.0.29", "features":["kernel"]}, "CNF-010", "winsafe clock")
             external(pkg, dep["version"])
             continue
         if name == "xml":
