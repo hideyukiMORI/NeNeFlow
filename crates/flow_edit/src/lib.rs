@@ -3,14 +3,13 @@
 
 extern crate alloc;
 
-mod edit;
 mod edit_rejection;
 mod edit_session;
 mod ids;
 
-pub use edit::Edit;
 pub use edit_rejection::EditRejection;
 pub use edit_session::EditSession;
+pub use flow_domain::Edit;
 
 #[cfg(test)]
 mod tests;

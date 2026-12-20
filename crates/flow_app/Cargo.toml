@@ -9,6 +9,7 @@ license = "MIT"
 workspace = true
 
 [dependencies]
+flow_edit = { path = "../flow_edit" }
 flow_review = { path = "../flow_review" }
 flow_storage = { path = "../flow_storage" }
 flow_view = { path = "../flow_view" }

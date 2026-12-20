@@ -5,6 +5,8 @@ use mltg::{
 };
 
 mod diagram;
+mod editor;
+mod modal;
 mod picker;
 mod welcome;
 use crate::theme::{Theme, rgb};
@@ -12,6 +14,10 @@ pub(super) struct Painter {
     theme: Theme,
     factory: Factory,
     font: TextFormat,
+    heading: TextFormat,
+    task: TextFormat,
+    rule: Brush,
+    shade: Brush,
     cache: BTreeMap<String, TextLayout>,
     paper: Brush,
     panel: Brush,
@@ -32,11 +38,34 @@ impl Painter {
         Ok(Self {
             theme,
             font: factory.create_text_format(
-                Font::System("Meiryo"),
+                Font::System("Yu Gothic UI"),
                 13_f32,
                 None,
                 Some("ja-JP"),
             )?,
+            heading: factory.create_text_format(
+                Font::System("Yu Gothic UI"),
+                12_f32,
+                Some(&mltg::TextStyle {
+                    weight: mltg::FontWeight::SemiBold,
+                    ..Default::default()
+                }),
+                Some("ja-JP"),
+            )?,
+            task: factory.create_text_format(
+                Font::System("Yu Gothic UI"),
+                14_f32,
+                Some(&mltg::TextStyle {
+                    weight: mltg::FontWeight::Medium,
+                    ..Default::default()
+                }),
+                Some("ja-JP"),
+            )?,
+            rule: factory.create_solid_color_brush({
+                let (r, g, b, _) = rgb(theme.muted());
+                (r, g, b, 0.26_f32)
+            })?,
+            shade: factory.create_solid_color_brush((0_f32, 0_f32, 0_f32, 0.4_f32))?,
             paper: factory.create_solid_color_brush(rgb(theme.paper()))?,
             panel: factory.create_solid_color_brush(rgb(theme.panel()))?,
             band: factory.create_solid_color_brush(rgb(theme.band()))?,
@@ -76,6 +105,31 @@ impl Painter {
         Ok(())
     }
 
+    fn caption(&self, cmd: &DrawCommand, (x, y): (i32, i32), text: &str) -> Result<()> {
+        let layout =
+            self.factory
+                .create_text_layout(text, &self.heading, TextAlignment::Leading, None)?;
+        cmd.fill(&layout.position((x as f32, y as f32)), &self.muted);
+        Ok(())
+    }
+    fn centered(
+        &self,
+        cmd: &DrawCommand,
+        [x, y, w, h]: [i32; 4],
+        (text, color): (&str, fn(&Self) -> &Brush),
+    ) -> Result<()> {
+        let layout = self.factory.create_text_layout(
+            text,
+            &self.font,
+            TextAlignment::Center,
+            Some((w as f32, h as f32).into()),
+        )?;
+        cmd.push_clip(rect([x, y, w, h]));
+        cmd.fill(&layout.position((x as f32, y as f32)), color(self));
+        cmd.pop_clip();
+        Ok(())
+    }
+
     fn logo(&self, cmd: &DrawCommand) {
         for (a, b) in [
             ((12., 25.), (12., 9.)),
@@ -97,9 +151,15 @@ impl Painter {
         if state.preview.is_some() {
             self.picker(cmd, state)?;
         }
+        if let Some(modal) = &state.modal {
+            self.modal(cmd, state, modal)?;
+        }
         Ok(())
     }
     fn content(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
+        if let Some(editor) = state.editor.as_ref().filter(|e| e.active) {
+            return self.editor(cmd, state, editor);
+        }
         let (w, h) = (state.width, state.height);
         cmd.fill(&rect([0, 0, w, 34]), &self.band);
         cmd.fill(&rect([0, 34, w, Controls::TOOL_BOTTOM - 34]), &self.panel);
@@ -117,9 +177,7 @@ impl Painter {
             "比較・読取専用"
         };
         self.text(cmd, (122, 7), (title, |p| &p.ink))?;
-        if w >= 780 {
-            self.text(cmd, (w - 164, 7), ("読取専用", |p| &p.muted))?;
-        }
+
         if state.welcome {
             for &action in state.review_actions() {
                 self.button(cmd, state, action)?;
@@ -181,7 +239,7 @@ impl Painter {
         if state.selection.count() > 0 {
             let index = format!("{} / {}", state.selection.number(), state.selection.count());
             self.text(cmd, (326, 7), (&index, |p| &p.ink))?;
-            if w >= 842 {
+            if w >= 876 {
                 self.text(cmd, (488, 7), ("Shift+F8 前へ　F8 次へ", |p| &p.muted))?;
             }
         }
@@ -258,6 +316,9 @@ impl Painter {
 
     fn button_label(state: &Controls, action: Action) -> String {
         match action {
+            Action::Draw(tool) => tool.label().into(),
+            Action::Field | Action::Dismiss | Action::Accept => String::new(),
+            Action::Resume => "作図に戻る".into(),
             Action::Themes => "テーマ".into(),
             Action::Base(i) => state.theme.with_base(i).base_name().into(),
             Action::Accent(i) => state.theme.with_accent(i).accent_name().into(),

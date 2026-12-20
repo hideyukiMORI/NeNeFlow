@@ -1,5 +1,10 @@
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
+    Draw(crate::tool::Tool),
+    Resume,
+    Field,
+    Dismiss,
+    Accept,
     Old,
     New,
     Swap,
@@ -20,7 +25,7 @@ pub(super) enum Action {
 }
 
 impl Action {
-    pub(super) const ALL: [Self; 12] = [
+    pub(super) const ALL: [Self; 13] = [
         Self::Old,
         Self::New,
         Self::Swap,
@@ -29,6 +34,7 @@ impl Action {
         Self::Cancel,
         Self::Filter,
         Self::Themes,
+        Self::Resume,
         Self::Up,
         Self::Down,
         Self::Previous,
@@ -52,7 +58,11 @@ impl Action {
     };
 
     pub(super) fn all_actions() -> impl Iterator<Item = Self> {
-        Self::ALL.into_iter().chain(Self::PICKER)
+        Self::ALL
+            .into_iter()
+            .chain(Self::PICKER)
+            .chain(crate::tool::Tool::ACTIONS)
+            .chain(crate::modal::Modal::INPUT)
     }
 
     pub(super) fn drawer_left(w: i32) -> i32 {
@@ -60,10 +70,16 @@ impl Action {
     }
 
     pub(super) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
+        let [mx, my, mw, mh] = crate::modal::Modal::frame(w, h);
         let column = (w - 64) / 2;
         let left = Self::drawer_left(w) + 18;
         let stride = (w - left - 14) / 5;
         match self {
+            Self::Field => [mx + 16, my + 56, mw - 32, 32],
+            Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
+            Self::Accept => [mx + mw - 200, my + mh - 44, 88, 28],
+            Self::Draw(tool) => tool.bounds(w, h),
+            Self::Resume => [w - 174, 4, 82, 26],
             Self::Old => [12, 40, column, 28],
             Self::New => [w - 12 - column, 40, column, 28],
             Self::Swap => [w / 2 - 16, 40, 32, 28],

@@ -1,0 +1,538 @@
+use super::{Painter, diagram, rect};
+use crate::{
+    action::Action,
+    controls::Controls,
+    editor::Editor,
+    tool::{Tool, kind_label},
+};
+use alloc::format;
+use flow_domain::{BranchRole, Condition, FlowSource, NodeKind};
+use mltg::{DrawCommand, Rect, Result};
+
+impl Painter {
+    pub(super) fn editor(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {
+        let (w, h) = (s.width, s.height);
+        let [l, _, cw, _] = Tool::Canvas.bounds(w, h);
+        let right = l + cw;
+        self.panels(cmd, (w, h), (l, right));
+        self.logo(cmd);
+        self.text(cmd, (39, 7), ("NeNe Flow", |p| &p.ink))?;
+        cmd.fill(&rect([134, 0, 186, 36]), &self.panel);
+        cmd.fill(&rect([134, 34, 186, 2]), &self.control);
+        self.text(cmd, (146, 7), ("新しい業務フロー", |p| &p.ink))?;
+        self.text(cmd, (266, 7), ("未保存", |p| &p.accent))?;
+        self.text(
+            cmd,
+            (w - 164, 41),
+            (&format!("{}%", e.view.zoom), |p| &p.ink),
+        )?;
+        for (x, y, title) in [
+            (12, 73, "作図ツール"),
+            (12, 249, "要素の選択"),
+            (right + 12, 73, "プロパティ"),
+        ] {
+            self.caption(cmd, (x, y), title)?;
+        }
+        if w >= 960 {
+            self.text(
+                cmd,
+                (350, 41),
+                (
+                    "1–4  配置      C  接続      V  選択      Esc  中止",
+                    |p| &p.muted,
+                ),
+            )?;
+        }
+        for a in Tool::ACTIONS {
+            if let Action::Draw(tool) = a {
+                if tool != Tool::Canvas {
+                    self.draw_tool(cmd, s, tool)?;
+                }
+            } else {
+                self.button(cmd, s, a)?;
+            }
+        }
+        self.properties(cmd, s, e)?;
+        self.workspace(cmd, s, e)?;
+        self.editor_status(cmd, (w, h), e)
+    }
+    fn editor_status(&mut self, cmd: &DrawCommand, (w, h): (i32, i32), e: &Editor) -> Result<()> {
+        cmd.push_clip(rect([
+            0,
+            h - 28,
+            if w >= 850 { w - 312 } else { w - 170 },
+            28,
+        ]));
+        self.text(cmd, (12, h - 24), (e.hint(), |p| &p.ink))?;
+        cmd.pop_clip();
+        let count = format!(
+            "要素 {}　経路 {}",
+            e.sheet.process.nodes().len(),
+            e.sheet.process.flows().len()
+        );
+        if w >= 850 {
+            self.caption(cmd, (w - 300, h - 23), "保存は未対応")?;
+        }
+        let label = self.factory.create_text_layout(
+            &count,
+            &self.heading,
+            mltg::TextAlignment::Leading,
+            None,
+        )?;
+        cmd.fill(
+            &label.position(((w - 12) as f32 - label.size().width, (h - 23) as f32)),
+            &self.muted,
+        );
+        Ok(())
+    }
+
+    fn panels(&self, cmd: &DrawCommand, (w, h): (i32, i32), (l, r): (i32, i32)) {
+        for b in [[0, 0, w, 36], [0, h - 28, w, 28]] {
+            cmd.fill(&rect(b), &self.band);
+        }
+        for b in [[0, 36, w, 32], [0, 68, l, h - 96], [r, 68, w - r, h - 96]] {
+            cmd.fill(&rect(b), &self.panel);
+        }
+        for b in [
+            [0, 67, w, 1],
+            [0, h - 28, w, 1],
+            [l - 1, 68, 1, h - 96],
+            [r, 68, 1, h - 96],
+            [0, 95, l - 1, 1],
+            [r + 1, 95, w - r - 1, 1],
+            [8, 244, l - 16, 1],
+            [104, 44, 1, 16],
+            [260, 44, 1, 16],
+        ] {
+            cmd.fill(&rect(b), &self.rule);
+        }
+    }
+
+    fn draw_tool(&mut self, cmd: &DrawCommand, s: &Controls, tool: Tool) -> Result<()> {
+        let Some(e) = s.editor.as_ref() else {
+            return Ok(());
+        };
+        let a = Action::Draw(tool);
+        let [x, y, w, h] = tool.bounds(s.width, s.height);
+        let area = rect([x, y, w, h]);
+        let chosen = tool == e.tool;
+        let enabled = e.available(tool);
+        let hover = s.hover == Some(a) || s.focus == a;
+        if matches!(tool, Tool::Name | Tool::Condition | Tool::DefaultFlow) {
+            if !e.visible(tool) {
+                return Ok(());
+            }
+            cmd.fill(&area, &self.paper);
+        }
+        if chosen {
+            cmd.fill(&area, &self.focus);
+            cmd.fill(&rect([x, y, 2, h]), &self.control);
+        } else if enabled && (hover || tool == Tool::New) {
+            cmd.stroke(
+                &area,
+                if hover { &self.control } else { &self.rule },
+                1.,
+                None,
+            );
+        }
+        if s.focus == a || s.is_pressed(a) {
+            cmd.stroke(&area, &self.ink, 1., None);
+        }
+        self.tool_label(cmd, (tool, e), [x, y, w, h])
+    }
+    fn tool_label(
+        &mut self,
+        cmd: &DrawCommand,
+        (tool, e): (Tool, &Editor),
+        [x, y, w, h]: [i32; 4],
+    ) -> Result<()> {
+        let enabled = e.available(tool);
+        if matches!(tool, Tool::Place(_) | Tool::Connect | Tool::Select) {
+            self.symbol(cmd, tool, (x + 15, y + 12));
+            return self.text(cmd, (x + 30, y + 3), (tool.label(), |p| &p.ink));
+        }
+        if tool == Tool::Name || tool == Tool::Condition {
+            let content = if tool == Tool::Name {
+                e.name()
+            } else {
+                e.condition()
+            };
+            let hint = if tool == Tool::Name { "F2" } else { "編集" };
+            cmd.push_clip(rect([x + 6, y, w - 44, h]));
+            self.text(
+                cmd,
+                (x + 7, y + 3),
+                (
+                    if content.is_empty() {
+                        "未設定"
+                    } else {
+                        content
+                    },
+                    |p| &p.ink,
+                ),
+            )?;
+            cmd.pop_clip();
+            return self.caption(cmd, (x + w - 32, y + 4), hint);
+        }
+        let label = if tool == Tool::DefaultFlow && e.is_default() {
+            "既定経路を解除"
+        } else {
+            tool.label()
+        };
+        self.centered(
+            cmd,
+            [x, y, w, h],
+            (label, if enabled { |p| &p.ink } else { |p| &p.muted }),
+        )
+    }
+    fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
+        let area = rect([x - 6, y - 6, 12, 12]);
+        let line = |a: i32, b: i32, c: i32, d: i32| {
+            cmd.stroke(
+                &mltg::line(
+                    ((x + a) as f32, (y + b) as f32),
+                    ((x + c) as f32, (y + d) as f32),
+                ),
+                &self.control,
+                1.4,
+                None,
+            )
+        };
+        if let Tool::Place(kind) = tool {
+            match kind {
+                NodeKind::Task => {
+                    cmd.stroke(&rect([x - 8, y - 5, 16, 10]), &self.control, 1.5, None)
+                }
+                NodeKind::Start | NodeKind::End => cmd.stroke(
+                    &mltg::rounded_rect(area, (6_f32, 6_f32)),
+                    &self.control,
+                    if kind == NodeKind::End { 3. } else { 1.5 },
+                    None,
+                ),
+                NodeKind::Exclusive => {
+                    line(0, -7, 7, 0);
+                    line(7, 0, 0, 7);
+                    line(0, 7, -7, 0);
+                    line(-7, 0, 0, -7);
+                }
+            }
+        } else if tool == Tool::Connect {
+            line(-7, 5, 0, 5);
+            line(0, 5, 0, -4);
+            line(0, -4, 7, -4);
+            line(4, -7, 7, -4);
+            line(4, -1, 7, -4);
+        } else {
+            line(-5, -7, -4, 5);
+            line(-5, -7, 6, 0);
+            line(-4, 5, 0, 1);
+            line(0, 1, 6, 0);
+            line(0, 1, 4, 7);
+        }
+    }
+    fn properties(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {
+        let [l, _, w, _] = Tool::Canvas.bounds(s.width, s.height);
+        let x = l + w + 12;
+        let width = s.width - x - 12;
+        cmd.push_clip(rect([x, 96, width, s.height - 126]));
+        if let Some(id) = e.selected.as_ref() {
+            self.caption(cmd, (x, 103), "名称")?;
+            let detail = e.node().map_or("順序フロー", |n| kind_label(n.kind()));
+            self.caption(cmd, (x, 164), "種類")?;
+            self.text(cmd, (x + 54, 162), (detail, |p| &p.ink))?;
+            self.caption(cmd, (x, 188), "ID")?;
+            self.text(cmd, (x + 54, 186), (id.as_str(), |p| &p.muted))?;
+            cmd.fill(&rect([x, 214, width, 1]), &self.rule);
+            if let Some(flow) = e.flow() {
+                self.caption(cmd, (x, 221), "接続先")?;
+                self.text(cmd, (x + 54, 219), (flow.target().as_str(), |p| &p.ink))?;
+                if let FlowSource::Exclusive {
+                    outgoing: Some(order),
+                    ..
+                } = flow.origin()
+                {
+                    self.caption(cmd, (x, 245), "分岐順")?;
+                    self.text(cmd, (x + 54, 243), (&format!("{}", order), |p| &p.ink))?;
+                }
+                if e.visible(Tool::Condition) {
+                    self.caption(cmd, (x, 268), "条件式")?;
+                }
+            }
+            if let Some(b) = e.node().and_then(|n| n.bounds()) {
+                self.caption(cmd, (x, 222), "位置")?;
+                self.text(
+                    cmd,
+                    (x + 54, 220),
+                    (
+                        &format!("{:.0}  ,  {:.0}", b.origin().x(), b.origin().y()),
+                        |p| &p.ink,
+                    ),
+                )?;
+                self.caption(cmd, (x, 246), "サイズ")?;
+                self.text(
+                    cmd,
+                    (x + 54, 244),
+                    (&format!("{} × {}", b.width(), b.height()), |p| &p.ink),
+                )?;
+            }
+        } else {
+            self.text(cmd, (x, 108), ("工程や線を選択", |p| &p.muted))?;
+        }
+        cmd.pop_clip();
+        Ok(())
+    }
+
+    fn workspace(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {
+        let area = Tool::Canvas.bounds(s.width, s.height);
+        let [x, y, w, h] = area;
+        cmd.push_clip(rect(area));
+        let mut view = e.view;
+        if let Some(d) = &e.drag
+            && d.target.is_none()
+            && e.tool == Tool::Select
+        {
+            view.pan((d.last.0 - d.start.0, d.last.1 - d.start.1));
+        }
+        let (ox, oy) = view.screen(0., 0.);
+        for i in (x + (ox as i32 - x).rem_euclid(24)..x + w).step_by(24) {
+            for j in (y + (oy as i32 - y).rem_euclid(24)..y + h).step_by(24) {
+                cmd.fill(&rect([i, j, 1, 1]), &self.focus);
+            }
+        }
+        if e.sheet.process.nodes().is_empty() && e.tool == Tool::Select {
+            let center = (x + w / 2, y + h / 2);
+            self.text(
+                cmd,
+                (center.0 - 88, center.1 - 32),
+                ("白紙から業務フローを作成", |p| &p.control),
+            )?;
+            self.text(
+                cmd,
+                (center.0 - 133, center.1),
+                ("左のツールを選んで、ここに配置します", |p| &p.muted),
+            )?;
+        }
+        self.lines(cmd, e, &view)?;
+        self.shapes(cmd, e, &view)?;
+        self.preview_edit(cmd, e, &view);
+        cmd.pop_clip();
+
+        Ok(())
+    }
+
+    fn lines(
+        &mut self,
+        cmd: &DrawCommand,
+        e: &Editor,
+        view: &crate::viewport::Viewport,
+    ) -> Result<()> {
+        for f in e.sheet.process.flows() {
+            let Some(layout) = f.layout() else {
+                continue;
+            };
+            let points = layout.points();
+            let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
+            let selected = e.selected.as_ref() == Some(f.id());
+            let brush = if selected { &self.control } else { &self.muted };
+            for pair in points.windows(2) {
+                cmd.stroke(
+                    &mltg::line(screen(&pair[0]), screen(&pair[1])),
+                    brush,
+                    if selected { 3. } else { 1.6 },
+                    None,
+                );
+            }
+            if let [.., a, b] = points {
+                diagram::arrow(cmd, brush, screen(a), screen(b));
+            }
+        }
+        self.route_labels(cmd, e, view)
+    }
+    fn route_labels(
+        &self,
+        cmd: &DrawCommand,
+        e: &Editor,
+        view: &crate::viewport::Viewport,
+    ) -> Result<()> {
+        let mut used: alloc::vec::Vec<_> = e
+            .sheet
+            .process
+            .nodes()
+            .iter()
+            .filter_map(|n| n.bounds())
+            .map(|bounds| view.area(bounds))
+            .collect();
+        for flow in e.sheet.process.flows() {
+            let Some(layout) = flow.layout() else {
+                continue;
+            };
+            let label = if matches!(
+                flow.origin(),
+                FlowSource::Exclusive {
+                    role: BranchRole::Default,
+                    ..
+                }
+            ) {
+                "既定"
+            } else if let Condition::Expression(text) = flow.condition() {
+                text
+            } else {
+                flow.name().unwrap_or("")
+            };
+            if label.is_empty() {
+                continue;
+            }
+            let text = self.factory.create_text_layout(
+                label,
+                &self.font,
+                mltg::TextAlignment::Leading,
+                None,
+            )?;
+            let width = text.size().width + 12.;
+            let height = text.size().height + 4.;
+            let Some(segment) = layout
+                .points()
+                .windows(2)
+                .max_by(|a, b| length(a).total_cmp(&length(b)))
+            else {
+                continue;
+            };
+            let (x, y) = view.screen(segment[0].x(), segment[0].y());
+            let (u, v) = view.screen(segment[1].x(), segment[1].y());
+            let (cx, cy) = ((x + u) / 2., (y + v) / 2.);
+            let (l, t) = label_origin((cx, cy), (width, height), &used);
+            used.push(((l, t), (l + width, t + height)));
+            cmd.fill(&Rect::new((l, t), (width, height)), &self.paper);
+            cmd.fill(&text.position((l + 6., t + 2.)), &self.mint);
+        }
+        Ok(())
+    }
+
+    fn shapes(
+        &mut self,
+        cmd: &DrawCommand,
+        e: &Editor,
+        view: &crate::viewport::Viewport,
+    ) -> Result<()> {
+        for n in e.sheet.process.nodes() {
+            let Some(bounds) = n.bounds() else {
+                continue;
+            };
+            let area = view.area(bounds);
+            let ((x, y), (r, b)) = area;
+            let name = n.name().unwrap_or("");
+            let selected = e.selected.as_ref() == Some(n.id()) || e.source.as_ref() == Some(n.id());
+            self.node(
+                cmd,
+                area,
+                (
+                    n.kind(),
+                    name,
+                    if selected { &self.control } else { &self.muted },
+                ),
+            )?;
+            if n.kind() != NodeKind::Task && !name.is_empty() {
+                self.text(cmd, (x as i32, b as i32 + 4), (name, |p| &p.ink))?;
+            }
+            if selected {
+                for (a, d) in [
+                    (x, (y + b) / 2.),
+                    (r, (y + b) / 2.),
+                    ((x + r) / 2., y),
+                    ((x + r) / 2., b),
+                ] {
+                    cmd.fill(&Rect::new((a - 3., d - 3.), (6_f32, 6_f32)), &self.control);
+                }
+            }
+        }
+        Ok(())
+    }
+    fn preview_edit(&self, cmd: &DrawCommand, e: &Editor, view: &crate::viewport::Viewport) {
+        let (x, y) = e.cursor;
+        if let Some(d) = &e.drag
+            && e.tool == Tool::Select
+            && d.moved()
+            && let Some(b) = e
+                .sheet
+                .process
+                .nodes()
+                .iter()
+                .find(|n| Some(n.id()) == d.target.as_ref())
+                .and_then(|n| n.bounds())
+        {
+            let ((l, t), (r, b)) = view.area(b);
+            let dx = (d.last.0 - d.start.0) as f32;
+            let dy = (d.last.1 - d.start.1) as f32;
+            cmd.stroke(
+                &Rect::from_points((l + dx, t + dy), (r + dx, b + dy)),
+                &self.control,
+                2.,
+                None,
+            );
+        }
+        if e.tool != Tool::Select {
+            cmd.fill(&rect([x - 7, y, 15, 1]), &self.control);
+            cmd.fill(&rect([x, y - 7, 1, 15]), &self.control);
+        }
+        if let Some(id) = &e.source
+            && let Some(b) = e
+                .sheet
+                .process
+                .nodes()
+                .iter()
+                .find(|n| n.id() == id)
+                .and_then(|n| n.bounds())
+        {
+            let ((l, t), (r, b)) = view.area(b);
+            cmd.stroke(
+                &mltg::line(((l + r) / 2., (t + b) / 2.), (x as f32, y as f32)),
+                &self.control,
+                1.5,
+                None,
+            );
+        }
+    }
+}
+
+fn length(pair: &[flow_domain::Waypoint]) -> f64 {
+    (pair[0].x() - pair[1].x()).abs() + (pair[0].y() - pair[1].y()).abs()
+}
+
+type Area = ((f32, f32), (f32, f32));
+fn label_origin((x, y): (f32, f32), (w, h): (f32, f32), used: &[Area]) -> (f32, f32) {
+    let clear = |left: f32, top: f32| {
+        !used.iter().any(|&((l, t), (r, b))| {
+            left < r + 4. && left + w > l - 4. && top < b + 4. && top + h > t - 4.
+        })
+    };
+    for shift in [0., -8., 8., -16., 16., -24., 24.] {
+        let left = x - w / 2. + shift;
+        if clear(left, y - h / 2.) {
+            return (left, y - h / 2.);
+        }
+    }
+    for step in 0..6 {
+        let distance = 5. + step as f32 * h;
+        for (left, top) in [
+            (x - w / 2., y - h - distance),
+            (x - w / 2., y + distance),
+            (x - w - distance, y - h / 2.),
+            (x + distance, y - h / 2.),
+        ] {
+            if clear(left, top) {
+                return (left, top);
+            }
+        }
+    }
+    (x - w / 2., y - h - 4.)
+}
+
+#[test]
+fn a_route_caption_avoids_the_adjacent_task() {
+    let center = (240., 140.);
+    let size = (116., 24.);
+    assert_eq!(label_origin(center, size, &[]), (182., 128.));
+    let (x, y) = label_origin(center, size, &[((278., 92.), (410., 162.))]);
+    assert!(x + size.0 <= 274.);
+    assert_eq!(y, 128.);
+}

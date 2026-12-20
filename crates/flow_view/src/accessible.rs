@@ -21,8 +21,9 @@ impl Action {
         )
     }
 
-    fn node(self, state: &Controls) -> Node {
-        let toggle = match self {
+    fn toggle(self, state: &Controls) -> Option<bool> {
+        match self {
+            Self::Field | Self::Accept | Self::Dismiss | Self::Draw(_) | Self::Resume => None,
             Self::Origin => Some(state.confirmed),
             Self::Filter => Some(state.hidden),
             Self::Base(i) => state.preview.map(|t| t == t.with_base(i)),
@@ -40,8 +41,13 @@ impl Action {
             | Self::Previous
             | Self::Next
             | Self::Down => None,
-        };
-        let mut node = Node::new(if matches!(self, Self::Base(_) | Self::Accent(_)) {
+        }
+    }
+    fn node(self, state: &Controls) -> Node {
+        let toggle = self.toggle(state);
+        let mut node = Node::new(if self == Self::Field {
+            Role::TextInput
+        } else if matches!(self, Self::Base(_) | Self::Accent(_)) {
             Role::RadioButton
         } else if toggle.is_some() {
             Role::CheckBox
@@ -52,6 +58,15 @@ impl Action {
             node.set_toggled(Toggled::from(on));
         }
         let label = match self {
+            Self::Field => state.modal.as_ref().map_or("", |m| m.title).into(),
+            Self::Accept => state.modal.as_ref().map_or("", |m| m.accept()).into(),
+            Self::Dismiss => "キャンセル".into(),
+            Self::Draw(tool) => state
+                .editor
+                .as_ref()
+                .map(|e| e.label(tool))
+                .unwrap_or_default(),
+            Self::Resume => "作図に戻る".into(),
             Self::Themes => format!("テーマ　{}", state.theme.title()),
             Self::Base(i) => format!("ベース　{}", state.theme.with_base(i).base_name()),
             Self::Accent(i) => format!("アクセント　{}", state.theme.with_accent(i).accent_name()),
@@ -71,6 +86,12 @@ impl Action {
             Self::Down => "変更表を下へ".into(),
         };
         node.set_label(label);
+        if self == Self::Field
+            && let Some(input) = state.modal.as_ref().and_then(|m| m.input.as_ref())
+        {
+            node.set_value(input.text.clone());
+            node.add_action(accesskit::Action::SetValue);
+        }
         if state.enabled(self) {
             node.add_action(accesskit::Action::Click);
             node.add_action(accesskit::Action::Focus);
@@ -97,10 +118,22 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
     root.set_label("NeNe Flow　BPMN 変更レビュー");
     let mut nodes = Vec::new();
     for &a in state.actions() {
+        if let Action::Draw(tool) = a
+            && state.editor.as_ref().is_some_and(|e| !e.visible(tool))
+        {
+            continue;
+        }
         nodes.push((a.node_id(), a.node(state)));
     }
-    if let Some(theme) = state.preview {
+    if let Some(modal) = &state.modal {
+        root.set_label(format!("NeNe Flow　{}　{}", modal.title, modal.feedback()));
+    } else if let Some(theme) = state.preview {
         root.set_label(format!("テーマ選択　{}", theme.title()));
+    } else if let Some(editor) = state.editor.as_ref().filter(|e| e.active) {
+        root.set_label("NeNe Flow　業務フローの作図");
+        let mut info = Node::new(Role::Label);
+        info.set_value(editor.description());
+        nodes.push((NodeId(100), info));
     } else {
         let mut report = Node::new(Role::Label);
         if state.selection.count() > 0 {

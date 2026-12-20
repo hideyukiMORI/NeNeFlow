@@ -60,7 +60,7 @@ impl Painter {
                         self.route(cmd, (points, mark.label()), (&brush, map))?;
                     }
                     Glyph::Node(kind, a, b, name, _numbers) => {
-                        self.node(cmd, (map(*a), map(*b)), (*kind, name))?;
+                        self.node(cmd, (map(*a), map(*b)), (*kind, name, &self.muted))?;
                         self.badge(cmd, map(*a), (mark.label(), &brush))?;
                     }
                 }
@@ -126,11 +126,11 @@ impl Painter {
         self.text(cmd, (left as i32 + 7, y as i32 - 27), (label, |p| &p.paper))
     }
 
-    fn node(
-        &mut self,
+    pub(super) fn node(
+        &self,
         cmd: &DrawCommand,
         ((x, y), (r, b)): ((f32, f32), (f32, f32)),
-        (kind, name): (NodeKind, &str),
+        (kind, name, stroke_color): (NodeKind, &str, &mltg::Brush),
     ) -> Result<()> {
         let area = Rect::from_points((x, y), (r, b));
         let w = r - x;
@@ -138,12 +138,18 @@ impl Painter {
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
         match kind {
             NodeKind::Task => {
-                let shape = mltg::rounded_rect(area, (4_f32, 4_f32));
+                let shape = mltg::rounded_rect(area, (2_f32, 2_f32));
                 cmd.fill(&shape, &self.panel);
-                cmd.stroke(&shape, &self.muted, 1.5, None);
+                cmd.stroke(&shape, stroke_color, 1.5, None);
                 if h >= 18. && w >= 18. {
+                    let layout = self.factory.create_text_layout(
+                        name,
+                        &self.task,
+                        mltg::TextAlignment::Center,
+                        Some(((w - 12.).max(1.), h).into()),
+                    )?;
                     cmd.push_clip(area);
-                    self.text(cmd, (x as i32 + 6, cy as i32 - 10), (name, |p| &p.ink))?;
+                    cmd.fill(&layout.position((x + 6., y)), &self.ink);
                     cmd.pop_clip();
                 }
             }
@@ -151,7 +157,7 @@ impl Painter {
                 let stroke = if kind == NodeKind::End { 3. } else { 1.5 };
                 cmd.stroke(
                     &mltg::rounded_rect(area, (w / 2., h / 2.)),
-                    &self.muted,
+                    stroke_color,
                     stroke,
                     None,
                 );
@@ -166,7 +172,7 @@ impl Painter {
                     ((cx - d, cy - d), (cx + d, cy + d)),
                     ((cx - d, cy + d), (cx + d, cy - d)),
                 ] {
-                    cmd.stroke(&mltg::line(a, b), &self.muted, 1.6, None);
+                    cmd.stroke(&mltg::line(a, b), stroke_color, 1.6, None);
                 }
             }
         }
@@ -174,7 +180,12 @@ impl Painter {
     }
 }
 
-fn arrow(cmd: &DrawCommand, brush: &mltg::Brush, (a, b): (f32, f32), (x, y): (f32, f32)) {
+pub(super) fn arrow(
+    cmd: &DrawCommand,
+    brush: &mltg::Brush,
+    (a, b): (f32, f32),
+    (x, y): (f32, f32),
+) {
     let dx = x - a;
     let dy = y - b;
     let unit = dx.abs().max(dy.abs());

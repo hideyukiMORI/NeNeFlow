@@ -25,6 +25,7 @@
   ],
   "autocfg": [],
   "flow_app": [
+    "flow_edit",
     "flow_review",
     "flow_storage",
     "flow_view"

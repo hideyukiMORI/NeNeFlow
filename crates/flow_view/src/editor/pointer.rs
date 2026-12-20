@@ -1,0 +1,165 @@
+use super::{Drawing, Edit, Editor, ElementId, Gesture, NodeKind, Tool};
+
+fn near(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> bool {
+    let dx = b.0 - a.0;
+    let dy = b.1 - a.1;
+    let t = (((point.0 - a.0) * dx + (point.1 - a.1) * dy) / (dx * dx + dy * dy).max(0.01))
+        .clamp(0., 1.);
+    let x = point.0 - a.0 - t * dx;
+    let y = point.1 - a.1 - t * dy;
+    x * x + y * y <= 25.
+}
+
+impl Editor {
+    pub(crate) fn hit(&self, at: (i32, i32)) -> Option<ElementId> {
+        let p = (at.0 as f32, at.1 as f32);
+        for n in self.sheet.process.nodes().iter().rev() {
+            let Some(bounds) = n.bounds() else {
+                continue;
+            };
+            let ((x, y), (r, b)) = self.view.area(bounds);
+            let u = ((2. * p.0 - x - r) / (r - x).max(1.)).abs();
+            let v = ((2. * p.1 - y - b) / (b - y).max(1.)).abs();
+            let inside = match n.kind() {
+                NodeKind::Start | NodeKind::End => u * u + v * v <= 1.,
+                NodeKind::Exclusive => u + v <= 1.,
+                NodeKind::Task => u.max(v) <= 1.,
+            };
+            if inside {
+                return Some(n.id().clone());
+            }
+        }
+        self.sheet
+            .process
+            .flows()
+            .iter()
+            .rev()
+            .find(|f| {
+                f.layout().is_some_and(|l| {
+                    l.points().windows(2).any(|w| {
+                        near(
+                            p,
+                            self.view.screen(w[0].x(), w[0].y()),
+                            self.view.screen(w[1].x(), w[1].y()),
+                        )
+                    })
+                })
+            })
+            .map(|f| f.id().clone())
+    }
+    pub(crate) fn press(&mut self, point: (i32, i32)) {
+        self.drag = Some(Gesture {
+            start: point,
+            last: point,
+            target: self.hit(point),
+        });
+        self.cursor = point;
+    }
+    pub(crate) fn motion(&mut self, point: (i32, i32)) {
+        self.cursor = point;
+        if let Some(drag) = self.drag.as_mut() {
+            drag.last = point;
+        }
+    }
+    pub(crate) fn release(&mut self, point: (i32, i32)) -> bool {
+        self.motion(point);
+        let Some(drag) = self.drag.take() else {
+            return false;
+        };
+        if !drag.moved() || self.tool != Tool::Select {
+            return true;
+        }
+        let delta = (point.0 - drag.start.0, point.1 - drag.start.1);
+        if let Some(id) = drag.target {
+            self.selected = Some(id);
+            self.nudge(delta);
+        } else {
+            self.view.pan(delta);
+        }
+        false
+    }
+    pub(super) fn nudge(&mut self, delta: (i32, i32)) {
+        let Some(node) = self.node() else {
+            return;
+        };
+        let Some(bounds) = node.bounds() else {
+            return;
+        };
+        let id = node.id().clone();
+        let x = bounds.origin().x() + f64::from(delta.0) / self.view.scale();
+        let y = bounds.origin().y() + f64::from(delta.1) / self.view.scale();
+        self.apply(Drawing::Edit(Edit::Move { id: &id, x, y }));
+    }
+    pub(super) fn click(&mut self, value: Option<&str>) {
+        if let Tool::Place(kind) = self.tool {
+            let (x, y) = self.view.document(self.cursor);
+            let Ok(b) = kind.initial_bounds(0., 0.) else {
+                return;
+            };
+            let edit = Edit::Place {
+                kind,
+                name: value,
+                x: x - b.width() / 2.,
+                y: y - b.height() / 2.,
+            };
+            if self.apply(Drawing::Edit(edit)) {
+                self.selected = self.sheet.process.nodes().last().map(|n| n.id().clone());
+            }
+            return;
+        }
+        self.pick(self.hit(self.cursor));
+    }
+    pub(crate) fn pick(&mut self, id: Option<ElementId>) {
+        self.notice = "";
+        self.selected = id;
+        if self.tool != Tool::Connect {
+            return;
+        }
+        let Some(node) = self.node() else {
+            self.notice = "接続する工程を選んでください";
+            return;
+        };
+        let to = node.id().clone();
+        if let Some(from) = self.source.clone() {
+            if self.apply(Drawing::Edit(Edit::Connect {
+                from: &from,
+                to: &to,
+            })) {
+                self.selected = self.sheet.process.flows().last().map(|f| f.id().clone());
+            }
+        } else if node.kind().can_start_flow() {
+            self.source = Some(to);
+        } else {
+            self.notice = "終了イベントからは接続できません";
+        }
+    }
+}
+
+#[test]
+fn canvas_drag_has_threshold_and_cancel_keeps_the_view() {
+    let process = flow_domain::Process::new(None, None, alloc::vec![]);
+    let sheet = crate::Sheet::new(process, false, false);
+    let mut e = Editor::new(sheet, alloc::boxed::Box::new(|_| Err("unexpected edit")));
+    let at = (300, 220);
+    let before = e.view.document(at);
+    e.press(at);
+    assert!(e.release((303, 223)));
+    e.press(at);
+    e.motion((400, 240));
+    e.cancel();
+    assert!(!e.release((400, 240)));
+    assert_eq!(e.view.document(at), before);
+    e.press(at);
+    assert!(!e.release((400, 240)));
+    e.view.zoom_at(50, (400, 240));
+    assert_eq!(e.view.screen(before.0, before.1), (400., 240.));
+    assert!(e.notice.is_empty());
+}
+
+#[test]
+fn line_hits_stop_at_the_segment_ends() {
+    let segment = |p| near(p, (30., 40.), (30., 90.));
+    assert!(segment((35., 70.)));
+    assert!(!segment((36., 70.)));
+    assert!(!segment((30., 96.)));
+}

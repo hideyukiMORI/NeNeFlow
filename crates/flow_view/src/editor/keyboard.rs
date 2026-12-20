@@ -1,0 +1,102 @@
+use super::{Editor, NodeKind, Tool};
+use winsafe::co::VK;
+
+impl Editor {
+    pub(super) fn cycle(&mut self, tool: Tool, size: (i32, i32)) {
+        let p = &self.sheet.process;
+        let mut ids = p.nodes().iter().map(|n| n.id()).chain(
+            p.flows()
+                .iter()
+                .filter(|_| self.tool != Tool::Connect)
+                .map(|f| f.id()),
+        );
+        let count = ids.clone().count();
+        if count == 0 {
+            return;
+        }
+        let current = ids
+            .clone()
+            .position(|id| Some(id) == self.selected.as_ref());
+        let next = if tool == Tool::Previous {
+            (current.unwrap_or(0) + count - 1) % count
+        } else {
+            current.map_or(0, |i| (i + 1) % count)
+        };
+        self.selected = ids.nth(next).cloned();
+        if let Some(b) = self.node().and_then(|n| n.bounds()) {
+            let ((x, y), (r, bottom)) = self.view.area(b);
+            let (cx, cy) = (((x + r) / 2.) as i32, ((y + bottom) / 2.) as i32);
+            let [l, t, w, h] = Tool::Canvas.bounds(size.0, size.1);
+            self.cursor = (cx.clamp(l + 16, l + w - 16), cy.clamp(t + 16, t + h - 16));
+            self.view.pan((self.cursor.0 - cx, self.cursor.1 - cy));
+        }
+    }
+    pub(crate) fn key(&mut self, key: VK, size: (i32, i32)) -> Option<Tool> {
+        if key == VK::ESCAPE {
+            self.cancel();
+            self.selected = None;
+            return None;
+        }
+        let ctrl = winsafe::GetKeyState(VK::CONTROL).0;
+        if let Some((_, dx, dy)) = [
+            (VK::LEFT, -1, 0),
+            (VK::RIGHT, 1, 0),
+            (VK::UP, 0, -1),
+            (VK::DOWN, 0, 1),
+        ]
+        .into_iter()
+        .find(|(code, ..)| *code == key)
+        {
+            self.arrows((dx, dy), ctrl, size);
+            return None;
+        }
+        if ctrl {
+            return [
+                (VK::CHAR_N, Tool::New),
+                (VK::CHAR_Z, Tool::Undo),
+                (VK::CHAR_Y, Tool::Redo),
+            ]
+            .into_iter()
+            .find(|(code, _)| *code == key)
+            .map(|(_, t)| t);
+        }
+        [
+            (VK::CHAR_1, Tool::Place(NodeKind::Start)),
+            (VK::CHAR_2, Tool::Place(NodeKind::Task)),
+            (VK::CHAR_3, Tool::Place(NodeKind::Exclusive)),
+            (VK::CHAR_4, Tool::Place(NodeKind::End)),
+            (VK::CHAR_C, Tool::Connect),
+            (VK::CHAR_V, Tool::Select),
+            (VK::DELETE, Tool::Delete),
+            (VK::F2, Tool::Name),
+            (VK::PRIOR, Tool::Previous),
+            (VK::NEXT, Tool::Next),
+            (VK::HOME, Tool::Fit),
+            (VK::OEM_PLUS, Tool::ZoomIn),
+            (VK::OEM_MINUS, Tool::ZoomOut),
+        ]
+        .into_iter()
+        .find(|(code, _)| *code == key)
+        .map(|(_, t)| t)
+    }
+    fn arrows(&mut self, (dx, dy): (i32, i32), ctrl: bool, size: (i32, i32)) {
+        if ctrl {
+            self.view.pan((dx * 32, dy * 32));
+            return;
+        }
+        let step = if winsafe::GetKeyState(VK::SHIFT).0 {
+            1
+        } else {
+            16
+        };
+        let delta = (dx * step, dy * step);
+        if self.tool == Tool::Select && self.node().is_some() {
+            self.nudge(delta);
+        }
+        let [l, t, w, h] = Tool::Canvas.bounds(size.0, size.1);
+        self.cursor = (
+            (self.cursor.0 + delta.0).clamp(l, l + w - 1),
+            (self.cursor.1 + delta.1).clamp(t, t + h - 1),
+        );
+    }
+}

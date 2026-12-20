@@ -1,0 +1,152 @@
+use super::Desktop;
+use crate::{action::Action, modal::Modal};
+use alloc::rc::Rc;
+use winsafe::{
+    self as w,
+    co::{VK, WM},
+    prelude::*,
+};
+
+impl Desktop {
+    pub(super) fn bind_modal(self: &Rc<Self>) {
+        let ui = self.clone();
+        self.window.on().wm(WM::CHAR, move |event| {
+            let mut state = ui.state.borrow_mut();
+            if state.focus == Action::Field
+                && let Some(input) = state.modal.as_mut().and_then(|m| m.input.as_mut())
+            {
+                input.character(event.wparam as u16);
+                ui.changed.set(true);
+                ui.redraw()?;
+            }
+            Ok(0)
+        });
+    }
+    pub(super) fn close_editor(&self) -> w::AnyResult<()> {
+        if self.state.borrow().modal.is_some() {
+            return self.modal_action(Action::Dismiss);
+        }
+        let state = self.state.borrow();
+        if state
+            .editor
+            .as_ref()
+            .is_some_and(|e| e.sheet.undo || !e.sheet.process.nodes().is_empty())
+        {
+            let modal = Modal::confirm(
+                None,
+                "保存は未対応です。作図を破棄して終了しますか？".into(),
+                state.focus,
+            );
+            drop(state);
+            self.open_modal(modal)
+        } else {
+            drop(state);
+            self.window.hwnd().DestroyWindow()?;
+            Ok(())
+        }
+    }
+    pub(super) fn open_modal(&self, modal: Modal) -> w::AnyResult<()> {
+        let mut state = self.state.borrow_mut();
+        state.focus = if modal.input.is_some() {
+            Action::Field
+        } else {
+            Action::Dismiss
+        };
+        state.pressed = None;
+        state.hover = None;
+        state.modal = Some(modal);
+        self.changed.set(true);
+        self.redraw()
+    }
+    pub(super) fn modal_action(&self, action: Action) -> w::AnyResult<()> {
+        let mut state = self.state.borrow_mut();
+        if !state.enabled(action) {
+            return Ok(());
+        }
+        state.hover = None;
+        self.changed.set(true);
+        if action == Action::Field {
+            state.focus = action;
+            return self.redraw();
+        }
+        if action == Action::Accept
+            && state
+                .modal
+                .as_ref()
+                .and_then(|m| m.input.as_ref())
+                .is_some_and(|i| i.overflow)
+        {
+            state.focus = Action::Field;
+            return self.redraw();
+        }
+        let Some(modal) = state.modal.take() else {
+            return Ok(());
+        };
+        state.focus = modal.previous;
+        if action == Action::Dismiss {
+            if let Some(editor) = state.drawing() {
+                editor.cancel();
+            }
+            return self.redraw();
+        }
+        if let Some(tool) = modal.tool {
+            let value = modal.input.as_ref().map(|i| i.text.as_str());
+            drop(state);
+            self.finish_tool(tool, value)?;
+            let mut state = self.state.borrow_mut();
+            if modal.input.is_some()
+                && let Some(editor) = state.drawing()
+                && !editor.notice.is_empty()
+            {
+                let message = core::mem::take(&mut editor.notice).into();
+                state.modal = Some(Modal { message, ..modal });
+                state.focus = Action::Field;
+            }
+            return Ok(());
+        }
+        drop(state);
+        self.window.hwnd().DestroyWindow()?;
+        Ok(())
+    }
+    pub(super) fn modal_key(&self, key: VK) -> w::AnyResult<()> {
+        let mut state = self.state.borrow_mut();
+        self.changed.set(true);
+        if key == VK::ESCAPE {
+            drop(state);
+            return self.modal_action(Action::Dismiss);
+        }
+        if key == VK::RETURN || (key == VK::SPACE && state.focus != Action::Field) {
+            let action = if state.focus == Action::Dismiss {
+                Action::Dismiss
+            } else {
+                Action::Accept
+            };
+            drop(state);
+            return self.modal_action(action);
+        }
+        if key == VK::TAB {
+            state.tab();
+        } else if state.focus == Action::Field
+            && let Some(input) = state.modal.as_mut().and_then(|m| m.input.as_mut())
+        {
+            input.key(key, self.window.hwnd());
+        }
+        self.redraw()
+    }
+    pub(super) fn point_field(&self, point: (i32, i32)) -> w::AnyResult<bool> {
+        let mut state = self.state.borrow_mut();
+        if state.hit(point.0, point.1) != Some(Action::Field) {
+            return Ok(false);
+        }
+        let [x, _, w, _] = Action::Field.bounds(state.width, state.height);
+        state.focus = Action::Field;
+        if let Some(input) = state.modal.as_mut().and_then(|m| m.input.as_mut())
+            && let Some(surface) = self.surface.borrow().as_ref()
+        {
+            let pos = surface.field_hit(input, (point.0 - x - 8, w - 16))?;
+            input.position(pos, w::GetKeyState(VK::SHIFT).0);
+        }
+        self.changed.set(true);
+        Ok(true)
+    }
+}

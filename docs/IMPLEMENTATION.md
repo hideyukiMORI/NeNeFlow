@@ -9,8 +9,8 @@
 | 業務図 | flow_domain の Process、ElementId、FlowNode、SequenceFlow、Bounds、EdgeLayout | 文書全体の検証済み生成経路。工程・分岐・経路と DI の参照を一括検証する |
 | 編集操作 | flow_edit の [EditSession](adr/0025-authoring-session.md) が新規文書、採番と[編集履歴](adr/0026-diagram-history.md)を管理 | 保存済みの版を追跡する |
 | 入出力 | flow_storage の XML 境界と位置付き診断 | 単一文書の読取、保持可否の判定、XML 書出し、検証後の置換。InputPair も同じ読取を使う |
-| 操作と描画 | flow_view の Intent、Presentation、Direct2D、DirectWrite、UI Automation | 道具、選択、表示変換、ドラッグのプレビュー。図形の描画と当たり判定は同じ変換を使う |
-| 実行 | flow_app の dispatch、ReviewWorker | 編集意図の配送、ファイル処理の起動と結果の返却。保存判断をワーカーに持たせない |
+| 操作と描画 | flow_view の [Drawing と Sheet](adr/0027-editor-canvas.md)、比較の Intent と Presentation。Viewport を描画と当たり判定で共用。Direct2D、DirectWrite、UI Automation で入力モーダルまで実装 | 保存・再開操作とエラー表示 |
+| 実行 | flow_app の drawing::apply と EditSession、比較の dispatch と ReviewWorker | ファイル処理の起動と結果の返却。保存判断をワーカーに持たせない |
 | 改訂と運用 | 保存済みの図を基礎にする | M3 以降、版付きローカル台帳で業務・版・担当・資料を管理。形式・移行・復元は各 ADR で決める |
 
 ## 採用するデザインパターンと適用箇所

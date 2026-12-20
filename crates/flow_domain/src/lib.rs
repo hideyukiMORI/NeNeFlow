@@ -13,6 +13,8 @@ pub use diagram_rejection::DiagramRejection;
 mod duplicate_id;
 pub use duplicate_id::DuplicateId;
 mod edge_layout;
+mod edit;
+pub use edit::Edit;
 mod element_id;
 mod layout_rejection;
 mod waypoint;

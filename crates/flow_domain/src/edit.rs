@@ -1,4 +1,4 @@
-use flow_domain::{ElementId, Expression, NodeKind, Waypoint};
+use crate::{ElementId, Expression, NodeKind, Waypoint};
 
 /// 一回の確定に対応する編集意図。座標はすべて文書単位。
 #[derive(Debug)]

@@ -1,0 +1,87 @@
+use crate::{action::Action, input::Input, tool::Tool};
+use alloc::string::String;
+
+pub(crate) struct Modal {
+    pub(crate) tool: Option<Tool>,
+    pub(crate) title: &'static str,
+    pub(crate) message: String,
+    pub(crate) input: Option<Input>,
+    pub(crate) previous: Action,
+}
+impl Modal {
+    pub(crate) const INPUT: [Action; 3] = [Action::Field, Action::Dismiss, Action::Accept];
+    pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
+    pub(crate) fn edit(tool: Tool, title: &'static str, value: String, previous: Action) -> Self {
+        Self {
+            tool: Some(tool),
+            title,
+            message: String::new(),
+            input: Some(Input::new(value)),
+            previous,
+        }
+    }
+    pub(crate) fn confirm(tool: Option<Tool>, message: String, previous: Action) -> Self {
+        let title = if tool == Some(Tool::Delete) {
+            "工程の削除"
+        } else {
+            "未保存の業務フロー"
+        };
+        Self {
+            tool,
+            title,
+            message,
+            input: None,
+            previous,
+        }
+    }
+    pub(crate) fn feedback(&self) -> &str {
+        if self.input.as_ref().is_some_and(|i| i.overflow) {
+            "入力上限は UTF-8 で 16 KiB です。文字数を減らしてください"
+        } else {
+            &self.message
+        }
+    }
+    pub(crate) fn accept(&self) -> &'static str {
+        if self.input.is_some() {
+            "確定"
+        } else if self.tool == Some(Tool::Delete) {
+            "削除"
+        } else {
+            "破棄"
+        }
+    }
+    pub(crate) fn frame(w: i32, h: i32) -> [i32; 4] {
+        let [x, y, width, height] = Tool::Canvas.bounds(w, h);
+        [
+            (x + (width - 480) / 2).clamp(8, (w - 488).max(8)),
+            y + (height - 156) / 2,
+            480,
+            156,
+        ]
+    }
+}
+
+#[test]
+fn input_is_centered_on_canvas_and_blocks_background_actions() {
+    let mut s = crate::controls::Controls::initial();
+    s.modal = Some(Modal::edit(
+        Tool::Name,
+        "名称",
+        "申請".into(),
+        Action::Draw(Tool::Canvas),
+    ));
+    for w in [680, 959, 960, 1279, 1280, 1920] {
+        s.width = w;
+        s.height = 420;
+        let [l, t, cw, ch] = Tool::Canvas.bounds(w, s.height);
+        let [x, y, width, height] = Modal::frame(w, s.height);
+        assert_eq!((x + width / 2, y + height / 2), (l + cw / 2, t + ch / 2));
+        assert!(!s.enabled(Action::Themes));
+        assert!(s.hit(32, 49).is_none());
+        for a in Modal::INPUT {
+            let [left, top, aw, ah] = a.bounds(w, s.height);
+            assert!(left > x && top > y && left + aw < x + width && top + ah < y + height);
+            assert!(s.hit(left + aw / 2, top + ah / 2) == Some(a));
+        }
+    }
+}

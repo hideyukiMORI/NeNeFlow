@@ -1,6 +1,6 @@
 use crate::{Edit, EditRejection, ids::Ids};
 use alloc::{collections::VecDeque, vec::Vec};
-use flow_domain::{Bounds, ElementId, FlowNode, NodeKind, Process};
+use flow_domain::{ElementId, FlowNode, NodeKind, Process};
 
 const HISTORY_LIMIT: usize = 32;
 
@@ -84,8 +84,13 @@ impl EditSession {
         let diagram = &self.process;
         Ok(match edit {
             Edit::Place { kind, name, x, y } => {
-                let node =
-                    FlowNode::placed(ids.node(kind)?, kind, name, initial_bounds(kind, x, y)?)?;
+                let node = FlowNode::placed(
+                    ids.node(kind)?,
+                    kind,
+                    name,
+                    kind.initial_bounds(x, y)
+                        .map_err(EditRejection::InvalidLayout)?,
+                )?;
                 diagram
                     .with_added_node(node)
                     .map_err(EditRejection::DuplicateId)?
@@ -102,13 +107,4 @@ impl EditSession {
             Edit::Cancel => diagram.clone(),
         })
     }
-}
-
-fn initial_bounds(kind: NodeKind, x: f64, y: f64) -> Result<Bounds, EditRejection> {
-    match kind {
-        NodeKind::Start | NodeKind::End => Bounds::new(x, y, 36.0, 36.0),
-        NodeKind::Exclusive => Bounds::new(x, y, 64.0, 64.0),
-        NodeKind::Task => Bounds::new(x, y, 138.0, 76.0),
-    }
-    .map_err(EditRejection::InvalidLayout)
 }

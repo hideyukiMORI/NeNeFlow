@@ -13,6 +13,17 @@ mod glyph;
 mod presentation;
 pub use diagrams::Diagrams;
 pub use presentation::Presentation;
+mod drawing;
+mod editor;
+mod gesture;
+mod input;
+mod modal;
+mod sheet;
+mod tool;
+mod viewport;
+pub use drawing::Drawing;
+pub use flow_domain::DiagramRejection;
+pub use sheet::Sheet;
 mod desktop;
 mod intent;
 mod labels;
@@ -29,11 +40,15 @@ pub use flow_review::LayoutVisibility;
 pub use intent::Intent;
 use winsafe::{self as w, co, gui, prelude::*};
 
-pub fn run(dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static) -> w::AnyResult<()> {
+pub fn run(
+    sheet: Sheet,
+    draw: impl Fn(Drawing<'_>) -> Result<Sheet, &'static str> + 'static,
+    dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static,
+) -> w::AnyResult<()> {
     let _apartment = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED)?;
     let window = gui::WindowMain::new(gui::WindowMainOpts {
-        title: "NeNe Flow   |   BPMN 変更レビュー",
-        size: gui::dpi(1060, 680),
+        title: "NeNe Flow   |   業務フロー",
+        size: gui::dpi(1180, 720),
         style: co::WS::OVERLAPPEDWINDOW | co::WS::CLIPCHILDREN,
         process_dlg_msgs: false,
         ..Default::default()
@@ -45,7 +60,11 @@ pub fn run(dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static) -
         min.y = min.y.max(height);
         Ok(())
     });
-    let ui = Rc::new(Desktop::new(window.clone(), dispatch));
+    let ui = Rc::new(Desktop::new(
+        window.clone(),
+        dispatch,
+        editor::Editor::new(sheet, alloc::boxed::Box::new(draw)),
+    ));
     ui.bind();
     window.run_main(None)?;
     Ok(())
