@@ -1,3 +1,4 @@
+mod labels;
 use super::{Painter, diagram, rect};
 use crate::{
     action::Action,
@@ -7,6 +8,7 @@ use crate::{
 };
 use alloc::format;
 use flow_domain::{FlowSource, NodeKind};
+use labels::label_origin;
 use mltg::{DrawCommand, Rect, Result};
 
 impl Painter {
@@ -692,52 +694,4 @@ impl Painter {
         );
         target.map(|n| (n.id(), false))
     }
-}
-
-type Area = ((f32, f32), (f32, f32));
-fn label_origin((x, y): (f32, f32), (w, h): (f32, f32), used: &[Area]) -> (f32, f32) {
-    let clear = |left: f32, top: f32| {
-        !used.iter().any(|&((l, t), (r, b))| {
-            left < r + 4. && left + w > l - 4. && top < b + 4. && top + h > t - 4.
-        })
-    };
-    for dy in [0., -8., 8., -16., 16.] {
-        let top = y - h / 2. + dy;
-        for shift in [0., -8., 8., -16., 16., -24., 24.] {
-            let left = x - w / 2. + shift;
-            if clear(left, top) {
-                return (left, top);
-            }
-        }
-    }
-    for step in 0..6 {
-        let distance = 5. + step as f32 * h;
-        for (left, top) in [
-            (x - w / 2., y - h - distance),
-            (x - w / 2., y + distance),
-            (x - w - distance, y - h / 2.),
-            (x + distance, y - h / 2.),
-        ] {
-            if clear(left, top) {
-                return (left, top);
-            }
-        }
-    }
-    (x - w / 2., y - h - 4.)
-}
-
-#[test]
-fn a_route_caption_avoids_the_adjacent_task() {
-    let center = (240., 140.);
-    let size = (116., 24.);
-    assert_eq!(label_origin(center, size, &[]), (182., 128.));
-    let (x, y) = label_origin(center, size, &[((278., 92.), (410., 162.))]);
-    assert!(x + size.0 <= 274.);
-    assert_eq!(y, 128.);
-    let (_, top) = label_origin(
-        center,
-        size,
-        &[((278., 92.), (410., 162.)), ((120., 152.), (200., 216.))],
-    );
-    assert!((top + 12. - 140.).abs() <= 8.);
 }

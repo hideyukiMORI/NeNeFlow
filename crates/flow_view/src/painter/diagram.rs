@@ -1,3 +1,5 @@
+mod task;
+
 use super::{Painter, rect};
 use crate::controls::Controls;
 use crate::{diagrams::Diagrams, glyph::Glyph};
@@ -142,14 +144,10 @@ impl Painter {
                 cmd.fill(&shape, &self.panel);
                 cmd.stroke(&shape, stroke_color, 1.5, None);
                 if h >= 18. && w >= 18. {
-                    let layout = self.factory.create_text_layout(
-                        name,
-                        &self.task,
-                        mltg::TextAlignment::Center,
-                        Some(((w - 12.).max(1.), h).into()),
-                    )?;
+                    let layout = self.task_layout(name, w - 12., h)?;
+                    let left = cx - layout.size().width / 2.;
                     cmd.push_clip(area);
-                    cmd.fill(&layout.position((x + 6., y)), &self.ink);
+                    cmd.fill(&layout.position((left, y)), &self.ink);
                     cmd.pop_clip();
                 }
             }
