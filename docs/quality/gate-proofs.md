@@ -40,3 +40,7 @@ CNF-009 / 010、ADR 0024。キュー外の std 参照と異なる Windows 依存
 NeNeNib の操作密度に合わせた変更後、承認サンプルの旧版・新版を実ウィンドウで開いた。比較、次の変更、テーマの Frost / Azure 適用、前の変更の順に UI Automation で操作し、配置の選択を保って配色が変わることを確認。設定の幅は 700 DIP を境に単体テストで確認。
 
 Windows x64、表示倍率125%、Release 版。UI Automation から「テーマ」を開き、25ベース・5アクセント・3操作を確認。Frost / Iris の適用、既定に戻してキャンセルした後の選択維持、Navy / Azure の再適用を確認。テストでは125通りの一意性と、各テーマの前景5色と背景4色でコントラスト比4.5以上を検査する。全画面のアクセシビリティ適合を保証する検査ではない。
+
+## Issue #68
+
+ADR 0025。flow_edit への std の導入と時刻の参照を CNF-009 で拒否する。flow_edit から flow_review と、flow_domain から flow_edit への依存を CNF-010 で拒否する。python -B -X utf8 eng/conformance.py で反例計27件と実際の依存グラフ、no_std 宣言の検査に成功。

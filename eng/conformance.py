@@ -85,10 +85,12 @@ def resolved(metadata):
 
 
 def check():
+    from proofs import prove
+    approved = json.loads(read("eng/architecture.json"))
+    prove(source, documents, graph, external, ui_dependency, targets, approved)
     docs = "\n".join(read(p) for p in sorted(Path("docs").glob("*.md")) if p.stem != "QUALITY_GATES")
     body, table = read("docs/QUALITY_GATES.md").split("## 3. 強制マトリクス")
     documents(docs+"\n"+body, table)
-    approved = json.loads(read("eng/architecture.json"))
     metadata = json.loads(subprocess.check_output(["cargo","metadata","--format-version","1","--frozen"]))
     registry = json.loads(read("eng/registry.json"))
     graph({package_key(p):p["version"] for p in metadata["packages"] if p["source"]}, registry)
@@ -132,6 +134,4 @@ def check():
 
 
 if __name__ == "__main__":
-    from proofs import prove
-    prove(source, documents, graph, external, ui_dependency, targets)
     check()

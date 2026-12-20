@@ -30,6 +30,9 @@
     "flow_view"
   ],
   "flow_domain": [],
+  "flow_edit": [
+    "flow_domain"
+  ],
   "flow_review": [
     "flow_domain"
   ],

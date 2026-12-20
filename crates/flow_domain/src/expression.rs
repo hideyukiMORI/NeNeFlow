@@ -1,6 +1,6 @@
 use alloc::string::String;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Expression {
     text: String,
     language: Option<String>,

@@ -1,6 +1,6 @@
 use crate::LayoutRejection;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Waypoint {
     x: f64,
     y: f64,

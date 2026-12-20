@@ -1,6 +1,6 @@
 use crate::{LayoutRejection, Waypoint};
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Bounds {
     origin: Waypoint,
     width: f64,

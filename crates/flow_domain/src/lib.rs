@@ -8,6 +8,8 @@ mod comparison_limits;
 mod condition;
 pub use bounds::Bounds;
 pub use comparison_limits::ComparisonLimits;
+mod duplicate_id;
+pub use duplicate_id::DuplicateId;
 mod edge_layout;
 mod element_id;
 mod layout_rejection;

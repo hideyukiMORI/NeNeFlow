@@ -1,13 +1,13 @@
 # 作成・編集・運用の実装方法
 
-[ロードマップ](ROADMAP.md)の実装指針。既存の承認範囲は [PROJECT_LAYOUT](PROJECT_LAYOUT.md) と [ADR 一覧](adr/README.md) が正本。以下の編集用の型・依存は設計案。公開 API、状態の所有者、保存契約を変える前に該当 ADR を受理し、規約と検査を同じ変更で揃える。
+[ロードマップ](ROADMAP.md)の実装指針。既存の承認範囲は [PROJECT_LAYOUT](PROJECT_LAYOUT.md) と [ADR 一覧](adr/README.md) が正本。追加予定の型と依存は設計案。公開 API、状態の所有者、保存契約を変える前に該当 ADR を受理し、規約と検査を同じ変更で揃える。
 
 ## どこに何を置くか
 
 | 責務 | 現在使えるもの | 追加するもの |
 | --- | --- | --- |
 | 業務図 | flow_domain の Process、ElementId、FlowNode、SequenceFlow、Bounds、EdgeLayout | 文書全体の検証済み生成経路。工程・分岐・経路と DI の参照を一括検証する |
-| 編集操作 | 比較用 ReviewSession は比較要求を管理 | [編集セッション案](adr/0025-authoring-session.md)が文書、履歴、保存位置を所有。比較セッションとは寿命を分ける |
+| 編集操作 | flow_edit の [EditSession](adr/0025-authoring-session.md) が新規文書とタスクの採番を管理 | 同じセッションに履歴・保存位置を加える |
 | 入出力 | flow_storage の XML 境界と位置付き診断 | 単一文書の読取、保持可否の判定、XML 書出し、検証後の置換。InputPair も同じ読取を使う |
 | 操作と描画 | flow_view の Intent、Presentation、Direct2D、DirectWrite、UI Automation | 道具、選択、表示変換、ドラッグのプレビュー。図形の描画と当たり判定は同じ変換を使う |
 | 実行 | flow_app の dispatch、ReviewWorker | 編集意図の配送、ファイル処理の起動と結果の返却。保存判断をワーカーに持たせない |

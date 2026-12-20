@@ -55,6 +55,13 @@ name = "flow_domain"
 version = "0.0.0"
 
 [[package]]
+name = "flow_edit"
+version = "0.0.0"
+dependencies = [
+ "flow_domain",
+]
+
+[[package]]
 name = "flow_review"
 version = "0.0.0"
 dependencies = [
