@@ -128,6 +128,45 @@ impl Editor {
         }
         false
     }
+    pub(crate) fn placement_center(&self) -> (f64, f64) {
+        let point = self.view.document(self.cursor);
+        if self.grid && !self.free_move {
+            self.view.grid_point(point)
+        } else {
+            point
+        }
+    }
+
+    fn on_grid(&self, (x, y): (f64, f64), guides: &Alignment, (dx, dy): (f64, f64)) -> (f64, f64) {
+        if !self.grid {
+            return (x, y);
+        }
+        let (gx, gy) = self.view.grid_point((x + dx, y + dy));
+        (
+            if guides.vertical.is_some() {
+                x
+            } else {
+                gx - dx
+            },
+            if guides.horizontal.is_some() {
+                y
+            } else {
+                gy - dy
+            },
+        )
+    }
+
+    fn aligned_bend(&self, raw: (f64, f64), a: &Waypoint, b: &Waypoint) -> ((f64, f64), Alignment) {
+        if self.free_move {
+            return (raw, Alignment::NONE);
+        }
+        let (pos, guides) = Alignment::bend(raw, a, b, self.view.scale());
+        let snapped = self.on_grid(pos, &guides, (0., 0.));
+        if [a, b].iter().any(|p| snapped == (p.x(), p.y())) {
+            return (raw, Alignment::NONE);
+        }
+        (snapped, guides)
+    }
     fn drag_preview(&self, drag: &Gesture) -> Option<DragPreview> {
         if drag.connect || !drag.moved() || self.tool != Tool::Select || self.sheet.read_only() {
             return None;
@@ -139,10 +178,11 @@ impl Editor {
             let delta = (drag.last.0 - drag.start.0, drag.last.1 - drag.start.1);
             let (x, y) = self.moved_origin(b, delta);
             let raw = Bounds::new(x, y, b.width(), b.height()).ok()?;
-            if drag.free {
+            if self.free_move {
                 return Some(DragPreview::Shape(raw, Alignment::NONE));
             }
             let ((x, y), guides) = Alignment::shape(&raw, p.nodes(), node, self.view.scale());
+            let (x, y) = self.on_grid((x, y), &guides, (b.width() / 2., b.height() / 2.));
             let snapped = Bounds::new(x, y, b.width(), b.height()).ok()?;
             return Some(DragPreview::Shape(snapped, guides));
         }
@@ -172,18 +212,13 @@ impl Editor {
         };
         let layout = p.bend_layout(id, &points[1..points.len() - 1]).ok()?;
         let pts = layout.points();
-        let (pos, guides) = if drag.free {
-            (raw, Alignment::NONE)
-        } else {
-            Alignment::bend(raw, &pts[index - 1], &pts[index + 1], self.view.scale())
-        };
+        let (pos, guides) = self.aligned_bend(raw, &pts[index - 1], &pts[index + 1]);
         if pos != raw {
             points[index] = Waypoint::new(pos.0, pos.1).ok()?;
             let snapped = p.bend_layout(id, &points[1..points.len() - 1]).ok()?;
             // 吸着で端点が別の辺へ移った場合、消えた接点をガイドにしない。
             let next = snapped.points();
-            let (confirmed, lines) =
-                Alignment::bend(raw, &next[index - 1], &next[index + 1], self.view.scale());
+            let (confirmed, lines) = self.aligned_bend(raw, &next[index - 1], &next[index + 1]);
             if confirmed != pos {
                 return Some(DragPreview::Route(layout, raw, Alignment::NONE));
             }
@@ -223,7 +258,7 @@ impl Editor {
     }
     pub(super) fn click(&mut self, value: Option<&str>) {
         if let Tool::Place(kind) = self.tool {
-            let (x, y) = self.view.document(self.cursor);
+            let (x, y) = self.placement_center();
             let Ok(b) = kind.initial_bounds(0., 0.) else {
                 return;
             };
@@ -295,6 +330,7 @@ fn read_only_canvas_allows_selection_but_never_dispatches_drag_or_nudge()
             Tool::LaneUp,
             Tool::LaneDown,
             Tool::Align,
+            Tool::Grid,
             Tool::Straighten,
         ] {
             assert!(!e.available(tool));

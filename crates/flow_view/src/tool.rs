@@ -18,6 +18,7 @@ pub(crate) enum Tool {
     ZoomIn,
     ZoomOut,
     Fit,
+    Grid,
     Select,
     Place(NodeKind),
     Connect,
@@ -35,7 +36,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 31] = [
+    pub(crate) const ACTIONS: [Action; 32] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -48,6 +49,7 @@ impl Tool {
         Action::Draw(Self::ZoomOut),
         Action::Draw(Self::ZoomIn),
         Action::Draw(Self::Fit),
+        Action::Draw(Self::Grid),
         Action::Draw(Self::Select),
         Action::Draw(Self::Place(NodeKind::Start)),
         Action::Draw(Self::Place(NodeKind::Task)),
@@ -119,6 +121,7 @@ impl Tool {
             Self::Review => [w - 174, 4, 82, 24],
             Self::ZoomOut => [w - 202, 40, 30, 24],
             Self::ZoomIn => [w - 108, 40, 30, 24],
+            Self::Grid => [w - 306, h - 25, 134, 22],
             Self::Fit => [w - 74, 40, 62, 24],
             Self::Select => row(0),
             Self::Place(NodeKind::Start) => row(1),
@@ -161,6 +164,7 @@ impl Tool {
             Self::ZoomIn => "＋",
             Self::ZoomOut => "−",
             Self::Fit => "全体",
+            Self::Grid => "グリッド吸着",
             Self::Select => "選択・移動",
             Self::Place(kind) => kind_label(kind),
             Self::Connect => "接続",
@@ -224,6 +228,17 @@ fn condition_and_route_controls_share_the_available_height() {
                     == Some(Action::Draw(tool))
             );
             top = y + height;
+        }
+    }
+}
+
+#[test]
+fn grid_toggle_stays_in_the_status_bar() {
+    for (w, h) in [(680, 420), (950, 540), (960, 540), (1280, 720)] {
+        let [x, y, width, height] = Tool::Grid.bounds(w, h);
+        assert!(x >= w - 312 && y >= h - 28 && x + width <= w - 170 && y + height <= h);
+        for point in [(x, y), (x + width - 1, y + height - 1)] {
+            assert!(Action::find(&Tool::ACTIONS, w, h, point) == Some(Action::Draw(Tool::Grid)));
         }
     }
 }

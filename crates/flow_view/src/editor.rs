@@ -24,6 +24,8 @@ pub(crate) struct Editor {
     pub(crate) library: crate::library::Library,
     pub(crate) active: bool,
     pub(crate) view: Viewport,
+    pub(crate) grid: bool,
+    pub(crate) free_move: bool,
     pub(crate) tool: Tool,
     pub(crate) selected: Option<ElementId>,
     pub(crate) source: Option<ElementId>,
@@ -41,6 +43,8 @@ impl Editor {
             dispatch,
             active: true,
             view: Viewport::initial(),
+            grid: false,
+            free_move: false,
             tool: Tool::Select,
             selected: None,
             source: None,
@@ -122,6 +126,9 @@ impl Editor {
                     | Tool::Select
             )
         {
+            return false;
+        }
+        if self.sheet.read_only() && tool == Tool::Grid {
             return false;
         }
         if self.sheet.read_only() && tool == Tool::Condition {
@@ -208,7 +215,12 @@ impl Editor {
                 .is_some_and(|l| l.points().len() > 2),
             Tool::ZoomIn => self.view.zoom < 300,
             Tool::ZoomOut => self.view.zoom > 10,
-            Tool::Canvas | Tool::Fit | Tool::Place(_) | Tool::Select | Tool::Connect => true,
+            Tool::Grid
+            | Tool::Canvas
+            | Tool::Fit
+            | Tool::Place(_)
+            | Tool::Select
+            | Tool::Connect => true,
         }
     }
     pub(crate) fn label(&self, tool: Tool) -> String {
@@ -224,6 +236,7 @@ impl Editor {
             Tool::Name if self.sheet.read_only() => format!("名称　{}", self.name()),
             Tool::Condition if self.sheet.read_only() => format!("条件式　{}", self.condition()),
             Tool::DefaultFlow if self.is_default() => "既定経路を解除".into(),
+            Tool::Grid => self.grid_label().into(),
             Tool::ZoomIn => "拡大".into(),
             Tool::ZoomOut => "縮小".into(),
             Tool::Canvas => format!("作図キャンバス　{}　{}%", self.tool.label(), self.view.zoom),
@@ -250,6 +263,13 @@ impl Editor {
             | Tool::Align
             | Tool::Straighten
             | Tool::Connect => tool.label().into(),
+        }
+    }
+    pub(crate) fn grid_label(&self) -> &'static str {
+        if self.grid {
+            "グリッド吸着 ON   G"
+        } else {
+            "グリッド吸着 OFF   G"
         }
     }
     pub(crate) fn description(&self) -> String {
@@ -303,7 +323,7 @@ impl Editor {
         if let Some(d) = &self.drag
             && d.preview.is_some()
         {
-            return if d.free {
+            return if self.free_move {
                 "自由に移動中　Shift を離すと吸着"
             } else {
                 "Shift で吸着を解除　Esc で中止"
@@ -321,8 +341,21 @@ impl Editor {
             return "始点から終点へドラッグ、または順にクリック　Esc で中止";
         }
         if matches!(self.tool, Tool::Place(_)) {
+            return self.placement_hint();
+        }
+        self.selection_hint()
+    }
+    fn placement_hint(&self) -> &'static str {
+        if !self.grid {
             return "クリックで配置　矢印で位置を調整して Enter　Esc で中止";
         }
+        if self.free_move {
+            "自由に配置　Shift を離すと吸着"
+        } else {
+            "中心をグリッドに配置　Shift で吸着を解除　Esc で中止"
+        }
+    }
+    fn selection_hint(&self) -> &'static str {
         if self.sheet.read_only() {
             return "読取専用　背景ドラッグで移動　ホイールで拡大縮小";
         }
@@ -395,6 +428,7 @@ impl Editor {
             Tool::ZoomIn | Tool::ZoomOut => self
                 .view
                 .zoom_at(if tool == Tool::ZoomIn { 10 } else { -10 }, self.cursor),
+            Tool::Grid => self.grid = !self.grid,
             Tool::Fit => self.view.fit(&self.sheet.process, size),
             Tool::Next | Tool::Previous => self.cycle(tool, size),
             Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Delete => {
@@ -410,6 +444,11 @@ impl Editor {
             }
             Tool::LaneUp | Tool::LaneDown | Tool::Align | Tool::Straighten => self.layout(tool),
             Tool::Canvas => self.click(value),
+        }
+        if self.drag.is_some()
+            && matches!(tool, Tool::Grid | Tool::ZoomIn | Tool::ZoomOut | Tool::Fit)
+        {
+            self.motion(self.cursor);
         }
     }
     fn layout(&mut self, tool: Tool) {

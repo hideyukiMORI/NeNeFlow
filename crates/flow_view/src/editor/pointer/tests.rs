@@ -99,7 +99,7 @@ fn shift_and_cancel_do_not_leave_a_snap() -> TestResult {
         0.
     );
     e.press((213, 126));
-    e.drag.as_mut().ok_or("drag")?.free = true;
+    e.free_move = true;
     assert!(!e.release((303, 302)));
     assert_eq!(
         e.node()
@@ -133,7 +133,7 @@ fn inserted_bend_and_caption_share_the_committed_ports() -> TestResult {
     let points = e.route_preview(&ab).ok_or("moved bend")?.points();
     assert_eq!(points.len(), 3);
     assert_eq!(points[1].x(), 369.);
-    e.drag.as_mut().ok_or("drag")?.free = true;
+    e.free_move = true;
     assert!(!e.release((509, 154)));
     assert_eq!(
         e.sheet.process.flows()[0]
@@ -172,5 +172,70 @@ fn a_different_size_can_align_by_center_or_by_edge() -> TestResult {
         assert!(g.vertical.is_some() && g.horizontal.is_some());
         e.cancel();
     }
+    Ok(())
+}
+
+#[test]
+fn grid_keeps_the_other_axis_aligned_and_does_not_edit_on_toggle() -> TestResult {
+    let mut e = editor()?;
+    let original = e.sheet.process.clone();
+    assert!(!e.grid);
+    let size = (960, 540);
+    e.activate(super::Tool::Grid, size, None);
+    assert!(e.grid && !e.sheet.dirty);
+    e.press((213, 126));
+    e.motion((303, 302));
+    let Some(DragPreview::Shape(b, g)) = e.drag.as_ref().and_then(|d| d.preview.as_ref()) else {
+        return Err("preview");
+    };
+    // 中心 x=159 は格子の168へ。y は格子の216より他工程の中心218を優先。
+    assert_eq!((b.origin().x(), b.origin().y()), (99., 180.));
+    assert!(g.vertical.is_none() && g.horizontal.is_some());
+    e.activate(super::Tool::Grid, size, None);
+    let Some(DragPreview::Shape(b, _)) = e.drag.as_ref().and_then(|d| d.preview.as_ref()) else {
+        return Err("free x");
+    };
+    assert_eq!(b.origin().x(), 90.);
+    e.cancel();
+    assert!(!e.release((303, 302)));
+    assert_eq!(e.sheet.process, original);
+    e.activate(super::Tool::Grid, size, None);
+    e.press((213, 126));
+    e.free_move = true;
+    assert!(!e.release((303, 302)));
+    let b = e.node().and_then(|n| n.bounds()).ok_or("bounds")?;
+    assert_eq!((b.origin().x(), b.origin().y()), (90., 176.));
+    Ok(())
+}
+#[test]
+fn grid_bends_preserve_ports_and_do_not_collapse_segments() -> TestResult {
+    let mut e = editor()?;
+    let ab = id("ab")?;
+    e.grid = true;
+    e.press((363, 216));
+    e.motion((481, 130));
+    let layout = e.route_preview(&ab).ok_or("preview")?.clone();
+    let bend = &layout.points()[1];
+    assert_eq!((bend.x(), bend.y()), (336., 38.));
+    assert!(!e.release((481, 130)));
+    assert_eq!(e.sheet.process.flows()[0].layout(), Some(&layout));
+    let p = flow_domain::Waypoint::new(48., 72.).map_err(|_| "point")?;
+    assert_eq!(e.aligned_bend((56., 79.), &p, bend).0, (56., 79.));
+    Ok(())
+}
+#[test]
+fn new_placement_uses_the_same_center_as_the_crosshair() -> TestResult {
+    let mut e = editor()?;
+    e.grid = true;
+    e.activate(super::Tool::Place(NodeKind::Task), (960, 540), None);
+    e.motion((442, 261));
+    assert_eq!(e.placement_center(), (288., 168.));
+    e.free_move = true;
+    assert_eq!(e.placement_center(), (298., 173.));
+    e.free_move = false;
+    e.view.zoom_at(80, e.cursor);
+    assert_eq!(e.placement_center(), (288., 168.));
+    e.cancel();
+    assert!(!e.sheet.dirty);
     Ok(())
 }
