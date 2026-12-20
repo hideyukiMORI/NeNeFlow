@@ -1,15 +1,23 @@
-use super::{Painter, rect};
+use super::{Action, Painter, rect};
 use crate::controls::Controls;
 use mltg::{DrawCommand, Font, Result, TextAlignment};
 
 impl Painter {
     pub(super) fn welcome(&mut self, cmd: &DrawCommand, state: &Controls) -> Result<()> {
-        let x = state.width / 2;
-        let y = (state.height + 150) / 2 - 42;
+        let usable = if state.preview.is_some() {
+            Action::drawer_left(state.width)
+        } else {
+            state.width
+        };
+        let x = usable / 2;
+        let y = (state.height + Controls::TOOL_BOTTOM - Controls::STATUS_HEIGHT) / 2 - 32;
+        if usable < 412 {
+            return self.text(cmd, (x - 73, y), ("BPMN 変更レビュー", |p| &p.muted));
+        }
         self.files(cmd, x, y)?;
         let font =
             self.factory
-                .create_text_format(Font::System("Meiryo"), 23_f32, None, Some("ja-JP"))?;
+                .create_text_format(Font::System("Meiryo"), 18_f32, None, Some("ja-JP"))?;
         let title = self.factory.create_text_layout(
             "新旧の BPMN をここにドロップ",
             &font,
@@ -17,12 +25,12 @@ impl Painter {
             None,
         )?;
         cmd.fill(
-            &title.position((x as f32 - title.size().width / 2., (y + 58) as f32)),
+            &title.position((x as f32 - title.size().width / 2., (y + 42) as f32)),
             &self.ink,
         );
         self.text(
             cmd,
-            (x - 205, y + 108),
+            (x - 153, y + 80),
             (
                 "上の欄をクリックしても選べます。  .bpmn  /  .xml",
                 |p| &p.muted,
@@ -30,7 +38,7 @@ impl Painter {
         )?;
         self.text(
             cmd,
-            (x - 236, y + 137),
+            (x - 190, y + 102),
             (
                 "2 件は受け取った順に旧版・新版へ仮指定。⇄ で入替できます。",
                 |p| &p.muted,
@@ -38,21 +46,21 @@ impl Painter {
         )?;
         self.text(
             cmd,
-            (24, state.height - 29),
+            (12, state.height - 24),
             ("読取専用　　条件式は実行しません。", |p| {
                 &p.muted
             }),
         )?;
         self.text(
             cmd,
-            (state.width - 244, state.height - 29),
+            (state.width - 180, state.height - 24),
             ("Tab　移動　　 Enter　選択", |p| &p.muted),
         )
     }
     fn files(&mut self, cmd: &DrawCommand, x: i32, y: i32) -> Result<()> {
-        self.document(cmd, (x - 150, y - 55), &self.accent);
-        self.document(cmd, (x + 66, y - 55), &self.mint);
-        for step in -6..=6 {
+        self.document(cmd, (x - 130, y - 55), &self.accent);
+        self.document(cmd, (x + 46, y - 55), &self.mint);
+        for step in -4..=4 {
             cmd.fill(&rect([x + step * 10, y - 10, 4, 2]), &self.muted);
         }
         let diamond = rect([x - 27, y - 36, 54, 54]);
@@ -77,7 +85,7 @@ impl Painter {
         Ok(())
     }
     fn document(&self, cmd: &DrawCommand, (x, y): (i32, i32), ink: &mltg::Brush) {
-        let area = mltg::rounded_rect(rect([x, y, 84, 92]), (9_f32, 9_f32));
+        let area = mltg::rounded_rect(rect([x, y, 84, 92]), (2_f32, 2_f32));
         cmd.fill(&area, &self.panel);
         cmd.stroke(&area, ink, 2., None);
         for (a, b, w, h) in [

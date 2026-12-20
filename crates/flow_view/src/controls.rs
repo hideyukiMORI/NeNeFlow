@@ -1,3 +1,4 @@
+use crate::theme::Theme;
 use crate::{Intent, LayoutVisibility, action::Action};
 use alloc::{
     string::{String, ToString},
@@ -6,6 +7,8 @@ use alloc::{
 use winsafe::co;
 
 pub(super) struct Controls {
+    pub(super) theme: Theme,
+    pub(super) preview: Option<Theme>,
     pub(super) diagrams: Option<alloc::sync::Arc<crate::Diagrams>>,
     pub(super) welcome: bool,
     pub(super) selection: crate::selection::Selection,
@@ -26,6 +29,8 @@ pub(super) struct Controls {
 impl Controls {
     pub(super) fn initial() -> Self {
         Self {
+            theme:Theme::NAVY,
+            preview:None,
             diagrams: None,
             welcome:true,
             selection:crate::selection::Selection::none(),
@@ -69,14 +74,28 @@ impl Controls {
         }
     }
 
+    pub(super) const TOOL_BOTTOM: i32 = 106;
+    pub(super) const LINE_HEIGHT: i32 = 22;
+    pub(super) const STATUS_HEIGHT: i32 = 28;
+
+    pub(super) fn report_bounds(&self) -> [i32; 4] {
+        let top = Self::TOOL_BOTTOM + self.diagram_height() + 6;
+        [
+            170,
+            top,
+            (self.width - 218).max(1),
+            (self.height - top - Self::STATUS_HEIGHT - 4).max(1),
+        ]
+    }
+
     pub(super) fn diagram_height(&self) -> i32 {
         match &self.diagrams {
             None => 0,
             Some(data) if !data.has_content() => 0,
             Some(data) if data.limited => 64,
-            Some(_) => ((self.height - 228) / 2)
+            Some(_) => ((self.height - Self::TOOL_BOTTOM - Self::STATUS_HEIGHT) / 2)
                 .clamp(80, 380)
-                .min((self.height - 396).max(0)),
+                .min((self.height - Self::TOOL_BOTTOM - 184).max(0)),
         }
     }
 
@@ -98,22 +117,37 @@ impl Controls {
     }
 
     pub(super) fn actions(&self) -> &'static [Action] {
+        if self.preview.is_some() {
+            &Action::PICKER
+        } else {
+            self.review_actions()
+        }
+    }
+
+    pub(super) fn review_actions(&self) -> &'static [Action] {
         if self.welcome {
-            &Action::ALL[..7]
+            &Action::ALL[..8]
         } else if self.selection.count() == 0 {
-            &Action::ALL[..9]
+            &Action::ALL[..10]
         } else {
             &Action::ALL
         }
     }
 
     pub(super) fn enabled(&self, action: Action) -> bool {
+        if !self.actions().contains(&action) {
+            return false;
+        }
+        self.available(action)
+    }
+
+    pub(super) fn available(&self, action: Action) -> bool {
         if action == Action::Previous {
             self.selection.number() > 1
         } else if action == Action::Next {
             self.selection.number() < self.selection.count()
         } else {
-            self.actions().contains(&action)
+            true
         }
     }
 
@@ -139,20 +173,27 @@ impl Controls {
         self.pressed == Some(action) && self.hover == Some(action)
     }
 
+    pub(super) fn hit(&self, x: i32, y: i32) -> Option<Action> {
+        Action::find(self.actions(), self.width, self.height, (x, y))
+    }
+
     pub(super) fn press(&mut self, x: i32, y: i32) -> bool {
-        self.hover = Action::hit(self.width, self.height, x, y).filter(|a| self.enabled(*a));
+        self.hover = self.hit(x, y).filter(|a| self.enabled(*a));
         self.pressed = self.hover;
         self.pressed.is_some()
     }
 
     pub(super) fn release(&mut self, x: i32, y: i32) -> Option<Action> {
-        self.hover = Action::hit(self.width, self.height, x, y);
+        self.hover = self.hit(x, y);
         self.pressed
             .take()
             .filter(|a| Some(*a) == self.hover && self.enabled(*a))
     }
 
     pub(super) fn key(&mut self, key: co::VK) -> Option<Action> {
+        if self.preview.is_some() {
+            return self.picker_key(key);
+        }
         if key == co::VK::F8 && self.selection.count() > 0 {
             return Some(if winsafe::GetKeyState(co::VK::SHIFT).0 {
                 Action::Previous
@@ -204,6 +245,31 @@ impl Controls {
         }
         self.focus = action;
         match action {
+            Action::Themes => {
+                self.preview = Some(self.theme);
+                self.focus = self.theme.selected_base();
+                return None;
+            }
+            Action::Base(i) => {
+                self.preview = Some(self.preview?.with_base(i));
+                return None;
+            }
+            Action::Accent(i) => {
+                self.preview = Some(self.preview?.with_accent(i));
+                return None;
+            }
+            Action::Reset => {
+                self.preview = Some(Theme::NAVY);
+                return None;
+            }
+            Action::Apply | Action::Back => {
+                let preview = self.preview.take()?;
+                if action == Action::Apply {
+                    self.theme = preview;
+                }
+                self.focus = Action::Themes;
+                return None;
+            }
             Action::Old => self.old = path?,
             Action::New => self.new = path?,
             Action::Swap => core::mem::swap(&mut self.old, &mut self.new),
@@ -220,25 +286,11 @@ impl Controls {
                 return Some(Intent::Redisplay(self.visibility()));
             }
             Action::Previous | Action::Next => {
-                let delta = if action == Action::Previous { -1 } else { 1 };
-                self.top = self.selection.jump(delta);
-                if !self.enabled(action) {
-                    self.focus = if delta < 0 {
-                        Action::Next
-                    } else {
-                        Action::Previous
-                    };
-                }
-                self.left = 0;
-                self.scroll(0);
+                self.jump(action);
                 return None;
             }
-            Action::Up => {
-                self.scroll(-5);
-                return None;
-            }
-            Action::Down => {
-                self.scroll(5);
+            Action::Up | Action::Down => {
+                self.scroll(if action == Action::Up { -5 } else { 5 });
                 return None;
             }
         }
@@ -247,7 +299,62 @@ impl Controls {
         Some(Intent::Clear)
     }
 
+    fn jump(&mut self, action: Action) {
+        let delta = if action == Action::Previous { -1 } else { 1 };
+        self.top = self.selection.jump(delta);
+        if !self.enabled(action) {
+            self.focus = if delta < 0 {
+                Action::Next
+            } else {
+                Action::Previous
+            };
+        }
+        self.left = 0;
+        self.scroll(0);
+    }
+
+    fn picker_key(&mut self, key: co::VK) -> Option<Action> {
+        if key == co::VK::ESCAPE {
+            return Some(Action::Back);
+        }
+        if key == co::VK::RETURN || key == co::VK::SPACE {
+            return Some(self.focus);
+        }
+        if key == co::VK::TAB {
+            self.tab();
+            return None;
+        }
+        let i = Action::PICKER.iter().position(|a| *a == self.focus)?;
+        let last = Action::PICKER.len() - 1;
+        let next = if key == co::VK::LEFT {
+            i.saturating_sub(1)
+        } else if key == co::VK::RIGHT {
+            (i + 1).min(last)
+        } else if key == co::VK::UP {
+            if i >= 30 {
+                25 + 2 * (i - 30)
+            } else {
+                i.saturating_sub(5)
+            }
+        } else if key == co::VK::DOWN {
+            if i < 25 {
+                i + 5
+            } else if i < 30 {
+                30 + (i - 25) / 2
+            } else {
+                i
+            }
+        } else {
+            return None;
+        };
+        self.focus = Action::PICKER[next];
+        None
+    }
+
     pub(super) fn dropped(&mut self, paths: Vec<String>, side: Option<Action>) -> Option<Intent> {
+        if self.preview.is_some() {
+            return None;
+        }
         match paths.as_slice() {
             [old, new] => {
                 self.old = old.clone();
@@ -289,6 +396,85 @@ impl Controls {
         }
         None
     }
+}
+
+#[test]
+fn theme_preview_preserves_review_and_escape_only_cancels_preview() {
+    let mut s = Controls::initial();
+    s.show("review");
+    s.confirmed = true;
+    s.hidden = true;
+    s.selection = crate::selection::Selection::from_sections(&alloc::vec![
+        "one".into(),
+        "".into(),
+        "two".into(),
+        "".into()
+    ]);
+    s.activate(Action::Next, None);
+    choose_theme_by_key(&mut s);
+    assert!(!s.enabled(Action::Previous));
+    assert!(
+        s.dropped(alloc::vec!["x".into(), "y".into()], None)
+            .is_none()
+    );
+    assert!(s.key(co::VK::ESCAPE) == Some(Action::Back));
+    s.activate(Action::Back, None);
+    check_review(&s);
+}
+
+#[cfg(test)]
+fn choose_theme_by_key(s: &mut Controls) {
+    assert!(s.activate(Action::Themes, None).is_none());
+    assert!(s.focus == Action::Base(0));
+    assert!(s.key(co::VK::F8).is_none());
+    s.key(co::VK::DOWN);
+    assert!(s.focus == Action::Base(5));
+    let select = s.key(co::VK::RETURN);
+    assert!(select == Some(Action::Base(5)));
+    s.activate(s.focus, None);
+    assert_eq!(s.preview, Some(Theme::NAVY.with_base(5)));
+}
+
+#[cfg(test)]
+fn check_review(s: &Controls) {
+    assert!(s.focus == Action::Themes && s.enabled(Action::Previous));
+    assert!(s.confirmed && s.hidden && s.old.is_empty());
+    assert_eq!(s.lines, ["review"]);
+    assert_eq!(s.selection.number(), 2);
+    assert_eq!(s.theme, Theme::NAVY);
+    assert_eq!(s.preview, None);
+}
+
+#[test]
+fn theme_pointer_and_apply_cover_all_presets() {
+    fn click(s: &mut Controls, a: Action) {
+        let [x, y, w, h] = a.bounds(s.width, s.height);
+        assert!(x >= 0 && y >= 0 && x + w <= s.width && y + h <= s.height);
+        assert!(s.press(x, y));
+        assert!(s.release(x + w - 1, y + h - 1) == Some(a));
+        assert!(s.activate(a, None).is_none());
+    }
+    let mut s = Controls::initial();
+    s.width = 680;
+    s.height = 530;
+    for base in 0..25 {
+        for accent in 0..5 {
+            for a in [
+                Action::Themes,
+                Action::Base(base),
+                Action::Accent(accent),
+                Action::Apply,
+            ] {
+                click(&mut s, a);
+            }
+            assert_eq!(s.theme, Theme::NAVY.with_base(base).with_accent(accent));
+            assert!(s.welcome && s.preview.is_none());
+        }
+    }
+    s.activate(Action::Themes, None);
+    s.activate(Action::Reset, None);
+    s.activate(Action::Apply, None);
+    assert_eq!(s.theme, Theme::NAVY);
 }
 
 #[test]
@@ -344,15 +530,15 @@ fn pointer_release_requires_matching_visible_press() {
     let mut state = Controls::initial();
     state.width = 1060;
     state.height = 680;
-    assert!(state.release(30, 140).is_none());
+    assert!(state.release(30, 82).is_none());
     assert!(!state.press(320, 10));
-    assert!(state.press(30, 140));
-    assert!(state.release(310, 140).is_none());
-    assert!(state.press(30, 140));
+    assert!(state.press(30, 82));
+    assert!(state.release(210, 82).is_none());
+    assert!(state.press(30, 82));
     assert!(state.release(-1, 140).is_none());
-    assert!(state.press(30, 140));
-    assert!(state.release(40, 145) == Some(Action::Origin));
-    assert!(state.release(40, 145).is_none());
+    assert!(state.press(30, 82));
+    assert!(state.release(40, 88) == Some(Action::Origin));
+    assert!(state.release(40, 88).is_none());
 }
 
 #[test]

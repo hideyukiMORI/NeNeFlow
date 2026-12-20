@@ -151,7 +151,8 @@ impl Desktop {
             let scale = gui::dpi_x(100);
             let y = e.coords.y * 100 / scale;
             let bar = crate::scroll_bar::ScrollBar::for_state(&ui.state.borrow());
-            if let Some(offset) = bar.grab(e.coords.x * 100 / scale, y) {
+            let in_picker = ui.state.borrow().preview.is_some();
+            if !in_picker && let Some(offset) = bar.grab(e.coords.x * 100 / scale, y) {
                 ui.drag.set(Some(offset));
                 ui.state.borrow_mut().top = bar.position(y, offset);
             } else if !ui.state.borrow_mut().press(e.coords.x * 100 / scale, y) {
@@ -173,6 +174,9 @@ impl Desktop {
         let events = self.window.on();
         let ui = self.clone();
         events.wm_mouse_wheel(move |e| {
+            if ui.state.borrow().preview.is_some() {
+                return Ok(());
+            }
             ui.state
                 .borrow_mut()
                 .scroll(-3 * isize::from(e.wheel_distance.signum()));
@@ -181,7 +185,7 @@ impl Desktop {
         let ui = self.clone();
         events.wm_key_down(move |e| {
             let action = ui.state.borrow_mut().key(e.vkey_code);
-            if e.vkey_code == winsafe::co::VK::TAB {
+            if e.vkey_code == winsafe::co::VK::TAB || ui.state.borrow().preview.is_some() {
                 ui.changed.set(true);
             }
             ui.act(action)
@@ -196,12 +200,7 @@ impl Desktop {
                 drop(state);
                 return ui.redraw();
             }
-            let hover = Action::hit(
-                state.width,
-                state.height,
-                e.coords.x * 100 / scale,
-                e.coords.y * 100 / scale,
-            );
+            let hover = state.hit(e.coords.x * 100 / scale, e.coords.y * 100 / scale);
             if hover != state.hover {
                 state.hover = hover;
                 drop(state);
