@@ -92,6 +92,7 @@ impl Tool {
         Action::Themes,
         Action::Draw(Self::SaveAs),
     ];
+    pub(crate) const CONDITION_HEADER: i32 = 23;
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         let (left, side) = if w < 960 {
             (124, 200)
@@ -102,6 +103,7 @@ impl Tool {
         };
         let row = |i| [4, 96 + 24 * i, left - 8, 24];
         let right = w - side + 12;
+        let extra = (h - 420).clamp(0, 36);
         match self {
             Self::Open => [324, 4, 50, 26],
             Self::Save => [376, 4, 50, 26],
@@ -130,10 +132,15 @@ impl Tool {
             Self::LaneUp => [8, 343, left / 2 - 10, 24],
             Self::LaneDown => [left / 2 + 2, 343, left / 2 - 10, 24],
             Self::Align => [8, 367, left - 16, 24],
-            Self::Straighten => [right, 363, side - 24, 26],
+            Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::Name => [right, 125, side - 24, 26],
-            Self::Condition => [right, 289, side - 24, 26],
-            Self::DefaultFlow => [right, 326, side - 24, 26],
+            Self::Condition => [
+                right,
+                289 - Self::CONDITION_HEADER,
+                side - 24,
+                26 + extra + Self::CONDITION_HEADER,
+            ],
+            Self::DefaultFlow => [right, 326 + extra, side - 24, 26],
             Self::Canvas => [left, 68, w - left - side, h - 96],
         }
     }
@@ -196,6 +203,27 @@ fn lane_controls_stay_above_the_status_bar() {
                 Action::find(&Tool::ACTIONS, w, 420, (x + width / 2, y + height / 2))
                     == Some(Action::Draw(tool))
             );
+        }
+    }
+}
+
+#[test]
+fn condition_and_route_controls_share_the_available_height() {
+    for (w, h) in [(680, 420), (800, 448), (960, 474), (1280, 720)] {
+        let mut top = 266;
+        let [x, _, width, _] = Tool::Condition.bounds(w, h);
+        assert!(
+            Action::find(&Tool::ACTIONS, w, h, (x + width - 20, 276))
+                == Some(Action::Draw(Tool::Condition))
+        );
+        for tool in [Tool::Condition, Tool::DefaultFlow, Tool::Straighten] {
+            let [x, y, width, height] = tool.bounds(w, h);
+            assert!(y >= top && y + height <= h - 28);
+            assert!(
+                Action::find(&Tool::ACTIONS, w, h, (x + width / 2, y + height - 1))
+                    == Some(Action::Draw(tool))
+            );
+            top = y + height;
         }
     }
 }

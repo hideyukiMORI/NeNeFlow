@@ -1,3 +1,4 @@
+mod caption;
 mod labels;
 use super::{Painter, diagram, rect};
 use crate::{
@@ -227,6 +228,12 @@ impl Painter {
         };
         let a = Action::Draw(tool);
         let [x, y, w, h] = tool.bounds(s.width, s.height);
+        let inset = if tool == Tool::Condition {
+            Tool::CONDITION_HEADER
+        } else {
+            0
+        };
+        let (y, h) = (y + inset, h - inset);
         let area = rect([x, y, w, h]);
         let chosen = tool == e.tool;
         let enabled = e.available(tool);
@@ -270,13 +277,18 @@ impl Painter {
             self.symbol(cmd, tool, (x + 15, y + 12));
             return self.text(cmd, (x + 30, y + 3), (&e.label(tool), |p| &p.ink));
         }
-        if tool == Tool::Name || tool == Tool::Condition {
-            let content = if tool == Tool::Name {
-                e.name()
-            } else {
-                e.condition()
-            };
-            let hint = if tool == Tool::Name { "F2" } else { "編集" };
+        if tool == Tool::Condition {
+            let value = e.condition();
+            let text = self.fitted_caption(
+                if value.is_empty() { "未設定" } else { value },
+                ((w - 14) as f32, (h - 6) as f32),
+                mltg::TextAlignment::Leading,
+            )?;
+            cmd.fill(&text.position(((x + 7) as f32, (y + 3) as f32)), &self.ink);
+            return Ok(());
+        }
+        if tool == Tool::Name {
+            let content = e.name();
             cmd.push_clip(rect([x + 6, y, w - 44, h]));
             self.text(
                 cmd,
@@ -294,7 +306,7 @@ impl Painter {
             if e.sheet.read_only() {
                 return Ok(());
             }
-            return self.caption(cmd, (x + w - 32, y + 4), hint);
+            return self.caption(cmd, (x + w - 32, y + 4), "F2");
         }
         let label = if tool == Tool::DefaultFlow && e.is_default() {
             "既定経路を解除"
@@ -382,6 +394,9 @@ impl Painter {
                 }
                 if e.visible(Tool::Condition) {
                     self.caption(cmd, (x, 268), "条件式")?;
+                    if !e.sheet.read_only() {
+                        self.caption(cmd, (x + width - 32, 268), "編集")?;
+                    }
                 }
             }
             self.placement(cmd, e, x)?;
@@ -555,6 +570,34 @@ impl Painter {
         e: &Editor,
         view: &crate::viewport::Viewport,
     ) -> Result<()> {
+        self.visit_labels(e, view, |id, ((l, t), end), text| {
+            let area = Rect::from_points((l, t), end);
+            let selected = e.connection_source().is_none() && e.selected.as_ref() == Some(id);
+            cmd.fill(&area, if selected { &self.focus } else { &self.paper });
+            if selected {
+                cmd.stroke(&area, &self.control, 1.5, None);
+            }
+            cmd.fill(
+                &text.position((l + 6., t + 2.)),
+                if selected { &self.ink } else { &self.mint },
+            );
+        })
+    }
+    pub(crate) fn label_hit(&self, e: &Editor) -> Result<Option<flow_domain::ElementId>> {
+        let mut hit = None;
+        self.visit_labels(e, &e.view, |id, bounds, _| {
+            if labels::contains(bounds, e.cursor) {
+                hit = Some(id.clone());
+            }
+        })?;
+        Ok(hit)
+    }
+    fn visit_labels(
+        &self,
+        e: &Editor,
+        view: &crate::viewport::Viewport,
+        mut visit: impl FnMut(&flow_domain::ElementId, labels::Area, mltg::TextLayout),
+    ) -> Result<()> {
         let mut used: alloc::vec::Vec<_> = e
             .sheet
             .process
@@ -563,23 +606,36 @@ impl Painter {
             .filter_map(|n| n.bounds())
             .map(|bounds| view.area(bounds))
             .collect();
+        let nodes = used.len();
         for flow in e.sheet.process.flows() {
             let Some((label, x, y)) = crate::projection::caption(flow) else {
                 continue;
             };
-            let text = self.factory.create_text_layout(
-                label,
-                &self.font,
-                mltg::TextAlignment::Leading,
-                None,
-            )?;
-            let width = text.size().width + 12.;
-            let height = text.size().height + 4.;
-            let (cx, cy) = view.screen(x, y);
-            let (l, t) = label_origin((cx, cy), (width, height), &used);
-            used.push(((l, t), (l + width, t + height)));
-            cmd.fill(&Rect::new((l, t), (width, height)), &self.paper);
-            cmd.fill(&text.position((l + 6., t + 2.)), &self.mint);
+            let center = view.screen(x, y);
+            let place = |text: &mltg::TextLayout| {
+                let (w, h) = (text.size().width + 12., text.size().height + 4.);
+                let (l, t) = label_origin(center, (w, h), &used);
+                ((l, t), (l + w, t + h))
+            };
+            let mut text = self.fitted_caption(label, (112., 38.), mltg::TextAlignment::Center)?;
+            let mut bounds = place(&text);
+            if !labels::inline(center, bounds, &used[..nodes])
+                && matches!(flow.condition(), flow_domain::Condition::Expression(_))
+            {
+                let marker = match flow.origin() {
+                    FlowSource::Exclusive {
+                        outgoing: Some(order),
+                        ..
+                    } => format!("分岐 {order}…"),
+                    FlowSource::Node(_) | FlowSource::Exclusive { outgoing: None, .. } => {
+                        "条件…".into()
+                    }
+                };
+                text = self.fitted_caption(&marker, (112., 38.), mltg::TextAlignment::Center)?;
+                bounds = place(&text);
+            }
+            used.push(bounds);
+            visit(flow.id(), bounds, text);
         }
         Ok(())
     }

@@ -1,4 +1,4 @@
-type Area = ((f32, f32), (f32, f32));
+pub(super) type Area = ((f32, f32), (f32, f32));
 const GAP: f32 = 4.;
 
 // 各行で、工程・先に配置したラベルと重なる左端の範囲をまとめる。
@@ -92,4 +92,39 @@ fn a_route_caption_avoids_the_adjacent_task() {
         &[((278., 92.), (410., 162.)), ((120., 152.), (200., 216.))],
     );
     assert!((top + 12. - 140.).abs() <= 8.);
+}
+
+pub(super) fn inline((x, y): (f32, f32), ((l, t), (r, b)): Area, nodes: &[Area]) -> bool {
+    if x < l || x > r || y < t || y > b {
+        return false;
+    }
+    // 複数行の両側には線と矢印をたどる余地を残す。
+    b - t < 30.
+        || !nodes
+            .iter()
+            .any(|&((a, c), (d, e))| t < e && b > c && l < d + 14. && r > a - 14.)
+}
+
+#[test]
+fn a_crowded_caption_must_not_jump_onto_the_next_branch() {
+    let nodes = [((0., 80.), (60., 140.)), ((220., 40.), (340., 112.))];
+    let area = ((80., 60.), (200., 100.));
+    assert!(inline((140., 80.), area, &nodes));
+    assert!(!inline((140., 130.), area, &nodes));
+    assert!(!inline((140., 80.), ((92., 60.), (212., 100.)), &nodes));
+    assert!(inline((140., 80.), ((110., 70.), (170., 90.)), &nodes));
+}
+
+pub(super) fn contains(((l, t), (r, b)): Area, (x, y): (i32, i32)) -> bool {
+    (l..r).contains(&(x as f32)) && (t..b).contains(&(y as f32))
+}
+
+#[test]
+fn label_picking_uses_the_entire_drawn_rect_without_its_outer_edge() {
+    let rect = ((120.5, 89.5), (230., 128.));
+    assert!(contains(rect, (121, 90)));
+    assert!(contains(rect, (229, 127)));
+    assert!(!contains(rect, (120, 90)));
+    assert!(!contains(rect, (230, 127)));
+    assert!(!contains(rect, (229, 128)));
 }
