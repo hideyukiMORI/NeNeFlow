@@ -6,6 +6,39 @@ use std::io::Write;
 use std::path::Path;
 
 #[test]
+fn external_bpmn_is_only_saved_to_a_fresh_name() -> Result<(), Failure> {
+    use crate::DocumentAccess;
+    let source = Path::new("fixtures/approval-old.bpmn");
+    let input = DocumentFile::open(source)?;
+    assert_eq!(input.access(), DocumentAccess::Import);
+    let changed = input
+        .process()
+        .renamed(input.process().nodes()[0].id(), Some("申請を確認"))
+        .map_err(|_| Failure::Verify)?;
+    assert!(matches!(
+        input.replace(&changed),
+        Err(Failure::OriginalProtected)
+    ));
+    assert!(matches!(
+        DocumentFile::create(source, &changed),
+        Err(Failure::Conflict)
+    ));
+    let dir = Path::new("../../target/flow-external-73");
+    create_dir(dir).map_err(|_| Failure::Write)?;
+    let dest = dir.join("承認.bpmn");
+    let result = DocumentFile::create(&dest, &changed).and_then(|_| DocumentFile::open(&dest));
+    if dest.exists() {
+        remove_file(&dest).map_err(|_| Failure::Write)?;
+    }
+    remove_dir(dir).map_err(|_| Failure::Write)?;
+    let reopened = result?;
+    assert_eq!(reopened.process(), &changed);
+    assert_eq!(reopened.access(), DocumentAccess::Native);
+    assert_eq!(super::snapshot(source)?.1, input.bytes);
+    Ok(())
+}
+
+#[test]
 fn verified_replacement_protects_original_and_external_changes() -> Result<(), Failure> {
     let dir = Path::new("../../target/flow-file-roundtrip-72");
     create_dir(dir).map_err(|_| Failure::Write)?;

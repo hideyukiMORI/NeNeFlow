@@ -40,8 +40,8 @@ struct XmlBoundary {
     references: ReferenceIndex,
 }
 
-pub(crate) fn parse(cancelled: &dyn Fn() -> bool, bytes: &[u8]) -> Result<Process, XmlFailure> {
-    let mut reader = ParserConfig::new()
+pub(crate) fn reader(bytes: &[u8]) -> xml::reader::EventReader<&[u8]> {
+    ParserConfig::new()
         .allow_multiple_root_elements(false)
         .max_entity_expansion_length(0)
         .max_entity_expansion_depth(0)
@@ -51,7 +51,11 @@ pub(crate) fn parse(cancelled: &dyn Fn() -> bool, bytes: &[u8]) -> Result<Proces
         .max_attribute_length(VALUE)
         .coalesce_characters(false)
         .ignore_comments(false)
-        .create_reader(bytes);
+        .create_reader(bytes)
+}
+
+pub(crate) fn parse(cancelled: &dyn Fn() -> bool, bytes: &[u8]) -> Result<Process, XmlFailure> {
+    let mut reader = reader(bytes);
     let mut state = XmlBoundary {
         depth: 0,
         elements: 0,

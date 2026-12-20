@@ -3,6 +3,7 @@ use flow_view::DiagramRejection;
 
 pub(super) fn reason(error: EditRejection) -> &'static str {
     match error {
+        EditRejection::ReadOnly => "読取専用の図は編集できません",
         EditRejection::EmptyName => "タスクの名称を入力してください",
         EditRejection::IdExhausted
         | EditRejection::InvalidId(_)

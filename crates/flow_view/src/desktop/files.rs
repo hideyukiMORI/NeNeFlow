@@ -33,10 +33,10 @@ impl Desktop {
             let Some(e) = state.editor.as_ref() else {
                 return Ok(());
             };
-            if e.sheet.status != FileStatus::Idle {
+            if e.sheet.status != FileStatus::Idle || !e.available(tool) {
                 return Ok(());
             }
-            e.sheet.file.is_none() || tool == Tool::SaveAs
+            e.sheet.file.is_none() || e.sheet.external_notice.is_some() || tool == Tool::SaveAs
         };
         let choice = if tool == Tool::Open {
             select(&self.window)
@@ -94,7 +94,7 @@ impl Desktop {
                     e.selected = None;
                     e.view.fit(&e.sheet.process, size);
                     e.cursor = (218, 240);
-                    e.notice = "開きました";
+                    e.notice = e.sheet.external_notice.unwrap_or("開きました");
                 } else if e.sheet.dirty {
                     e.notice = "保存中の編集が残っています。もう一度保存してください";
                 } else {

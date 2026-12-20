@@ -8,6 +8,93 @@ use flow_domain::{
 use std::fs::File;
 use std::io::Read;
 
+#[test]
+fn unsupported_external_details_only_allow_inspection() -> Result<(), Failure> {
+    use crate::{DocumentAccess, ImportLimit as L};
+    let text = xml(&purchase()?)?;
+    for (from, to, reason) in [
+        ("<bpmn:task ", "<bpmn:task custom=\"yes\" ", L::Attribute),
+        ("<bpmn:task ", "<!--重要--><bpmn:task ", L::Annotation),
+        (
+            "<bpmn:task ",
+            "<bpmn:extensionElements><x xmlns=\"urn:vendor\"/></bpmn:extensionElements><bpmn:task ",
+            L::Extension,
+        ),
+        (
+            "<bpmn:task ",
+            "<bpmn:userTask id=\"other\"/><bpmn:task ",
+            L::Structure,
+        ),
+        ("<dc:Bounds ", "<dc:Bounds rotation=\"30\" ", L::Attribute),
+        (
+            "</bpmndi:BPMNShape>",
+            "<bpmndi:BPMNLabel/></bpmndi:BPMNShape>",
+            L::Diagram,
+        ),
+        ("FlowDI_Plane", "FlowDI_Diagram", L::Diagram),
+        (
+            "bpmnElement=\"購買申請\"",
+            "bpmnElement=\"other\"",
+            L::Diagram,
+        ),
+        (
+            "isExecutable=\"false\"",
+            "isExecutable=\"true\"",
+            L::Attribute,
+        ),
+        ("urn:neneflow:bpmn:1", "urn:neneflow:bpmn:2", L::Version),
+        ("bpmn:tFormalExpression", "bpmn:tExpression", L::Attribute),
+    ] {
+        let changed = text.replacen(from, to, 1);
+        assert_ne!(changed, text);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert_eq!(access, DocumentAccess::ReadOnly(reason), "{from}");
+        assert!(p.is_review_only());
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn external_inspection_accepts_prefix_and_numeric_spelling_but_not_broken_inputs()
+-> Result<(), Failure> {
+    use crate::DocumentAccess;
+    let p = purchase()?;
+    let xml = xml(&p)?
+        .replace("xmlns:bpmn=", "xmlns:m=")
+        .replace("bpmn:", "m:")
+        .replace("urn:neneflow:m:1", "urn:external")
+        .replace("x=\"-1.25\"", "x=\"-1.250\"");
+    assert_eq!(super::inspect(xml.as_bytes())?, (p, DocumentAccess::Import));
+    for (name, replacement, reason) in [
+        ("id=\"承認\"", "id=\"申請\"", XmlRejection::DuplicateId),
+        (
+            "targetRef=\"承認\"",
+            "targetRef=\"other\"",
+            XmlRejection::InvalidTarget,
+        ),
+    ] {
+        let altered = xml.replacen(name, replacement, 1);
+        assert!(
+            matches!(super::inspect(altered.as_bytes()),Err(Failure::Xml(e)) if e.reason()==&reason)
+        );
+    }
+    let multi = xml.replace("</m:process>", "</m:process><m:process id=\"extra\"/>");
+    assert!(
+        matches!(super::inspect(multi.as_bytes()),Err(Failure::Xml(e)) if *e.reason()==XmlRejection::ProcessCount)
+    );
+    let head = xml
+        .split("<bpmndi:BPMNDiagram")
+        .next()
+        .ok_or(Failure::InvalidText)?;
+    let no_diagram = alloc::format!("{head}</m:definitions>");
+    assert_eq!(
+        super::inspect(no_diagram.as_bytes()),
+        Err(Failure::MissingDiagram)
+    );
+    Ok(())
+}
+
 fn key(text: &str) -> Result<ElementId, Failure> {
     ElementId::parse(text).map_err(|_| Failure::InvalidId)
 }

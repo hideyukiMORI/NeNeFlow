@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+ xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+ xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+ xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="urn:example:approval">
+  <process id="purchase">
+    <task id="request" name="申請する"/>
+    <task id="approve" name="部長承認" reviewer="営業部"/>
+    <sequenceFlow id="route" sourceRef="request" targetRef="approve"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="purchase">
+      <bpmndi:BPMNShape id="a" bpmnElement="request"><dc:Bounds x="10" y="20" width="140" height="76"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="b" bpmnElement="approve"><dc:Bounds x="250" y="20" width="140" height="76"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="c" bpmnElement="route">
+        <di:waypoint x="150" y="58"/>
+        <di:waypoint x="250" y="58"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>
