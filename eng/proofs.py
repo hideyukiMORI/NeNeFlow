@@ -1,7 +1,7 @@
 """Run mutations in memory against the same check functions as production."""
 
 
-def prove(source, documents, graph, external, ui_dependency, targets):
+def prove(source, documents, graph, external, ui_dependency, targets, approved):
     package = {"name": "xml", "source": "registry+https://github.com/rust-lang/crates.io-index", "version": "1.0.0"}
     external(package, "=1.0.0")
     storage = "crates/flow_storage/src/lib.rs"
@@ -13,7 +13,15 @@ def prove(source, documents, graph, external, ui_dependency, targets):
     graph({"a":[]},{"a":[]})
     app = "crates/flow_app/src/review_worker.rs"
     source("use std::thread::{Builder, JoinHandle};", app)
+    edit = "crates/flow_edit/src/lib.rs"
+    source("#![no_std]\nuse flow_domain::Process;", edit)
+    editing = {name: approved[name] for name in ("flow_domain", "flow_edit")}
+    graph({"flow_edit": ["flow_domain"], "flow_domain": []}, editing)
     cases = [
+        ("CNF-009",source,("extern crate std;",edit)),
+        ("CNF-009",source,("use std::time::Instant;",edit)),
+        ("CNF-010",graph,(dict(editing, flow_edit=["flow_domain", "flow_review"]), editing)),
+        ("CNF-010",graph,(dict(editing, flow_domain=["flow_edit"]), editing)),
         ("CNF-009",source,("use std::thread::spawn;","crates/flow_view/src/desktop.rs")),
         ("CNF-010",graph,({"mltg":["windows@0.62.2"]},{"mltg":["windows@0.51.1"]})),
         ("CNF-010",graph,({"windows":"0.58.0"},{"windows":"0.51.1"})),

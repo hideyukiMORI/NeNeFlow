@@ -1,7 +1,7 @@
 use crate::{LayoutRejection, Waypoint};
 use alloc::vec::Vec;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EdgeLayout(Vec<Waypoint>);
 
 impl EdgeLayout {

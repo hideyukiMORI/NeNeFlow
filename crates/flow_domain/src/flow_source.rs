@@ -1,7 +1,7 @@
 use crate::{BranchRole, ElementId};
 use core::num::NonZeroUsize;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FlowSource {
     Node(ElementId),
     Exclusive {

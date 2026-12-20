@@ -1,6 +1,6 @@
 use crate::{Condition, ElementId, Expression, FlowSource};
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SequenceFlow {
     id: ElementId,
     source: FlowSource,

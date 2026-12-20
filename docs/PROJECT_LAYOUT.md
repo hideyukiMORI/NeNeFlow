@@ -10,7 +10,7 @@
 
 ## 1. 承認されたモジュール
 
-実体は flow_domain、flow_review、flow_storage（ADR 0003 / 0004 / 0016、flow_domain・flow_review を参照し外部依存は xml のみ）。flow_app はワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は設計案。導入前に ADR と依存表を更新する。
+実体は flow_domain、flow_edit（ADR 0025）、flow_review、flow_storage（ADR 0003 / 0004 / 0016、flow_domain・flow_review を参照し外部依存は xml のみ）。flow_app はワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は設計案。導入前に ADR と依存表を更新する。
 
 
 
@@ -27,6 +27,9 @@ flow_win32
 flow_storage
     永続化に触れる唯一のモジュール
 
+flow_edit
+    編集中の文書と操作の確定
+
 flow_review
     ポートの宣言、表示値の生成、結果型
 
@@ -42,7 +45,7 @@ flow_domain
 flow_domain
     -> 標準ライブラリのみ
 
-flow_review
+flow_edit / flow_review
     -> flow_domain
 
 flow_win32 / flow_storage
@@ -52,7 +55,7 @@ flow_view
     -> flow_domain（図形）、flow_review（表示順）、winsafe（窓と入力）、mltg（Direct2D と DirectWrite）、accesskit と accesskit_windows（支援技術）
 
 flow_app
-    -> すべて（明示的な合成のためだけに）
+    -> flow_review, flow_storage, flow_view（flow_edit との合成は #70 で追加）
 ```
 
 ここに無い依存はすべて禁止である。とくに:
@@ -72,6 +75,10 @@ flow_app
 
 意味の正本を持つ。値型・閉じた選択肢・不変の設定値・拒否理由と結果型。
 UI 状態・直列化注釈・永続化・現在時刻を持たない。**production 依存の追加そのものをビルドが拒否する**（ARC-003）。
+
+### `flow_edit`
+
+新規文書の作成と編集操作を扱う。flow_domain の Process を保持し、操作成功時にだけ次の版を返す。ファイル、描画、比較要求には依存しない。
 
 ### `flow_review`
 

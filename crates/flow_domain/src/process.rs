@@ -1,12 +1,12 @@
-use crate::{ElementId, SequenceFlow};
+use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
 use alloc::{string::String, vec::Vec};
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
     id: Option<ElementId>,
     expression_language: Option<String>,
     flows: Vec<SequenceFlow>,
-    nodes: Vec<crate::FlowNode>,
+    nodes: Vec<FlowNode>,
     model: usize,
     extensions: usize,
     diagram: usize,
@@ -36,11 +36,26 @@ impl Process {
         self
     }
 
-    pub fn with_nodes(mut self, nodes: Vec<crate::FlowNode>) -> Self {
+    pub fn with_nodes(mut self, nodes: Vec<FlowNode>) -> Self {
         self.nodes = nodes;
         self
     }
-    pub fn nodes(&self) -> &[crate::FlowNode] {
+
+    /// 既存の図を保ったまま、文書内で未使用の ID を持つノードを追加する。
+    pub fn with_added_node(&self, node: FlowNode) -> Result<Self, DuplicateId> {
+        let id = node.id();
+        if self.id() == Some(id)
+            || self.nodes.iter().any(|existing| existing.id() == id)
+            || self.flows.iter().any(|flow| flow.id() == id)
+        {
+            return Err(DuplicateId);
+        }
+        let mut next = self.clone();
+        next.nodes.push(node);
+        Ok(next)
+    }
+
+    pub fn nodes(&self) -> &[FlowNode] {
         &self.nodes
     }
 
@@ -60,5 +75,40 @@ impl Process {
     }
     pub fn flows(&self) -> &[SequenceFlow] {
         &self.flows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{FlowSource, InvalidId, NodeKind};
+    use alloc::vec;
+
+    #[test]
+    fn new_node_id_must_be_unique_across_the_process() -> Result<(), InvalidId> {
+        let start = ElementId::parse("Start_1")?;
+        let end = ElementId::parse("End_1")?;
+        let flow = SequenceFlow::new(
+            ElementId::parse("Flow_1")?,
+            FlowSource::Node(start.clone()),
+            end.clone(),
+            None,
+        );
+        let original = Process::new(Some(ElementId::parse("Process_1")?), None, vec![flow])
+            .with_nodes(vec![
+                FlowNode::new(start, NodeKind::Start, None),
+                FlowNode::new(end, NodeKind::End, None),
+            ]);
+        let before = original.clone();
+        for id in ["Process_1", "Start_1", "End_1", "Flow_1"] {
+            let node = FlowNode::new(
+                ElementId::parse(id)?,
+                NodeKind::Task,
+                Some("申請する".into()),
+            );
+            assert_eq!(original.with_added_node(node), Err(DuplicateId));
+        }
+        assert_eq!(original, before);
+        Ok(())
     }
 }

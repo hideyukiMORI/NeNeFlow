@@ -1,7 +1,7 @@
 use crate::{ElementId, NodeKind};
 use alloc::string::String;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowNode {
     id: ElementId,
     kind: NodeKind,
