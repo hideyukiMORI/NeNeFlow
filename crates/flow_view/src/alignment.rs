@@ -1,3 +1,5 @@
+mod axis;
+use axis::Axis;
 use flow_domain::{Bounds, FlowNode, Waypoint};
 
 const RANGE: f64 = 6.;
@@ -21,44 +23,39 @@ impl Alignment {
         horizontal: None,
     };
 
-    pub(crate) fn shape(
+    pub(crate) fn shape<'a>(
+        &self,
         bounds: &Bounds,
-        nodes: &[FlowNode],
-        moving: &FlowNode,
+        nodes: impl Iterator<Item = &'a FlowNode>,
         scale: f64,
     ) -> (Point, Self) {
         let origin = (bounds.origin().x(), bounds.origin().y());
-        let mut dx = None;
-        let mut dy = None;
-        for ratios in [&[0.5][..], &[0., 1.][..]] {
-            for n in nodes {
-                if n.id() == moving.id() {
-                    continue;
-                }
-                let Some(other) = n.bounds() else {
-                    continue;
-                };
-                let cx = other.origin().x() + other.width() / 2.;
-                let cy = other.origin().y() + other.height() / 2.;
-                for &ratio in ratios {
-                    let x = other.origin().x() + ratio * other.width();
-                    let y = other.origin().y() + ratio * other.height();
-                    nearest(
-                        &mut dx,
-                        x - (origin.0 + ratio * bounds.width()),
-                        (x, cy),
-                        RANGE / scale,
-                    );
-                    nearest(
-                        &mut dy,
-                        y - (origin.1 + ratio * bounds.height()),
-                        (cx, y),
-                        RANGE / scale,
-                    );
-                }
+        let center = (
+            origin.0 + bounds.width() / 2.,
+            origin.1 + bounds.height() / 2.,
+        );
+        let mut dx = Axis::new(self.vertical.map(|p| p.0), scale);
+        let mut dy = Axis::new(self.horizontal.map(|p| p.1), scale);
+        for other in nodes.filter_map(FlowNode::bounds) {
+            let cx = other.origin().x() + other.width() / 2.;
+            let cy = other.origin().y() + other.height() / 2.;
+            for ratio in [0.5, 0., 1.] {
+                let x = other.origin().x() + ratio * other.width();
+                let y = other.origin().y() + ratio * other.height();
+                let edge = ratio != 0.5;
+                dx.consider(
+                    x - (origin.0 + ratio * bounds.width()),
+                    (x, cy),
+                    (x, cy - center.1, edge),
+                );
+                dy.consider(
+                    y - (origin.1 + ratio * bounds.height()),
+                    (cx, y),
+                    (y, cx - center.0, edge),
+                );
             }
         }
-        Self::resolve(origin, dx, dy)
+        Self::resolve(origin, dx.selected(), dy.selected())
     }
 
     pub(crate) fn bend(at: Point, a: &Waypoint, b: &Waypoint, scale: f64) -> (Point, Self) {

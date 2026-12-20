@@ -181,7 +181,13 @@ impl Editor {
             if self.free_move {
                 return Some(DragPreview::Shape(raw, Alignment::NONE));
             }
-            let ((x, y), guides) = Alignment::shape(&raw, p.nodes(), node, self.view.scale());
+            let previous = if let Some(DragPreview::Shape(_, guides)) = &drag.preview {
+                guides
+            } else {
+                &Alignment::NONE
+            };
+            let others = p.nodes().iter().filter(|n| n.id() != node.id());
+            let ((x, y), guides) = previous.shape(&raw, others, self.view.scale());
             let (x, y) = self.on_grid((x, y), &guides, (b.width() / 2., b.height() / 2.));
             let snapped = Bounds::new(x, y, b.width(), b.height()).ok()?;
             return Some(DragPreview::Shape(snapped, guides));

@@ -297,3 +297,50 @@ fn restored_grid_controls_placement_and_survives_reset() -> TestResult {
     assert!(!e.sheet.dirty);
     Ok(())
 }
+
+#[test]
+fn nearby_rows_prefer_short_guides_and_do_not_flicker() -> TestResult {
+    let mut e = editor()?;
+    let task = |name: &str, x, y| -> TestResult<_> {
+        let area = NodeKind::Task.initial_bounds(x, y).map_err(|_| "bounds")?;
+        Ok(FlowNode::new(id(name)?, NodeKind::Task, None).with_bounds(area))
+    };
+    e.sheet.process = e.sheet.process.clone().with_nodes(alloc::vec![
+        task("a", 0., 0.)?,
+        task("far", 900., 180.)?,
+        task("b", 300., 180.)?,
+        task("c", 450., 185.)?
+    ]);
+    let guide = |e: &mut Editor, y| -> TestResult<_> {
+        e.motion((313, 126 + y));
+        let Some(DragPreview::Shape(_, g)) = e.drag.as_ref().and_then(|d| d.preview.as_ref())
+        else {
+            return Err("preview");
+        };
+        Ok(g.horizontal)
+    };
+    e.press((213, 126));
+    let first = (369., 218.);
+    let second = (519., 223.);
+    for (y, expected) in [(180, first), (183, first), (184, second), (182, second)] {
+        assert_eq!(guide(&mut e, y)?, Some(expected));
+    }
+    e.free_move = true;
+    assert_eq!(guide(&mut e, 182)?, None);
+    e.free_move = false;
+    assert_eq!(guide(&mut e, 182)?, Some((369., 218.)));
+    assert_eq!(guide(&mut e, 173)?, None);
+    e.cancel();
+    e.press((213, 126));
+    assert_eq!(guide(&mut e, 183)?, Some((519., 223.)));
+    assert!(!e.release((313, 182 + 126)));
+    assert_eq!(
+        e.node()
+            .and_then(|n| n.bounds())
+            .ok_or("node")?
+            .origin()
+            .y(),
+        185.
+    );
+    Ok(())
+}
