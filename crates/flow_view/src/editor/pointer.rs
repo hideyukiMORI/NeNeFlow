@@ -11,7 +11,7 @@ fn near(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> bool {
 }
 
 impl Editor {
-    pub(crate) fn hit(&self, at: (i32, i32)) -> Option<ElementId> {
+    pub(super) fn node_at(&self, at: (i32, i32)) -> Option<&flow_domain::FlowNode> {
         let p = (at.0 as f32, at.1 as f32);
         for n in self.sheet.process.nodes().iter().rev() {
             let Some(bounds) = n.bounds() else {
@@ -26,9 +26,16 @@ impl Editor {
                 NodeKind::Task => u.max(v) <= 1.,
             };
             if inside {
-                return Some(n.id().clone());
+                return Some(n);
             }
         }
+        None
+    }
+    pub(crate) fn hit(&self, at: (i32, i32)) -> Option<ElementId> {
+        if let Some(node) = self.node_at(at) {
+            return Some(node.id().clone());
+        }
+        let p = (at.0 as f32, at.1 as f32);
         self.sheet
             .process
             .flows()
@@ -59,17 +66,22 @@ impl Editor {
             })
     }
     pub(crate) fn press(&mut self, point: (i32, i32)) {
-        self.drag = Some(Gesture {
-            start: point,
-            last: point,
-            target: self.hit(point),
-        });
+        let handle = self.handle_at(point);
+        let connect = handle.is_some()
+            || (self.tool == Tool::Connect && self.source.is_none() && !self.sheet.read_only());
+        let target = if connect {
+            handle.or_else(|| self.node_at(point).map(|n| n.id().clone()))
+        } else {
+            self.hit(point)
+        };
+        self.notice = "";
+        self.drag = Some(Gesture::new(point, target, connect));
         self.cursor = point;
     }
     pub(crate) fn motion(&mut self, point: (i32, i32)) {
         self.cursor = point;
         if let Some(drag) = self.drag.as_mut() {
-            drag.last = point;
+            drag.update(point);
         }
     }
     pub(crate) fn release(&mut self, point: (i32, i32)) -> bool {
@@ -77,6 +89,13 @@ impl Editor {
         let Some(drag) = self.drag.take() else {
             return false;
         };
+        if drag.connect {
+            if !drag.moved() {
+                return self.tool == Tool::Connect;
+            }
+            self.drop_connection(drag);
+            return false;
+        }
         if !drag.moved() || self.tool != Tool::Select {
             return true;
         }
@@ -174,12 +193,7 @@ impl Editor {
         };
         let to = node.id().clone();
         if let Some(from) = self.source.clone() {
-            if self.apply(Drawing::Edit(Edit::Connect {
-                from: &from,
-                to: &to,
-            })) {
-                self.selected = self.sheet.process.flows().last().map(|f| f.id().clone());
-            }
+            self.connect_nodes(&from, &to);
         } else if node.kind().can_start_flow() {
             self.source = Some(to);
         } else {
@@ -207,6 +221,7 @@ fn read_only_canvas_allows_selection_but_never_dispatches_drag_or_nudge()
         e.press((164, 108));
         assert!(!e.release((212, 110)));
         assert_eq!(e.selected, Some(id));
+        assert!(e.connection_handles().is_none());
         e.nudge((5, 0));
         assert!(e.notice.is_empty());
         for tool in [

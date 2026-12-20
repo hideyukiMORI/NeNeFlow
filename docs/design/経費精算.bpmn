@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:neneflow:bpmn:1">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="Start_1"/>
+    <bpmn:task id="Task_1" name="経費を申請する"/>
+    <bpmn:exclusiveGateway id="Gateway_1" default="Flow_4">
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="Task_2" name="所属長が承認する"/>
+    <bpmn:task id="Task_3" name="経理が内容を確認する"/>
+    <bpmn:endEvent id="End_1"/>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="Task_1"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_1" targetRef="Gateway_1"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Gateway_1" targetRef="Task_2">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">金額 &gt;= 100000</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Gateway_1" targetRef="Task_3"/>
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_2" targetRef="End_1"/>
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_3" targetRef="End_1"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="FlowDI_Diagram">
+    <bpmndi:BPMNPlane id="FlowDI_Plane" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="FlowDI_S_Start_1" bpmnElement="Start_1">
+        <dc:Bounds x="47" y="183" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_1" bpmnElement="Task_1">
+        <dc:Bounds x="153" y="163" width="138" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Gateway_1" bpmnElement="Gateway_1">
+        <dc:Bounds x="345" y="169" width="64" height="64"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_2" bpmnElement="Task_2">
+        <dc:Bounds x="470" y="74" width="138" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_3" bpmnElement="Task_3">
+        <dc:Bounds x="470" y="256" width="138" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_1" bpmnElement="End_1">
+        <dc:Bounds x="706" y="183" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_1" bpmnElement="Flow_1">
+        <di:waypoint x="83" y="201"/>
+        <di:waypoint x="153" y="201"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_2" bpmnElement="Flow_2">
+        <di:waypoint x="291" y="201"/>
+        <di:waypoint x="345" y="201"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_3" bpmnElement="Flow_3">
+        <di:waypoint x="409" y="201"/>
+        <di:waypoint x="470" y="112"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_4" bpmnElement="Flow_4">
+        <di:waypoint x="409" y="201"/>
+        <di:waypoint x="539" y="256"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_5" bpmnElement="Flow_5">
+        <di:waypoint x="608" y="112"/>
+        <di:waypoint x="706" y="201"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_6" bpmnElement="Flow_6">
+        <di:waypoint x="608" y="294"/>
+        <di:waypoint x="706" y="201"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

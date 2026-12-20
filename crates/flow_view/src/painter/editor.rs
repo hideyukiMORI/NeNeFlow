@@ -522,7 +522,8 @@ impl Painter {
             let preview = e.drag.as_ref().and_then(|d| e.dragged_route(f.id(), d));
             let points = preview.as_deref().unwrap_or(layout.points());
             let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
-            let selected = preview.is_some() || e.selected.as_ref() == Some(f.id());
+            let selected = preview.is_some()
+                || (e.connection_source().is_none() && e.selected.as_ref() == Some(f.id()));
             let brush = if selected { &self.control } else { &self.muted };
             for pair in points.windows(2) {
                 cmd.stroke(
@@ -587,33 +588,30 @@ impl Painter {
         e: &Editor,
         view: &crate::viewport::Viewport,
     ) -> Result<()> {
+        let candidate = self.connection_line(cmd, e, view);
         for n in e.sheet.process.nodes() {
             let Some(bounds) = n.bounds() else {
                 continue;
             };
             let area = view.area(bounds);
-            let ((x, y), (r, b)) = area;
+            let ((x, _), (_, b)) = area;
             let name = n.name().unwrap_or("");
-            let selected = e.selected.as_ref() == Some(n.id()) || e.source.as_ref() == Some(n.id());
-            self.node(
-                cmd,
-                area,
-                (
-                    n.kind(),
-                    name,
-                    if selected { &self.control } else { &self.muted },
-                ),
-            )?;
+            let selected = e.connection_source().or(e.selected.as_ref()) == Some(n.id());
+            let stroke = if let Some((id, valid)) = candidate
+                && id == n.id()
+            {
+                if valid { &self.mint } else { &self.accent }
+            } else if selected {
+                &self.control
+            } else {
+                &self.muted
+            };
+            self.node(cmd, area, (n.kind(), name, stroke))?;
             if n.kind() != NodeKind::Task && !name.is_empty() {
                 self.text(cmd, (x as i32, b as i32 + 4), (name, |p| &p.ink))?;
             }
-            if selected && !e.sheet.read_only() {
-                for (a, d) in [
-                    (x, (y + b) / 2.),
-                    (r, (y + b) / 2.),
-                    ((x + r) / 2., y),
-                    ((x + r) / 2., b),
-                ] {
+            if selected && let Some(ports) = e.connection_handles() {
+                for (a, d) in ports {
                     cmd.fill(&Rect::new((a - 3., d - 3.), (6_f32, 6_f32)), &self.control);
                 }
             }
@@ -624,6 +622,7 @@ impl Painter {
         let (x, y) = e.cursor;
         if let Some(d) = &e.drag
             && e.tool == Tool::Select
+            && !d.connect
             && !e.sheet.read_only()
             && d.moved()
             && let Some(b) = e
@@ -644,27 +643,54 @@ impl Painter {
                 None,
             );
         }
-        if e.tool != Tool::Select {
+        if e.tool != Tool::Select && e.connection_target().is_none() {
             cmd.fill(&rect([x - 7, y, 15, 1]), &self.control);
             cmd.fill(&rect([x, y - 7, 1, 15]), &self.control);
         }
-        if let Some(id) = &e.source
-            && let Some(b) = e
-                .sheet
-                .process
-                .nodes()
-                .iter()
-                .find(|n| n.id() == id)
-                .and_then(|n| n.bounds())
+    }
+    fn connection_line<'a>(
+        &self,
+        cmd: &DrawCommand,
+        e: &'a Editor,
+        view: &crate::viewport::Viewport,
+    ) -> Option<(&'a flow_domain::ElementId, bool)> {
+        let from = e.connection_source()?;
+        let p = &e.sheet.process;
+        let target = e.connection_target();
+        if let Some(node) = target
+            && let Ok(layout) = p.connection_layout(from, node.id())
         {
-            let ((l, t), (r, b)) = view.area(b);
-            cmd.stroke(
-                &mltg::line(((l + r) / 2., (t + b) / 2.), (x as f32, y as f32)),
-                &self.control,
-                1.5,
-                None,
-            );
+            let screen = |point: &flow_domain::Waypoint| view.screen(point.x(), point.y());
+            for pair in layout.points().windows(2) {
+                cmd.stroke(
+                    &mltg::line(screen(&pair[0]), screen(&pair[1])),
+                    &self.mint,
+                    2.,
+                    None,
+                );
+            }
+            if let [.., a, b] = layout.points() {
+                diagram::arrow(cmd, &self.mint, screen(a), screen(b));
+            }
+            return Some((node.id(), true));
         }
+        let source = p.nodes().iter().find(|n| n.id() == from)?;
+        let ((l, t), (r, b)) = view.area(source.bounds()?);
+        let brush = if target.is_some() || !source.kind().can_start_flow() {
+            &self.accent
+        } else {
+            &self.control
+        };
+        cmd.stroke(
+            &mltg::line(
+                ((l + r) / 2., (t + b) / 2.),
+                (e.cursor.0 as f32, e.cursor.1 as f32),
+            ),
+            brush,
+            1.5,
+            None,
+        );
+        target.map(|n| (n.id(), false))
     }
 }
 

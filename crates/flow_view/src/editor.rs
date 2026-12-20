@@ -10,6 +10,7 @@ use flow_domain::{
 };
 
 mod book;
+mod connection;
 mod guides;
 mod maintenance;
 use crate::guide_tool::GuideTool as G;
@@ -296,6 +297,9 @@ impl Editor {
         if !self.notice.is_empty() {
             return self.notice;
         }
+        if self.drag.as_ref().is_some_and(|d| d.connect && d.moved()) {
+            return self.drag_hint();
+        }
         if let Some(notice) = self.sheet.external_notice
             && self.tool == Tool::Select
         {
@@ -305,7 +309,7 @@ impl Editor {
             return "接続先を選択　Esc で中止";
         }
         if self.tool == Tool::Connect {
-            return "接続元を選択　Esc で中止";
+            return "始点から終点へドラッグ、または順にクリック　Esc で中止";
         }
         if matches!(self.tool, Tool::Place(_)) {
             return "クリックで配置　矢印で位置を調整して Enter　Esc で中止";
@@ -319,8 +323,14 @@ impl Editor {
         if self.lane().is_some() {
             return "左の「上へ」「下へ」で担当ごと移動　工程をドラッグして担当を変更";
         }
+        if self.connection_handles().is_some() && !self.sheet.process.lanes().is_empty() {
+            return "四角からドラッグして接続　本体を別のレーンに移して担当を変更";
+        }
         if self.node().is_some() && !self.sheet.process.lanes().is_empty() {
             return "別のレーンにドラッグして担当を変更　F2 で名称を編集";
+        }
+        if self.connection_handles().is_some() {
+            return "四角からドラッグして接続　本体をドラッグして移動　F2 で名称を編集";
         }
         "背景ドラッグで移動　ホイールで拡大縮小　F2 で名称を編集"
     }
