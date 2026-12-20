@@ -179,10 +179,10 @@ fn a_different_size_can_align_by_center_or_by_edge() -> TestResult {
 fn grid_keeps_the_other_axis_aligned_and_does_not_edit_on_toggle() -> TestResult {
     let mut e = editor()?;
     let original = e.sheet.process.clone();
-    assert!(!e.grid);
+    assert!(!e.view.grid.enabled());
     let size = (960, 540);
-    e.activate(super::Tool::Grid, size, None);
-    assert!(e.grid && !e.sheet.dirty);
+    toggle(&mut e, size)?;
+    assert!(e.view.grid.enabled() && !e.sheet.dirty);
     e.press((213, 126));
     e.motion((303, 302));
     let Some(DragPreview::Shape(b, g)) = e.drag.as_ref().and_then(|d| d.preview.as_ref()) else {
@@ -191,7 +191,7 @@ fn grid_keeps_the_other_axis_aligned_and_does_not_edit_on_toggle() -> TestResult
     // 中心 x=159 は格子の168へ。y は格子の216より他工程の中心218を優先。
     assert_eq!((b.origin().x(), b.origin().y()), (99., 180.));
     assert!(g.vertical.is_none() && g.horizontal.is_some());
-    e.activate(super::Tool::Grid, size, None);
+    toggle(&mut e, size)?;
     let Some(DragPreview::Shape(b, _)) = e.drag.as_ref().and_then(|d| d.preview.as_ref()) else {
         return Err("free x");
     };
@@ -199,7 +199,7 @@ fn grid_keeps_the_other_axis_aligned_and_does_not_edit_on_toggle() -> TestResult
     e.cancel();
     assert!(!e.release((303, 302)));
     assert_eq!(e.sheet.process, original);
-    e.activate(super::Tool::Grid, size, None);
+    toggle(&mut e, size)?;
     e.press((213, 126));
     e.free_move = true;
     assert!(!e.release((303, 302)));
@@ -211,7 +211,7 @@ fn grid_keeps_the_other_axis_aligned_and_does_not_edit_on_toggle() -> TestResult
 fn grid_bends_preserve_ports_and_do_not_collapse_segments() -> TestResult {
     let mut e = editor()?;
     let ab = id("ab")?;
-    e.grid = true;
+    e.view.grid = crate::Grid::INITIAL.toggled();
     e.press((363, 216));
     e.motion((481, 130));
     let layout = e.route_preview(&ab).ok_or("preview")?.clone();
@@ -226,8 +226,11 @@ fn grid_bends_preserve_ports_and_do_not_collapse_segments() -> TestResult {
 #[test]
 fn new_placement_uses_the_same_center_as_the_crosshair() -> TestResult {
     let mut e = editor()?;
-    e.grid = true;
-    e.activate(super::Tool::Place(NodeKind::Task), (960, 540), None);
+    e.view.grid = crate::Grid::INITIAL.toggled();
+    assert!(
+        e.activate(super::Tool::Place(NodeKind::Task), (960, 540), None)
+            .is_none()
+    );
     e.motion((442, 261));
     assert_eq!(e.placement_center(), (288., 168.));
     e.free_move = true;
@@ -236,6 +239,61 @@ fn new_placement_uses_the_same_center_as_the_crosshair() -> TestResult {
     e.view.zoom_at(80, e.cursor);
     assert_eq!(e.placement_center(), (288., 168.));
     e.cancel();
+    assert!(!e.sheet.dirty);
+    Ok(())
+}
+
+fn toggle(e: &mut Editor, size: (i32, i32)) -> TestResult {
+    let Some(crate::Intent::SaveGrid(grid)) = e.activate(super::Tool::Grid, size, None) else {
+        return Err("grid intent");
+    };
+    e.present_grid(Ok(grid));
+    Ok(())
+}
+
+#[test]
+fn grid_spacing_waits_for_success_and_does_not_enter_history() -> TestResult {
+    let mut e = editor()?;
+    let size = (960, 540);
+    let original = e.sheet.process.clone();
+    let spacing = super::Tool::Spacing;
+    assert!(e.activate(spacing, size, Some("11")).is_none());
+    assert!(!e.notice.is_empty());
+    let Some(crate::Intent::SaveGrid(next)) = e.activate(spacing, size, Some("36")) else {
+        return Err("spacing intent");
+    };
+    assert_eq!(next.spacing(), 36);
+    assert!(!next.enabled());
+    assert_eq!(e.view.grid, crate::Grid::INITIAL);
+    e.present_grid(Err("write failed"));
+    assert_eq!(e.notice, "write failed");
+    assert_eq!(e.view.grid, crate::Grid::INITIAL);
+    let Some(crate::Intent::SaveGrid(retry)) = e.activate(spacing, size, Some("36")) else {
+        return Err("retry");
+    };
+    e.present_grid(Ok(retry));
+    assert!(e.notice.is_empty());
+    assert_eq!(e.view.grid, retry);
+    assert_eq!(e.sheet.process, original);
+    assert!(!e.sheet.dirty);
+    Ok(())
+}
+
+#[test]
+fn restored_grid_controls_placement_and_survives_reset() -> TestResult {
+    let mut e = editor()?;
+    let original = e.sheet.process.clone();
+    e.present_grid(Ok(crate::Grid::new(false, 36).ok_or("spacing")?));
+    toggle(&mut e, (960, 540))?;
+    assert!(e.view.grid.enabled());
+    e.motion((428, 290));
+    assert_eq!(e.placement_center(), (288., 216.));
+    e.view.zoom_at(-75, e.cursor);
+    assert_eq!(e.view.grid_step(), 72.);
+    e.view.reset();
+    assert_eq!(e.view.grid_step(), 36.);
+    assert!(e.view.grid.enabled());
+    assert_eq!(e.sheet.process, original);
     assert!(!e.sheet.dirty);
     Ok(())
 }

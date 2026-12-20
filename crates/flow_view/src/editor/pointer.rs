@@ -130,7 +130,7 @@ impl Editor {
     }
     pub(crate) fn placement_center(&self) -> (f64, f64) {
         let point = self.view.document(self.cursor);
-        if self.grid && !self.free_move {
+        if self.view.grid.enabled() && !self.free_move {
             self.view.grid_point(point)
         } else {
             point
@@ -138,7 +138,7 @@ impl Editor {
     }
 
     fn on_grid(&self, (x, y): (f64, f64), guides: &Alignment, (dx, dy): (f64, f64)) -> (f64, f64) {
-        if !self.grid {
+        if !self.view.grid.enabled() {
             return (x, y);
         }
         let (gx, gy) = self.view.grid_point((x + dx, y + dy));
@@ -331,6 +331,7 @@ fn read_only_canvas_allows_selection_but_never_dispatches_drag_or_nudge()
             Tool::LaneDown,
             Tool::Align,
             Tool::Grid,
+            Tool::Spacing,
             Tool::Straighten,
         ] {
             assert!(!e.available(tool));

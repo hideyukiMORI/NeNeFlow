@@ -19,6 +19,7 @@ pub(crate) enum Tool {
     ZoomOut,
     Fit,
     Grid,
+    Spacing,
     Select,
     Place(NodeKind),
     Connect,
@@ -36,7 +37,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 32] = [
+    pub(crate) const ACTIONS: [Action; 33] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -50,6 +51,7 @@ impl Tool {
         Action::Draw(Self::ZoomIn),
         Action::Draw(Self::Fit),
         Action::Draw(Self::Grid),
+        Action::Draw(Self::Spacing),
         Action::Draw(Self::Select),
         Action::Draw(Self::Place(NodeKind::Start)),
         Action::Draw(Self::Place(NodeKind::Task)),
@@ -121,6 +123,7 @@ impl Tool {
             Self::Review => [w - 174, 4, 82, 24],
             Self::ZoomOut => [w - 202, 40, 30, 24],
             Self::ZoomIn => [w - 108, 40, 30, 24],
+            Self::Spacing => [w - 390, h - 25, 80, 22],
             Self::Grid => [w - 306, h - 25, 134, 22],
             Self::Fit => [w - 74, 40, 62, 24],
             Self::Select => row(0),
@@ -165,6 +168,7 @@ impl Tool {
             Self::ZoomOut => "−",
             Self::Fit => "全体",
             Self::Grid => "グリッド吸着",
+            Self::Spacing => "間隔",
             Self::Select => "選択・移動",
             Self::Place(kind) => kind_label(kind),
             Self::Connect => "接続",
@@ -239,6 +243,17 @@ fn grid_toggle_stays_in_the_status_bar() {
         assert!(x >= w - 312 && y >= h - 28 && x + width <= w - 170 && y + height <= h);
         for point in [(x, y), (x + width - 1, y + height - 1)] {
             assert!(Action::find(&Tool::ACTIONS, w, h, point) == Some(Action::Draw(Tool::Grid)));
+        }
+    }
+}
+
+#[test]
+fn grid_spacing_has_its_own_target_beside_the_toggle() {
+    for (w, h) in [(680, 420), (959, 540), (960, 540), (1280, 720)] {
+        let [x, y, a, b] = Tool::Spacing.bounds(w, h);
+        assert!(x >= w - 396 && x + a < Tool::Grid.bounds(w, h)[0]);
+        for point in [(x, y), (x + a - 1, y + b - 1)] {
+            assert!(Action::find(&Tool::ACTIONS, w, h, point) == Some(Action::Draw(Tool::Spacing)));
         }
     }
 }

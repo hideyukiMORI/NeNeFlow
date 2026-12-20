@@ -24,7 +24,6 @@ pub(crate) struct Editor {
     pub(crate) library: crate::library::Library,
     pub(crate) active: bool,
     pub(crate) view: Viewport,
-    pub(crate) grid: bool,
     pub(crate) free_move: bool,
     pub(crate) tool: Tool,
     pub(crate) selected: Option<ElementId>,
@@ -43,7 +42,6 @@ impl Editor {
             dispatch,
             active: true,
             view: Viewport::initial(),
-            grid: false,
             free_move: false,
             tool: Tool::Select,
             selected: None,
@@ -128,7 +126,7 @@ impl Editor {
         {
             return false;
         }
-        if self.sheet.read_only() && tool == Tool::Grid {
+        if self.sheet.read_only() && matches!(tool, Tool::Grid | Tool::Spacing) {
             return false;
         }
         if self.sheet.read_only() && tool == Tool::Condition {
@@ -216,6 +214,7 @@ impl Editor {
             Tool::ZoomIn => self.view.zoom < 300,
             Tool::ZoomOut => self.view.zoom > 10,
             Tool::Grid
+            | Tool::Spacing
             | Tool::Canvas
             | Tool::Fit
             | Tool::Place(_)
@@ -237,6 +236,7 @@ impl Editor {
             Tool::Condition if self.sheet.read_only() => format!("条件式　{}", self.condition()),
             Tool::DefaultFlow if self.is_default() => "既定経路を解除".into(),
             Tool::Grid => self.grid_label().into(),
+            Tool::Spacing => format!("グリッド間隔　{}", self.view.grid.spacing()),
             Tool::ZoomIn => "拡大".into(),
             Tool::ZoomOut => "縮小".into(),
             Tool::Canvas => format!("作図キャンバス　{}　{}%", self.tool.label(), self.view.zoom),
@@ -266,7 +266,7 @@ impl Editor {
         }
     }
     pub(crate) fn grid_label(&self) -> &'static str {
-        if self.grid {
+        if self.view.grid.enabled() {
             "グリッド吸着 ON   G"
         } else {
             "グリッド吸着 OFF   G"
@@ -346,7 +346,7 @@ impl Editor {
         self.selection_hint()
     }
     fn placement_hint(&self) -> &'static str {
-        if !self.grid {
+        if !self.view.grid.enabled() {
             return "クリックで配置　矢印で位置を調整して Enter　Esc で中止";
         }
         if self.free_move {
@@ -398,7 +398,12 @@ impl Editor {
             }
         }
     }
-    pub(crate) fn activate(&mut self, tool: Tool, size: (i32, i32), value: Option<&str>) {
+    pub(crate) fn activate(
+        &mut self,
+        tool: Tool,
+        size: (i32, i32),
+        value: Option<&str>,
+    ) -> Option<crate::Intent> {
         self.notice = "";
         match tool {
             Tool::Open | Tool::Save | Tool::SaveAs | Tool::Print => {}
@@ -415,7 +420,7 @@ impl Editor {
             }
             Tool::New => {
                 if self.apply(Drawing::New) {
-                    self.view = Viewport::initial();
+                    self.view.reset();
                     self.cursor = (218, 240);
                 }
             }
@@ -428,7 +433,14 @@ impl Editor {
             Tool::ZoomIn | Tool::ZoomOut => self
                 .view
                 .zoom_at(if tool == Tool::ZoomIn { 10 } else { -10 }, self.cursor),
-            Tool::Grid => self.grid = !self.grid,
+            Tool::Grid => return Some(crate::Intent::SaveGrid(self.view.grid.toggled())),
+            Tool::Spacing => {
+                let Some(grid) = self.view.grid.with_input(value?) else {
+                    self.notice = "12〜96の半角整数で入力してください";
+                    return None;
+                };
+                return Some(crate::Intent::SaveGrid(grid));
+            }
             Tool::Fit => self.view.fit(&self.sheet.process, size),
             Tool::Next | Tool::Previous => self.cycle(tool, size),
             Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Delete => {
@@ -445,10 +457,20 @@ impl Editor {
             Tool::LaneUp | Tool::LaneDown | Tool::Align | Tool::Straighten => self.layout(tool),
             Tool::Canvas => self.click(value),
         }
-        if self.drag.is_some()
-            && matches!(tool, Tool::Grid | Tool::ZoomIn | Tool::ZoomOut | Tool::Fit)
-        {
+        if self.drag.is_some() && matches!(tool, Tool::ZoomIn | Tool::ZoomOut | Tool::Fit) {
             self.motion(self.cursor);
+        }
+        None
+    }
+    pub(crate) fn present_grid(&mut self, result: Result<crate::Grid, &'static str>) {
+        match result {
+            Ok(grid) => {
+                self.view.grid = grid;
+                if self.drag.is_some() {
+                    self.motion(self.cursor);
+                }
+            }
+            Err(reason) => self.notice = reason,
         }
     }
     fn layout(&mut self, tool: Tool) {
@@ -506,6 +528,12 @@ impl Editor {
     }
 
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if tool == Tool::Spacing {
+            return Some((
+                "グリッドの基本間隔　12〜96",
+                format!("{}", self.view.grid.spacing()),
+            ));
+        }
         if tool == Tool::Guide(G::Owner) {
             return Some((
                 "担当者・担当部署（空欄で解除）",

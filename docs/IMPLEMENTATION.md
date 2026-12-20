@@ -49,7 +49,11 @@ Painter::visit_labels を描画と選択の両方で使い、DirectWrite の実�
 
 ### 例　背景の点に配置する（#107）
 
-[ADR 0041](adr/0041-grid-snap.md)。画面下のボタンと G はどちらも Tool::Grid を呼び、Editor だけに切替状態を持つ。Viewport::grid_step で表示と吸着の間隔を決める。新規配置は十字表示とクリック確定の両方で Editor::placement_center を使う。ドラッグは Alignment のガイドがない軸だけ格子に合わせる。確定時は既存の Place / Move / SetBends を通す。名称入力中は配置位置を固定し、Shift の解除で位置が後から変わらないようにする。
+[ADR 0041](adr/0041-grid-snap.md)。画面下のボタンと G はどちらも Tool::Grid を呼ぶ。Viewport::grid_step で表示と吸着の間隔を決める。新規配置は十字表示とクリック確定の両方で Editor::placement_center を使う。ドラッグは Alignment のガイドがない軸だけ格子に合わせる。確定時は既存の Place / Move / SetBends を通す。名称入力中は配置位置を固定し、Shift の解除で位置が後から変わらないようにする。
+
+### 例　グリッド設定を復元する（#109）
+
+[ADR 0042](adr/0042-grid-preferences.md)。Viewport に Grid を持たせる。Tool::Grid と Tool::Spacing は Intent::SaveGrid を返し、flow_app が flow_storage に渡す。保存成功の応答と起動時の Intent::LoadGrid の応答を同じ Presentation::Grid で反映する。ユーザーごとの Grid と Theme は値を分け、版付きの2項目の読み書きを共用する。新規作成や空の図の全体表示でも間隔と吸着状態を維持する。
 
 ## 保存と再開
 

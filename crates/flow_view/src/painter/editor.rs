@@ -172,9 +172,9 @@ impl Painter {
             if e.sheet.read_only() {
                 w - 170
             } else if w >= 960 {
-                w - 436
+                w - 520
             } else {
-                w - 312
+                w - 396
             },
             28,
         ]));
@@ -188,7 +188,7 @@ impl Painter {
         if w >= 960 && !e.sheet.read_only() {
             self.caption(
                 cmd,
-                (w - 425, h - 23),
+                (w - 509, h - 23),
                 if e.sheet.external_notice.is_some() {
                     "Ctrl+S  別名保存"
                 } else {
@@ -245,7 +245,8 @@ impl Painter {
         };
         let (y, h) = (y + inset, h - inset);
         let area = rect([x, y, w, h]);
-        let chosen = tool == e.tool || (tool == Tool::Grid && e.grid && !e.sheet.read_only());
+        let chosen =
+            tool == e.tool || (tool == Tool::Grid && e.view.grid.enabled() && !e.sheet.read_only());
         let enabled = e.available(tool);
         let hover = s.hover == Some(a) || s.focus == a;
         if matches!(
@@ -260,7 +261,11 @@ impl Painter {
         if chosen {
             cmd.fill(&area, &self.focus);
             cmd.fill(&rect([x, y, 2, h]), &self.control);
-        } else if enabled && (hover || tool == Tool::New || matches!(tool, Tool::Guide(_))) {
+        } else if enabled
+            && (hover
+                || matches!(tool, Tool::New | Tool::Spacing)
+                || matches!(tool, Tool::Guide(_)))
+        {
             cmd.stroke(
                 &area,
                 if hover { &self.control } else { &self.rule },
@@ -317,6 +322,13 @@ impl Painter {
                 return Ok(());
             }
             return self.caption(cmd, (x + w - 32, y + 4), "F2");
+        }
+        if tool == Tool::Spacing {
+            return self.centered(
+                cmd,
+                [x, y, w, h],
+                (&format!("間隔  {}", e.view.grid.spacing()), |p| &p.ink),
+            );
         }
         let label = if tool == Tool::Grid {
             e.grid_label()
@@ -467,7 +479,7 @@ impl Painter {
         {
             view.pan((d.last.0 - d.start.0, d.last.1 - d.start.1));
         }
-        let snap = e.grid && !e.sheet.read_only();
+        let snap = e.view.grid.enabled() && !e.sheet.read_only();
         view.grid_dots(area, snap, |i, j| {
             let dot = if snap {
                 [i - 1, j - 1, 2, 2]

@@ -4,6 +4,7 @@ use flow_domain::{Bounds, Process};
 #[derive(Clone, Copy)]
 pub(crate) struct Viewport {
     pub(crate) zoom: i32,
+    pub(crate) grid: crate::Grid,
     origin: (f64, f64),
 }
 
@@ -11,6 +12,7 @@ impl Viewport {
     pub(crate) fn initial() -> Self {
         Self {
             zoom: 100,
+            grid: crate::Grid::INITIAL,
             origin: (144., 88.),
         }
     }
@@ -29,9 +31,14 @@ impl Viewport {
             (f64::from(point.1) - self.origin.1) / self.scale(),
         )
     }
-    const GRID: f64 = 24.;
+    pub(crate) fn reset(&mut self) {
+        *self = Self {
+            grid: self.grid,
+            ..Self::initial()
+        };
+    }
     pub(crate) fn grid_step(&self) -> f64 {
-        let mut step = Self::GRID;
+        let mut step = f64::from(self.grid.spacing());
         while step * self.scale() < 12. {
             step *= 2.;
         }
@@ -50,7 +57,7 @@ impl Viewport {
         let step = if snap {
             self.grid_step() * self.scale()
         } else {
-            Self::GRID
+            f64::from(crate::Grid::INITIAL.spacing())
         };
         let axis = |start: i32, length: i32, origin: f64| {
             let first = (origin - f64::from(start)).rem_euclid(step);
@@ -130,7 +137,7 @@ impl Viewport {
             bottom = bottom.max(point.y());
         }
         if !left.is_finite() {
-            *self = Self::initial();
+            self.reset();
             return;
         }
         self.zoom = ((f64::from(w - 48) / (right - left)).min(f64::from(h - 60) / (bottom - top))

@@ -104,7 +104,7 @@ impl Editor {
             self.view.pan((dx * 32, dy * 32));
             return;
         }
-        if self.grid && !self.free_move && matches!(self.tool, Tool::Place(_)) {
+        if self.view.grid.enabled() && !self.free_move && matches!(self.tool, Tool::Place(_)) {
             let (x, y) = self.placement_center();
             let step = self.view.grid_step();
             let (x, y) = self
