@@ -7,6 +7,14 @@ type Done = Result<(), &'static str>;
 
 pub(super) fn reason(error: LedgerFailure) -> &'static str {
     match error {
+        LedgerFailure::BackupExtension => "拡張子 .flowbackup を指定してください",
+        LedgerFailure::BackupVersion => "未対応のバックアップ形式です",
+        LedgerFailure::DamagedBackup => {
+            "バックアップが破損しています。別のファイルを選んでください"
+        }
+        LedgerFailure::ChangedSource => {
+            "台帳が外部で変更されました。開き直してからバックアップしてください"
+        }
         LedgerFailure::ReviewOwner => "見直し担当は120文字以内で入力してください",
         LedgerFailure::Maintenance => "次回予定は明日以降か空欄にしてください",
         LedgerFailure::Version => "未対応の台帳バージョンです",
@@ -42,8 +50,18 @@ impl Workspace {
             return Err("ファイル処理中です");
         }
         match command {
-            BookCommand::Create(_) | BookCommand::Open(_) if self.edition.is_some() => {
+            BookCommand::Create(_) | BookCommand::Open(_) | BookCommand::Recover(..)
+                if self.edition.is_some() =>
+            {
                 Err("新規作成か BPMN を開いてから台帳を切り替えてください")
+            }
+            BookCommand::Backup(path) => self.book()?.backup(&PathBuf::from(path)).map_err(reason),
+            BookCommand::Recover(source, path) => {
+                self.ledger = Some(
+                    Ledger::recover(&PathBuf::from(source), &PathBuf::from(path))
+                        .map_err(reason)?,
+                );
+                Ok(())
             }
             BookCommand::Create(path) => {
                 self.ledger = Some(Ledger::create(&PathBuf::from(path)).map_err(reason)?);

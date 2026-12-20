@@ -89,6 +89,25 @@ pub(crate) fn store(
     prior: Option<&[u8]>,
     process: Option<&Process>,
 ) -> Result<(), Failure> {
+    if bytes.len() > crate::input_pair::MAX_BYTES {
+        return Err(Failure::Verify);
+    }
+    store_checked(path, bytes, prior, process)
+}
+
+pub(crate) fn store_backup(path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+    if bytes.len() > crate::ledger::MAX_BACKUP {
+        return Err(Failure::Verify);
+    }
+    store_checked(path, bytes, None, None)
+}
+
+fn store_checked(
+    path: &Path,
+    bytes: &[u8],
+    prior: Option<&[u8]>,
+    process: Option<&Process>,
+) -> Result<(), Failure> {
     let (temp, file) = reserve(path)?;
     let outcome = stage(file, &temp, bytes, process).and_then(|guard| {
         let result = publish(&temp, path, prior);
@@ -101,6 +120,9 @@ pub(crate) fn store(
     outcome
 }
 pub(crate) fn snapshot(path: &Path) -> Result<(File, Vec<u8>), Failure> {
+    snapshot_limited(path, crate::input_pair::MAX_BYTES)
+}
+pub(crate) fn snapshot_limited(path: &Path, limit: usize) -> Result<(File, Vec<u8>), Failure> {
     if !symlink_metadata(path).is_ok_and(|m| m.is_file()) {
         return Err(Failure::Read);
     }
@@ -110,8 +132,10 @@ pub(crate) fn snapshot(path: &Path) -> Result<(File, Vec<u8>), Failure> {
         .share_mode(1 | 4)
         .open(path)
         .map_err(|_| Failure::Read)?;
-    let bytes = read_handle(guard.try_clone().map_err(|_| Failure::Read)?, || false)
-        .map_err(|_| Failure::Read)?;
+    let bytes = read_handle(guard.try_clone().map_err(|_| Failure::Read)?, limit, || {
+        false
+    })
+    .map_err(|_| Failure::Read)?;
     Ok((guard, bytes))
 }
 
@@ -146,7 +170,7 @@ fn stage(
         .and_then(|()| file.sync_all())
         .map_err(|_| Failure::Write)?;
     drop(file);
-    let (guard, stored) = snapshot(temp).map_err(|_| Failure::Verify)?;
+    let (guard, stored) = snapshot_limited(temp, bytes.len()).map_err(|_| Failure::Verify)?;
     if stored != bytes {
         return Err(Failure::Verify);
     }

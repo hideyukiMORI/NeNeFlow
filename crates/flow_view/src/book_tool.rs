@@ -2,6 +2,8 @@ use crate::{action::Action, tool::Tool};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BookTool {
     Back,
+    Backup,
+    Recover,
     Maintenance,
     Owner,
     Due,
@@ -25,12 +27,14 @@ pub(crate) enum BookTool {
 impl BookTool {
     pub(crate) const HISTORY_ROWS: usize = 5;
     pub(crate) const ROWS: usize = 10;
-    pub(crate) const ACTIONS: [Action; 14 + Self::ROWS] = Self::actions(&[
+    pub(crate) const ACTIONS: [Action; 16 + Self::ROWS] = Self::actions(&[
         Self::Back,
         Self::Maintenance,
         Self::Create,
         Self::Open,
         Self::Register,
+        Self::Backup,
+        Self::Recover,
         Self::Search,
         Self::Rename,
         Self::History,
@@ -84,6 +88,8 @@ impl BookTool {
             Self::Due => [112, h - 44, 86, 28],
             Self::Records => [204, h - 44, 94, 28],
             Self::Record => [w - 134, h - 44, 122, 28],
+            Self::Backup => [352, 42, 102, 26],
+            Self::Recover => [458, 42, 86, 26],
             Self::Back => [w - 116, 5, 104, 26],
             Self::Create => [12, 42, 84, 26],
             Self::Open => [100, 42, 90, 26],
@@ -108,6 +114,8 @@ impl BookTool {
             Self::Due => "期限を設定",
             Self::Record => "確認を記録",
             Self::Records => "確認履歴",
+            Self::Backup => "バックアップ",
+            Self::Recover => "台帳を復元",
             Self::Back => "作図に戻る",
             Self::Create => "新規台帳",
             Self::Open => "台帳を開く",

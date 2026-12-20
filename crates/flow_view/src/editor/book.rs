@@ -46,7 +46,7 @@ impl Editor {
     }
     pub(super) fn book_prompt(&self, b: B) -> Option<(&'static str, String)> {
         match b {
-            B::Maintenance | B::Records => None,
+            B::Maintenance | B::Records | B::Backup | B::Recover => None,
             B::Owner => Some((
                 "見直し担当（空欄で未割当）",
                 self.library
@@ -178,6 +178,7 @@ impl Editor {
             B::Maintenance => self.toggle_maintenance(),
             B::Records => self.library.toggle_records(&self.sheet),
             B::Owner | B::Due | B::Record => self.maintain(b, value.unwrap_or(""), None),
+            B::Backup | B::Recover => {}
             B::Back => self.library.open = false,
             B::Row(i) => self.library.select(i),
             B::Previous => self.library.shift(-(self.library.page_size() as isize)),
@@ -187,6 +188,17 @@ impl Editor {
             B::History => self.library.toggle(&self.sheet),
             B::Compare => self.active = false,
             B::Current | B::Draft | B::Publish | B::Restore => self.open_version(b, size, value),
+        }
+    }
+    pub(crate) fn archive(&mut self, command: Command<'_>) {
+        let restoring = matches!(command, Command::Recover(..));
+        if self.apply(Drawing::Book(command)) {
+            if restoring {
+                self.library.refresh(&self.sheet, None, "");
+                self.notice = "復元した新しい台帳を開きました。元の台帳は変更していません";
+            } else {
+                self.notice = "保存済みの台帳をバックアップしました。外部の手順書本体は含みません";
+            }
         }
     }
     fn open_version(&mut self, b: B, size: (i32, i32), value: Option<&str>) {
@@ -210,6 +222,8 @@ impl Editor {
             B::Draft => Command::Select(Edition::Draft(item.id())),
             B::Back
             | B::Maintenance
+            | B::Backup
+            | B::Recover
             | B::Records
             | B::Owner
             | B::Record
@@ -245,6 +259,8 @@ impl Editor {
             }
             B::Compare
             | B::Maintenance
+            | B::Backup
+            | B::Recover
             | B::Records
             | B::Owner
             | B::Record

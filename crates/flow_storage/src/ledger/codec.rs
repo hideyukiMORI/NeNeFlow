@@ -51,7 +51,7 @@ pub(super) fn encode(entries: &[Business]) -> Result<Vec<u8>, Failure> {
     Ok(out)
 }
 
-fn number(data: &mut &[u8]) -> Result<u32, Failure> {
+pub(super) fn number(data: &mut &[u8]) -> Result<u32, Failure> {
     let (value, rest) = data.split_first_chunk::<4>().ok_or(Failure::Format)?;
     *data = rest;
     Ok(u32::from_le_bytes(*value))

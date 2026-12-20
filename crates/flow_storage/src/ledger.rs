@@ -6,6 +6,8 @@ use alloc::{sync::Arc, vec::Vec};
 use flow_domain::{Business, BusinessId, Process, RevisionId};
 use std::path::Path;
 
+mod backup;
+pub(crate) use backup::MAX_BACKUP;
 mod codec;
 
 pub struct Ledger {
@@ -18,6 +20,9 @@ impl Ledger {
     pub fn open(path: &Path) -> Result<Self, Failure> {
         check_path(path)?;
         let (_, bytes) = snapshot(path)?;
+        Self::from_bytes(path, bytes)
+    }
+    fn from_bytes(path: &Path, bytes: Vec<u8>) -> Result<Self, Failure> {
         let entries = Arc::new(codec::decode(&bytes)?);
         Ok(Self {
             path: path.into(),
@@ -146,15 +151,15 @@ impl Ledger {
     }
 }
 fn check_path(path: &Path) -> Result<(), Failure> {
-    if !path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("flowbook"))
-        || path
+    check_extension(path, "flowbook")
+        .then_some(())
+        .ok_or(Failure::Format)
+}
+fn check_extension(path: &Path, extension: &str) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
+        && path
             .file_name()
             .and_then(|s| s.to_str())
-            .is_none_or(|s| s.contains(':'))
-    {
-        return Err(Failure::Format);
-    }
-    Ok(())
+            .is_some_and(|s| !s.contains(':'))
 }

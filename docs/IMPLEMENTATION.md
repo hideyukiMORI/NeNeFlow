@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | 業務図 | flow_domain の Process、ElementId、Lane、FlowNode、SequenceFlow、Bounds、EdgeLayout | 文書全体の検証済み生成経路。工程・分岐・経路と DI の参照を一括検証する |
 | 編集操作 | flow_edit の [EditSession](adr/0025-authoring-session.md) が新規文書、採番と[編集履歴](adr/0026-diagram-history.md)を管理。レーンの入替と整列は一操作。読取専用では変更を拒否する | 版と編集履歴の分離 |
-| 入出力 | flow_storage の [read_bpmn と write_bpmn](adr/0028-bpmn-roundtrip.md)。InputPair と同じ XML 境界と位置付き診断。[DocumentFile](adr/0029-save-reopen.md) が取り込み判定、競合検出と置換を担当。印刷用 HTML も同じ未使用名への公開経路を使う。[Ledger](adr/0034-business-ledger.md) で台帳を保存。形式1〜4を読んで形式4で保存 | 台帳の一括復元 |
-| 操作と描画 | flow_view の [Drawing と Sheet](adr/0027-editor-canvas.md)、比較の Intent と Presentation。Viewport を描画と当たり判定で共用。Direct2D、DirectWrite、UI Automation で入力モーダル、保存確認、担当と折れ点を表示。印刷は SVG の同じ紙面を配布にも使用。業務一覧と版履歴は Library で選択。担当と手順書は Guides で一覧表示。Library で見直し期限と版ごとの履歴を表示 | 復元先の確認 |
-| 実行 | flow_app の Workspace が EditSession と保存済みの図、ファイル処理を所有。外部図の上書きを拒否する。印刷は Sheet の読取だけ。比較は dispatch と ReviewWorker。Workspace が業務と版の選択・改訂操作・工程への関連付けと見直しの記録を管理 | バックアップと復元 |
+| 入出力 | flow_storage の [read_bpmn と write_bpmn](adr/0028-bpmn-roundtrip.md)。InputPair と同じ XML 境界と位置付き診断。[DocumentFile](adr/0029-save-reopen.md) が取り込み判定、競合検出と置換を担当。印刷用 HTML も同じ未使用名への公開経路を使う。[Ledger](adr/0034-business-ledger.md) で台帳を保存。形式1〜4を読んで形式4で保存。バックアップ形式1からの一括復元に対応 | — |
+| 操作と描画 | flow_view の [Drawing と Sheet](adr/0027-editor-canvas.md)、比較の Intent と Presentation。Viewport を描画と当たり判定で共用。Direct2D、DirectWrite、UI Automation で入力モーダル、保存確認、担当と折れ点を表示。印刷は SVG の同じ紙面を配布にも使用。業務一覧と版履歴は Library で選択。担当と手順書は Guides で一覧表示。Library で見直し期限と版ごとの履歴を表示。復元元と復元先を順に選択 | — |
+| 実行 | flow_app の Workspace が EditSession と保存済みの図、ファイル処理を所有。外部図の上書きを拒否する。印刷は Sheet の読取だけ。比較は dispatch と ReviewWorker。Workspace が業務と版の選択・改訂操作・工程への関連付けと見直しの記録を管理。復元先を開くのは新規保存の成功時だけ | — |
 | 改訂と運用 | Business が業務番号、名称、改訂履歴、現行版と下書き、引継ぎ待ちの工程を保持。Revision が担当と資料、見直しの予定と確認記録を保持 | 形式・移行・復元は各 ADR で決める |
 
 ## 採用するデザインパターンと適用箇所
@@ -45,6 +45,8 @@
 
 **#79**　[ADR 0037](adr/0037-maintenance.md) の Drawing::Maintenance → Workspace → Ledger::maintain → Business::maintain で現行版を更新する。Maintenance は期限と確認記録から要確認を判定する。改訂時は担当と期限だけを引き継ぐ。
 
-業務 ID、確定版 ID、BPMN 要素 ID を分ける。担当・資料の参照にはどの業務のどの版の工程かを残す。名称や座標から別工程へ付け替えない。下書き保存は現行版を動かさない。確定は履歴追加と現行版切替を一単位で行う。復元は過去版から新しい下書きを作る。期限の評価日は flow_win32::local_day で取得し、Workspace が保存と表示の両方に渡す（ARC-007）。
+**#80**　[ADR 0038](adr/0038-ledger-backup.md) の BookCommand::Backup と Recover を Workspace から Ledger に渡す。バックアップの形式版・長さ・CRC を検査し、Ledger::open と同じ from_bytes で全業務を復号する。新規ファイルを公開する処理は台帳の保存と共通。
+
+業務 ID、確定版 ID、BPMN 要素 ID を分ける。担当・資料の参照にはどの業務のどの版の工程かを残す。名称や座標から別工程へ付け替えない。下書き保存は現行版を動かさない。確定は履歴追加と現行版切替を一単位で行う。版履歴からの復元は過去版から新しい下書きを作る。バックアップからの復元は台帳全体を別のファイルとして作成する。期限の評価日は flow_win32::local_day で取得し、Workspace が保存と表示の両方に渡す（ARC-007）。
 
 比較を呼ぶ場合は保存済みの二版または固定した作業内容を読取専用で渡す。差分と変更表は引き続き flow_review が生成する。比較の中止・失敗・表示上限は編集と確定を妨げない。
