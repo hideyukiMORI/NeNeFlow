@@ -1,0 +1,158 @@
+use super::{Process, Reject};
+use crate::{Bounds, ElementId, FlowNode, Lane};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    vec::Vec,
+};
+
+impl Process {
+    pub fn lanes(&self) -> &[Lane] {
+        &self.lanes
+    }
+    pub fn lane_of(&self, node: &FlowNode) -> Option<&Lane> {
+        let b = node.bounds()?;
+        let y = b.origin().y() + b.height() / 2.;
+        let end = self.lanes.partition_point(|l| l.bounds().origin().y() <= y);
+        self.lanes[..end].last().filter(|l| l.contains(b))
+    }
+
+    pub fn with_lanes(mut self, lanes: Vec<Lane>) -> Result<Self, Reject> {
+        let mut seen: BTreeSet<_> = self
+            .id()
+            .into_iter()
+            .chain(self.nodes.iter().map(|n| n.id()))
+            .chain(self.flows.iter().map(|f| f.id()))
+            .collect();
+        for lane in &lanes {
+            if !seen.insert(lane.id()) {
+                return Err(Reject::DuplicateId(crate::DuplicateId));
+            }
+        }
+        for pair in lanes.windows(2) {
+            let a = pair[0].bounds();
+            let b = pair[1].bounds();
+            if a.origin().x() != b.origin().x()
+                || a.width() != b.width()
+                || a.height() != b.height()
+                || a.origin().y() + a.height() > b.origin().y()
+            {
+                return Err(Reject::InvalidLane);
+            }
+        }
+        self.lanes = Arc::new(lanes);
+        Ok(self)
+    }
+
+    pub fn add_lane(&self, id: ElementId, name: &str) -> Result<Self, Reject> {
+        self.check_new_id(&id).map_err(Reject::DuplicateId)?;
+        let area = match self.lanes.last().map(Lane::bounds) {
+            Some(b) => Bounds::new(
+                b.origin().x(),
+                b.origin().y() + b.height(),
+                b.width(),
+                b.height(),
+            )?,
+            None => Bounds::new(-96., 0., 960., 208.)?,
+        };
+        let mut next = self.clone();
+        Arc::make_mut(&mut next.lanes).push(Lane::new(id, name, area)?);
+        Ok(next)
+    }
+
+    pub fn shift_lane(&self, id: &ElementId, up: bool) -> Result<Self, Reject> {
+        let i = self
+            .lanes
+            .iter()
+            .position(|l| l.id() == id)
+            .ok_or(Reject::InvalidLane)?;
+        let j = if up {
+            i.checked_sub(1).ok_or(Reject::InvalidLane)?
+        } else {
+            i + 1
+        };
+        let a = &self.lanes[i];
+        let b = self.lanes.get(j).ok_or(Reject::InvalidLane)?;
+        let dy = b.bounds().origin().y() - a.bounds().origin().y();
+        let mut next = self.clone();
+        let lanes = Arc::make_mut(&mut next.lanes);
+        lanes[i] = Lane::new(b.id().clone(), b.name(), a.bounds().clone())?;
+        lanes[j] = Lane::new(a.id().clone(), a.name(), b.bounds().clone())?;
+        let mut offsets = BTreeMap::new();
+        for node in self.nodes.iter() {
+            match self.lane_of(node) {
+                Some(l) if l.id() == a.id() => {
+                    offsets.insert(node.id(), dy);
+                }
+                Some(l) if l.id() == b.id() => {
+                    offsets.insert(node.id(), -dy);
+                }
+                Some(_) | None => {}
+            }
+        }
+        next.translate(self, &offsets, true)?;
+        Ok(next)
+    }
+
+    pub fn align_lane(&self, id: &ElementId) -> Result<Self, Reject> {
+        let lane = self
+            .lanes
+            .iter()
+            .find(|l| l.id() == id)
+            .ok_or(Reject::InvalidLane)?;
+        let area = lane.bounds();
+        let mut offsets = BTreeMap::new();
+        let mut spans = Vec::new();
+        for node in self.nodes.iter() {
+            let Some(b) = node.bounds().filter(|b| lane.contains(b)) else {
+                continue;
+            };
+            spans.push((b.origin().x(), b.origin().x() + b.width()));
+            let y = area.origin().y() + (area.height() - b.height()) / 2.;
+            if y != b.origin().y() {
+                offsets.insert(node.id(), y - b.origin().y());
+            }
+        }
+        spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        if spans.windows(2).any(|p| p[0].1 > p[1].0) {
+            return Err(Reject::AlignmentOverlap);
+        }
+        let mut next = self.clone();
+        next.translate(self, &offsets, false)?;
+        Ok(next)
+    }
+
+    fn translate(
+        &mut self,
+        before: &Self,
+        offsets: &BTreeMap<&ElementId, f64>,
+        carry: bool,
+    ) -> Result<(), Reject> {
+        if offsets.is_empty() {
+            return Ok(());
+        }
+        for (node, old) in Arc::make_mut(&mut self.nodes)
+            .iter_mut()
+            .zip(before.nodes.iter())
+        {
+            if let Some(dy) = offsets.get(node.id()) {
+                let b = old.bounds().ok_or(Reject::MissingBounds)?;
+                node.set_bounds(Bounds::new(
+                    b.origin().x(),
+                    b.origin().y() + dy,
+                    b.width(),
+                    b.height(),
+                )?);
+            }
+        }
+        if self
+            .nodes
+            .iter()
+            .zip(before.nodes.iter())
+            .any(|(n, o)| self.lane_of(n).map(Lane::id) != before.lane_of(o).map(Lane::id))
+        {
+            return Err(Reject::InvalidLane);
+        }
+        self.reroute(offsets, carry)
+    }
+}

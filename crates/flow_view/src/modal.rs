@@ -26,7 +26,7 @@ impl Modal {
     }
     pub(crate) fn confirm(tool: Option<Tool>, message: String, previous: Action) -> Self {
         let title = if tool == Some(Tool::Delete) {
-            "工程の削除"
+            "要素の削除"
         } else {
             "未保存の業務フロー"
         };

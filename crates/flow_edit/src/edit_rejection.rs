@@ -17,7 +17,9 @@ impl From<DiagramRejection> for EditRejection {
             DiagramRejection::DuplicateId(id) => Self::DuplicateId(id),
             DiagramRejection::InvalidLayout(layout) => Self::InvalidLayout(layout),
             DiagramRejection::TaskNameRequired => Self::EmptyName,
-            DiagramRejection::UnknownNode
+            DiagramRejection::InvalidLane
+            | DiagramRejection::AlignmentOverlap
+            | DiagramRejection::UnknownNode
             | DiagramRejection::UnknownFlow
             | DiagramRejection::MissingBounds
             | DiagramRejection::InvalidSource

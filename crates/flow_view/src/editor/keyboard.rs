@@ -4,11 +4,17 @@ use winsafe::co::VK;
 impl Editor {
     pub(super) fn cycle(&mut self, tool: Tool, size: (i32, i32)) {
         let p = &self.sheet.process;
-        let mut ids = p.nodes().iter().map(|n| n.id()).chain(
+        let ids = p.nodes().iter().map(|n| n.id()).chain(
             p.flows()
                 .iter()
                 .filter(|_| self.tool != Tool::Connect)
                 .map(|f| f.id()),
+        );
+        let mut ids = ids.chain(
+            p.lanes()
+                .iter()
+                .filter(|_| self.tool != Tool::Connect)
+                .map(|l| l.id()),
         );
         let count = ids.clone().count();
         if count == 0 {
@@ -23,7 +29,11 @@ impl Editor {
             current.map_or(0, |i| (i + 1) % count)
         };
         self.selected = ids.nth(next).cloned();
-        if let Some(b) = self.node().and_then(|n| n.bounds()) {
+        if let Some(b) = self
+            .node()
+            .and_then(|n| n.bounds())
+            .or_else(|| self.lane().map(|l| l.bounds()))
+        {
             let ((x, y), (r, bottom)) = self.view.area(b);
             let (cx, cy) = (((x + r) / 2.) as i32, ((y + bottom) / 2.) as i32);
             let [l, t, w, h] = Tool::Canvas.bounds(size.0, size.1);

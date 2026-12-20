@@ -6,10 +6,10 @@
 
 | 責務 | 現在使えるもの | 追加するもの |
 | --- | --- | --- |
-| 業務図 | flow_domain の Process、ElementId、FlowNode、SequenceFlow、Bounds、EdgeLayout | 文書全体の検証済み生成経路。工程・分岐・経路と DI の参照を一括検証する |
-| 編集操作 | flow_edit の [EditSession](adr/0025-authoring-session.md) が新規文書、採番と[編集履歴](adr/0026-diagram-history.md)を管理。読取専用では変更を拒否する | レーンの所属変更を履歴に含める |
-| 入出力 | flow_storage の [read_bpmn と write_bpmn](adr/0028-bpmn-roundtrip.md)。InputPair と同じ XML 境界と位置付き診断。[DocumentFile](adr/0029-save-reopen.md) が取り込み判定、競合検出と置換を担当 | 担当レーンと DI の往復 |
-| 操作と描画 | flow_view の [Drawing と Sheet](adr/0027-editor-canvas.md)、比較の Intent と Presentation。Viewport を描画と当たり判定で共用。Direct2D、DirectWrite、UI Automation で入力モーダル、保存確認と読取専用の理由を表示 | レーンの選択と移動 |
+| 業務図 | flow_domain の Process、ElementId、Lane、FlowNode、SequenceFlow、Bounds、EdgeLayout | 文書全体の検証済み生成経路。工程・分岐・経路と DI の参照を一括検証する |
+| 編集操作 | flow_edit の [EditSession](adr/0025-authoring-session.md) が新規文書、採番と[編集履歴](adr/0026-diagram-history.md)を管理。レーンの入替と整列は一操作。読取専用では変更を拒否する | 出力中の履歴保持を確認 |
+| 入出力 | flow_storage の [read_bpmn と write_bpmn](adr/0028-bpmn-roundtrip.md)。InputPair と同じ XML 境界と位置付き診断。[DocumentFile](adr/0029-save-reopen.md) が取り込み判定、競合検出と置換を担当。担当レーンと DI を往復 | 印刷用データとの境界 |
+| 操作と描画 | flow_view の [Drawing と Sheet](adr/0027-editor-canvas.md)、比較の Intent と Presentation。Viewport を描画と当たり判定で共用。Direct2D、DirectWrite、UI Automation で入力モーダル、保存確認、担当と折れ点を表示 | 印刷用の配置と改ページ |
 | 実行 | flow_app の Workspace が EditSession と保存済みの図、ファイル処理を所有。外部図の上書きを拒否する。比較は dispatch と ReviewWorker | 配布処理との接続 |
 | 改訂と運用 | 保存済みの図を基礎にする | M3 以降、版付きローカル台帳で業務・版・担当・資料を管理。形式・移行・復元は各 ADR で決める |
 
@@ -32,6 +32,7 @@
 - **#72**　対象文書の版を固定し、同じ保存先への書込は直列化する。同じディレクトリの一時ファイルに出力して閉じ、同じ読取経路で再読込する。モデル、順序、条件、図形を照合し、外部更新との競合を確認して安全に置換する。置換方法と競合検出の限界は [ADR 0029](adr/0029-save-reopen.md) に記載。失敗時は元のファイルと作業を残す。
 - **完了通知**　保存成功時だけ対象版を保存済みにする。保存中に編集した場合、現在の版は未保存のまま。別の文書に切替後の通知でパスや表示を変えない。新規・開く・終了の際に「保存」「破棄」「キャンセル」を選べ、保存失敗時は元の作業に戻す。
 - **#73**　[ADR 0031](adr/0031-external-bpmn.md) に沿い、開くときだけ XML 構造と変換後のモデルを照合する。外部文書は別名保存または読取専用。診断時は前の編集状態を保つ。レーンなどを追加するたびに、読取・編集・出力・再読込を一組で確認する。
+- **#74**　[ADR 0032](adr/0032-lanes.md) の Process::lane_of で所属を判定。文書内の座標を使い、表示倍率や選択状態には依存しない。保存境界で flowNodeRef と照合する。
 
 ## 版と運用の境界
 

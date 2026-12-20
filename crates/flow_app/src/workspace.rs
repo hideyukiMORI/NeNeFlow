@@ -22,7 +22,10 @@ impl Workspace {
     }
     fn dirty(&self) -> bool {
         self.file.as_ref().map_or_else(
-            || !self.session.process().nodes().is_empty(),
+            || {
+                !self.session.process().nodes().is_empty()
+                    || !self.session.process().lanes().is_empty()
+            },
             |saved| saved.process() != self.session.process(),
         )
     }

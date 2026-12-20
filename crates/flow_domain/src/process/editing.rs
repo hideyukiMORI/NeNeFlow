@@ -3,6 +3,7 @@ use crate::{DiagramRejection as Reject, ElementId, FlowNode, SequenceFlow};
 use alloc::{sync::Arc, vec::Vec};
 
 mod gateways;
+mod lanes;
 mod routing;
 
 impl Process {
@@ -26,7 +27,13 @@ impl Process {
 
     pub fn renamed(&self, id: &ElementId, name: Option<&str>) -> Result<Self, Reject> {
         let mut next = self.clone();
-        if let Some(index) = self.nodes.iter().position(|node| node.id() == id) {
+        if let Some(i) = self.lanes.iter().position(|l| l.id() == id) {
+            Arc::make_mut(&mut next.lanes)[i] = crate::Lane::new(
+                id.clone(),
+                name.unwrap_or(""),
+                self.lanes[i].bounds().clone(),
+            )?;
+        } else if let Some(index) = self.nodes.iter().position(|node| node.id() == id) {
             Arc::make_mut(&mut next.nodes)[index].set_name(name)?;
         } else {
             let index = self.flow_index(id)?;
@@ -37,7 +44,9 @@ impl Process {
 
     pub fn removed(&self, id: &ElementId) -> Result<Self, Reject> {
         let mut next = self.clone();
-        if let Some(index) = self.nodes.iter().position(|node| node.id() == id) {
+        if let Some(i) = self.lanes.iter().position(|l| l.id() == id) {
+            Arc::make_mut(&mut next.lanes).remove(i);
+        } else if let Some(index) = self.nodes.iter().position(|node| node.id() == id) {
             Arc::make_mut(&mut next.nodes).remove(index);
             if self
                 .flows

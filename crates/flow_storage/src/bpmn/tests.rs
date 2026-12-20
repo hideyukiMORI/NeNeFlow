@@ -397,3 +397,50 @@ fn document_order_alone_does_not_create_explicit_order() -> Result<(), Failure> 
     assert_eq!(xml(&loaded)?, implicit);
     Ok(())
 }
+
+#[test]
+fn lane_membership_must_agree_with_the_diagram_and_survive_reopen() -> Result<(), Failure> {
+    let a = key("L1")?;
+    let b = key("L2")?;
+    let task = key("承認")?;
+    let p = purchase()?
+        .add_lane(a, "申請者 & 本人")
+        .and_then(|p| p.add_lane(b, "承認者"))
+        .and_then(|p| p.moved(&task, 355., 250.))
+        .map_err(Failure::Edit)?;
+    let text = xml(&p)?;
+    let loaded = read_bpmn(text.as_bytes())?;
+    assert_eq!(loaded, p);
+    assert_eq!(
+        loaded
+            .lane_of(&loaded.nodes()[3])
+            .map(flow_domain::Lane::name),
+        Some("承認者")
+    );
+    assert!(text.contains("isHorizontal=\"true\""));
+    check_bad_owners(&text)?;
+    let foreign = text.replace("urn:neneflow:bpmn:1", "urn:external");
+    assert_eq!(
+        super::inspect(foreign.as_bytes())?,
+        (p, crate::DocumentAccess::Import)
+    );
+    Ok(())
+}
+
+fn check_bad_owners(text: &str) -> Result<(), Failure> {
+    let reference = "<bpmn:flowNodeRef>承認</bpmn:flowNodeRef>";
+    assert!(text.contains(reference));
+    for wrong in [
+        String::new(),
+        reference.repeat(2),
+        reference.replace("承認", "存在しない"),
+        reference.replace("承認", "申請"),
+    ] {
+        let changed = text.replace(reference, &wrong);
+        assert!(read_bpmn(changed.as_bytes()).is_err());
+        let (doc, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert!(write_bpmn(&doc).is_err());
+    }
+    Ok(())
+}

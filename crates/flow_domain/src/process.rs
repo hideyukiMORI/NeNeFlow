@@ -9,6 +9,7 @@ pub struct Process {
     expression_language: Option<String>,
     flows: Arc<Vec<SequenceFlow>>,
     nodes: Arc<Vec<FlowNode>>,
+    lanes: Arc<Vec<crate::Lane>>,
     review_only: bool,
     model: usize,
     extensions: usize,
@@ -26,6 +27,7 @@ impl Process {
             expression_language,
             flows: Arc::new(flows),
             nodes: Arc::new(Vec::new()),
+            lanes: Arc::new(Vec::new()),
             review_only: false,
             model: 0,
             extensions: 0,
@@ -35,6 +37,9 @@ impl Process {
 
     /// 比較用の投影から元の文書を復元できるとは限らない。
     pub fn into_review_only(mut self) -> Self {
+        if !self.review_only {
+            self.model += self.lanes.len();
+        }
         self.review_only = true;
         self
     }
@@ -65,6 +70,7 @@ impl Process {
 
     fn check_new_id(&self, id: &ElementId) -> Result<(), DuplicateId> {
         if self.id() == Some(id)
+            || self.lanes.iter().any(|lane| lane.id() == id)
             || self.nodes.iter().any(|existing| existing.id() == id)
             || self.flows.iter().any(|flow| flow.id() == id)
         {

@@ -333,3 +333,98 @@ fn names_and_membership_survive_undo_for_every_kind() -> Result<(), EditRejectio
     );
     Ok(())
 }
+
+#[test]
+fn transfer_and_lane_reorder_are_individually_reversible() -> Result<(), EditRejection> {
+    let original = purchase()?
+        .apply(Edit::AddLane("申請者"))?
+        .apply(Edit::AddLane("承認者"))?;
+    let task = id("Task_2")?;
+    let moved = original.apply(Edit::Move {
+        id: &task,
+        x: 430.,
+        y: 260.,
+    })?;
+    assert_transfer(&original, &moved)?;
+    assert_swap(&original, &moved)
+}
+fn owner(s: &EditSession) -> Option<ElementId> {
+    s.process()
+        .lane_of(&s.process().nodes()[3])
+        .map(|l| l.id().clone())
+}
+fn assert_transfer(original: &EditSession, moved: &EditSession) -> Result<(), EditRejection> {
+    assert_eq!(owner(original), Some(id("Lane_1")?));
+    assert_eq!(owner(moved), Some(id("Lane_2")?));
+    let undo = moved.undo().ok_or(EditRejection::EmptyName)?;
+    assert_eq!(undo.process(), original.process());
+    assert_eq!(undo.redo(), Some(moved.clone()));
+    Ok(())
+}
+fn assert_swap(original: &EditSession, moved: &EditSession) -> Result<(), EditRejection> {
+    let second = id("Lane_2")?;
+    let swapped = moved.apply(Edit::ShiftLane {
+        id: &second,
+        up: true,
+    })?;
+    assert_eq!(owner(&swapped), Some(second.clone()));
+    assert_eq!(swapped.process().lanes()[0].id(), &second);
+    let bend = swapped.process().flows()[2]
+        .layout()
+        .map(|l| l.points()[1].y());
+    assert_eq!(bend, Some(-68.));
+    for (a, b) in original
+        .process()
+        .flows()
+        .iter()
+        .zip(swapped.process().flows())
+    {
+        assert_eq!(a.origin(), b.origin());
+        assert_eq!(a.target(), b.target());
+        assert_eq!(a.condition(), b.condition());
+    }
+    assert_eq!(
+        swapped.undo().as_ref().map(EditSession::process),
+        Some(moved.process())
+    );
+    let back = swapped.apply(Edit::ShiftLane {
+        id: &second,
+        up: false,
+    })?;
+    assert_eq!(back.process(), moved.process());
+    assert_lane_removal(&swapped, &second)
+}
+fn assert_lane_removal(swapped: &EditSession, id: &ElementId) -> Result<(), EditRejection> {
+    let removed = swapped.apply(Edit::Remove(id))?;
+    assert_eq!(owner(&removed), None);
+    assert_eq!(removed.process().nodes(), swapped.process().nodes());
+    assert_eq!(removed.process().flows(), swapped.process().flows());
+    Ok(())
+}
+
+#[test]
+fn align_respects_lane_boundaries_and_rejects_overlaps() -> Result<(), EditRejection> {
+    let s = EditSession::blank()?
+        .apply(Edit::AddLane("審査"))?
+        .apply(Edit::AddLane("発注"))?
+        .place_task("確認", 0., 42.)?
+        .place_task("発注", 0., 170.)?;
+    let lane = id("Lane_1")?;
+    let aligned = s.apply(Edit::AlignLane(&lane))?;
+    let nodes = aligned.process().nodes();
+    assert_eq!(nodes[0].bounds().map(|b| b.origin().y()), Some(66.));
+    assert_eq!(nodes[1], s.process().nodes()[1]);
+    let overlap = s.place_task("重なる", 2., 5.)?;
+    assert_eq!(
+        overlap.apply(Edit::AlignLane(&lane)),
+        Err(EditRejection::Diagram(Reject::AlignmentOverlap))
+    );
+    let resumed = EditSession::resume(s.process().clone()).ok_or(EditRejection::EmptyName)?;
+    let added = resumed.apply(Edit::AddLane("出荷"))?;
+    assert_eq!(added.process().lanes()[2].id(), &id("Lane_3")?);
+    assert_eq!(
+        EditSession::inspect(s.process().clone()).apply(Edit::AddLane("不可")),
+        Err(EditRejection::ReadOnly)
+    );
+    Ok(())
+}

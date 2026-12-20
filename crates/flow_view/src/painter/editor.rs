@@ -23,7 +23,8 @@ impl Painter {
         )?;
         for (x, y, title) in [
             (12, 73, "作図ツール"),
-            (12, 249, "要素の選択"),
+            (12, 246, "要素の選択"),
+            (12, 296, "担当レーン"),
             (right + 12, 73, "プロパティ"),
         ] {
             self.caption(cmd, (x, y), title)?;
@@ -150,6 +151,7 @@ impl Painter {
             [0, 95, l - 1, 1],
             [r + 1, 95, w - r - 1, 1],
             [8, 244, l - 16, 1],
+            [8, 293, l - 16, 1],
             [104, 44, 1, 16],
             [260, 44, 1, 16],
         ] {
@@ -167,7 +169,10 @@ impl Painter {
         let chosen = tool == e.tool;
         let enabled = e.available(tool);
         let hover = s.hover == Some(a) || s.focus == a;
-        if matches!(tool, Tool::Name | Tool::Condition | Tool::DefaultFlow) {
+        if matches!(
+            tool,
+            Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Straighten
+        ) {
             if !e.visible(tool) {
                 return Ok(());
             }
@@ -292,7 +297,11 @@ impl Painter {
         cmd.push_clip(rect([x, 96, width, s.height - 126]));
         if let Some(id) = e.selected.as_ref() {
             self.caption(cmd, (x, 103), "名称")?;
-            let detail = e.node().map_or("順序フロー", |n| kind_label(n.kind()));
+            let detail = if e.lane().is_some() {
+                "担当レーン"
+            } else {
+                e.node().map_or("順序フロー", |n| kind_label(n.kind()))
+            };
             self.caption(cmd, (x, 164), "種類")?;
             self.text(cmd, (x + 54, 162), (detail, |p| &p.ink))?;
             self.caption(cmd, (x, 188), "ID")?;
@@ -313,27 +322,45 @@ impl Painter {
                     self.caption(cmd, (x, 268), "条件式")?;
                 }
             }
-            if let Some(b) = e.node().and_then(|n| n.bounds()) {
-                self.caption(cmd, (x, 222), "位置")?;
-                self.text(
-                    cmd,
-                    (x + 54, 220),
-                    (
-                        &format!("{:.0}  ,  {:.0}", b.origin().x(), b.origin().y()),
-                        |p| &p.ink,
-                    ),
-                )?;
-                self.caption(cmd, (x, 246), "サイズ")?;
-                self.text(
-                    cmd,
-                    (x + 54, 244),
-                    (&format!("{} × {}", b.width(), b.height()), |p| &p.ink),
-                )?;
-            }
+            self.placement(cmd, e, x)?;
         } else {
-            self.text(cmd, (x, 108), ("工程や線を選択", |p| &p.muted))?;
+            self.text(cmd, (x, 108), ("工程・線・レーンを選択", |p| &p.muted))?;
         }
         cmd.pop_clip();
+        Ok(())
+    }
+
+    fn placement(&mut self, cmd: &DrawCommand, e: &Editor, x: i32) -> Result<()> {
+        if e.node().is_some() && !e.sheet.process.lanes().is_empty() {
+            self.caption(cmd, (x, 270), "担当")?;
+            self.text(
+                cmd,
+                (x + 54, 268),
+                (e.owner().unwrap_or("未所属"), |p| &p.control),
+            )?;
+        }
+        if let Some(b) = e
+            .node()
+            .and_then(|n| n.bounds())
+            .or_else(|| e.lane().map(|l| l.bounds()))
+        {
+            self.caption(cmd, (x, 222), "位置")?;
+            self.text(
+                cmd,
+                (x + 54, 220),
+                (
+                    &format!("{:.0}  ,  {:.0}", b.origin().x(), b.origin().y()),
+                    |p| &p.ink,
+                ),
+            )?;
+            self.caption(cmd, (x, 246), "サイズ")?;
+            self.text(
+                cmd,
+                (x + 54, 244),
+                (&format!("{} × {}", b.width(), b.height()), |p| &p.ink),
+            )?;
+        }
+
         Ok(())
     }
 
@@ -354,7 +381,11 @@ impl Painter {
                 cmd.fill(&rect([i, j, 1, 1]), &self.focus);
             }
         }
-        if e.sheet.process.nodes().is_empty() && e.tool == Tool::Select {
+        self.lanes(cmd, e, &view)?;
+        if e.sheet.process.nodes().is_empty()
+            && e.sheet.process.lanes().is_empty()
+            && e.tool == Tool::Select
+        {
             let center = (x + w / 2, y + h / 2);
             self.text(
                 cmd,
@@ -375,6 +406,46 @@ impl Painter {
         Ok(())
     }
 
+    fn lanes(
+        &mut self,
+        cmd: &DrawCommand,
+        e: &Editor,
+        view: &crate::viewport::Viewport,
+    ) -> Result<()> {
+        for lane in e.sheet.process.lanes() {
+            let ((x, y), (r, b)) = view.area(lane.bounds());
+            let selected = e.selected.as_ref() == Some(lane.id());
+            let (_, (right, _)) = view.lane_header(lane);
+            let width = right - x;
+            let head = Rect::new((x, y), (width, b - y));
+            cmd.fill(&head, if selected { &self.focus } else { &self.panel });
+            cmd.stroke(&head, &self.rule, 1., None);
+            cmd.stroke(
+                &Rect::new((x, y), (r - x, b - y)),
+                if selected { &self.control } else { &self.muted },
+                if selected { 1.6 } else { 1. },
+                None,
+            );
+            if selected {
+                cmd.fill(&Rect::new((x, y), (3., b - y)), &self.control);
+            }
+            cmd.push_clip(head);
+            let text = self.factory.create_text_layout(
+                lane.name(),
+                &self.heading,
+                mltg::TextAlignment::Leading,
+                None,
+            )?;
+            let left = x + ((width - text.size().width) / 2.).max(5.);
+            cmd.fill(
+                &text.position((left, (y + b - text.size().height) / 2.)),
+                &self.ink,
+            );
+            cmd.pop_clip();
+        }
+        Ok(())
+    }
+
     fn lines(
         &mut self,
         cmd: &DrawCommand,
@@ -385,9 +456,10 @@ impl Painter {
             let Some(layout) = f.layout() else {
                 continue;
             };
-            let points = layout.points();
+            let preview = e.drag.as_ref().and_then(|d| e.dragged_route(f.id(), d));
+            let points = preview.as_deref().unwrap_or(layout.points());
             let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
-            let selected = e.selected.as_ref() == Some(f.id());
+            let selected = preview.is_some() || e.selected.as_ref() == Some(f.id());
             let brush = if selected { &self.control } else { &self.muted };
             for pair in points.windows(2) {
                 cmd.stroke(
@@ -396,6 +468,14 @@ impl Painter {
                     if selected { 3. } else { 1.6 },
                     None,
                 );
+            }
+            if selected && !e.sheet.read_only() {
+                for p in &points[1..points.len() - 1] {
+                    let (x, y) = screen(p);
+                    let handle = Rect::new((x - 4., y - 4.), (8_f32, 8_f32));
+                    cmd.fill(&handle, &self.paper);
+                    cmd.stroke(&handle, &self.control, 1.5, None);
+                }
             }
             if let [.., a, b] = points {
                 diagram::arrow(cmd, brush, screen(a), screen(b));

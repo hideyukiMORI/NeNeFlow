@@ -46,6 +46,7 @@ impl Output {
         out.push(&format!(
             "  <bpmn:process id=\"{process}\" isExecutable=\"false\">\n"
         ))?;
+        out.lanes(document)?;
         out.nodes(document)?;
         for flow in document.flows() {
             out.flow(flow)?;
@@ -126,6 +127,31 @@ impl Output {
         Ok(())
     }
 
+    fn lanes(&mut self, document: &Process) -> Written {
+        if document.lanes().is_empty() {
+            return Ok(());
+        }
+        let mut members: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for node in document.nodes() {
+            if let Some(lane) = document.lane_of(node) {
+                members.entry(lane.id()).or_default().push(id(node.id())?);
+            }
+        }
+        self.push("    <bpmn:laneSet>\n")?;
+        for lane in document.lanes() {
+            self.push(&format!("      <bpmn:lane id=\"{}\"", id(lane.id())?))?;
+            self.optional("name", Some(lane.name()))?;
+            self.push(">\n")?;
+            for key in members.remove(lane.id()).unwrap_or_default() {
+                self.push(&format!(
+                    "        <bpmn:flowNodeRef>{key}</bpmn:flowNodeRef>\n"
+                ))?;
+            }
+            self.push("      </bpmn:lane>\n")?;
+        }
+        self.push("    </bpmn:laneSet>\n")
+    }
+
     fn node(
         &mut self,
         node: &FlowNode,
@@ -178,11 +204,16 @@ impl Output {
         self.push(&format!(
             "    <bpmndi:BPMNPlane id=\"FlowDI_Plane\" bpmnElement=\"{process}\">\n"
         ))?;
-        for node in document.nodes() {
-            let key = id(node.id())?;
-            let b = node.bounds().ok_or(Failure::MissingDiagram)?;
+        let lanes = document
+            .lanes()
+            .iter()
+            .map(|l| (l.id(), Some(l.bounds()), " isHorizontal=\"true\""));
+        let nodes = document.nodes().iter().map(|n| (n.id(), n.bounds(), ""));
+        for (element, bounds, orientation) in lanes.chain(nodes) {
+            let key = id(element)?;
+            let b = bounds.ok_or(Failure::MissingDiagram)?;
             self.push(&format!(
-                "      <bpmndi:BPMNShape id=\"FlowDI_S_{key}\" bpmnElement=\"{key}\">\n"
+                "      <bpmndi:BPMNShape id=\"FlowDI_S_{key}\" bpmnElement=\"{key}\"{orientation}>\n"
             ))?;
             self.push(&format!(
                 "        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n",

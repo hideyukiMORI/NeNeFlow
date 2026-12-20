@@ -46,6 +46,17 @@ impl Editor {
                 })
             })
             .map(|f| f.id().clone())
+            .or_else(|| {
+                self.sheet
+                    .process
+                    .lanes()
+                    .iter()
+                    .find(|lane| {
+                        let ((x, y), (r, b)) = self.view.lane_header(lane);
+                        p.0 >= x && p.0 < r && p.1 >= y && p.1 < b
+                    })
+                    .map(|l| l.id().clone())
+            })
     }
     pub(crate) fn press(&mut self, point: (i32, i32)) {
         self.drag = Some(Gesture {
@@ -70,13 +81,52 @@ impl Editor {
             return true;
         }
         let delta = (point.0 - drag.start.0, point.1 - drag.start.1);
-        if let Some(id) = drag.target {
-            self.selected = Some(id);
-            self.nudge(delta);
+        if let Some(id) = &drag.target {
+            self.selected = Some(id.clone());
+            if let Some(points) = self.dragged_route(id, &drag) {
+                self.apply(Drawing::Edit(Edit::SetBends {
+                    id,
+                    bends: &points[1..points.len() - 1],
+                }));
+            } else {
+                self.nudge(delta);
+            }
         } else {
             self.view.pan(delta);
         }
         false
+    }
+    pub(crate) fn dragged_route(
+        &self,
+        id: &ElementId,
+        drag: &Gesture,
+    ) -> Option<alloc::vec::Vec<flow_domain::Waypoint>> {
+        if drag.target.as_ref() != Some(id)
+            || !drag.moved()
+            || self.tool != Tool::Select
+            || self.sheet.read_only()
+        {
+            return None;
+        }
+        let flow = self.sheet.process.flows().iter().find(|f| f.id() == id)?;
+        let mut points = flow.layout()?.points().to_vec();
+        let end = points.len() - 1;
+        let (x, y) = self.view.document(drag.last);
+        let point = flow_domain::Waypoint::new(x, y).ok()?;
+        let screen = |p: &flow_domain::Waypoint| self.view.screen(p.x(), p.y());
+        let at = (drag.start.0 as f32, drag.start.1 as f32);
+        if let Some(b) = points[1..end]
+            .iter_mut()
+            .find(|p| near(at, screen(p), screen(p)))
+        {
+            *b = point;
+        } else {
+            let i = points
+                .windows(2)
+                .position(|w| near(at, screen(&w[0]), screen(&w[1])))?;
+            points.insert(i + 1, point);
+        }
+        Some(points)
     }
     pub(super) fn nudge(&mut self, delta: (i32, i32)) {
         if self.sheet.read_only() {
@@ -166,6 +216,11 @@ fn read_only_canvas_allows_selection_but_never_dispatches_drag_or_nudge()
             Tool::Name,
             Tool::Place(NodeKind::Task),
             Tool::Connect,
+            Tool::AddLane,
+            Tool::LaneUp,
+            Tool::LaneDown,
+            Tool::Align,
+            Tool::Straighten,
         ] {
             assert!(!e.available(tool));
         }

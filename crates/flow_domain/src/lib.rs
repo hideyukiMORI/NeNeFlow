@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+mod lane;
+pub use lane::Lane;
 mod bounds;
 mod branch_role;
 mod comparison_limits;

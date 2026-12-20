@@ -36,6 +36,10 @@ impl Viewport {
             self.screen(x + b.width(), y + b.height()),
         )
     }
+    pub(crate) fn lane_header(&self, lane: &flow_domain::Lane) -> ((f32, f32), (f32, f32)) {
+        let ((x, y), (r, b)) = self.area(lane.bounds());
+        ((x, y), (r.min(x + 96. * self.scale() as f32), b))
+    }
     pub(crate) fn pan(&mut self, delta: (i32, i32)) {
         self.origin.0 += f64::from(delta.0);
         self.origin.1 += f64::from(delta.1);
@@ -54,7 +58,12 @@ impl Viewport {
         let mut top = f64::INFINITY;
         let mut right = f64::NEG_INFINITY;
         let mut bottom = f64::NEG_INFINITY;
-        for b in process.nodes().iter().filter_map(|n| n.bounds()) {
+        for b in process
+            .nodes()
+            .iter()
+            .filter_map(|n| n.bounds())
+            .chain(process.lanes().iter().map(|l| l.bounds()))
+        {
             left = left.min(b.origin().x());
             top = top.min(b.origin().y());
             right = right.max(b.origin().x() + b.width());
