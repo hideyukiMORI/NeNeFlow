@@ -31,6 +31,9 @@ impl Desktop {
             (editor.prompt(tool), editor.confirm(tool))
         };
         let previous = self.state.borrow().focus;
+        if tool == Tool::Language {
+            return self.open_modal(Modal::languages(previous));
+        }
         if let Some(text) = question {
             return self.open_modal(Modal::confirm(Some(tool), text, previous));
         }

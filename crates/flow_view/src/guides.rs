@@ -64,8 +64,9 @@ impl Guides {
     }
     pub(crate) fn name<'a>(s: &'a Sheet, key: &GuideKey) -> &'a str {
         Self::source(s, key).map_or("不明な工程", |n| {
-            n.name()
-                .unwrap_or_else(|| crate::tool::kind_label(n.kind()))
+            n.name().unwrap_or_else(|| {
+                crate::tool::kind_label(n.kind(), crate::language::Language::Ja.text())
+            })
         })
     }
     pub(crate) fn pending(s: &Sheet, key: &GuideKey) -> bool {

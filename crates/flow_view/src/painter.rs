@@ -323,11 +323,11 @@ impl Painter {
 
     fn button_label(state: &Controls, action: Action) -> String {
         match action {
-            Action::Draw(tool) => tool.label().into(),
+            Action::Draw(tool) => tool.label(state.text()).into(),
             Action::Keep | Action::Field | Action::Dismiss | Action::Accept => String::new(),
             Action::Resume if state.prior_files.is_some() => "一覧に戻る".into(),
             Action::Resume => "作図に戻る".into(),
-            Action::Themes => "テーマ".into(),
+            Action::Themes => state.text().themes.into(),
             Action::Base(i) => state.picker.label(i).into(),
             Action::Search => state.picker.query.clone(),
             Action::ClearSearch => "×".into(),
@@ -359,7 +359,6 @@ impl Painter {
                 | Action::PageNext
                 | Action::Back
                 | Action::Reset
-                | Action::Themes
                 | Action::Next
                 | Action::Previous
                 | Action::Compare
@@ -417,6 +416,9 @@ impl Painter {
             cmd.stroke(&rounded, &self.ink, 3., None);
         } else if action == state.focus {
             cmd.stroke(&rounded, &self.ink, 1., None);
+        }
+        if action == Action::Themes {
+            return self.centered(cmd, area, (&label, |p| &p.ink));
         }
         cmd.push_clip(r);
         let offset = self.label_offset(cmd, state, action);

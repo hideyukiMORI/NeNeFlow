@@ -1,6 +1,6 @@
 # NeNe Flow ロードマップ
 
-[製品構想](VISION.md)を実現する順序。2026-12-20 改訂、[計画 #67](https://github.com/hideyukiMORI/NeNeFlow/issues/67)。期限は未設定。各段階は下記の利用場面を実機で確認し、該当 Issue に結果を残して閉じる。機能の実装と配布版の公開は別に管理する。
+[製品構想](VISION.md)を実現する順序。2026-12-21 改訂、[計画 #67](https://github.com/hideyukiMORI/NeNeFlow/issues/67)。期限は未設定。各段階は下記の利用場面を実機で確認し、該当 Issue に結果を残して閉じる。機能の実装と配布版の公開は別に管理する。
 
 | 節目 | 利用者ができること・完了条件 | 実装範囲 |
 | --- | --- | --- |
@@ -9,6 +9,8 @@
 | [M3 現行版と改訂の管理](https://github.com/hideyukiMORI/NeNeFlow/milestone/3) | 業務一覧から現行版を特定できる。下書きの改訂、確定、旧版参照、復元を履歴を失わず行える。比較は任意。 | OP-001、OP-002 |
 | [M4 担当と手順書の運用](https://github.com/hideyukiMORI/NeNeFlow/milestone/4) | 現行版の工程から担当・手順書に到達でき、参照切れや改訂時の要確認事項が分かる。 | OP-003 |
 | [M5 見直しと保守](https://github.com/hideyukiMORI/NeNeFlow/milestone/5) | 改訂の影響を確認し、見直しを記録できる。業務図・版・関連情報をバックアップから復元できる。 | OP-004、OP-005 |
+| [M6 作図・運用の6言語対応](https://github.com/hideyukiMORI/NeNeFlow/milestone/6) | 作図の多言語プレビューを導入。日本語を含む6言語で作成、編集、保存、再開、運用まで確認する。 | L10N-001、L10N-002 |
+| [M7 表示言語を12言語へ拡張](https://github.com/hideyukiMORI/NeNeFlow/milestone/7) | 追加6言語で同じ操作・表示基準を満たす。[言語別の受入計画](LOCALIZATION.md) | L10N-003 |
 
 M1 は2026-12-20に[購買申請の保存と再開](quality/gate-proofs.md#issue-72)を確認。M2 は [ED-006 外部図の取り込みと原本保護](quality/gate-proofs.md#issue-73)、[ED-007 担当レーン](quality/gate-proofs.md#issue-74)、[ED-008 印刷・PDF](quality/gate-proofs.md#issue-75) を完了。M3 は [OP-001 業務一覧と現行版・下書き](quality/gate-proofs.md#issue-76) と [OP-002 改訂の確定と旧版の復元](quality/gate-proofs.md#issue-77) を完了。M4 は [OP-003 担当と手順書](quality/gate-proofs.md#issue-78) を完了。M5 は [OP-004 業務の見直しと確認記録](quality/gate-proofs.md#issue-79) と [OP-005 バックアップと復元](quality/gate-proofs.md#issue-80) を完了。これで M1〜M5 の実装範囲を満たした。
 
@@ -21,9 +23,11 @@ M2  #72 → #73 外部入力 → #74 レーン・整列 → #75 印刷・PDF
 M3  #72 → #76 業務一覧 → #77 版の確定と復元
 M4  #77 → #78 担当と資料
 M5  #78 → #79 見直し → #80 バックアップと復元
+M6  #112 作図プレビュー → #114 作図・入出力 → #115 運用と6言語の受入
+M7  #115 → #116 追加6言語の受入
 ```
 
-矢印は技術上の前提。着手の優先順は M1 から M5。M3 の版管理は M1 の保存単位を使い、印刷や比較に依存させない。M5 の一括復元を待たず、M1 から個別ファイルの保存失敗と取消を保護する。
+矢印は技術上の前提。M1〜M5 の次に M6、M7 と進める。M3 の版管理は M1 の保存単位を使い、印刷や比較に依存させない。M5 の一括復元を待たず、M1 から個別ファイルの保存失敗と取消を保護する。
 
 ## 通して確認する例
 

@@ -14,7 +14,11 @@ fn offset(layout: &TextLayout, text: &str, at: usize) -> Result<f32> {
 impl Painter {
     pub(super) fn modal(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
         let (w, h) = (s.width, s.height);
-        let [x, y, width, height] = Modal::frame(w, h);
+        let [x, y, width, height] = if m.is_language() {
+            crate::language::Language::frame(w, h)
+        } else {
+            Modal::frame(w, h)
+        };
         cmd.fill(&rect([0, 0, w, h]), &self.shade);
         let face = rect([x, y, width, height]);
         cmd.fill(&face, &self.panel);
@@ -25,6 +29,9 @@ impl Painter {
         let key = [x + width - 54, y + 11, 38, 22];
         cmd.stroke(&rect(key), &self.rule, 1., None);
         self.centered(cmd, key, ("Esc", |p| &p.muted))?;
+        if m.is_language() {
+            return self.languages(cmd, s);
+        }
         if let Some(input) = &m.input {
             let field = Action::Field.bounds(w, h);
             cmd.fill(&rect(field), &self.paper);
@@ -58,12 +65,50 @@ impl Painter {
         }
         self.modal_buttons(cmd, s, m)
     }
+    fn languages(&mut self, cmd: &DrawCommand, s: &Controls) -> Result<()> {
+        for &action in s.actions() {
+            let bounds = action.bounds(s.width, s.height);
+            let face = rect(bounds);
+            let selected = s
+                .editor
+                .as_ref()
+                .is_some_and(|e| action == Action::Draw(crate::tool::Tool::Choose(e.language)));
+            let label = if let Action::Draw(crate::tool::Tool::Choose(lang)) = action {
+                lang.text().name
+            } else {
+                s.text().cancel
+            };
+            cmd.fill(
+                &face,
+                if selected || s.hover == Some(action) {
+                    &self.focus
+                } else {
+                    &self.paper
+                },
+            );
+            cmd.stroke(
+                &face,
+                if s.focus == action {
+                    &self.control
+                } else {
+                    &self.rule
+                },
+                1.,
+                None,
+            );
+            if selected {
+                cmd.fill(&rect([bounds[0], bounds[1], 3, bounds[3]]), &self.control);
+            }
+            self.centered(cmd, bounds, (label, |p| &p.ink))?;
+        }
+        Ok(())
+    }
     fn modal_buttons(&self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
         let (w, h) = (s.width, s.height);
         for (a, label) in [
             (Action::Keep, "保存"),
-            (Action::Accept, m.accept()),
-            (Action::Dismiss, "キャンセル"),
+            (Action::Accept, m.accept_label(s.text())),
+            (Action::Dismiss, s.text().cancel),
         ] {
             if a == Action::Keep && !m.unsaved() {
                 continue;

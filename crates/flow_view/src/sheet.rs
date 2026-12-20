@@ -71,21 +71,27 @@ impl Sheet {
         self.process.is_review_only() || self.published()
     }
     pub(crate) fn title(&self) -> &str {
+        self.title_for(crate::language::Language::Ja.text())
+    }
+    pub(crate) fn title_for(&self, t: &'static crate::canvas_text::CanvasText) -> &str {
         self.business()
             .map(Business::name)
             .or(self.file.as_deref())
-            .unwrap_or("新しい業務フロー")
+            .unwrap_or(t.blank)
     }
     pub(crate) fn status_label(&self) -> &'static str {
+        self.status_for(crate::language::Language::Ja.text())
+    }
+    pub(crate) fn status_for(&self, t: &'static crate::canvas_text::CanvasText) -> &'static str {
         match self.status {
             crate::FileStatus::Saving => "保存中",
             crate::FileStatus::Opening => "読込中",
             FileStatus::Idle if self.edition.is_some() => self.edition_label(),
             FileStatus::Idle if self.read_only() => "読取専用",
-            crate::FileStatus::Idle if self.dirty => "未保存",
+            crate::FileStatus::Idle if self.dirty => t.dirty,
             crate::FileStatus::Idle if self.external_notice.is_some() => "外部図",
-            crate::FileStatus::Idle if self.file.is_some() => "保存済み",
-            crate::FileStatus::Idle => "新規",
+            crate::FileStatus::Idle if self.file.is_some() => t.saved,
+            crate::FileStatus::Idle => t.fresh,
         }
     }
     fn edition_label(&self) -> &'static str {

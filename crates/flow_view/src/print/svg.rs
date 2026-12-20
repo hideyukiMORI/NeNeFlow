@@ -28,7 +28,7 @@ pub(super) fn draw(out: &mut String, p: &Process) -> Output<()> {
         shape(out, node)?;
     }
     for flow in p.flows() {
-        if let Some((name, x, y)) = caption(flow, None) {
+        if let Some((name, x, y)) = caption(flow, None, crate::language::Language::Ja.text()) {
             out.push_str("<g class='route'>");
             label(out, name, (x, y), (180., 48.))?;
             out.push_str("</g>");

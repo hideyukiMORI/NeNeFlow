@@ -5,6 +5,7 @@ pub(crate) const LANE_HEADER: f64 = 96.;
 pub(crate) fn caption<'a>(
     flow: &'a SequenceFlow,
     preview: Option<&flow_domain::EdgeLayout>,
+    text: &'static crate::canvas_text::CanvasText,
 ) -> Option<(&'a str, f64, f64)> {
     let label = if matches!(
         flow.origin(),
@@ -13,7 +14,7 @@ pub(crate) fn caption<'a>(
             ..
         }
     ) {
-        "既定"
+        text.default_label
     } else if let Condition::Expression(text) = flow.condition() {
         text
     } else {

@@ -12,6 +12,10 @@ Windows 11 x64 向けのローカルアプリ。コード名 Flow、製品名は
 
 [製品構想](docs/VISION.md) · [ロードマップ](docs/ROADMAP.md) · [実装 TODO](docs/todo/current.md) · [仕様](SPECIFICATION.md) · [編集画面案](docs/design/README.md) · [実装方法](docs/IMPLEMENTATION.md) · [規約の入口](AGENTS.md)
 
+## 表示言語を試す
+
+「作図ツール」の右の [ja ボタン](docs/design/Languages-112.png) から12言語の作図プレビューを選べます。キーボードなら矢印キーで移動し、Enter で決定、Esc で中止します。再起動すると日本語に戻ります。[翻訳済みの範囲と今後の対応](docs/LOCALIZATION.md)。
+
 ## 作図を試す
 
 `cargo run --release --locked -p flow_app` で起動する。[購買申請の実画面と入力例](docs/design/Review-70.md)も参照。

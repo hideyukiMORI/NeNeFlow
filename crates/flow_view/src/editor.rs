@@ -19,6 +19,7 @@ mod pointer;
 type Dispatch = dyn Fn(Drawing<'_>) -> Result<Sheet, &'static str>;
 
 pub(crate) struct Editor {
+    pub(crate) language: crate::language::Language,
     pub(crate) sheet: Sheet,
     pub(crate) guides: crate::guides::Guides,
     pub(crate) library: crate::library::Library,
@@ -37,6 +38,7 @@ impl Editor {
     pub(crate) fn new(sheet: Sheet, dispatch: Box<Dispatch>) -> Self {
         Self {
             sheet,
+            language: crate::language::Language::Ja,
             guides: crate::guides::Guides::new(),
             library: crate::library::Library::new(),
             dispatch,
@@ -50,6 +52,13 @@ impl Editor {
             drag: None,
             notice: "",
         }
+    }
+    pub(crate) fn set_language(&mut self, language: crate::language::Language) {
+        self.language = language;
+        self.notice = "";
+    }
+    pub(crate) fn text(&self) -> &'static crate::canvas_text::CanvasText {
+        self.language.text()
     }
     pub(crate) fn lane(&self) -> Option<&flow_domain::Lane> {
         self.sheet
@@ -161,6 +170,8 @@ impl Editor {
             && !matches!(
                 tool,
                 Tool::New
+                    | Tool::Language
+                    | Tool::Choose(_)
                     | Tool::Library
                     | Tool::Open
                     | Tool::Review
@@ -213,7 +224,9 @@ impl Editor {
                 .is_some_and(|l| l.points().len() > 2),
             Tool::ZoomIn => self.view.zoom < 300,
             Tool::ZoomOut => self.view.zoom > 10,
-            Tool::Grid
+            Tool::Language
+            | Tool::Choose(_)
+            | Tool::Grid
             | Tool::Spacing
             | Tool::Canvas
             | Tool::Fit
@@ -226,7 +239,9 @@ impl Editor {
         match tool {
             Tool::Guide(G::Row(i)) => self.guides.label(&self.sheet, i),
             Tool::Guide(g) => g.label().into(),
-            Tool::Library => "業務一覧".into(),
+            Tool::Language => format!("Language · {} (Preview)", self.text().name),
+            Tool::Choose(lang) => lang.text().name.into(),
+            Tool::Library => self.text().library.into(),
             Tool::Book(b) => self.library.label(&self.sheet, b),
             Tool::Select if self.sheet.read_only() => "選択".into(),
             Tool::Canvas if self.sheet.read_only() => {
@@ -234,14 +249,19 @@ impl Editor {
             }
             Tool::Name if self.sheet.read_only() => format!("名称　{}", self.name()),
             Tool::Condition if self.sheet.read_only() => format!("条件式　{}", self.condition()),
-            Tool::DefaultFlow if self.is_default() => "既定経路を解除".into(),
+            Tool::DefaultFlow if self.is_default() => self.text().unset_default.into(),
             Tool::Grid => self.grid_label().into(),
-            Tool::Spacing => format!("グリッド間隔　{}", self.view.grid.spacing()),
-            Tool::ZoomIn => "拡大".into(),
-            Tool::ZoomOut => "縮小".into(),
-            Tool::Canvas => format!("作図キャンバス　{}　{}%", self.tool.label(), self.view.zoom),
-            Tool::Name => format!("名称を編集　{}", self.name()),
-            Tool::Condition => format!("条件を編集　{}", self.condition()),
+            Tool::Spacing => format!("{}　{}", self.text().grid_title, self.view.grid.spacing()),
+            Tool::ZoomIn => self.text().zoom_in.into(),
+            Tool::ZoomOut => self.text().zoom_out.into(),
+            Tool::Canvas => format!(
+                "{}　{}　{}%",
+                self.text().canvas,
+                self.tool.label(self.text()),
+                self.view.zoom
+            ),
+            Tool::Name => format!("{}　{}", self.text().rename, self.name()),
+            Tool::Condition => format!("{}　{}", self.text().condition, self.condition()),
             Tool::New
             | Tool::Save
             | Tool::SaveAs
@@ -262,14 +282,14 @@ impl Editor {
             | Tool::LaneDown
             | Tool::Align
             | Tool::Straighten
-            | Tool::Connect => tool.label().into(),
+            | Tool::Connect => tool.label(self.text()).into(),
         }
     }
     pub(crate) fn grid_label(&self) -> &'static str {
         if self.view.grid.enabled() {
-            "グリッド吸着 ON   G"
+            self.text().snap_on
         } else {
-            "グリッド吸着 OFF   G"
+            self.text().snap_off
         }
     }
     pub(crate) fn description(&self) -> String {
@@ -289,16 +309,23 @@ impl Editor {
         let guide = self.active_guide().map_or_else(String::new, |g| {
             format!("　担当 {}　手順書 {}", g.owner(), g.filename())
         });
+        let t = self.text();
+        let (nodes, selection) = if self.language == crate::language::Language::Ja {
+            ("工程", "選択")
+        } else {
+            (t.elements, t.selection)
+        };
         format!(
-            "工程 {}　経路 {}　選択 {} {}　{}　{}　{}　{}　{}{guide}",
+            "{nodes} {}　{} {}　{selection} {} {}　{}　{}　{}　{}　{}{guide}",
             p.nodes().len(),
+            t.flows,
             p.flows().len(),
             self.selected.as_ref().map_or("", ElementId::as_str),
             self.name(),
             self.owner().unwrap_or(""),
             self.condition(),
             self.hint(),
-            self.sheet.title(),
+            self.sheet.title_for(self.text()),
             self.status()
         )
     }
@@ -311,7 +338,7 @@ impl Editor {
                 self.sheet.shown_revision(b)
             );
         }
-        self.sheet.status_label().into()
+        self.sheet.status_for(self.text()).into()
     }
     pub(crate) fn hint(&self) -> &'static str {
         if !self.notice.is_empty() {
@@ -324,9 +351,9 @@ impl Editor {
             && d.preview.is_some()
         {
             return if self.free_move {
-                "自由に移動中　Shift を離すと吸着"
+                self.text().free
             } else {
-                "Shift で吸着を解除　Esc で中止"
+                self.text().drag
             };
         }
         if let Some(notice) = self.sheet.external_notice
@@ -335,10 +362,10 @@ impl Editor {
             return notice;
         }
         if self.source.is_some() {
-            return "接続先を選択　Esc で中止";
+            return self.text().choose;
         }
         if self.tool == Tool::Connect {
-            return "始点から終点へドラッグ、または順にクリック　Esc で中止";
+            return self.text().link;
         }
         if matches!(self.tool, Tool::Place(_)) {
             return self.placement_hint();
@@ -346,8 +373,8 @@ impl Editor {
         self.selection_hint()
     }
     fn placement_hint(&self) -> &'static str {
-        if !self.view.grid.enabled() {
-            return "クリックで配置　矢印で位置を調整して Enter　Esc で中止";
+        if !self.view.grid.enabled() || self.language != crate::language::Language::Ja {
+            return self.text().place;
         }
         if self.free_move {
             "自由に配置　Shift を離すと吸着"
@@ -360,7 +387,7 @@ impl Editor {
             return "読取専用　背景ドラッグで移動　ホイールで拡大縮小";
         }
         if self.flow().is_some() {
-            return "線をドラッグして折れ点を追加　四角をドラッグして移動";
+            return self.text().bend;
         }
         if self.lane().is_some() {
             return "左の「上へ」「下へ」で担当ごと移動　工程をドラッグして担当を変更";
@@ -372,9 +399,9 @@ impl Editor {
             return "別のレーンにドラッグして担当を変更　F2 で名称を編集";
         }
         if self.connection_handles().is_some() {
-            return "四角からドラッグして接続　本体をドラッグして移動　F2 で名称を編集";
+            return self.text().movement;
         }
-        "背景ドラッグで移動　ホイールで拡大縮小　F2 で名称を編集"
+        self.text().idle
     }
     pub(crate) fn cancel(&mut self) {
         self.tool = Tool::Select;
@@ -398,6 +425,12 @@ impl Editor {
             }
         }
     }
+    fn new_sheet(&mut self) {
+        if self.apply(Drawing::New) {
+            self.view.reset();
+            self.cursor = (218, 240);
+        }
+    }
     pub(crate) fn activate(
         &mut self,
         tool: Tool,
@@ -406,7 +439,12 @@ impl Editor {
     ) -> Option<crate::Intent> {
         self.notice = "";
         match tool {
-            Tool::Open | Tool::Save | Tool::SaveAs | Tool::Print => {}
+            Tool::Language
+            | Tool::Choose(_)
+            | Tool::Open
+            | Tool::Save
+            | Tool::SaveAs
+            | Tool::Print => {}
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
             Tool::Book(b) => self.book_action(b, size, value),
@@ -418,12 +456,7 @@ impl Editor {
                 self.cancel();
                 self.active = false;
             }
-            Tool::New => {
-                if self.apply(Drawing::New) {
-                    self.view.reset();
-                    self.cursor = (218, 240);
-                }
-            }
+            Tool::New => self.new_sheet(),
             Tool::Undo => {
                 self.apply(Drawing::Undo);
             }
@@ -436,7 +469,7 @@ impl Editor {
             Tool::Grid => return Some(crate::Intent::SaveGrid(self.view.grid.toggled())),
             Tool::Spacing => {
                 let Some(grid) = self.view.grid.with_input(value?) else {
-                    self.notice = "12〜96の半角整数で入力してください";
+                    self.notice = self.text().invalid;
                     return None;
                 };
                 return Some(crate::Intent::SaveGrid(grid));
@@ -530,7 +563,7 @@ impl Editor {
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
         if tool == Tool::Spacing {
             return Some((
-                "グリッドの基本間隔　12〜96",
+                self.text().grid_prompt,
                 format!("{}", self.view.grid.spacing()),
             ));
         }
@@ -546,16 +579,16 @@ impl Editor {
             return self.book_prompt(b);
         }
         if tool == Tool::Name {
-            return Some(("名称を編集", self.name().into()));
+            return Some((self.text().rename, self.name().into()));
         }
         if tool == Tool::Condition {
-            return Some(("条件式を編集", self.condition().into()));
+            return Some((self.text().condition, self.condition().into()));
         }
         if tool == Tool::AddLane {
-            return Some(("担当レーンの名称", String::new()));
+            return Some((self.text().lane_name, String::new()));
         }
         if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::Task) {
-            return Some(("タスクの名称", "タスク".into()));
+            return Some((self.text().task_name, self.text().task.into()));
         }
         None
     }
@@ -604,7 +637,7 @@ impl Editor {
         (count > 0).then(|| {
             format!(
                 "「{}」と接続する経路 {} 本を削除しますか？",
-                node.name().unwrap_or(kind_label(node.kind())),
+                node.name().unwrap_or(kind_label(node.kind(), self.text())),
                 count
             )
         })

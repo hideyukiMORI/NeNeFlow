@@ -89,6 +89,10 @@ impl Action {
             )
             .chain(crate::modal::Modal::INPUT)
             .chain([Self::Keep])
+            .chain(
+                crate::language::Language::ALL
+                    .map(|lang| Self::Draw(crate::tool::Tool::Choose(lang))),
+            )
     }
 
     pub(super) fn drawer_left(w: i32) -> i32 {

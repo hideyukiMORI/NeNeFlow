@@ -28,6 +28,26 @@ impl Modal {
             previous,
         }
     }
+    pub(crate) fn languages(previous: Action) -> Self {
+        Self {
+            result: None,
+            tool: Some(Tool::Language),
+            title: "表示言語  /  Language     ·     作図プレビュー  /  Canvas preview",
+            message: String::new(),
+            input: None,
+            previous,
+        }
+    }
+    pub(crate) fn is_language(&self) -> bool {
+        self.tool == Some(Tool::Language)
+    }
+    pub(crate) fn accept_label(&self, t: &crate::canvas_text::CanvasText) -> &'static str {
+        if self.input.is_some() && !matches!(self.tool, Some(Tool::Book(_) | Tool::Guide(_))) {
+            t.accept
+        } else {
+            self.accept()
+        }
+    }
     pub(crate) fn confirm(tool: Option<Tool>, message: String, previous: Action) -> Self {
         let title = if tool == Some(Tool::Book(B::Backup)) {
             "台帳のバックアップ"

@@ -19,6 +19,8 @@ pub(crate) enum Tool {
     ZoomOut,
     Fit,
     Grid,
+    Language,
+    Choose(crate::language::Language),
     Spacing,
     Select,
     Place(NodeKind),
@@ -37,7 +39,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 33] = [
+    pub(crate) const ACTIONS: [Action; 34] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -51,6 +53,7 @@ impl Tool {
         Action::Draw(Self::ZoomIn),
         Action::Draw(Self::Fit),
         Action::Draw(Self::Grid),
+        Action::Draw(Self::Language),
         Action::Draw(Self::Spacing),
         Action::Draw(Self::Select),
         Action::Draw(Self::Place(NodeKind::Start)),
@@ -124,6 +127,8 @@ impl Tool {
             Self::ZoomOut => [w - 202, 40, 30, 24],
             Self::ZoomIn => [w - 108, 40, 30, 24],
             Self::Spacing => [w - 390, h - 25, 80, 22],
+            Self::Language => [left - 45, 70, 40, 22],
+            Self::Choose(lang) => lang.bounds(w, h),
             Self::Grid => [w - 306, h - 25, 134, 22],
             Self::Fit => [w - 74, 40, 62, 24],
             Self::Select => row(0),
@@ -150,48 +155,53 @@ impl Tool {
             Self::Canvas => [left, 68, w - left - side, h - 96],
         }
     }
-    pub(crate) fn label(self) -> &'static str {
+    pub(crate) fn label(self, t: &'static crate::canvas_text::CanvasText) -> &'static str {
         match self {
-            Self::New => "新規作成",
-            Self::Open => "開く",
-            Self::Save => "保存",
-            Self::SaveAs => "別名保存",
-            Self::Print => "印刷・PDF",
-            Self::Library => "業務一覧",
+            Self::Language => &t.tag[..2],
+            Self::Choose(lang) => lang.text().name,
+            Self::New => t.create,
+            Self::Open => t.open,
+            Self::Save => t.save,
+            Self::SaveAs => t.save_as,
+            Self::Print => t.print,
+            Self::Library => t.library,
             Self::Guide(tool) => tool.label(),
             Self::Book(tool) => tool.label(),
-            Self::Review => "比較ツール",
-            Self::Undo => "取消",
-            Self::Redo => "やり直し",
-            Self::Delete => "削除",
+            Self::Review => t.compare,
+            Self::Undo => t.undo,
+            Self::Redo => t.redo,
+            Self::Delete => t.delete,
             Self::ZoomIn => "＋",
             Self::ZoomOut => "−",
-            Self::Fit => "全体",
-            Self::Grid => "グリッド吸着",
-            Self::Spacing => "間隔",
-            Self::Select => "選択・移動",
-            Self::Place(kind) => kind_label(kind),
-            Self::Connect => "接続",
-            Self::Previous => "前へ",
-            Self::Next => "次へ",
-            Self::AddLane => "レーンを追加",
-            Self::LaneUp => "上へ",
-            Self::LaneDown => "下へ",
-            Self::Align => "中央に揃える",
-            Self::Straighten => "折れ点を解除",
-            Self::Name => "名称を編集　F2",
-            Self::Condition => "条件を編集",
-            Self::DefaultFlow => "既定経路にする",
-            Self::Canvas => "作図キャンバス",
+            Self::Fit => t.fit,
+            Self::Grid => t.grid_title,
+            Self::Spacing => t.spacing,
+            Self::Select => t.select,
+            Self::Place(kind) => kind_label(kind, t),
+            Self::Connect => t.connect,
+            Self::Previous => t.previous,
+            Self::Next => t.next,
+            Self::AddLane => t.add_lane,
+            Self::LaneUp => t.up,
+            Self::LaneDown => t.down,
+            Self::Align => t.align,
+            Self::Straighten => t.straighten,
+            Self::Name => t.rename,
+            Self::Condition => t.condition,
+            Self::DefaultFlow => t.default_flow,
+            Self::Canvas => t.canvas,
         }
     }
 }
-pub(crate) fn kind_label(kind: NodeKind) -> &'static str {
+pub(crate) fn kind_label(
+    kind: NodeKind,
+    t: &'static crate::canvas_text::CanvasText,
+) -> &'static str {
     match kind {
-        NodeKind::Start => "開始イベント",
-        NodeKind::End => "終了イベント",
-        NodeKind::Task => "タスク",
-        NodeKind::Exclusive => "排他分岐",
+        NodeKind::Start => t.start,
+        NodeKind::End => t.end,
+        NodeKind::Task => t.task,
+        NodeKind::Exclusive => t.exclusive,
     }
 }
 
