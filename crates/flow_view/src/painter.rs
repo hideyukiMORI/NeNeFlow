@@ -12,6 +12,7 @@ mod welcome;
 use crate::theme::{Theme, rgb};
 pub(super) struct Painter {
     theme: Theme,
+    tab_title: (String, String),
     factory: Factory,
     font: TextFormat,
     heading: TextFormat,
@@ -37,6 +38,7 @@ impl Painter {
     pub(super) fn new(factory: Factory, theme: Theme) -> Result<Self> {
         Ok(Self {
             theme,
+            tab_title: (String::new(), String::new()),
             font: factory.create_text_format(
                 Font::System("Yu Gothic UI"),
                 13_f32,

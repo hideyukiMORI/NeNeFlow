@@ -6,7 +6,7 @@ use flow_domain::{
 };
 use xml::common::{is_name_char, is_name_start_char, is_xml10_char};
 
-const VERSION: &str = "urn:neneflow:bpmn:1";
+pub(super) const VERSION: &str = "urn:neneflow:bpmn:1";
 type Written = Result<(), Failure>;
 
 pub(super) struct Output(String);

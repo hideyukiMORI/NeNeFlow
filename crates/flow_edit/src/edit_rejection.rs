@@ -2,6 +2,7 @@ use flow_domain::{DiagramRejection, DuplicateId, InvalidId, LayoutRejection};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum EditRejection {
+    ReadOnly,
     EmptyName,
     InvalidLayout(LayoutRejection),
     InvalidId(InvalidId),

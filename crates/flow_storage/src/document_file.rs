@@ -1,4 +1,6 @@
-use crate::{FileFailure as Failure, input_pair::read_handle, read_bpmn, write_bpmn};
+use crate::{
+    DocumentAccess, FileFailure as Failure, input_pair::read_handle, read_bpmn, write_bpmn,
+};
 use alloc::{format, vec::Vec};
 use flow_domain::Process;
 use std::fs::File;
@@ -9,12 +11,16 @@ use std::path::Path;
 use std::path::PathBuf;
 
 pub struct DocumentFile {
+    access: DocumentAccess,
     path: PathBuf,
     bytes: Vec<u8>,
     process: Process,
 }
 
 impl DocumentFile {
+    pub fn access(&self) -> DocumentAccess {
+        self.access
+    }
     pub fn process(&self) -> &Process {
         &self.process
     }
@@ -24,8 +30,9 @@ impl DocumentFile {
 
     pub fn open(path: &Path) -> Result<Self, Failure> {
         let (_guard, bytes) = snapshot(path)?;
-        let process = read_bpmn(&bytes).map_err(Failure::Format)?;
+        let (process, access) = crate::bpmn::inspect(&bytes).map_err(Failure::Format)?;
         Ok(Self {
+            access,
             path: path.into(),
             bytes,
             process,
@@ -44,6 +51,9 @@ impl DocumentFile {
     }
 
     pub fn replace(&self, process: &Process) -> Result<Self, Failure> {
+        if self.access != DocumentAccess::Native {
+            return Err(Failure::OriginalProtected);
+        }
         Self::save(&self.path, process, Some(&self.bytes))
     }
 
@@ -60,6 +70,7 @@ impl DocumentFile {
         }
         outcome?;
         Ok(Self {
+            access: DocumentAccess::Native,
             path: path.into(),
             process: process.clone(),
             bytes,

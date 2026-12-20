@@ -79,6 +79,9 @@ impl Editor {
         false
     }
     pub(super) fn nudge(&mut self, delta: (i32, i32)) {
+        if self.sheet.read_only() {
+            return;
+        }
         let Some(node) = self.node() else {
             return;
         };
@@ -133,6 +136,42 @@ impl Editor {
             self.notice = "終了イベントからは接続できません";
         }
     }
+}
+
+#[test]
+fn read_only_canvas_allows_selection_but_never_dispatches_drag_or_nudge()
+-> Result<(), flow_domain::InvalidId> {
+    use flow_domain::{FlowNode, Process};
+    let id = ElementId::parse("a")?;
+    let bounds = NodeKind::Task.initial_bounds(0., 0.);
+    assert!(bounds.is_ok());
+    if let Ok(area) = bounds {
+        let node = FlowNode::new(id.clone(), NodeKind::Task, Some("申請".into())).with_bounds(area);
+        let p = Process::new(None, None, alloc::vec![])
+            .with_nodes(alloc::vec![node])
+            .into_review_only();
+        let mut e = Editor::new(
+            crate::Sheet::new(p, false, false),
+            alloc::boxed::Box::new(|_| Err("unexpected edit")),
+        );
+        e.press((164, 108));
+        assert!(!e.release((212, 110)));
+        assert_eq!(e.selected, Some(id));
+        e.nudge((5, 0));
+        assert!(e.notice.is_empty());
+        for tool in [
+            Tool::Save,
+            Tool::SaveAs,
+            Tool::Delete,
+            Tool::Name,
+            Tool::Place(NodeKind::Task),
+            Tool::Connect,
+        ] {
+            assert!(!e.available(tool));
+        }
+        assert!(e.available(Tool::ZoomIn));
+    }
+    Ok(())
 }
 
 #[test]

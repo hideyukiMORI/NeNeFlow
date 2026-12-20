@@ -39,6 +39,16 @@ impl EditSession {
         })
     }
 
+    /// 表示用の投影は採番・変更履歴を持たず、編集状態へ昇格させない。
+    pub fn inspect(process: Process) -> Self {
+        Self {
+            process: process.into_review_only(),
+            ids: Ids::fresh(),
+            past: VecDeque::new(),
+            future: Vec::new(),
+        }
+    }
+
     pub fn process(&self) -> &Process {
         &self.process
     }
@@ -75,6 +85,9 @@ impl EditSession {
 
     /// 中止と差分なしは、やり直しを含めて元の履歴を保つ。
     pub fn apply(&self, edit: Edit<'_>) -> Result<Self, EditRejection> {
+        if self.process.is_review_only() {
+            return Err(EditRejection::ReadOnly);
+        }
         let mut ids = self.ids.clone();
         let process = self.execute(edit, &mut ids)?;
         if process == self.process {

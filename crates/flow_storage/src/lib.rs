@@ -8,6 +8,10 @@ mod preference;
 pub use preference::{PreferenceFailure, load_theme, store_theme};
 
 mod bpmn;
+mod document_access;
+mod import_limit;
+pub use document_access::DocumentAccess;
+pub use import_limit::ImportLimit;
 mod bpmn_failure;
 pub use bpmn::{read_bpmn, write_bpmn};
 pub use bpmn_failure::BpmnFailure;

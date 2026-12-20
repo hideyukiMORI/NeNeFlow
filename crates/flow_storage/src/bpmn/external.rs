@@ -1,0 +1,160 @@
+//! 検証済みの入力と Flow 出力の構造を逐次照合する。モデルの読み取りは XmlBoundary だけで行う。
+use super::output::VERSION;
+use crate::{
+    ImportLimit as Limit,
+    xml_boundary::{BPMNDI, DC, DI, MODEL, reader},
+};
+use alloc::{collections::BTreeSet, string::String, vec::Vec};
+use xml::{
+    attribute::OwnedAttribute,
+    name::OwnedName,
+    namespace::{NS_XML_URI, NS_XMLNS_URI, Namespace},
+    reader::{EventReader, XmlEvent},
+};
+
+const XSI: &str = "http://www.w3.org/2001/XMLSchema-instance";
+type Check = Result<(), Limit>;
+
+pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
+    let mut original = reader(source);
+    let mut output = reader(encoded);
+    let mut ids = BTreeSet::new();
+    let mut text = false;
+    loop {
+        let expected = next_tag(&mut output, text)?;
+        let input = next_tag(&mut original, text)?;
+        if let XmlEvent::StartElement {
+            name,
+            attributes,
+            namespace,
+        } = input
+        {
+            let XmlEvent::StartElement {
+                name: other,
+                attributes: canonical,
+                ..
+            } = expected
+            else {
+                return Err(Limit::Structure);
+            };
+            if !same(&name, &other) {
+                return Err(Limit::Structure);
+            }
+            validate_ids(&attributes, &mut ids)?;
+            attributes_match(&name, &namespace, attributes, canonical)?;
+            text = matches!(name.local_name.as_str(), "conditionExpression" | "outgoing");
+        } else if input == XmlEvent::EndDocument && expected == XmlEvent::EndDocument {
+            return Ok(());
+        } else if matches!(input, XmlEvent::EndElement { .. })
+            && matches!(expected, XmlEvent::EndElement { .. })
+        {
+            // 構文検査済みなので、開始要素と閉じる位置の一致が終了名の一致も保証する。
+            text = false;
+        } else {
+            return Err(Limit::Structure);
+        }
+    }
+}
+
+fn next_tag(reader: &mut EventReader<&[u8]>, text: bool) -> Result<XmlEvent, Limit> {
+    loop {
+        let event = reader.next().map_err(|_| Limit::Structure)?;
+        match event {
+            XmlEvent::StartDocument { .. } | XmlEvent::Whitespace(_) => {}
+            // 条件本文と明示順は Process の再解析で照合する。
+            XmlEvent::Characters(_) | XmlEvent::CData(_) if text => {}
+            XmlEvent::Characters(_)
+            | XmlEvent::CData(_)
+            | XmlEvent::ProcessingInstruction { .. }
+            | XmlEvent::Comment(_)
+            | XmlEvent::Doctype { .. } => return Err(Limit::Annotation),
+            XmlEvent::StartElement { .. } | XmlEvent::EndElement { .. } | XmlEvent::EndDocument => {
+                return Ok(event);
+            }
+        }
+    }
+}
+
+fn same(a: &OwnedName, b: &OwnedName) -> bool {
+    a.local_name == b.local_name && a.namespace == b.namespace
+}
+
+fn validate_ids(attrs: &[OwnedAttribute], ids: &mut BTreeSet<String>) -> Check {
+    if let Some(attr) = attrs
+        .iter()
+        .find(|a| a.name.namespace.is_none() && a.name.local_name == "id")
+        && (attr.value.trim().is_empty() || !ids.insert(attr.value.clone()))
+    {
+        return Err(Limit::Diagram);
+    }
+    Ok(())
+}
+
+fn attributes_match(
+    element: &OwnedName,
+    ns: &Namespace,
+    input: Vec<OwnedAttribute>,
+    mut expected: Vec<OwnedAttribute>,
+) -> Check {
+    for attr in input {
+        let i = expected
+            .iter()
+            .position(|a| same(&attr.name, &a.name))
+            .ok_or(Limit::Attribute)?;
+        let target = expected.swap_remove(i);
+        if attr.value != target.value || attr.name.namespace.as_deref() == Some(XSI) {
+            converted(element, ns, &attr, &target.value)?;
+        }
+    }
+    for a in expected {
+        let optional = match element.local_name.as_str() {
+            "process" => a.name.local_name == "isExecutable",
+            "conditionExpression" => a.name.namespace.as_deref() == Some(XSI),
+            _ => element.namespace.as_deref() == Some(BPMNDI) && a.name.local_name == "id",
+        };
+        if !optional {
+            return Err(Limit::Attribute);
+        }
+    }
+    if ns.iter().any(|(_, uri)| {
+        !matches!(
+            uri,
+            "" | NS_XML_URI | NS_XMLNS_URI | MODEL | BPMNDI | DC | DI | XSI
+        )
+    }) {
+        return Err(Limit::Extension);
+    }
+    Ok(())
+}
+
+fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target: &str) -> Check {
+    let key = attr.name.local_name.as_str();
+    let value = attr.value.as_str();
+    match (
+        element.namespace.as_deref(),
+        element.local_name.as_str(),
+        key,
+    ) {
+        (Some(MODEL), "definitions", "targetNamespace") => {
+            if value.trim().is_empty() || (value.starts_with("urn:neneflow:") && value != VERSION) {
+                return Err(Limit::Version);
+            }
+        }
+        (Some(BPMNDI), _, "id") => {}
+        (Some(MODEL), "conditionExpression", "type") => {
+            let (prefix, kind) = value.split_once(':').unwrap_or(("", value));
+            if kind != "tFormalExpression" || ns.get(prefix) != Some(MODEL) {
+                return Err(Limit::Attribute);
+            }
+        }
+        (Some(DC | DI), _, "x" | "y" | "width" | "height") => {
+            let number = |s: &str| s.trim().parse::<f64>().map_err(|_| Limit::Diagram);
+            if number(value)? != number(target)? {
+                return Err(Limit::Diagram);
+            }
+        }
+        (Some(BPMNDI), _, _) => return Err(Limit::Diagram),
+        _ => return Err(Limit::Attribute),
+    }
+    Ok(())
+}

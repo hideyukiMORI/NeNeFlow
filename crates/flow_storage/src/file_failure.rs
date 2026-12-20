@@ -5,5 +5,6 @@ pub enum FileFailure {
     Conflict,
     Verify,
     Extension,
+    OriginalProtected,
     Format(crate::BpmnFailure),
 }

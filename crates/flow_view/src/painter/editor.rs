@@ -15,25 +15,7 @@ impl Painter {
         let [l, _, cw, _] = Tool::Canvas.bounds(w, h);
         let right = l + cw;
         self.panels(cmd, (w, h), (l, right));
-        self.logo(cmd);
-        self.text(cmd, (39, 7), ("NeNe Flow", |p| &p.ink))?;
-        cmd.fill(&rect([134, 0, 186, 36]), &self.panel);
-        cmd.fill(&rect([134, 34, 186, 2]), &self.control);
-        cmd.push_clip(rect([146, 0, 107, 36]));
-        self.text(cmd, (146, 7), (e.sheet.title(), |p| &p.ink))?;
-        cmd.pop_clip();
-        self.text(
-            cmd,
-            (256, 7),
-            (
-                e.sheet.status_label(),
-                if e.sheet.dirty {
-                    |p| &p.accent
-                } else {
-                    |p| &p.muted
-                },
-            ),
-        )?;
+        self.document_tab(cmd, e)?;
         self.text(
             cmd,
             (w - 164, 41),
@@ -51,7 +33,11 @@ impl Painter {
                 cmd,
                 (350, 41),
                 (
-                    "1–4  配置      C  接続      V  選択      Esc  中止",
+                    if e.sheet.read_only() {
+                        "読取専用　選択・拡大・移動ができます"
+                    } else {
+                        "1–4  配置      C  接続      V  選択      Esc  中止"
+                    },
                     |p| &p.muted,
                 ),
             )?;
@@ -69,6 +55,48 @@ impl Painter {
         self.workspace(cmd, s, e)?;
         self.editor_status(cmd, (w, h), e)
     }
+    fn document_tab(&mut self, cmd: &DrawCommand, e: &Editor) -> Result<()> {
+        self.logo(cmd);
+        self.text(cmd, (39, 7), ("NeNe Flow", |p| &p.ink))?;
+        cmd.fill(&rect([134, 0, 186, 36]), &self.panel);
+        cmd.fill(&rect([134, 34, 186, 2]), &self.control);
+        if self.tab_title.0 != e.sheet.title() {
+            self.tab_title = (e.sheet.title().into(), self.short_title(e.sheet.title())?);
+        }
+        let title = self.tab_title.1.clone();
+        self.text(cmd, (146, 7), (&title, |p| &p.ink))?;
+        self.text(
+            cmd,
+            (256, 7),
+            (
+                e.sheet.status_label(),
+                if e.sheet.dirty || e.sheet.read_only() {
+                    |p| &p.accent
+                } else {
+                    |p| &p.muted
+                },
+            ),
+        )
+    }
+    fn short_title(&self, title: &str) -> Result<alloc::string::String> {
+        let fits = |s: &str| {
+            self.factory
+                .create_text_layout(s, &self.font, mltg::TextAlignment::Leading, None)
+                .map(|l| l.size().width <= 100.)
+        };
+        if fits(title)? {
+            return Ok(title.into());
+        }
+        let mut prefix = alloc::string::String::new();
+        for c in title.chars() {
+            if !fits(&format!("{prefix}{c}…"))? {
+                break;
+            }
+            prefix.push(c);
+        }
+        prefix.push('…');
+        Ok(prefix)
+    }
     fn editor_status(&mut self, cmd: &DrawCommand, (w, h): (i32, i32), e: &Editor) -> Result<()> {
         cmd.push_clip(rect([
             0,
@@ -83,8 +111,16 @@ impl Painter {
             e.sheet.process.nodes().len(),
             e.sheet.process.flows().len()
         );
-        if w >= 850 {
-            self.caption(cmd, (w - 300, h - 23), "Ctrl+S  保存")?;
+        if w >= 850 && !e.sheet.read_only() {
+            self.caption(
+                cmd,
+                (w - 300, h - 23),
+                if e.sheet.external_notice.is_some() {
+                    "Ctrl+S  別名保存"
+                } else {
+                    "Ctrl+S  保存"
+                },
+            )?;
         }
         let label = self.factory.create_text_layout(
             &count,
@@ -161,8 +197,11 @@ impl Painter {
     ) -> Result<()> {
         let enabled = e.available(tool);
         if matches!(tool, Tool::Place(_) | Tool::Connect | Tool::Select) {
+            if !enabled {
+                return self.text(cmd, (x + 30, y + 3), (tool.label(), |p| &p.muted));
+            }
             self.symbol(cmd, tool, (x + 15, y + 12));
-            return self.text(cmd, (x + 30, y + 3), (tool.label(), |p| &p.ink));
+            return self.text(cmd, (x + 30, y + 3), (&e.label(tool), |p| &p.ink));
         }
         if tool == Tool::Name || tool == Tool::Condition {
             let content = if tool == Tool::Name {
@@ -185,6 +224,9 @@ impl Painter {
                 ),
             )?;
             cmd.pop_clip();
+            if e.sheet.read_only() {
+                return Ok(());
+            }
             return self.caption(cmd, (x + w - 32, y + 4), hint);
         }
         let label = if tool == Tool::DefaultFlow && e.is_default() {
@@ -447,7 +489,7 @@ impl Painter {
             if n.kind() != NodeKind::Task && !name.is_empty() {
                 self.text(cmd, (x as i32, b as i32 + 4), (name, |p| &p.ink))?;
             }
-            if selected {
+            if selected && !e.sheet.read_only() {
                 for (a, d) in [
                     (x, (y + b) / 2.),
                     (r, (y + b) / 2.),
@@ -464,6 +506,7 @@ impl Painter {
         let (x, y) = e.cursor;
         if let Some(d) = &e.drag
             && e.tool == Tool::Select
+            && !e.sheet.read_only()
             && d.moved()
             && let Some(b) = e
                 .sheet

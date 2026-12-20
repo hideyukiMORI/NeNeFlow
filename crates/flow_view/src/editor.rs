@@ -78,6 +78,9 @@ impl Editor {
         })
     }
     pub(crate) fn visible(&self, tool: Tool) -> bool {
+        if self.sheet.read_only() && tool == Tool::Condition {
+            return self.flow().is_some() && !self.condition().is_empty();
+        }
         if tool == Tool::Name {
             return self.selected.is_some();
         }
@@ -88,6 +91,23 @@ impl Editor {
     }
     pub(crate) fn available(&self, tool: Tool) -> bool {
         if self.sheet.status == crate::FileStatus::Opening {
+            return false;
+        }
+        if self.sheet.read_only()
+            && !matches!(
+                tool,
+                Tool::New
+                    | Tool::Open
+                    | Tool::Review
+                    | Tool::Select
+                    | Tool::Previous
+                    | Tool::Next
+                    | Tool::Canvas
+                    | Tool::Fit
+                    | Tool::ZoomIn
+                    | Tool::ZoomOut
+            )
+        {
             return false;
         }
         match tool {
@@ -109,6 +129,12 @@ impl Editor {
     }
     pub(crate) fn label(&self, tool: Tool) -> String {
         match tool {
+            Tool::Select if self.sheet.read_only() => "選択".into(),
+            Tool::Canvas if self.sheet.read_only() => {
+                format!("読取専用キャンバス　{}%", self.view.zoom)
+            }
+            Tool::Name if self.sheet.read_only() => format!("名称　{}", self.name()),
+            Tool::Condition if self.sheet.read_only() => format!("条件式　{}", self.condition()),
             Tool::DefaultFlow if self.is_default() => "既定経路を解除".into(),
             Tool::ZoomIn => "拡大".into(),
             Tool::ZoomOut => "縮小".into(),
@@ -149,6 +175,11 @@ impl Editor {
     pub(crate) fn hint(&self) -> &'static str {
         if !self.notice.is_empty() {
             return self.notice;
+        }
+        if let Some(notice) = self.sheet.external_notice
+            && self.tool == Tool::Select
+        {
+            return notice;
         }
         if self.source.is_some() {
             return "接続先を選択　Esc で中止";
