@@ -1,0 +1,156 @@
+use super::{Process, Reject};
+use crate::{Bounds, EdgeLayout, ElementId, FlowSource, NodeKind, SequenceFlow, Waypoint};
+use alloc::{collections::BTreeMap, sync::Arc, vec::Vec};
+
+fn center(bounds: &Bounds) -> Result<Waypoint, Reject> {
+    let origin = bounds.origin();
+    Ok(Waypoint::new(
+        origin.x() + bounds.width() / 2.0,
+        origin.y() + bounds.height() / 2.0,
+    )?)
+}
+
+// 円、菱形、矩形に共通の上下左右の接点を使う。
+fn port(bounds: &Bounds, toward: &Waypoint) -> Result<Waypoint, Reject> {
+    let middle = center(bounds)?;
+    let dx = toward.x() - middle.x();
+    let dy = toward.y() - middle.y();
+    let (x, y) = if dx.abs() / bounds.width() >= dy.abs() / bounds.height() {
+        (middle.x() + dx.signum() * bounds.width() / 2.0, middle.y())
+    } else {
+        (middle.x(), middle.y() + dy.signum() * bounds.height() / 2.0)
+    };
+    Ok(Waypoint::new(x, y)?)
+}
+
+fn route(from: &Bounds, to: &Bounds, bends: &[Waypoint]) -> Result<EdgeLayout, Reject> {
+    // 同じ図形に戻る線も、手動の中間点がなければ外側を通す。
+    let loop_bends;
+    let bends = if from == to && bends.is_empty() {
+        let middle = center(from)?;
+        let right = from.origin().x() + from.width() + 24.0;
+        let top = from.origin().y() - 24.0;
+        loop_bends = [
+            Waypoint::new(right, middle.y())?,
+            Waypoint::new(right, top)?,
+            Waypoint::new(middle.x(), top)?,
+        ];
+        &loop_bends[..]
+    } else {
+        bends
+    };
+    let mut points = Vec::with_capacity(bends.len() + 2);
+    points.push(port(from, bends.first().unwrap_or(&center(to)?))?);
+    points.extend_from_slice(bends);
+    points.push(port(to, bends.last().unwrap_or(&center(from)?))?);
+    Ok(EdgeLayout::new(points)?)
+}
+
+fn bends(flow: &SequenceFlow) -> &[Waypoint] {
+    match flow.layout() {
+        Some(layout) => &layout.points()[1..layout.points().len() - 1],
+        None => &[],
+    }
+}
+
+impl Process {
+    fn shape(&self, id: &ElementId) -> Result<&Bounds, Reject> {
+        self.node(id)?.bounds().ok_or(Reject::MissingBounds)
+    }
+
+    fn check_connection(&self, from: &ElementId, to: &ElementId) -> Result<(), Reject> {
+        if !self.node(from)?.kind().can_start_flow() {
+            return Err(Reject::InvalidSource);
+        }
+        if !self.node(to)?.kind().can_end_flow() {
+            return Err(Reject::InvalidTarget);
+        }
+        Ok(())
+    }
+
+    pub fn with_connection(
+        &self,
+        id: ElementId,
+        from: &ElementId,
+        to: &ElementId,
+    ) -> Result<Self, Reject> {
+        self.check_new_id(&id).map_err(Reject::DuplicateId)?;
+        self.check_connection(from, to)?;
+        let layout = route(self.shape(from)?, self.shape(to)?, &[])?;
+        let flow = SequenceFlow::new(id, FlowSource::Node(from.clone()), to.clone(), None);
+        let mut next = self.clone();
+        next.edit_flows().push(flow.with_layout(layout));
+        next.refresh_orders()?;
+        Ok(next)
+    }
+
+    pub fn reconnected(
+        &self,
+        id: &ElementId,
+        from: &ElementId,
+        to: &ElementId,
+    ) -> Result<Self, Reject> {
+        let index = self.flow_index(id)?;
+        self.check_connection(from, to)?;
+        let old = &self.flows[index];
+        if self.node(from)?.kind() == NodeKind::Start && old.condition() != crate::Condition::Absent
+        {
+            return Err(Reject::InvalidCondition);
+        }
+        let layout = route(self.shape(from)?, self.shape(to)?, bends(old))?;
+        let mut next = self.clone();
+        let flow = &mut next.edit_flows()[index];
+        flow.set_layout(layout);
+        flow.set_target(to.clone());
+        if from != old.source() {
+            flow.set_origin(FlowSource::Node(from.clone()));
+            next.refresh_orders()?;
+        }
+        Ok(next)
+    }
+
+    pub fn with_bends(&self, id: &ElementId, bends: &[Waypoint]) -> Result<Self, Reject> {
+        let index = self.flow_index(id)?;
+        let old = &self.flows[index];
+        let layout = route(self.shape(old.source())?, self.shape(old.target())?, bends)?;
+        let mut next = self.clone();
+        next.edit_flows()[index].set_layout(layout);
+        Ok(next)
+    }
+
+    pub fn moved(&self, id: &ElementId, x: f64, y: f64) -> Result<Self, Reject> {
+        let index = self
+            .nodes
+            .iter()
+            .position(|node| node.id() == id)
+            .ok_or(Reject::UnknownNode)?;
+        let old = self.nodes[index].bounds().ok_or(Reject::MissingBounds)?;
+        let bounds = Bounds::new(x, y, old.width(), old.height())?;
+        let mut next = self.clone();
+        Arc::make_mut(&mut next.nodes)[index].set_bounds(bounds);
+        if self
+            .flows
+            .iter()
+            .any(|flow| flow.source() == id || flow.target() == id)
+        {
+            next.reroute(id)?;
+        }
+        Ok(next)
+    }
+
+    fn reroute(&mut self, id: &ElementId) -> Result<(), Reject> {
+        let shapes: BTreeMap<_, _> = self
+            .nodes
+            .iter()
+            .filter_map(|node| node.bounds().map(|bounds| (node.id(), bounds)))
+            .collect();
+        for flow in Arc::make_mut(&mut self.flows) {
+            if flow.source() == id || flow.target() == id {
+                let from = shapes.get(flow.source()).ok_or(Reject::MissingBounds)?;
+                let to = shapes.get(flow.target()).ok_or(Reject::MissingBounds)?;
+                flow.set_layout(route(from, to, bends(flow))?);
+            }
+        }
+        Ok(())
+    }
+}

@@ -19,9 +19,32 @@ impl FlowNode {
         }
     }
     pub fn with_bounds(mut self, bounds: crate::Bounds) -> Self {
-        self.bounds = Some(bounds);
+        self.set_bounds(bounds);
         self
     }
+    pub fn placed(
+        id: ElementId,
+        kind: NodeKind,
+        name: Option<&str>,
+        bounds: crate::Bounds,
+    ) -> Result<Self, crate::DiagramRejection> {
+        let mut node = Self::new(id, kind, None).with_bounds(bounds);
+        node.set_name(name)?;
+        Ok(node)
+    }
+
+    pub(crate) fn set_name(&mut self, name: Option<&str>) -> Result<(), crate::DiagramRejection> {
+        if self.kind == NodeKind::Task && name.is_none_or(|text| text.trim().is_empty()) {
+            return Err(crate::DiagramRejection::TaskNameRequired);
+        }
+        self.name = name.map(Into::into);
+        Ok(())
+    }
+
+    pub(crate) fn set_bounds(&mut self, bounds: crate::Bounds) {
+        self.bounds = Some(bounds);
+    }
+
     pub fn bounds(&self) -> Option<&crate::Bounds> {
         self.bounds.as_ref()
     }

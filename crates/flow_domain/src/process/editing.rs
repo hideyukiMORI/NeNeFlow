@@ -1,0 +1,58 @@
+use super::Process;
+use crate::{DiagramRejection as Reject, ElementId, FlowNode, SequenceFlow};
+use alloc::{sync::Arc, vec::Vec};
+
+mod gateways;
+mod routing;
+
+impl Process {
+    fn node(&self, id: &ElementId) -> Result<&FlowNode, Reject> {
+        self.nodes
+            .iter()
+            .find(|node| node.id() == id)
+            .ok_or(Reject::UnknownNode)
+    }
+
+    fn flow_index(&self, id: &ElementId) -> Result<usize, Reject> {
+        self.flows
+            .iter()
+            .position(|flow| flow.id() == id)
+            .ok_or(Reject::UnknownFlow)
+    }
+
+    fn edit_flows(&mut self) -> &mut Vec<SequenceFlow> {
+        Arc::make_mut(&mut self.flows)
+    }
+
+    pub fn renamed(&self, id: &ElementId, name: Option<&str>) -> Result<Self, Reject> {
+        let mut next = self.clone();
+        if let Some(index) = self.nodes.iter().position(|node| node.id() == id) {
+            Arc::make_mut(&mut next.nodes)[index].set_name(name)?;
+        } else {
+            let index = self.flow_index(id)?;
+            next.edit_flows()[index].set_name(name.map(Into::into));
+        }
+        Ok(next)
+    }
+
+    pub fn removed(&self, id: &ElementId) -> Result<Self, Reject> {
+        let mut next = self.clone();
+        if let Some(index) = self.nodes.iter().position(|node| node.id() == id) {
+            Arc::make_mut(&mut next.nodes).remove(index);
+            if self
+                .flows
+                .iter()
+                .any(|flow| flow.source() == id || flow.target() == id)
+            {
+                next.edit_flows()
+                    .retain(|flow| flow.source() != id && flow.target() != id);
+                next.refresh_orders()?;
+            }
+        } else {
+            let index = self.flow_index(id)?;
+            next.edit_flows().remove(index);
+            next.refresh_orders()?;
+        }
+        Ok(next)
+    }
+}

@@ -283,17 +283,13 @@ impl ReferenceIndex {
             check_request(request, position)?;
             if !matches!(
                 self.ids.get(&flow.source),
-                Some(Element::Node(
-                    NodeKind::Start | NodeKind::Task | NodeKind::Exclusive
-                ))
+                Some(Element::Node(kind)) if kind.can_start_flow()
             ) {
                 return Err(XmlFailure::at(XmlRejection::InvalidSource, flow.position));
             }
             if !matches!(
                 self.ids.get(&flow.target),
-                Some(Element::Node(
-                    NodeKind::End | NodeKind::Task | NodeKind::Exclusive
-                ))
+                Some(Element::Node(kind)) if kind.can_end_flow()
             ) {
                 return Err(XmlFailure::at(XmlRejection::InvalidTarget, flow.position));
             }

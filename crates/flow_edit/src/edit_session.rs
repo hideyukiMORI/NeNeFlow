@@ -1,11 +1,18 @@
-use crate::EditRejection;
-use alloc::{format, vec::Vec};
+use crate::{Edit, EditRejection, ids::Ids};
+use alloc::{collections::VecDeque, vec::Vec};
 use flow_domain::{Bounds, ElementId, FlowNode, NodeKind, Process};
 
-#[derive(Debug, PartialEq, Eq)]
+const HISTORY_LIMIT: usize = 32;
+
+#[cfg(test)]
+mod scale;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditSession {
     process: Process,
-    next_task: u64,
+    ids: Ids,
+    past: VecDeque<Process>,
+    future: Vec<Process>,
 }
 
 impl EditSession {
@@ -13,7 +20,9 @@ impl EditSession {
         let id = ElementId::parse("Process_1").map_err(EditRejection::InvalidId)?;
         Ok(Self {
             process: Process::new(Some(id), None, Vec::new()),
-            next_task: 1,
+            ids: Ids::fresh(),
+            past: VecDeque::new(),
+            future: Vec::new(),
         })
     }
 
@@ -21,23 +30,85 @@ impl EditSession {
         &self.process
     }
 
-    /// 文書座標の左上を指定する。成功時だけ採番を進めた次の版を返す。
-    pub fn place_task(&self, name: &str, x: f64, y: f64) -> Result<Self, EditRejection> {
-        if name.trim().is_empty() {
-            return Err(EditRejection::EmptyName);
-        }
-        let bounds = Bounds::new(x, y, 138.0, 76.0).map_err(EditRejection::InvalidLayout)?;
-        let id = ElementId::parse(&format!("Task_{}", self.next_task))
-            .map_err(EditRejection::InvalidId)?;
-        let node = FlowNode::new(id, NodeKind::Task, Some(name.into())).with_bounds(bounds);
-        let next_task = self
-            .next_task
-            .checked_add(1)
-            .ok_or(EditRejection::IdExhausted)?;
-        let process = self
-            .process
-            .with_added_node(node)
-            .map_err(EditRejection::DuplicateId)?;
-        Ok(Self { process, next_task })
+    pub fn can_undo(&self) -> bool {
+        !self.past.is_empty()
     }
+    pub fn can_redo(&self) -> bool {
+        !self.future.is_empty()
+    }
+
+    pub fn undo(&self) -> Option<Self> {
+        let mut next = self.clone();
+        next.process = next.past.pop_back()?;
+        next.future.push(self.process.clone());
+        Some(next)
+    }
+
+    pub fn redo(&self) -> Option<Self> {
+        let mut next = self.clone();
+        next.process = next.future.pop()?;
+        next.past.push_back(self.process.clone());
+        Some(next)
+    }
+
+    pub fn place_task(&self, name: &str, x: f64, y: f64) -> Result<Self, EditRejection> {
+        self.apply(Edit::Place {
+            kind: NodeKind::Task,
+            name: Some(name),
+            x,
+            y,
+        })
+    }
+
+    /// 中止と差分なしは、やり直しを含めて元の履歴を保つ。
+    pub fn apply(&self, edit: Edit<'_>) -> Result<Self, EditRejection> {
+        let mut ids = self.ids.clone();
+        let process = self.execute(edit, &mut ids)?;
+        if process == self.process {
+            return Ok(self.clone());
+        }
+        let mut past = self.past.clone();
+        if past.len() == HISTORY_LIMIT {
+            past.pop_front();
+        }
+        past.push_back(self.process.clone());
+        Ok(Self {
+            process,
+            ids,
+            past,
+            future: Vec::new(),
+        })
+    }
+
+    fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
+        let diagram = &self.process;
+        Ok(match edit {
+            Edit::Place { kind, name, x, y } => {
+                let node =
+                    FlowNode::placed(ids.node(kind)?, kind, name, initial_bounds(kind, x, y)?)?;
+                diagram
+                    .with_added_node(node)
+                    .map_err(EditRejection::DuplicateId)?
+            }
+            Edit::Move { id, x, y } => diagram.moved(id, x, y)?,
+            Edit::Rename { id, name } => diagram.renamed(id, name)?,
+            Edit::Remove(id) => diagram.removed(id)?,
+            Edit::Connect { from, to } => diagram.with_connection(ids.flow()?, from, to)?,
+            Edit::Reconnect { id, from, to } => diagram.reconnected(id, from, to)?,
+            Edit::SetBends { id, bends } => diagram.with_bends(id, bends)?,
+            Edit::SetCondition { id, expression } => diagram.with_condition(id, expression)?,
+            Edit::SetDefault { gateway, flow } => diagram.with_default_flow(gateway, flow)?,
+            Edit::OrderOutgoing { gateway, order } => diagram.with_outgoing(gateway, order)?,
+            Edit::Cancel => diagram.clone(),
+        })
+    }
+}
+
+fn initial_bounds(kind: NodeKind, x: f64, y: f64) -> Result<Bounds, EditRejection> {
+    match kind {
+        NodeKind::Start | NodeKind::End => Bounds::new(x, y, 36.0, 36.0),
+        NodeKind::Exclusive => Bounds::new(x, y, 64.0, 64.0),
+        NodeKind::Task => Bounds::new(x, y, 138.0, 76.0),
+    }
+    .map_err(EditRejection::InvalidLayout)
 }

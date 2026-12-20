@@ -44,3 +44,14 @@ Windows x64、表示倍率125%、Release 版。UI Automation から「テーマ�
 ## Issue #68
 
 ADR 0025。flow_edit への std の導入と時刻の参照を CNF-009 で拒否する。flow_edit から flow_review と、flow_domain から flow_edit への依存を CNF-010 で拒否する。python -B -X utf8 eng/conformance.py で反例計27件と実際の依存グラフ、no_std 宣言の検査に成功。
+
+## Issue #69
+
+Windows x64（ビルド 26300）、Release。cargo test --frozen --release -p flow_edit で生成したテスト実行ファイルに --exact edit_session::scale::one_snapshot と --exact edit_session::scale::bounded_history を個別に指定した。各3回の独立したプロセスで実行し、PowerShell から実行中に Process.Refresh() と PeakWorkingSet64 を繰り返し読み、観測した最大値を MiB に換算した。
+
+| 条件 | 1回目 | 2回目 | 3回目 |
+| --- | ---: | ---: | ---: |
+| タスク5,000件と経路4,999本の単一版 | 8.29 | 8.34 | 8.29 |
+| 同じ図の中央のタスクを36回移動し、32回取り消す | 84.16 | 84.04 | 84.05 |
+
+単体テストで取消後の位置が4回目の移動先に一致し、やり直しが32件残ることを確認。改名時は経路列を共有する。32操作を保持した試験のピークは約84 MiB であったため、M1 の履歴上限を32操作とした。プロセス全体の観測値であり、履歴単体の割当量やアプリの上限ではない。長い条件式、折れ点の多い図、描画資源を含む負荷は未計測。

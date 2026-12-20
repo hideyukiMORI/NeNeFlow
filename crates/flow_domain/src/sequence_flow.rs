@@ -28,14 +28,17 @@ impl SequenceFlow {
     }
 
     pub fn with_name(mut self, name: Option<alloc::string::String>) -> Self {
-        self.name = name;
+        self.set_name(name);
         self
+    }
+    pub(crate) fn set_name(&mut self, name: Option<alloc::string::String>) {
+        self.name = name;
     }
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
     }
     pub fn with_layout(mut self, layout: crate::EdgeLayout) -> Self {
-        self.layout = Some(layout);
+        self.set_layout(layout);
         self
     }
     pub fn layout(&self) -> Option<&crate::EdgeLayout> {
@@ -44,6 +47,48 @@ impl SequenceFlow {
     pub fn id(&self) -> &ElementId {
         &self.id
     }
+    pub(crate) fn set_origin(&mut self, source: FlowSource) {
+        self.source = source;
+    }
+
+    pub(crate) fn set_role(
+        &mut self,
+        role: crate::BranchRole,
+    ) -> Result<(), crate::DiagramRejection> {
+        match &mut self.source {
+            FlowSource::Node(_) => Err(crate::DiagramRejection::InvalidDefault),
+            FlowSource::Exclusive { role: previous, .. } => {
+                *previous = role;
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn set_outgoing(
+        &mut self,
+        rank: core::num::NonZeroUsize,
+    ) -> Result<(), crate::DiagramRejection> {
+        match &mut self.source {
+            FlowSource::Node(_) => Err(crate::DiagramRejection::InvalidOutgoing),
+            FlowSource::Exclusive { outgoing, .. } => {
+                *outgoing = Some(rank);
+                Ok(())
+            }
+        }
+    }
+
+    pub(crate) fn set_target(&mut self, target: ElementId) {
+        self.target = target;
+    }
+
+    pub(crate) fn set_expression(&mut self, expression: Option<Expression>) {
+        self.expression = expression;
+    }
+
+    pub(crate) fn set_layout(&mut self, layout: crate::EdgeLayout) {
+        self.layout = Some(layout);
+    }
+
     pub fn source(&self) -> &ElementId {
         self.source.id()
     }

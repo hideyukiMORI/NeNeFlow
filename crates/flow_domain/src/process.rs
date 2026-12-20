@@ -1,12 +1,14 @@
 use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
-use alloc::{string::String, vec::Vec};
+use alloc::{string::String, sync::Arc, vec::Vec};
+
+mod editing;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
     id: Option<ElementId>,
     expression_language: Option<String>,
-    flows: Vec<SequenceFlow>,
-    nodes: Vec<FlowNode>,
+    flows: Arc<Vec<SequenceFlow>>,
+    nodes: Arc<Vec<FlowNode>>,
     model: usize,
     extensions: usize,
     diagram: usize,
@@ -21,8 +23,8 @@ impl Process {
         Self {
             id,
             expression_language,
-            flows,
-            nodes: Vec::new(),
+            flows: Arc::new(flows),
+            nodes: Arc::new(Vec::new()),
             model: 0,
             extensions: 0,
             diagram: 0,
@@ -37,22 +39,26 @@ impl Process {
     }
 
     pub fn with_nodes(mut self, nodes: Vec<FlowNode>) -> Self {
-        self.nodes = nodes;
+        self.nodes = Arc::new(nodes);
         self
     }
 
     /// 既存の図を保ったまま、文書内で未使用の ID を持つノードを追加する。
     pub fn with_added_node(&self, node: FlowNode) -> Result<Self, DuplicateId> {
-        let id = node.id();
+        self.check_new_id(node.id())?;
+        let mut next = self.clone();
+        Arc::make_mut(&mut next.nodes).push(node);
+        Ok(next)
+    }
+
+    fn check_new_id(&self, id: &ElementId) -> Result<(), DuplicateId> {
         if self.id() == Some(id)
             || self.nodes.iter().any(|existing| existing.id() == id)
             || self.flows.iter().any(|flow| flow.id() == id)
         {
             return Err(DuplicateId);
         }
-        let mut next = self.clone();
-        next.nodes.push(node);
-        Ok(next)
+        Ok(())
     }
 
     pub fn nodes(&self) -> &[FlowNode] {

@@ -1,0 +1,144 @@
+use super::{Process, Reject};
+use crate::{BranchRole, Condition, ElementId, Expression, FlowSource, NodeKind, SequenceFlow};
+use alloc::{collections::BTreeMap, vec::Vec};
+use core::num::NonZeroUsize;
+
+fn rank(index: usize) -> Result<NonZeroUsize, Reject> {
+    NonZeroUsize::new(index + 1).ok_or(Reject::InvalidOutgoing)
+}
+
+fn prior_order(flow: &SequenceFlow) -> usize {
+    match flow.origin() {
+        FlowSource::Exclusive {
+            outgoing: Some(order),
+            ..
+        } => order.get(),
+        FlowSource::Node(_) | FlowSource::Exclusive { outgoing: None, .. } => usize::MAX,
+    }
+}
+
+fn is_default(flow: &SequenceFlow) -> bool {
+    matches!(
+        flow.origin(),
+        FlowSource::Exclusive {
+            role: BranchRole::Default,
+            ..
+        }
+    )
+}
+
+fn assign_order(flows: &mut [SequenceFlow], indices: &[usize]) -> Result<(), Reject> {
+    let mut sorted: Vec<_> = indices.iter().copied().enumerate().collect();
+    sorted.sort_by_key(|&(_, index)| prior_order(&flows[index]));
+    for (position, (document, index)) in sorted.into_iter().enumerate() {
+        let flow = &mut flows[index];
+        let role = if is_default(flow) {
+            BranchRole::Default
+        } else {
+            BranchRole::Regular
+        };
+        flow.set_origin(FlowSource::Exclusive {
+            id: flow.source().clone(),
+            role,
+            document: rank(document)?,
+            outgoing: Some(rank(position)?),
+        });
+    }
+    Ok(())
+}
+
+impl Process {
+    // 起点の付替え直後は、加わった線だけがまだ明示順を持たない。
+    pub(super) fn refresh_orders(&mut self) -> Result<(), Reject> {
+        let mut groups: BTreeMap<_, Vec<usize>> = self
+            .nodes
+            .iter()
+            .filter(|node| node.kind() == NodeKind::Exclusive)
+            .map(|node| (node.id(), Vec::new()))
+            .collect();
+        for (index, flow) in self.flows.iter().enumerate() {
+            if let Some(indices) = groups.get_mut(flow.source()) {
+                indices.push(index);
+            }
+        }
+        let flows = alloc::sync::Arc::make_mut(&mut self.flows);
+        for indices in groups.values() {
+            assign_order(flows, indices)?;
+        }
+        Ok(())
+    }
+
+    pub fn with_outgoing(&self, gateway: &ElementId, order: &[ElementId]) -> Result<Self, Reject> {
+        if self.node(gateway)?.kind() != NodeKind::Exclusive {
+            return Err(Reject::InvalidOutgoing);
+        }
+        let mut ranks = BTreeMap::new();
+        for (index, id) in order.iter().enumerate() {
+            if ranks.insert(id, rank(index)?).is_some() {
+                return Err(Reject::InvalidOutgoing);
+            }
+        }
+        let mut next = self.clone();
+        for flow in next
+            .edit_flows()
+            .iter_mut()
+            .filter(|flow| flow.source() == gateway)
+        {
+            let Some(position) = ranks.remove(flow.id()) else {
+                return Err(Reject::InvalidOutgoing);
+            };
+            flow.set_outgoing(position)?;
+        }
+        if !ranks.is_empty() {
+            return Err(Reject::InvalidOutgoing);
+        }
+        Ok(next)
+    }
+
+    pub fn with_default_flow(
+        &self,
+        gateway: &ElementId,
+        selected: Option<&ElementId>,
+    ) -> Result<Self, Reject> {
+        if self.node(gateway)?.kind() != NodeKind::Exclusive {
+            return Err(Reject::InvalidDefault);
+        }
+        if let Some(id) = selected {
+            let candidate = &self.flows[self.flow_index(id)?];
+            if candidate.source() != gateway || candidate.condition() != Condition::Absent {
+                return Err(Reject::InvalidDefault);
+            }
+        }
+        let mut next = self.clone();
+        for flow in next
+            .edit_flows()
+            .iter_mut()
+            .filter(|flow| flow.source() == gateway)
+        {
+            let role = if selected == Some(flow.id()) {
+                BranchRole::Default
+            } else {
+                BranchRole::Regular
+            };
+            flow.set_role(role)?;
+        }
+        Ok(next)
+    }
+
+    pub fn with_condition(
+        &self,
+        id: &ElementId,
+        expression: Option<Expression>,
+    ) -> Result<Self, Reject> {
+        let index = self.flow_index(id)?;
+        let flow = &self.flows[index];
+        if expression.is_some()
+            && (self.node(flow.source())?.kind() == NodeKind::Start || is_default(flow))
+        {
+            return Err(Reject::InvalidCondition);
+        }
+        let mut next = self.clone();
+        next.edit_flows()[index].set_expression(expression);
+        Ok(next)
+    }
+}
