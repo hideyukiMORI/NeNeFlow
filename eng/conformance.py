@@ -63,7 +63,7 @@ def external(pkg, requirement):
 
 
 def ui_dependency(dep):
-    require(dep == {"version":"=0.0.29", "features":["gui", "shell"]}, "CNF-010", "winsafe")
+    require(dep == {"version":"=0.0.29", "features":["dwm", "gui", "shell"]}, "CNF-010", "winsafe")
 
 
 def targets(name, kinds):

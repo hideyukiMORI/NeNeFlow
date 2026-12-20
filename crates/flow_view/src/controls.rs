@@ -7,6 +7,8 @@ use alloc::{
 use winsafe::co;
 
 pub(super) struct Controls {
+    pub(crate) modal: Option<crate::modal::Modal>,
+    pub(crate) editor: Option<crate::editor::Editor>,
     pub(super) theme: Theme,
     pub(super) preview: Option<Theme>,
     pub(super) diagrams: Option<alloc::sync::Arc<crate::Diagrams>>,
@@ -29,6 +31,7 @@ pub(super) struct Controls {
 impl Controls {
     pub(super) fn initial() -> Self {
         Self {
+            modal:None,editor:None,
             theme:Theme::NAVY,
             preview:None,
             diagrams: None,
@@ -47,6 +50,16 @@ impl Controls {
             width: 0,
             height: 0,
         }
+    }
+
+    pub(crate) fn editing(&self) -> bool {
+        self.editor.as_ref().is_some_and(|e| e.active)
+    }
+    pub(crate) fn drawing(&mut self) -> Option<&mut crate::editor::Editor> {
+        if self.modal.is_some() || self.preview.is_some() {
+            return None;
+        }
+        self.editor.as_mut().filter(|e| e.active)
     }
 
     pub(super) fn visibility(&self) -> LayoutVisibility {
@@ -117,8 +130,17 @@ impl Controls {
     }
 
     pub(super) fn actions(&self) -> &'static [Action] {
+        if let Some(modal) = &self.modal {
+            return if modal.input.is_some() {
+                &crate::modal::Modal::INPUT
+            } else {
+                &crate::modal::Modal::CONFIRM
+            };
+        }
         if self.preview.is_some() {
             &Action::PICKER
+        } else if self.editing() {
+            &crate::tool::Tool::ACTIONS
         } else {
             self.review_actions()
         }
@@ -126,9 +148,9 @@ impl Controls {
 
     pub(super) fn review_actions(&self) -> &'static [Action] {
         if self.welcome {
-            &Action::ALL[..8]
+            &Action::ALL[..9]
         } else if self.selection.count() == 0 {
-            &Action::ALL[..10]
+            &Action::ALL[..11]
         } else {
             &Action::ALL
         }
@@ -142,7 +164,9 @@ impl Controls {
     }
 
     pub(super) fn available(&self, action: Action) -> bool {
-        if action == Action::Previous {
+        if let Action::Draw(tool) = action {
+            self.editor.as_ref().is_some_and(|e| e.available(tool))
+        } else if action == Action::Previous {
             self.selection.number() > 1
         } else if action == Action::Next {
             self.selection.number() < self.selection.count()
@@ -151,7 +175,7 @@ impl Controls {
         }
     }
 
-    fn tab(&mut self) {
+    pub(crate) fn tab(&mut self) {
         let actions = self.actions();
         let step = if winsafe::GetKeyState(co::VK::SHIFT).0 {
             actions.len() - 1
@@ -193,6 +217,17 @@ impl Controls {
     pub(super) fn key(&mut self, key: co::VK) -> Option<Action> {
         if self.preview.is_some() {
             return self.picker_key(key);
+        }
+        if key == co::VK::ESCAPE {
+            self.pressed = None;
+        }
+        if self.editing() && key != co::VK::TAB {
+            if key == co::VK::RETURN || key == co::VK::SPACE {
+                return Some(self.focus);
+            }
+            let size = (self.width, self.height);
+            self.focus = Action::Draw(crate::tool::Tool::Canvas);
+            return self.drawing()?.key(key, size).map(Action::Draw);
         }
         if key == co::VK::F8 && self.selection.count() > 0 {
             return Some(if winsafe::GetKeyState(co::VK::SHIFT).0 {
@@ -245,6 +280,8 @@ impl Controls {
         }
         self.focus = action;
         match action {
+            Action::Resume => return self.resume(),
+            Action::Draw(_) | Action::Dismiss | Action::Accept | Action::Field => return None,
             Action::Themes => {
                 self.preview = Some(self.theme);
                 self.focus = self.theme.selected_base();
@@ -299,6 +336,11 @@ impl Controls {
         Some(Intent::Clear)
     }
 
+    fn resume(&mut self) -> Option<Intent> {
+        self.editor.as_mut()?.active = true;
+        self.focus = Action::Draw(crate::tool::Tool::Canvas);
+        None
+    }
     fn jump(&mut self, action: Action) {
         let delta = if action == Action::Previous { -1 } else { 1 };
         self.top = self.selection.jump(delta);
@@ -352,7 +394,10 @@ impl Controls {
     }
 
     pub(super) fn dropped(&mut self, paths: Vec<String>, side: Option<Action>) -> Option<Intent> {
-        if self.preview.is_some() {
+        if self.editing() {
+            return None;
+        }
+        if self.modal.is_some() || self.preview.is_some() {
             return None;
         }
         match paths.as_slice() {

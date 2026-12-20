@@ -5,6 +5,9 @@ use core::cell::RefCell;
 use std::sync::mpsc::{Receiver, sync_channel};
 use winsafe::{self as w, gui, prelude::*};
 
+mod drawing;
+mod prompt;
+use crate::tool::Tool;
 pub(super) struct Desktop {
     window: gui::WindowMain,
     drag: core::cell::Cell<Option<i32>>,
@@ -12,7 +15,7 @@ pub(super) struct Desktop {
     state: Rc<RefCell<Controls>>,
     adapter: RefCell<Option<SubclassingAdapter>>,
     changed: core::cell::Cell<bool>,
-    receiver: RefCell<Option<Receiver<(Action, accesskit::Action)>>>,
+    receiver: RefCell<Option<Receiver<(Action, accesskit::ActionRequest)>>>,
     surface: RefCell<Option<Surface>>,
     dispatch: Box<dyn Fn(Intent) -> Option<crate::Presentation>>,
 }
@@ -21,12 +24,16 @@ impl Desktop {
     pub(super) fn new(
         window: gui::WindowMain,
         dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static,
+        editor: crate::editor::Editor,
     ) -> Self {
+        let mut controls = Controls::initial();
+        controls.editor = Some(editor);
+        controls.focus = Action::Draw(Tool::Canvas);
         Self {
             window,
             drag: core::cell::Cell::new(None),
             capture: RefCell::new(None),
-            state: Rc::new(RefCell::new(Controls::initial())),
+            state: Rc::new(RefCell::new(controls)),
             adapter: RefCell::new(None),
             changed: core::cell::Cell::new(true),
             receiver: RefCell::new(None),
@@ -40,6 +47,7 @@ impl Desktop {
         let ui = self.clone();
         events.wm_create(move |_| {
             ui.install();
+            ui.frame_colors();
             ui.window.hwnd().DragAcceptFiles(true);
             ui.window.hwnd().SetTimer(1, 100, None)?;
             Ok(0)
@@ -60,7 +68,9 @@ impl Desktop {
         });
         let ui = self.clone();
         events.wm_timer(1, move || {
-            ui.command()?;
+            if ui.window.hwnd().IsWindowEnabled() {
+                ui.command()?;
+            }
             let mode = ui.state.borrow().visibility();
             if let Some(text) = (ui.dispatch)(Intent::Poll(mode)) {
                 ui.state.borrow_mut().present(text);
@@ -69,6 +79,8 @@ impl Desktop {
             }
             Ok(())
         });
+        self.bind_modal();
+        self.bind_editor();
         self.bind_input();
         self.bind_scroll();
         self.bind_drop();
@@ -125,7 +137,21 @@ impl Desktop {
         if let Some((action, kind)) = item
             && self.state.borrow().enabled(action)
         {
-            if kind == accesskit::Action::Focus {
+            if kind.action == accesskit::Action::SetValue {
+                if action == Action::Field
+                    && let Some(accesskit::ActionData::Value(value)) = kind.data
+                    && let Some(input) = self
+                        .state
+                        .borrow_mut()
+                        .modal
+                        .as_mut()
+                        .and_then(|m| m.input.as_mut())
+                {
+                    input.set(&value);
+                    self.changed.set(true);
+                    self.redraw()?;
+                }
+            } else if kind.action == accesskit::Action::Focus {
                 self.state.borrow_mut().focus = action;
                 self.changed.set(true);
                 self.redraw()?;
@@ -151,7 +177,16 @@ impl Desktop {
             let scale = gui::dpi_x(100);
             let y = e.coords.y * 100 / scale;
             let bar = crate::scroll_bar::ScrollBar::for_state(&ui.state.borrow());
-            let in_picker = ui.state.borrow().preview.is_some();
+            if ui.point_field((e.coords.x * 100 / scale, y))? {
+                return ui.redraw();
+            }
+            if ui.canvas_down((e.coords.x * 100 / scale, y)) {
+                ui.capture.replace(Some(ui.window.hwnd().SetCapture()));
+                return ui.redraw();
+            }
+            let in_picker = ui.state.borrow().preview.is_some()
+                || ui.state.borrow().editing()
+                || ui.state.borrow().modal.is_some();
             if !in_picker && let Some(offset) = bar.grab(e.coords.x * 100 / scale, y) {
                 ui.drag.set(Some(offset));
                 ui.state.borrow_mut().top = bar.position(y, offset);
@@ -165,6 +200,9 @@ impl Desktop {
         self.window.on().wm_capture_changed(move |_| {
             ui.drag.set(None);
             ui.state.borrow_mut().pressed = None;
+            if let Some(editor) = ui.state.borrow_mut().drawing() {
+                editor.drag = None;
+            }
             drop(ui.capture.take());
             ui.redraw()
         });
@@ -174,8 +212,15 @@ impl Desktop {
         let events = self.window.on();
         let ui = self.clone();
         events.wm_mouse_wheel(move |e| {
-            if ui.state.borrow().preview.is_some() {
+            if ui.state.borrow().preview.is_some() || ui.state.borrow().modal.is_some() {
                 return Ok(());
+            }
+            if let Some(editor) = ui.state.borrow_mut().drawing() {
+                editor
+                    .view
+                    .zoom_at(10 * i32::from(e.wheel_distance.signum()), editor.cursor);
+                ui.changed.set(true);
+                return ui.redraw();
             }
             ui.state
                 .borrow_mut()
@@ -184,12 +229,17 @@ impl Desktop {
         });
         let ui = self.clone();
         events.wm_key_down(move |e| {
-            let action = ui.state.borrow_mut().key(e.vkey_code);
-            if e.vkey_code == winsafe::co::VK::TAB || ui.state.borrow().preview.is_some() {
-                ui.changed.set(true);
+            if ui.state.borrow().modal.is_some() {
+                return ui.modal_key(e.vkey_code);
             }
+            let action = ui.state.borrow_mut().key(e.vkey_code);
+            ui.changed.set(true);
             ui.act(action)
         });
+        self.bind_motion();
+    }
+    fn bind_motion(self: &Rc<Self>) {
+        let events = self.window.on();
         let ui = self.clone();
         events.wm_mouse_move(move |e| {
             let mut state = ui.state.borrow_mut();
@@ -201,7 +251,11 @@ impl Desktop {
                 return ui.redraw();
             }
             let hover = state.hit(e.coords.x * 100 / scale, e.coords.y * 100 / scale);
-            if hover != state.hover {
+            let canvas = hover == Some(Action::Draw(Tool::Canvas));
+            if canvas && let Some(editor) = state.drawing() {
+                editor.motion((e.coords.x * 100 / scale, e.coords.y * 100 / scale));
+            }
+            if hover != state.hover || canvas {
                 state.hover = hover;
                 drop(state);
                 ui.redraw()?;
@@ -222,10 +276,7 @@ impl Desktop {
                 return ui.redraw();
             }
             let scale = gui::dpi_x(100);
-            let action = ui
-                .state
-                .borrow_mut()
-                .release(e.coords.x * 100 / scale, e.coords.y * 100 / scale);
+            let action = ui.canvas_up((e.coords.x * 100 / scale, e.coords.y * 100 / scale));
             drop(guard);
             ui.act(action)
         });
@@ -233,18 +284,50 @@ impl Desktop {
 
     fn act(&self, action: Option<Action>) -> w::AnyResult<()> {
         if let Some(action) = action {
+            if self.state.borrow().modal.is_some() {
+                return self.modal_action(action);
+            }
+            if let Action::Draw(tool) = action {
+                return self.draw_action(tool);
+            }
             let path = if matches!(action, Action::Old | Action::New) {
                 select(&self.window)?
             } else {
                 None
             };
             let intent = self.state.borrow_mut().activate(action, path);
+            if matches!(
+                action,
+                Action::Base(_) | Action::Accent(_) | Action::Reset | Action::Back | Action::Apply
+            ) {
+                self.frame_colors();
+            }
             self.changed.set(true);
             if let Some(message) = intent.and_then(&self.dispatch) {
                 self.state.borrow_mut().present(message);
             }
         }
         self.redraw()
+    }
+
+    fn frame_colors(&self) {
+        let theme = {
+            let state = self.state.borrow();
+            state.preview.unwrap_or(state.theme)
+        };
+        let color = |rgb: u32| {
+            let [_, r, g, b] = rgb.to_be_bytes();
+            w::COLORREF::from_rgb(r, g, b)
+        };
+        for attribute in [
+            w::DwmAttr::CaptionColor(color(theme.band())),
+            w::DwmAttr::TextColor(color(theme.ink())),
+            w::DwmAttr::BorderColor(color(theme.focus())),
+        ] {
+            if self.window.hwnd().DwmSetWindowAttribute(attribute).is_err() {
+                break;
+            }
+        }
     }
 
     fn redraw(&self) -> w::AnyResult<()> {

@@ -1,12 +1,12 @@
 # 現在地　2026-12-20
 
-Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**次は M1 の [#70](https://github.com/hideyukiMORI/NeNeFlow/issues/70)**。編集層で作図・接続・取消ができる。現在のアプリで操作できるのは比較機能。次に新規作成と作図画面を接続する。
+Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**次は M1 の [#71](https://github.com/hideyukiMORI/NeNeFlow/issues/71)**。白紙からの作図と比較ツールを利用できる。ファイル保存は未対応。
 
 [製品構想](../VISION.md) · [仕様](../../SPECIFICATION.md) · [ロードマップ](../ROADMAP.md) · [実装方法](../IMPLEMENTATION.md) · [画面設計](../design/README.md)
 
 ## 実装 TODO
 
-M1 の共通 UI として [#82 テーマ選択](https://github.com/hideyukiMORI/NeNeFlow/issues/82) を比較画面に実装。既定は Navy / Azure。25ベース×5アクセントを起動中に切替可能。#70 では同じ配色を作図画面に使う。
+M1 の共通 UI として [#82 テーマ選択](https://github.com/hideyukiMORI/NeNeFlow/issues/82) を比較画面に実装。既定は Navy / Azure。25ベース×5アクセントを起動中に切替可能。#70 で作図面、独自モーダルとタイトルバーにも反映。
 
 状態と受入結果の正本は [GitHub](https://github.com/hideyukiMORI/NeNeFlow/milestones)。先行欄は実装に必要な項目。完了時はこの要約と次の着手点を更新する。
 
@@ -18,11 +18,15 @@ M1 の共通 UI として [#82 テーマ選択](https://github.com/hideyukiMORI/
 
 [ADR 0026](../adr/0026-diagram-history.md) を受理。EditSession::apply で開始・終了、タスク、排他分岐の配置・移動・改名・削除と経路の接続・付替え、条件、既定経路、明示順、折れ点を編集できる。undo / redo は最大32操作。購買申請で接続を伴う削除と復元を確認し、[大きな図で保持量を計測](../quality/gate-proofs.md#issue-69)した。
 
-### 次の作業　ED-003（#70）
+### 実装済み　ED-003（#70）
 
-1. [画面案](../design/Editor.dc.html)に合わせて新規作成を主操作にし、単一キャンバスと既存の125テーマを接続する。比較は別の入口に残す。
-2. パレット、選択、プロパティ、接続、パンとズーム、取消を編集層につなぐ。マウス・キー・支援技術の確定操作を同じ命令に変換する。
-3. 購買申請の作図、日本語入力、倍率変更後の選択、Esc、UI Automation、比較から戻ったときの作業保持を確認する。XML 往復は #71、保存は #72。
+[ADR 0027](../adr/0027-editor-canvas.md) に沿い、起動時は白紙の作図面を表示する。パレット、プロパティ、接続、パン、ズーム、取消、比較からの復帰を実装。[実画面とデザインレビュー](../design/Review-70.md)・[検証記録](../quality/gate-proofs.md#issue-70)。
+
+### 次の作業　ED-004（#71）
+
+1. 作図途中の保存条件、対応する BPMN / DI の範囲と、未対応内容の欠落や不正参照を拒否する条件を決める。
+2. 日本語・特殊文字、ID、端点、条件本文・言語、分岐順、矩形、折れ点を XML へ往復し同一性を検証する。
+3. ファイルへの保存と再起動後の編集は ED-005（#72）でつなぐ。
 
 ### 全体の順序
 

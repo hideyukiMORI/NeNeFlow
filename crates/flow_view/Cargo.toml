@@ -9,7 +9,7 @@ license = "MIT"
 workspace = true
 
 [dependencies]
-winsafe = { version = "=0.0.29", features = ["gui", "shell"] }
+winsafe = { version = "=0.0.29", features = ["dwm", "gui", "shell"] }
 mltg = "=0.22.1"
 flow_domain = { path = "../flow_domain" }
 flow_review = { path = "../flow_review" }

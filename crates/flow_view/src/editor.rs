@@ -1,0 +1,285 @@
+use crate::{
+    Drawing, Sheet,
+    gesture::Gesture,
+    tool::{Tool, kind_label},
+    viewport::Viewport,
+};
+use alloc::{boxed::Box, format, string::String};
+use flow_domain::{
+    BranchRole, Condition, Edit, ElementId, FlowNode, FlowSource, NodeKind, SequenceFlow,
+};
+
+mod keyboard;
+mod pointer;
+type Dispatch = dyn Fn(Drawing<'_>) -> Result<Sheet, &'static str>;
+
+pub(crate) struct Editor {
+    pub(crate) sheet: Sheet,
+    pub(crate) active: bool,
+    pub(crate) view: Viewport,
+    pub(crate) tool: Tool,
+    pub(crate) selected: Option<ElementId>,
+    pub(crate) source: Option<ElementId>,
+    pub(crate) cursor: (i32, i32),
+    pub(crate) drag: Option<Gesture>,
+    pub(crate) notice: &'static str,
+    dispatch: Box<Dispatch>,
+}
+impl Editor {
+    pub(crate) fn new(sheet: Sheet, dispatch: Box<Dispatch>) -> Self {
+        Self {
+            sheet,
+            dispatch,
+            active: true,
+            view: Viewport::initial(),
+            tool: Tool::Select,
+            selected: None,
+            source: None,
+            cursor: (218, 240),
+            drag: None,
+            notice: "",
+        }
+    }
+    pub(crate) fn node(&self) -> Option<&FlowNode> {
+        self.sheet
+            .process
+            .nodes()
+            .iter()
+            .find(|n| Some(n.id()) == self.selected.as_ref())
+    }
+    pub(crate) fn flow(&self) -> Option<&SequenceFlow> {
+        self.sheet
+            .process
+            .flows()
+            .iter()
+            .find(|f| Some(f.id()) == self.selected.as_ref())
+    }
+    pub(crate) fn name(&self) -> &str {
+        self.node()
+            .and_then(FlowNode::name)
+            .or_else(|| self.flow().and_then(SequenceFlow::name))
+            .unwrap_or("")
+    }
+    pub(crate) fn condition(&self) -> &str {
+        match self.flow().map(SequenceFlow::condition) {
+            Some(Condition::Expression(text)) => text,
+            Some(Condition::Absent) | None => "",
+        }
+    }
+    pub(crate) fn is_default(&self) -> bool {
+        self.flow().is_some_and(|f| {
+            matches!(
+                f.origin(),
+                FlowSource::Exclusive {
+                    role: BranchRole::Default,
+                    ..
+                }
+            )
+        })
+    }
+    pub(crate) fn visible(&self, tool: Tool) -> bool {
+        if tool == Tool::Name {
+            return self.selected.is_some();
+        }
+        if matches!(tool, Tool::Condition | Tool::DefaultFlow) {
+            return self.available(tool);
+        }
+        true
+    }
+    pub(crate) fn available(&self, tool: Tool) -> bool {
+        match tool {
+            Tool::Undo => self.sheet.undo,
+            Tool::Redo => self.sheet.redo,
+            Tool::Name | Tool::Delete => self.selected.is_some(),
+            Tool::Condition => self.flow().is_some() && !self.is_default(),
+            Tool::DefaultFlow => self
+                .flow()
+                .is_some_and(|f| matches!(f.origin(), FlowSource::Exclusive { .. })),
+            Tool::Next | Tool::Previous => !self.sheet.process.nodes().is_empty(),
+            Tool::ZoomIn => self.view.zoom < 300,
+            Tool::ZoomOut => self.view.zoom > 10,
+            Tool::Canvas
+            | Tool::Review
+            | Tool::New
+            | Tool::Fit
+            | Tool::Place(_)
+            | Tool::Select
+            | Tool::Connect => true,
+        }
+    }
+    pub(crate) fn label(&self, tool: Tool) -> String {
+        match tool {
+            Tool::DefaultFlow if self.is_default() => "既定経路を解除".into(),
+            Tool::ZoomIn => "拡大".into(),
+            Tool::ZoomOut => "縮小".into(),
+            Tool::Canvas => format!("作図キャンバス　{}　{}%", self.tool.label(), self.view.zoom),
+            Tool::Name => format!("名称を編集　{}", self.name()),
+            Tool::Condition => format!("条件を編集　{}", self.condition()),
+            Tool::New
+            | Tool::Undo
+            | Tool::Redo
+            | Tool::Delete
+            | Tool::Review
+            | Tool::Next
+            | Tool::Previous
+            | Tool::DefaultFlow
+            | Tool::Fit
+            | Tool::Place(_)
+            | Tool::Select
+            | Tool::Connect => tool.label().into(),
+        }
+    }
+    pub(crate) fn description(&self) -> String {
+        let p = &self.sheet.process;
+        format!(
+            "工程 {}　経路 {}　選択 {} {}　{}　{}",
+            p.nodes().len(),
+            p.flows().len(),
+            self.selected.as_ref().map_or("", ElementId::as_str),
+            self.name(),
+            self.condition(),
+            self.hint()
+        )
+    }
+    pub(crate) fn hint(&self) -> &'static str {
+        if !self.notice.is_empty() {
+            return self.notice;
+        }
+        if self.source.is_some() {
+            return "接続先を選択　Esc で中止";
+        }
+        if self.tool == Tool::Connect {
+            return "接続元を選択　Esc で中止";
+        }
+        if matches!(self.tool, Tool::Place(_)) {
+            return "クリックで配置　矢印で位置を調整して Enter　Esc で中止";
+        }
+        "背景ドラッグで移動　ホイールで拡大縮小　F2 で名称を編集"
+    }
+    pub(crate) fn cancel(&mut self) {
+        self.tool = Tool::Select;
+        self.source = None;
+        self.drag = None;
+        self.notice = "";
+    }
+    pub(crate) fn apply(&mut self, request: Drawing<'_>) -> bool {
+        match (self.dispatch)(request) {
+            Err(reason) => {
+                self.notice = reason;
+                false
+            }
+            Ok(sheet) => {
+                self.sheet = sheet;
+                self.cancel();
+                if self.node().is_none() && self.flow().is_none() {
+                    self.selected = None;
+                }
+                true
+            }
+        }
+    }
+    pub(crate) fn activate(&mut self, tool: Tool, size: (i32, i32), value: Option<&str>) {
+        self.notice = "";
+        match tool {
+            Tool::Select | Tool::Place(_) | Tool::Connect => {
+                self.cancel();
+                self.tool = tool;
+            }
+            Tool::Review => {
+                self.cancel();
+                self.active = false;
+            }
+            Tool::New => {
+                if self.apply(Drawing::New) {
+                    self.view = Viewport::initial();
+                    self.cursor = (218, 240);
+                }
+            }
+            Tool::Undo => {
+                self.apply(Drawing::Undo);
+            }
+            Tool::Redo => {
+                self.apply(Drawing::Redo);
+            }
+            Tool::ZoomIn | Tool::ZoomOut => self
+                .view
+                .zoom_at(if tool == Tool::ZoomIn { 10 } else { -10 }, self.cursor),
+            Tool::Fit => self.view.fit(&self.sheet.process, size),
+            Tool::Next | Tool::Previous => self.cycle(tool, size),
+            Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Delete => {
+                self.property(tool, value)
+            }
+            Tool::Canvas => self.click(value),
+        }
+    }
+    fn property(&mut self, tool: Tool, value: Option<&str>) {
+        let Some(id) = self.selected.clone() else {
+            return;
+        };
+        if tool == Tool::Delete {
+            self.apply(Drawing::Edit(Edit::Remove(&id)));
+            return;
+        }
+        if tool == Tool::DefaultFlow {
+            let Some(source) = self.flow().map(|f| f.source().clone()) else {
+                return;
+            };
+            let flow = (!self.is_default()).then_some(&id);
+            self.apply(Drawing::Edit(Edit::SetDefault {
+                gateway: &source,
+                flow,
+            }));
+            return;
+        }
+        let Some(text) = value else {
+            return;
+        };
+        let name = (!text.is_empty()).then_some(text);
+        let edit = if tool == Tool::Name {
+            Edit::Rename { id: &id, name }
+        } else {
+            let language = self.flow().and_then(|f| f.language()).map(Into::into);
+            Edit::SetCondition {
+                id: &id,
+                expression: name.map(|t| flow_domain::Expression::new(t.into(), language)),
+            }
+        };
+        self.apply(Drawing::Edit(edit));
+    }
+
+    pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if tool == Tool::Name {
+            return Some(("名称を編集", self.name().into()));
+        }
+        if tool == Tool::Condition {
+            return Some(("条件式を編集", self.condition().into()));
+        }
+        if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::Task) {
+            return Some(("タスクの名称", "タスク".into()));
+        }
+        None
+    }
+    pub(crate) fn confirm(&self, tool: Tool) -> Option<String> {
+        if tool == Tool::New && (self.sheet.undo || !self.sheet.process.nodes().is_empty()) {
+            return Some("未保存の作図を破棄して白紙に戻しますか？".into());
+        }
+        if tool != Tool::Delete {
+            return None;
+        }
+        let node = self.node()?;
+        let count = self
+            .sheet
+            .process
+            .flows()
+            .iter()
+            .filter(|f| f.source() == node.id() || f.target() == node.id())
+            .count();
+        (count > 0).then(|| {
+            format!(
+                "「{}」と接続する経路 {} 本を削除しますか？",
+                node.name().unwrap_or(kind_label(node.kind())),
+                count
+            )
+        })
+    }
+}
