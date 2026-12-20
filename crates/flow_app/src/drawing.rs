@@ -22,6 +22,10 @@ pub(super) fn reason(error: EditRejection) -> &'static str {
                 "図形の位置を確認してください"
             }
             DiagramRejection::DuplicateId(_) => "要素の ID が重複しています",
+            DiagramRejection::InvalidLane => "レーンの名称と移動先を確認してください",
+            DiagramRejection::AlignmentOverlap => {
+                "工程が重なります。左右に離してから整列してください"
+            }
             DiagramRejection::TaskNameRequired => "タスクの名称を入力してください",
         },
     }

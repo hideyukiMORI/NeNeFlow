@@ -133,22 +133,41 @@ impl Process {
             .iter()
             .any(|flow| flow.source() == id || flow.target() == id)
         {
-            next.reroute(id)?;
+            next.reroute(&BTreeMap::from([(id, 0.)]), false)?;
         }
         Ok(next)
     }
 
-    fn reroute(&mut self, id: &ElementId) -> Result<(), Reject> {
+    pub(super) fn reroute(
+        &mut self,
+        offsets: &BTreeMap<&ElementId, f64>,
+        carry: bool,
+    ) -> Result<(), Reject> {
         let shapes: BTreeMap<_, _> = self
             .nodes
             .iter()
             .filter_map(|node| node.bounds().map(|bounds| (node.id(), bounds)))
             .collect();
         for flow in Arc::make_mut(&mut self.flows) {
-            if flow.source() == id || flow.target() == id {
+            let source = offsets.get(flow.source());
+            let target = offsets.get(flow.target());
+            if source.is_some() || target.is_some() {
                 let from = shapes.get(flow.source()).ok_or(Reject::MissingBounds)?;
                 let to = shapes.get(flow.target()).ok_or(Reject::MissingBounds)?;
-                flow.set_layout(route(from, to, bends(flow))?);
+                let shifted;
+                let points = if carry
+                    && source == target
+                    && let Some(dy) = source
+                {
+                    shifted = bends(flow)
+                        .iter()
+                        .map(|p| Waypoint::new(p.x(), p.y() + dy))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    &shifted[..]
+                } else {
+                    bends(flow)
+                };
+                flow.set_layout(route(from, to, points)?);
             }
         }
         Ok(())

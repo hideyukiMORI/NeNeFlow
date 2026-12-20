@@ -3,6 +3,12 @@ use crate::{ElementId, Expression, NodeKind, Waypoint};
 /// 一回の確定に対応する編集意図。座標はすべて文書単位。
 #[derive(Debug)]
 pub enum Edit<'a> {
+    AddLane(&'a str),
+    ShiftLane {
+        id: &'a ElementId,
+        up: bool,
+    },
+    AlignLane(&'a ElementId),
     Place {
         kind: NodeKind,
         name: Option<&'a str>,

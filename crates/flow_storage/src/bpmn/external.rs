@@ -42,7 +42,10 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
             }
             validate_ids(&attributes, &mut ids)?;
             attributes_match(&name, &namespace, attributes, canonical)?;
-            text = matches!(name.local_name.as_str(), "conditionExpression" | "outgoing");
+            text = matches!(
+                name.local_name.as_str(),
+                "conditionExpression" | "outgoing" | "flowNodeRef"
+            );
         } else if input == XmlEvent::EndDocument && expected == XmlEvent::EndDocument {
             return Ok(());
         } else if matches!(input, XmlEvent::EndElement { .. })
@@ -61,7 +64,7 @@ fn next_tag(reader: &mut EventReader<&[u8]>, text: bool) -> Result<XmlEvent, Lim
         let event = reader.next().map_err(|_| Limit::Structure)?;
         match event {
             XmlEvent::StartDocument { .. } | XmlEvent::Whitespace(_) => {}
-            // 条件本文と明示順は Process の再解析で照合する。
+            // 条件本文・明示順・所属は Process の再解析で照合する。
             XmlEvent::Characters(_) | XmlEvent::CData(_) if text => {}
             XmlEvent::Characters(_)
             | XmlEvent::CData(_)

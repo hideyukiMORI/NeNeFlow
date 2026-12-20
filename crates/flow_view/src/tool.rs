@@ -22,11 +22,16 @@ pub(crate) enum Tool {
     Name,
     Condition,
     DefaultFlow,
+    AddLane,
+    LaneUp,
+    LaneDown,
+    Align,
+    Straighten,
     Canvas,
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 24] = [
+    pub(crate) const ACTIONS: [Action; 29] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -46,6 +51,11 @@ impl Tool {
         Action::Draw(Self::Canvas),
         Action::Draw(Self::Previous),
         Action::Draw(Self::Next),
+        Action::Draw(Self::AddLane),
+        Action::Draw(Self::LaneUp),
+        Action::Draw(Self::LaneDown),
+        Action::Draw(Self::Align),
+        Action::Draw(Self::Straighten),
         Action::Draw(Self::Name),
         Action::Draw(Self::Condition),
         Action::Draw(Self::DefaultFlow),
@@ -81,8 +91,13 @@ impl Tool {
             Self::Place(NodeKind::Exclusive) => row(3),
             Self::Place(NodeKind::End) => row(4),
             Self::Connect => row(5),
-            Self::Previous => [8, 276, left / 2 - 10, 24],
-            Self::Next => [left / 2 + 2, 276, left / 2 - 10, 24],
+            Self::Previous => [8, 267, left / 2 - 10, 24],
+            Self::Next => [left / 2 + 2, 267, left / 2 - 10, 24],
+            Self::AddLane => [8, 319, left - 16, 24],
+            Self::LaneUp => [8, 343, left / 2 - 10, 24],
+            Self::LaneDown => [left / 2 + 2, 343, left / 2 - 10, 24],
+            Self::Align => [8, 367, left - 16, 24],
+            Self::Straighten => [right, 363, side - 24, 26],
             Self::Name => [right, 125, side - 24, 26],
             Self::Condition => [right, 289, side - 24, 26],
             Self::DefaultFlow => [right, 326, side - 24, 26],
@@ -107,6 +122,11 @@ impl Tool {
             Self::Connect => "接続",
             Self::Previous => "前へ",
             Self::Next => "次へ",
+            Self::AddLane => "レーンを追加",
+            Self::LaneUp => "上へ",
+            Self::LaneDown => "下へ",
+            Self::Align => "中央に揃える",
+            Self::Straighten => "折れ点を解除",
             Self::Name => "名称を編集　F2",
             Self::Condition => "条件を編集",
             Self::DefaultFlow => "既定経路にする",
@@ -120,5 +140,25 @@ pub(crate) fn kind_label(kind: NodeKind) -> &'static str {
         NodeKind::End => "終了イベント",
         NodeKind::Task => "タスク",
         NodeKind::Exclusive => "排他分岐",
+    }
+}
+
+#[test]
+fn lane_controls_stay_above_the_status_bar() {
+    for w in [680, 960, 1280] {
+        for tool in [
+            Tool::AddLane,
+            Tool::LaneUp,
+            Tool::LaneDown,
+            Tool::Align,
+            Tool::Straighten,
+        ] {
+            let [x, y, width, height] = tool.bounds(w, 420);
+            assert!(y + height <= 420 - 28);
+            assert!(
+                Action::find(&Tool::ACTIONS, w, 420, (x + width / 2, y + height / 2))
+                    == Some(Action::Draw(tool))
+            );
+        }
     }
 }

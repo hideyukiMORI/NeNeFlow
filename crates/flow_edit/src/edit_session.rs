@@ -109,6 +109,9 @@ impl EditSession {
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::AddLane(name) => diagram.add_lane(ids.lane()?, name)?,
+            Edit::ShiftLane { id, up } => diagram.shift_lane(id, up)?,
+            Edit::AlignLane(id) => diagram.align_lane(id)?,
             Edit::Place { kind, name, x, y } => {
                 let node = FlowNode::placed(
                     ids.node(kind)?,

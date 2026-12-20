@@ -8,6 +8,7 @@ pub(super) struct Ids {
     end: u64,
     task: u64,
     gateway: u64,
+    lane: u64,
     flow: u64,
 }
 
@@ -18,6 +19,7 @@ impl Ids {
             end: 1,
             task: 1,
             gateway: 1,
+            lane: 1,
             flow: 1,
         }
     }
@@ -27,6 +29,7 @@ impl Ids {
         for id in p
             .id()
             .into_iter()
+            .chain(p.lanes().iter().map(|l| l.id()))
             .chain(p.nodes().iter().map(|n| n.id()))
             .chain(p.flows().iter().map(|f| f.id()))
         {
@@ -41,6 +44,7 @@ impl Ids {
                 "Start" => &mut ids.start,
                 "End" => &mut ids.end,
                 "Gateway" => &mut ids.gateway,
+                "Lane" => &mut ids.lane,
                 "Flow" => &mut ids.flow,
                 _ => continue,
             };
@@ -55,6 +59,10 @@ impl Ids {
             NodeKind::Task => issue("Task", &mut self.task),
             NodeKind::Exclusive => issue("Gateway", &mut self.gateway),
         }
+    }
+
+    pub(super) fn lane(&mut self) -> Result<ElementId, EditRejection> {
+        issue("Lane", &mut self.lane)
     }
 
     pub(super) fn flow(&mut self) -> Result<ElementId, EditRejection> {

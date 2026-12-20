@@ -1,3 +1,5 @@
+mod lane_set;
+use lane_set::LaneSet;
 mod connection;
 mod edge;
 mod shape;
@@ -15,6 +17,7 @@ use element::Element;
 use xml::{attribute::OwnedAttribute, common::TextPosition};
 
 pub(super) struct ReferenceIndex {
+    lanes: LaneSet,
     ids: BTreeMap<ElementId, Element>,
     process_id: Option<ElementId>,
     default_language: Option<String>,
@@ -38,6 +41,7 @@ pub(super) struct ReferenceIndex {
 impl ReferenceIndex {
     pub(super) fn new() -> Self {
         Self {
+            lanes: LaneSet::new(),
             ids: BTreeMap::new(),
             process_id: None,
             default_language: None,
@@ -126,6 +130,9 @@ impl ReferenceIndex {
         let local = tag.name.local_name.as_str();
         let kind = Element::named(local);
         let id = self.register(tag.attrs, kind)?;
+        if self.process.is_some() {
+            self.lanes.record(&tag, id.as_ref());
+        }
         if tag.depth == 1 {
             self.default_language = attribute(tag.attrs, "expressionLanguage").map(String::from);
         }
@@ -202,6 +209,7 @@ impl ReferenceIndex {
     }
 
     pub(super) fn text(&mut self, value: &str) {
+        self.lanes.text(value);
         if let Some(gateway) = self.active_gateway() {
             gateway.append(value);
         }
@@ -212,6 +220,7 @@ impl ReferenceIndex {
         }
     }
     pub(super) fn close(&mut self, depth: usize) -> Result<(), XmlRejection> {
+        self.lanes.close(depth);
         if depth == 4
             && let Some(gateway) = self.active_gateway()
         {
@@ -277,6 +286,7 @@ impl ReferenceIndex {
         if !self.seen {
             return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
         }
+        let lanes = self.lanes.resolve(&mut self.shapes);
         let nodes = self.resolve_nodes(cancelled, position)?;
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
@@ -307,9 +317,11 @@ impl ReferenceIndex {
             check_request(cancelled, position)?;
             gateway.finish()?;
         }
-        Ok(Process::new(self.process_id, self.default_language, flows)
-            .with_nodes(nodes)
-            .with_unsupported(self.model, self.extensions, self.diagram))
+        let process = Process::new(self.process_id, self.default_language, flows).with_nodes(nodes);
+        let document = lanes
+            .and_then(|list| self.lanes.attach(&process, list, &mut self.model))
+            .unwrap_or(process);
+        Ok(document.with_unsupported(self.model, self.extensions, self.diagram))
     }
 }
 

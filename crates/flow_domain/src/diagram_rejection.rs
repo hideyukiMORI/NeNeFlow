@@ -2,6 +2,8 @@ use crate::{DuplicateId, LayoutRejection};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum DiagramRejection {
+    InvalidLane,
+    AlignmentOverlap,
     UnknownNode,
     UnknownFlow,
     DuplicateId(DuplicateId),

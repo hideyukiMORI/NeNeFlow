@@ -40,6 +40,19 @@ impl Editor {
             notice: "",
         }
     }
+    pub(crate) fn lane(&self) -> Option<&flow_domain::Lane> {
+        self.sheet
+            .process
+            .lanes()
+            .iter()
+            .find(|l| Some(l.id()) == self.selected.as_ref())
+    }
+    pub(crate) fn owner(&self) -> Option<&str> {
+        self.sheet
+            .process
+            .lane_of(self.node()?)
+            .map(flow_domain::Lane::name)
+    }
     pub(crate) fn node(&self) -> Option<&FlowNode> {
         self.sheet
             .process
@@ -58,6 +71,7 @@ impl Editor {
         self.node()
             .and_then(FlowNode::name)
             .or_else(|| self.flow().and_then(SequenceFlow::name))
+            .or_else(|| self.lane().map(flow_domain::Lane::name))
             .unwrap_or("")
     }
     pub(crate) fn condition(&self) -> &str {
@@ -84,7 +98,7 @@ impl Editor {
         if tool == Tool::Name {
             return self.selected.is_some();
         }
-        if matches!(tool, Tool::Condition | Tool::DefaultFlow) {
+        if matches!(tool, Tool::Condition | Tool::DefaultFlow | Tool::Straighten) {
             return self.available(tool);
         }
         true
@@ -121,7 +135,21 @@ impl Editor {
             Tool::DefaultFlow => self
                 .flow()
                 .is_some_and(|f| matches!(f.origin(), FlowSource::Exclusive { .. })),
-            Tool::Next | Tool::Previous => !self.sheet.process.nodes().is_empty(),
+            Tool::Next | Tool::Previous => {
+                !self.sheet.process.nodes().is_empty() || !self.sheet.process.lanes().is_empty()
+            }
+            Tool::AddLane => true,
+            Tool::LaneUp => {
+                self.lane().is_some() && self.lane() != self.sheet.process.lanes().first()
+            }
+            Tool::LaneDown => {
+                self.lane().is_some() && self.lane() != self.sheet.process.lanes().last()
+            }
+            Tool::Align => self.lane().is_some(),
+            Tool::Straighten => self
+                .flow()
+                .and_then(|f| f.layout())
+                .is_some_and(|l| l.points().len() > 2),
             Tool::ZoomIn => self.view.zoom < 300,
             Tool::ZoomOut => self.view.zoom > 10,
             Tool::Canvas | Tool::Fit | Tool::Place(_) | Tool::Select | Tool::Connect => true,
@@ -155,17 +183,23 @@ impl Editor {
             | Tool::Fit
             | Tool::Place(_)
             | Tool::Select
+            | Tool::AddLane
+            | Tool::LaneUp
+            | Tool::LaneDown
+            | Tool::Align
+            | Tool::Straighten
             | Tool::Connect => tool.label().into(),
         }
     }
     pub(crate) fn description(&self) -> String {
         let p = &self.sheet.process;
         format!(
-            "工程 {}　経路 {}　選択 {} {}　{}　{}　{}　{}",
+            "工程 {}　経路 {}　選択 {} {}　{}　{}　{}　{}　{}",
             p.nodes().len(),
             p.flows().len(),
             self.selected.as_ref().map_or("", ElementId::as_str),
             self.name(),
+            self.owner().unwrap_or(""),
             self.condition(),
             self.hint(),
             self.sheet.title(),
@@ -190,6 +224,18 @@ impl Editor {
         if matches!(self.tool, Tool::Place(_)) {
             return "クリックで配置　矢印で位置を調整して Enter　Esc で中止";
         }
+        if self.sheet.read_only() {
+            return "読取専用　背景ドラッグで移動　ホイールで拡大縮小";
+        }
+        if self.flow().is_some() {
+            return "線をドラッグして折れ点を追加　四角をドラッグして移動";
+        }
+        if self.lane().is_some() {
+            return "左の「上へ」「下へ」で担当ごと移動　工程をドラッグして担当を変更";
+        }
+        if self.node().is_some() && !self.sheet.process.lanes().is_empty() {
+            return "別のレーンにドラッグして担当を変更　F2 で名称を編集";
+        }
         "背景ドラッグで移動　ホイールで拡大縮小　F2 で名称を編集"
     }
     pub(crate) fn cancel(&mut self) {
@@ -207,7 +253,7 @@ impl Editor {
             Ok(sheet) => {
                 self.sheet = sheet;
                 self.cancel();
-                if self.node().is_none() && self.flow().is_none() {
+                if self.node().is_none() && self.flow().is_none() && self.lane().is_none() {
                     self.selected = None;
                 }
                 true
@@ -246,8 +292,36 @@ impl Editor {
             Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Delete => {
                 self.property(tool, value)
             }
+            Tool::AddLane => {
+                if let Some(name) = value
+                    && self.apply(Drawing::Edit(Edit::AddLane(name)))
+                {
+                    self.selected = self.sheet.process.lanes().last().map(|l| l.id().clone());
+                    self.view.fit(&self.sheet.process, size);
+                }
+            }
+            Tool::LaneUp | Tool::LaneDown | Tool::Align | Tool::Straighten => self.layout(tool),
             Tool::Canvas => self.click(value),
         }
+    }
+    fn layout(&mut self, tool: Tool) {
+        let Some(id) = self.selected.clone() else {
+            return;
+        };
+        let edit = if tool == Tool::Straighten {
+            Edit::SetBends {
+                id: &id,
+                bends: &[],
+            }
+        } else if tool == Tool::Align {
+            Edit::AlignLane(&id)
+        } else {
+            Edit::ShiftLane {
+                id: &id,
+                up: tool == Tool::LaneUp,
+            }
+        };
+        self.apply(Drawing::Edit(edit));
     }
     fn property(&mut self, tool: Tool, value: Option<&str>) {
         let Some(id) = self.selected.clone() else {
@@ -291,6 +365,9 @@ impl Editor {
         if tool == Tool::Condition {
             return Some(("条件式を編集", self.condition().into()));
         }
+        if tool == Tool::AddLane {
+            return Some(("担当レーンの名称", String::new()));
+        }
         if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::Task) {
             return Some(("タスクの名称", "タスク".into()));
         }
@@ -302,6 +379,12 @@ impl Editor {
         }
         if tool != Tool::Delete {
             return None;
+        }
+        if let Some(lane) = self.lane() {
+            return Some(format!(
+                "「{}」を削除しますか？　工程と線は残ります。",
+                lane.name()
+            ));
         }
         let node = self.node()?;
         let count = self
