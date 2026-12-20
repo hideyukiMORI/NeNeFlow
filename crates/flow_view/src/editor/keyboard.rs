@@ -69,6 +69,7 @@ impl Editor {
             }
             return [
                 (VK::CHAR_O, Tool::Open),
+                (VK::CHAR_P, Tool::Print),
                 (VK::CHAR_S, Tool::Save),
                 (VK::CHAR_N, Tool::New),
                 (VK::CHAR_Z, Tool::Undo),

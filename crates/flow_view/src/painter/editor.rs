@@ -6,7 +6,7 @@ use crate::{
     tool::{Tool, kind_label},
 };
 use alloc::format;
-use flow_domain::{BranchRole, Condition, FlowSource, NodeKind};
+use flow_domain::{FlowSource, NodeKind};
 use mltg::{DrawCommand, Rect, Result};
 
 impl Painter {
@@ -29,10 +29,10 @@ impl Painter {
         ] {
             self.caption(cmd, (x, y), title)?;
         }
-        if w >= 960 {
+        if w >= 1010 {
             self.text(
                 cmd,
-                (350, 41),
+                (453, 41),
                 (
                     if e.sheet.read_only() {
                         "読取専用　選択・拡大・移動ができます"
@@ -498,25 +498,9 @@ impl Painter {
             .map(|bounds| view.area(bounds))
             .collect();
         for flow in e.sheet.process.flows() {
-            let Some(layout) = flow.layout() else {
+            let Some((label, x, y)) = crate::projection::caption(flow) else {
                 continue;
             };
-            let label = if matches!(
-                flow.origin(),
-                FlowSource::Exclusive {
-                    role: BranchRole::Default,
-                    ..
-                }
-            ) {
-                "既定"
-            } else if let Condition::Expression(text) = flow.condition() {
-                text
-            } else {
-                flow.name().unwrap_or("")
-            };
-            if label.is_empty() {
-                continue;
-            }
             let text = self.factory.create_text_layout(
                 label,
                 &self.font,
@@ -525,16 +509,7 @@ impl Painter {
             )?;
             let width = text.size().width + 12.;
             let height = text.size().height + 4.;
-            let Some(segment) = layout
-                .points()
-                .windows(2)
-                .max_by(|a, b| length(a).total_cmp(&length(b)))
-            else {
-                continue;
-            };
-            let (x, y) = view.screen(segment[0].x(), segment[0].y());
-            let (u, v) = view.screen(segment[1].x(), segment[1].y());
-            let (cx, cy) = ((x + u) / 2., (y + v) / 2.);
+            let (cx, cy) = view.screen(x, y);
             let (l, t) = label_origin((cx, cy), (width, height), &used);
             used.push(((l, t), (l + width, t + height)));
             cmd.fill(&Rect::new((l, t), (width, height)), &self.paper);
@@ -628,10 +603,6 @@ impl Painter {
             );
         }
     }
-}
-
-fn length(pair: &[flow_domain::Waypoint]) -> f64 {
-    (pair[0].x() - pair[1].x()).abs() + (pair[0].y() - pair[1].y()).abs()
 }
 
 type Area = ((f32, f32), (f32, f32));

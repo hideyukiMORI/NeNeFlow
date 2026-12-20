@@ -49,6 +49,7 @@ impl Workspace {
             return Err("開いています");
         }
         match request {
+            Drawing::Print { path, theme } => self.print(path, theme)?,
             Drawing::Poll => self.poll()?,
             Drawing::Open(path) => {
                 let path = PathBuf::from(path);
@@ -70,6 +71,19 @@ impl Workspace {
             Drawing::Edit(edit) => self.session = self.session.apply(edit).map_err(reason)?,
         }
         Ok(self.sheet())
+    }
+    fn print(&self, path: &str, theme: flow_view::Theme) -> Result<(), &'static str> {
+        if self.job.is_some() {
+            return Err("ファイル処理中です");
+        }
+        let html = flow_view::print_preview(&self.sheet(), theme)?;
+        flow_storage::create_preview(&PathBuf::from(path), &html).map_err(|e| {
+            if e == FileFailure::Extension {
+                "保存先には新しい .html ファイルを指定してください"
+            } else {
+                file_error(e)
+            }
+        })
     }
     fn save(&mut self, destination: Option<&str>) -> Result<(), &'static str> {
         let p = self.session.process().clone();
@@ -268,5 +282,34 @@ fn rejection_preserves_history_and_new_starts_blank() -> Result<(), &'static str
     assert_eq!(w.session.process().nodes()[0].name(), Some("購買申請"));
     w.apply(Drawing::New)?;
     assert!(w.session.process().nodes().is_empty() && !w.session.can_undo());
+    Ok(())
+}
+
+#[test]
+fn print_failure_leaves_history_and_source_untouched() -> Result<(), &'static str> {
+    let mut w = Workspace::blank()?;
+    let path = PathBuf::from("../flow_storage/fixtures/draft-v1.bpmn");
+    w.accept(
+        FileStatus::Opening,
+        DocumentFile::open(&path).map_err(file_error)?,
+    )?;
+    w.apply(Drawing::Edit(flow_edit::Edit::AddLane("受付")))?;
+    w.apply(Drawing::Edit(flow_edit::Edit::AddLane("確認")))?;
+    w.apply(Drawing::Undo)?;
+    let before = w.session.clone();
+    let original = w.file.clone();
+    assert!(
+        w.apply(Drawing::Print {
+            path: "invalid.bpmn",
+            theme: flow_view::Theme::NAVY
+        })
+        .is_err()
+    );
+    assert!(w.job.is_none() && w.dirty() && w.session.can_redo() && w.session.can_undo());
+    assert_eq!(w.session, before);
+    assert_eq!(
+        w.file.as_ref().map(|f| f.path()),
+        original.as_ref().map(|f| f.path())
+    );
     Ok(())
 }

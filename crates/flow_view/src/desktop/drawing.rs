@@ -39,6 +39,9 @@ impl Desktop {
         self.finish_tool(tool, None)
     }
     pub(super) fn finish_tool(&self, tool: Tool, value: Option<&str>) -> w::AnyResult<()> {
+        if tool == Tool::Print {
+            return self.print();
+        }
         if matches!(tool, Tool::Save | Tool::Open | Tool::SaveAs) {
             return self.file_action(tool, super::files::AfterSave::Stay);
         }
@@ -57,6 +60,44 @@ impl Desktop {
         self.redraw()
     }
 
+    fn print(&self) -> w::AnyResult<()> {
+        let notice = match crate::select::print_path(&self.window) {
+            Err(_) => "印刷プレビューの保存先を選択できません",
+            Ok(None) => "印刷プレビューをキャンセルしました",
+            Ok(Some(path)) => self.open_preview(&path),
+        };
+        let mut state = self.state.borrow_mut();
+        if let Some(editor) = state.drawing() {
+            editor.notice = notice;
+        }
+        drop(state);
+        self.changed.set(true);
+        self.redraw()
+    }
+    fn open_preview(&self, path: &str) -> &'static str {
+        {
+            let state = self.state.borrow();
+            let Some(e) = state.editor.as_ref().filter(|e| e.available(Tool::Print)) else {
+                return "印刷できる図がありません";
+            };
+            if let Err(reason) = (e.dispatch)(crate::Drawing::Print {
+                path,
+                theme: state.theme,
+            }) {
+                return reason;
+            }
+        }
+        if self
+            .window
+            .hwnd()
+            .ShellExecute("open", path, None, None, w::co::SW::SHOWNORMAL)
+            .is_err()
+        {
+            "保存した HTML をブラウザーで開いてください"
+        } else {
+            "印刷プレビューを保存しました。ブラウザーで印刷または PDF 保存を選んでください"
+        }
+    }
     pub(super) fn canvas_down(&self, p: (i32, i32)) -> bool {
         let mut state = self.state.borrow_mut();
         if !state.enabled(Action::Draw(Tool::Canvas))

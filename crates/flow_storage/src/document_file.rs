@@ -59,25 +59,47 @@ impl DocumentFile {
 
     fn save(path: &Path, process: &Process, prior: Option<&[u8]>) -> Result<Self, Failure> {
         let bytes = write_bpmn(process).map_err(Failure::Format)?;
-        let (temp, file) = reserve(path)?;
-        let outcome = stage(file, &temp, &bytes, process).and_then(|guard| {
-            let result = publish(&temp, path, prior);
-            drop(guard);
-            result
-        });
-        if outcome.is_err() || prior.is_none() {
-            let _cleanup = remove_file(&temp);
-        }
-        outcome?;
+        store(path, &bytes, prior, Some(process))?;
         Ok(Self {
             access: DocumentAccess::Native,
             path: path.into(),
-            process: process.clone(),
             bytes,
+            process: process.clone(),
         })
     }
 }
 
+pub fn create_preview(path: &Path, html: &str) -> Result<(), Failure> {
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html"))
+        || path
+            .file_name()
+            .and_then(|f| f.to_str())
+            .is_none_or(|n| n.contains(':'))
+    {
+        return Err(Failure::Extension);
+    }
+    store(path, html.as_bytes(), None, None)
+}
+
+fn store(
+    path: &Path,
+    bytes: &[u8],
+    prior: Option<&[u8]>,
+    process: Option<&Process>,
+) -> Result<(), Failure> {
+    let (temp, file) = reserve(path)?;
+    let outcome = stage(file, &temp, bytes, process).and_then(|guard| {
+        let result = publish(&temp, path, prior);
+        drop(guard);
+        result
+    });
+    if outcome.is_err() || prior.is_none() {
+        let _cleanup = remove_file(&temp);
+    }
+    outcome
+}
 fn snapshot(path: &Path) -> Result<(File, Vec<u8>), Failure> {
     if !symlink_metadata(path).is_ok_and(|m| m.is_file()) {
         return Err(Failure::Read);
@@ -114,13 +136,23 @@ fn reserve(path: &Path) -> Result<(PathBuf, File), Failure> {
     Err(Failure::Write)
 }
 
-fn stage(mut file: File, temp: &Path, bytes: &[u8], process: &Process) -> Result<File, Failure> {
+fn stage(
+    mut file: File,
+    temp: &Path,
+    bytes: &[u8],
+    process: Option<&Process>,
+) -> Result<File, Failure> {
     file.write_all(bytes)
         .and_then(|()| file.sync_all())
         .map_err(|_| Failure::Write)?;
     drop(file);
     let (guard, stored) = snapshot(temp).map_err(|_| Failure::Verify)?;
-    if stored != bytes || &read_bpmn(&stored).map_err(Failure::Format)? != process {
+    if stored != bytes {
+        return Err(Failure::Verify);
+    }
+    if let Some(p) = process
+        && &read_bpmn(&stored).map_err(Failure::Format)? != p
+    {
         return Err(Failure::Verify);
     }
     Ok(guard)
