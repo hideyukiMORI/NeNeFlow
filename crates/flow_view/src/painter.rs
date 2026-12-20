@@ -317,7 +317,7 @@ impl Painter {
     fn button_label(state: &Controls, action: Action) -> String {
         match action {
             Action::Draw(tool) => tool.label().into(),
-            Action::Field | Action::Dismiss | Action::Accept => String::new(),
+            Action::Keep | Action::Field | Action::Dismiss | Action::Accept => String::new(),
             Action::Resume => "作図に戻る".into(),
             Action::Themes => "テーマ".into(),
             Action::Base(i) => state.theme.with_base(i).base_name().into(),

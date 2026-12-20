@@ -22,6 +22,32 @@ impl Ids {
         }
     }
 
+    pub(super) fn resume(p: &flow_domain::Process) -> Self {
+        let mut ids = Self::fresh();
+        for id in p
+            .id()
+            .into_iter()
+            .chain(p.nodes().iter().map(|n| n.id()))
+            .chain(p.flows().iter().map(|f| f.id()))
+        {
+            let Some((prefix, n)) = id.as_str().split_once('_') else {
+                continue;
+            };
+            let Ok(value) = n.parse::<u64>() else {
+                continue;
+            };
+            let serial = match prefix {
+                "Task" => &mut ids.task,
+                "Start" => &mut ids.start,
+                "End" => &mut ids.end,
+                "Gateway" => &mut ids.gateway,
+                "Flow" => &mut ids.flow,
+                _ => continue,
+            };
+            *serial = (*serial).max(value.saturating_add(1));
+        }
+        ids
+    }
     pub(super) fn node(&mut self, kind: NodeKind) -> Result<ElementId, EditRejection> {
         match kind {
             NodeKind::Start => issue("Start", &mut self.start),

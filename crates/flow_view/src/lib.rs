@@ -14,6 +14,8 @@ mod presentation;
 pub use diagrams::Diagrams;
 pub use presentation::Presentation;
 mod drawing;
+mod file_status;
+pub use file_status::FileStatus;
 mod editor;
 mod gesture;
 mod input;

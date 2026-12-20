@@ -36,10 +36,17 @@ fn read_file(request: &ReviewRequest, path: &Path) -> Result<Vec<u8>, ReadFailur
         return Err(ReadFailure::Cancelled);
     }
     let file = File::open(path).map_err(|_| ReadFailure::Io)?;
+    read_handle(file, || request.is_cancelled())
+}
+
+pub(crate) fn read_handle(
+    file: File,
+    cancelled: impl FnMut() -> bool,
+) -> Result<Vec<u8>, ReadFailure> {
     if !file.metadata().map_err(|_| ReadFailure::Io)?.is_file() {
         return Err(ReadFailure::NotFile);
     }
-    read_bounded(file, MAX_BYTES, || request.is_cancelled())
+    read_bounded(file, MAX_BYTES, cancelled)
 }
 
 fn read_bounded(

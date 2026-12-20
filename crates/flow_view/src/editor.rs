@@ -23,7 +23,7 @@ pub(crate) struct Editor {
     pub(crate) cursor: (i32, i32),
     pub(crate) drag: Option<Gesture>,
     pub(crate) notice: &'static str,
-    dispatch: Box<Dispatch>,
+    pub(crate) dispatch: Box<Dispatch>,
 }
 impl Editor {
     pub(crate) fn new(sheet: Sheet, dispatch: Box<Dispatch>) -> Self {
@@ -87,7 +87,13 @@ impl Editor {
         true
     }
     pub(crate) fn available(&self, tool: Tool) -> bool {
+        if self.sheet.status == crate::FileStatus::Opening {
+            return false;
+        }
         match tool {
+            Tool::New | Tool::Open | Tool::Save | Tool::SaveAs | Tool::Review => {
+                self.sheet.status == crate::FileStatus::Idle
+            }
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name | Tool::Delete => self.selected.is_some(),
@@ -98,13 +104,7 @@ impl Editor {
             Tool::Next | Tool::Previous => !self.sheet.process.nodes().is_empty(),
             Tool::ZoomIn => self.view.zoom < 300,
             Tool::ZoomOut => self.view.zoom > 10,
-            Tool::Canvas
-            | Tool::Review
-            | Tool::New
-            | Tool::Fit
-            | Tool::Place(_)
-            | Tool::Select
-            | Tool::Connect => true,
+            Tool::Canvas | Tool::Fit | Tool::Place(_) | Tool::Select | Tool::Connect => true,
         }
     }
     pub(crate) fn label(&self, tool: Tool) -> String {
@@ -116,6 +116,9 @@ impl Editor {
             Tool::Name => format!("名称を編集　{}", self.name()),
             Tool::Condition => format!("条件を編集　{}", self.condition()),
             Tool::New
+            | Tool::Save
+            | Tool::SaveAs
+            | Tool::Open
             | Tool::Undo
             | Tool::Redo
             | Tool::Delete
@@ -132,13 +135,15 @@ impl Editor {
     pub(crate) fn description(&self) -> String {
         let p = &self.sheet.process;
         format!(
-            "工程 {}　経路 {}　選択 {} {}　{}　{}",
+            "工程 {}　経路 {}　選択 {} {}　{}　{}　{}　{}",
             p.nodes().len(),
             p.flows().len(),
             self.selected.as_ref().map_or("", ElementId::as_str),
             self.name(),
             self.condition(),
-            self.hint()
+            self.hint(),
+            self.sheet.title(),
+            self.sheet.status_label()
         )
     }
     pub(crate) fn hint(&self) -> &'static str {
@@ -181,6 +186,7 @@ impl Editor {
     pub(crate) fn activate(&mut self, tool: Tool, size: (i32, i32), value: Option<&str>) {
         self.notice = "";
         match tool {
+            Tool::Open | Tool::Save | Tool::SaveAs => {}
             Tool::Select | Tool::Place(_) | Tool::Connect => {
                 self.cancel();
                 self.tool = tool;
@@ -260,8 +266,8 @@ impl Editor {
         None
     }
     pub(crate) fn confirm(&self, tool: Tool) -> Option<String> {
-        if tool == Tool::New && (self.sheet.undo || !self.sheet.process.nodes().is_empty()) {
-            return Some("未保存の作図を破棄して白紙に戻しますか？".into());
+        if matches!(tool, Tool::New | Tool::Open) && self.sheet.dirty {
+            return Some("作図の変更を保存してから切り替えますか？".into());
         }
         if tool != Tool::Delete {
             return None;

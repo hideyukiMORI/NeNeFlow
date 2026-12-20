@@ -4,6 +4,9 @@ use flow_domain::NodeKind;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tool {
     New,
+    Open,
+    Save,
+    SaveAs,
     Review,
     Undo,
     Redo,
@@ -23,8 +26,11 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 21] = [
+    pub(crate) const ACTIONS: [Action; 24] = [
         Action::Draw(Self::New),
+        Action::Draw(Self::Open),
+        Action::Draw(Self::Save),
+        Action::Draw(Self::SaveAs),
         Action::Draw(Self::Undo),
         Action::Draw(Self::Redo),
         Action::Draw(Self::Delete),
@@ -58,6 +64,9 @@ impl Tool {
         let row = |i| [4, 96 + 24 * i, left - 8, 24];
         let right = w - side + 12;
         match self {
+            Self::Open => [324, 4, 50, 26],
+            Self::Save => [376, 4, 50, 26],
+            Self::SaveAs => [428, 4, 76, 26],
             Self::New => [10, 40, 88, 24],
             Self::Undo => [110, 40, 64, 24],
             Self::Redo => [178, 40, 80, 24],
@@ -83,6 +92,9 @@ impl Tool {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::New => "新規作成",
+            Self::Open => "開く",
+            Self::Save => "保存",
+            Self::SaveAs => "別名保存",
             Self::Review => "比較ツール",
             Self::Undo => "取消",
             Self::Redo => "やり直し",

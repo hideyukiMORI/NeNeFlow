@@ -5,6 +5,7 @@ pub(super) enum Action {
     Field,
     Dismiss,
     Accept,
+    Keep,
     Old,
     New,
     Swap,
@@ -63,6 +64,7 @@ impl Action {
             .chain(Self::PICKER)
             .chain(crate::tool::Tool::ACTIONS)
             .chain(crate::modal::Modal::INPUT)
+            .chain([Self::Keep])
     }
 
     pub(super) fn drawer_left(w: i32) -> i32 {
@@ -77,6 +79,7 @@ impl Action {
         match self {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
+            Self::Keep => [mx + mw - 296, my + mh - 44, 88, 28],
             Self::Accept => [mx + mw - 200, my + mh - 44, 88, 28],
             Self::Draw(tool) => tool.bounds(w, h),
             Self::Resume => [w - 174, 4, 82, 26],
