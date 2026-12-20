@@ -10,7 +10,7 @@
 
 ## 1. 承認されたモジュール
 
-実体は flow_domain、flow_edit（ADR 0025）、flow_review、flow_storage（ADR 0003 / 0004 / 0016、flow_domain・flow_review を参照し外部依存は xml のみ）。flow_app はワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は設計案。導入前に ADR と依存表を更新する。
+実体は flow_domain、flow_edit（ADR 0025 / 0026）、flow_review、flow_storage（ADR 0003 / 0004 / 0016、flow_domain・flow_review を参照し外部依存は xml のみ）。flow_app はワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は設計案。導入前に ADR と依存表を更新する。
 
 
 
@@ -28,7 +28,7 @@ flow_storage
     永続化に触れる唯一のモジュール
 
 flow_edit
-    編集中の文書と操作の確定
+    編集中の文書、操作の確定と履歴
 
 flow_review
     ポートの宣言、表示値の生成、結果型
@@ -78,7 +78,7 @@ UI 状態・直列化注釈・永続化・現在時刻を持たない。**produc
 
 ### `flow_edit`
 
-新規文書の作成と編集操作を扱う。flow_domain の Process を保持し、操作成功時にだけ次の版を返す。ファイル、描画、比較要求には依存しない。
+新規文書の作成と編集操作を扱う。flow_domain の Process と最大32操作の履歴を保持し、編集・取消・やり直しで次のセッションを返す。ファイル、描画、比較要求には依存しない。
 
 ### `flow_review`
 

@@ -1,6 +1,8 @@
 use crate::{EditRejection, EditSession};
 use flow_domain::{Bounds, ElementId, LayoutRejection, NodeKind};
 
+mod history;
+
 #[test]
 fn first_task_uses_document_coordinates_and_leaves_the_blank_intact() -> Result<(), EditRejection> {
     let blank = EditSession::blank()?;

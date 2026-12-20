@@ -1,0 +1,48 @@
+use flow_domain::{ElementId, Expression, NodeKind, Waypoint};
+
+/// 一回の確定に対応する編集意図。座標はすべて文書単位。
+#[derive(Debug)]
+pub enum Edit<'a> {
+    Place {
+        kind: NodeKind,
+        name: Option<&'a str>,
+        x: f64,
+        y: f64,
+    },
+    Move {
+        id: &'a ElementId,
+        x: f64,
+        y: f64,
+    },
+    Rename {
+        id: &'a ElementId,
+        name: Option<&'a str>,
+    },
+    Remove(&'a ElementId),
+    Connect {
+        from: &'a ElementId,
+        to: &'a ElementId,
+    },
+    Reconnect {
+        id: &'a ElementId,
+        from: &'a ElementId,
+        to: &'a ElementId,
+    },
+    SetBends {
+        id: &'a ElementId,
+        bends: &'a [Waypoint],
+    },
+    SetCondition {
+        id: &'a ElementId,
+        expression: Option<Expression>,
+    },
+    SetDefault {
+        gateway: &'a ElementId,
+        flow: Option<&'a ElementId>,
+    },
+    OrderOutgoing {
+        gateway: &'a ElementId,
+        order: &'a [ElementId],
+    },
+    Cancel,
+}

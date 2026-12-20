@@ -1,0 +1,335 @@
+use crate::{Edit, EditRejection, EditSession};
+use flow_domain::{
+    BranchRole, Condition, DiagramRejection as Reject, ElementId, Expression, FlowSource, NodeKind,
+    Waypoint,
+};
+
+fn id(value: &str) -> Result<ElementId, EditRejection> {
+    ElementId::parse(value).map_err(EditRejection::InvalidId)
+}
+
+fn purchase() -> Result<EditSession, EditRejection> {
+    let mut session = EditSession::blank()?
+        .apply(Edit::Place {
+            kind: NodeKind::Start,
+            name: None,
+            x: 36.0,
+            y: 252.0,
+        })?
+        .place_task("申請する", 119.0, 232.0)?
+        .apply(Edit::Place {
+            kind: NodeKind::Exclusive,
+            name: None,
+            x: 308.0,
+            y: 238.0,
+        })?
+        .place_task("部長承認", 430.0, 102.0)?
+        .apply(Edit::Place {
+            kind: NodeKind::End,
+            name: None,
+            x: 852.0,
+            y: 252.0,
+        })?;
+    for (from, to) in [
+        ("Start_1", "Task_1"),
+        ("Task_1", "Gateway_1"),
+        ("Gateway_1", "Task_2"),
+        ("Gateway_1", "End_1"),
+        ("Task_2", "End_1"),
+    ] {
+        session = session.apply(Edit::Connect {
+            from: &id(from)?,
+            to: &id(to)?,
+        })?;
+    }
+    let bend = Waypoint::new(340.0, 140.0).map_err(EditRejection::InvalidLayout)?;
+    session
+        .apply(Edit::SetBends {
+            id: &id("Flow_3")?,
+            bends: &[bend],
+        })?
+        .apply(Edit::SetCondition {
+            id: &id("Flow_3")?,
+            expression: Some(Expression::new("金額 >= 500000".into(), Some("式".into()))),
+        })?
+        .apply(Edit::SetDefault {
+            gateway: &id("Gateway_1")?,
+            flow: Some(&id("Flow_4")?),
+        })?
+        .apply(Edit::OrderOutgoing {
+            gateway: &id("Gateway_1")?,
+            order: &[id("Flow_4")?, id("Flow_3")?],
+        })
+}
+
+#[test]
+fn removing_a_gateway_and_undo_restore_the_entire_diagram() -> Result<(), EditRejection> {
+    let before = purchase()?;
+    let deleted = before.apply(Edit::Remove(&id("Gateway_1")?))?;
+    assert_eq!(deleted.process().nodes().len(), 4);
+    let kept: alloc::vec::Vec<_> = deleted
+        .process()
+        .flows()
+        .iter()
+        .map(|f| f.id().as_str())
+        .collect();
+    assert_eq!(kept, ["Flow_1", "Flow_5"]);
+    let restored = deleted.undo();
+    assert_eq!(
+        restored.as_ref().map(EditSession::process),
+        Some(before.process())
+    );
+    assert_eq!(restored.and_then(|s| s.redo()), Some(deleted));
+    Ok(())
+}
+
+#[test]
+fn move_keeps_the_bend_and_updates_both_incident_edges() -> Result<(), EditRejection> {
+    let before = purchase()?;
+    let moved = before.apply(Edit::Move {
+        id: &id("Task_2")?,
+        x: 500.0,
+        y: 102.0,
+    })?;
+    let flows = moved.process().flows();
+    let points = flows[2].layout().map(|l| l.points()).unwrap_or(&[]);
+    let coords: alloc::vec::Vec<_> = points.iter().map(|p| (p.x(), p.y())).collect();
+    assert_eq!(coords, [(340.0, 238.0), (340.0, 140.0), (500.0, 140.0)]);
+    assert_ne!(flows[4].layout(), before.process().flows()[4].layout());
+    assert_eq!(
+        moved.undo().as_ref().map(EditSession::process),
+        Some(before.process())
+    );
+    Ok(())
+}
+
+#[test]
+fn rejected_cancelled_and_unchanged_edits_preserve_redo() -> Result<(), EditRejection> {
+    let first = purchase()?;
+    let added = first.place_task("確認", 30.0, 0.0)?;
+    assert!(added.can_undo());
+    let back = added.undo().unwrap_or(first);
+    let cancelled = back.apply(Edit::Cancel)?;
+    assert_eq!(cancelled, back);
+    assert_eq!(
+        back.apply(Edit::Rename {
+            id: &id("Task_1")?,
+            name: Some("申請する")
+        })?,
+        back
+    );
+    assert_eq!(
+        back.apply(Edit::Connect {
+            from: &id("End_1")?,
+            to: &id("Task_2")?
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidSource))
+    );
+    assert_eq!(back.redo(), Some(added));
+    let branch = back.place_task("別の操作", 30.0, 0.0)?;
+    assert!(!branch.can_redo());
+    assert_eq!(
+        branch.process().nodes().last().map(|n| n.id().as_str()),
+        Some("Task_4")
+    );
+    Ok(())
+}
+
+fn assert_branch(origin: &FlowSource, role: BranchRole, doc: usize, order: usize) {
+    assert!(matches!(origin, FlowSource::Exclusive {
+        role: actual, document, outgoing: Some(rank), ..
+    } if actual == &role && document.get() == doc && rank.get() == order));
+}
+
+#[test]
+fn reconnect_preserves_condition_and_reindexes_old_gateway() -> Result<(), EditRejection> {
+    let before = purchase()?;
+    let old = &before.process().flows()[2];
+    assert_branch(old.origin(), BranchRole::Regular, 1, 2);
+    let after = before.apply(Edit::Reconnect {
+        id: old.id(),
+        from: &id("Task_1")?,
+        to: &id("End_1")?,
+    })?;
+    let flow = &after.process().flows()[2];
+    assert_eq!(flow.condition(), Condition::Expression("金額 >= 500000"));
+    assert_eq!(flow.language(), Some("式"));
+    assert_eq!(flow.target().as_str(), "End_1");
+    assert_eq!(flow.source().as_str(), "Task_1");
+    assert_eq!(
+        flow.layout().map(|l| &l.points()[1]),
+        old.layout().map(|l| &l.points()[1])
+    );
+    assert_branch(
+        after.process().flows()[3].origin(),
+        BranchRole::Default,
+        1,
+        1,
+    );
+    Ok(())
+}
+
+#[test]
+fn invalid_references_conditions_and_orders_are_atomic() -> Result<(), EditRejection> {
+    let s = purchase()?;
+    let original = s.clone();
+    let gate = id("Gateway_1")?;
+    let regular = id("Flow_3")?;
+    let default = id("Flow_4")?;
+    for order in [
+        alloc::vec![regular.clone()],
+        alloc::vec![regular.clone(), regular.clone()],
+        alloc::vec![regular.clone(), id("Flow_1")?],
+    ] {
+        assert_eq!(
+            s.apply(Edit::OrderOutgoing {
+                gateway: &gate,
+                order: &order
+            }),
+            Err(EditRejection::Diagram(Reject::InvalidOutgoing))
+        );
+    }
+    assert_eq!(
+        s.apply(Edit::SetDefault {
+            gateway: &gate,
+            flow: Some(&regular)
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidDefault))
+    );
+    assert_eq!(
+        s.apply(Edit::SetCondition {
+            id: &default,
+            expression: Some(Expression::new("x".into(), None))
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidCondition))
+    );
+    assert_eq!(
+        s.apply(Edit::Reconnect {
+            id: &regular,
+            from: &id("Start_1")?,
+            to: &id("End_1")?
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidCondition))
+    );
+    assert_eq!(
+        s.apply(Edit::Connect {
+            from: &gate,
+            to: &id("Start_1")?
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidTarget))
+    );
+    assert_eq!(
+        s.apply(Edit::Move {
+            id: &id("missing")?,
+            x: 0.0,
+            y: 0.0
+        }),
+        Err(EditRejection::Diagram(Reject::UnknownNode))
+    );
+    assert_eq!(s, original);
+    Ok(())
+}
+
+#[test]
+fn a_self_loop_has_distinct_ports_and_can_be_removed() -> Result<(), EditRejection> {
+    let task = EditSession::blank()?.place_task("再確認", 0.0, 0.0)?;
+    let node = task.process().nodes()[0].id();
+    let connected = task.apply(Edit::Connect {
+        from: node,
+        to: node,
+    })?;
+    let flow = &connected.process().flows()[0];
+    let points = flow.layout().map(|layout| layout.points()).unwrap_or(&[]);
+    assert_eq!(points.len(), 5);
+    assert_ne!(points.first(), points.last());
+    let removed = connected.apply(Edit::Remove(flow.id()))?;
+    assert_eq!(removed.process(), task.process());
+    assert_eq!(
+        removed.undo().as_ref().map(EditSession::process),
+        Some(connected.process())
+    );
+    Ok(())
+}
+
+#[test]
+fn changing_the_default_is_a_single_undoable_edit() -> Result<(), EditRejection> {
+    let gateway = id("Gateway_1")?;
+    let flow = id("Flow_3")?;
+    let cleared = purchase()?.apply(Edit::SetCondition {
+        id: &flow,
+        expression: None,
+    })?;
+    let changed = cleared.apply(Edit::SetDefault {
+        gateway: &gateway,
+        flow: Some(&flow),
+    })?;
+    assert_branch(
+        changed.process().flows()[2].origin(),
+        BranchRole::Default,
+        1,
+        2,
+    );
+    assert_branch(
+        changed.process().flows()[3].origin(),
+        BranchRole::Regular,
+        2,
+        1,
+    );
+    assert_eq!(
+        changed.undo().as_ref().map(EditSession::process),
+        Some(cleared.process())
+    );
+    let deleted = changed.apply(Edit::Remove(&flow))?;
+    assert_branch(
+        deleted.process().flows()[2].origin(),
+        BranchRole::Regular,
+        1,
+        1,
+    );
+    Ok(())
+}
+
+#[test]
+fn condition_text_and_language_round_trip_through_history() -> Result<(), EditRejection> {
+    let before = purchase()?;
+    let changed = before.apply(Edit::SetCondition {
+        id: &id("Flow_3")?,
+        expression: Some(Expression::new("金額 >= 1000000".into(), None)),
+    })?;
+    let flow = &changed.process().flows()[2];
+    assert_eq!(flow.condition(), Condition::Expression("金額 >= 1000000"));
+    assert_eq!(flow.language(), None);
+    let restored = changed.undo();
+    assert_eq!(
+        restored.as_ref().map(EditSession::process),
+        Some(before.process())
+    );
+    assert_eq!(restored.and_then(|s| s.redo()), Some(changed));
+    Ok(())
+}
+
+#[test]
+fn names_and_membership_survive_undo_for_every_kind() -> Result<(), EditRejection> {
+    let session = purchase()?;
+    for value in ["Start_1", "End_1", "Task_1", "Gateway_1", "Flow_3"] {
+        let target = id(value)?;
+        let renamed = session.apply(Edit::Rename {
+            id: &target,
+            name: Some("新名称"),
+        })?;
+        assert_ne!(session.process(), renamed.process());
+        let deleted = renamed.apply(Edit::Remove(&target))?;
+        assert_eq!(
+            deleted.undo().as_ref().map(EditSession::process),
+            Some(renamed.process())
+        );
+    }
+    assert_eq!(
+        session.apply(Edit::Rename {
+            id: &id("Task_1")?,
+            name: None
+        }),
+        Err(EditRejection::EmptyName)
+    );
+    Ok(())
+}
