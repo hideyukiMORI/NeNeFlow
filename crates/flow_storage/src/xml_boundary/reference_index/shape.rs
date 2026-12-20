@@ -1,8 +1,7 @@
 use super::{StartTag, XmlRejection, attribute, edge};
+use crate::xml_boundary::{BPMNDI, DC};
 use flow_domain::{Bounds, ElementId};
 use xml::common::TextPosition;
-
-pub(super) const DC: &str = "http://www.omg.org/spec/DD/20100524/DC";
 
 pub(super) struct Shape {
     pub(super) id: ElementId,
@@ -13,7 +12,7 @@ pub(super) struct Shape {
 
 impl Shape {
     pub(super) fn starts(tag: &StartTag<'_>) -> bool {
-        tag.name.namespace.as_deref() == Some(edge::BPMNDI) && tag.name.local_name == "BPMNShape"
+        tag.name.namespace.as_deref() == Some(BPMNDI) && tag.name.local_name == "BPMNShape"
     }
 
     pub(super) fn read(tag: &StartTag<'_>) -> Result<Self, XmlRejection> {

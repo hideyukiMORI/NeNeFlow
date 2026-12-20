@@ -27,6 +27,13 @@ fn is_default(flow: &SequenceFlow) -> bool {
     )
 }
 
+fn check_condition(source: NodeKind, flow: &SequenceFlow) -> Result<(), Reject> {
+    if source == NodeKind::Start || is_default(flow) {
+        return Err(Reject::InvalidCondition);
+    }
+    Ok(())
+}
+
 fn assign_order(flows: &mut [SequenceFlow], indices: &[usize]) -> Result<(), Reject> {
     let mut sorted: Vec<_> = indices.iter().copied().enumerate().collect();
     sorted.sort_by_key(|&(_, index)| prior_order(&flows[index]));
@@ -125,6 +132,22 @@ impl Process {
         Ok(next)
     }
 
+    /// 参照の整合性は読取境界で検査する。ここでは編集固有の名称と条件を確認する。
+    pub fn check_edit_rules(&self) -> Result<(), Reject> {
+        let mut kinds = BTreeMap::new();
+        for node in self.nodes() {
+            node.check_name(node.name())?;
+            kinds.insert(node.id(), node.kind());
+        }
+        for flow in self.flows() {
+            if flow.condition() != Condition::Absent {
+                let source = kinds.get(flow.source()).ok_or(Reject::UnknownNode)?;
+                check_condition(*source, flow)?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn with_condition(
         &self,
         id: &ElementId,
@@ -132,10 +155,8 @@ impl Process {
     ) -> Result<Self, Reject> {
         let index = self.flow_index(id)?;
         let flow = &self.flows[index];
-        if expression.is_some()
-            && (self.node(flow.source())?.kind() == NodeKind::Start || is_default(flow))
-        {
-            return Err(Reject::InvalidCondition);
+        if expression.is_some() {
+            check_condition(self.node(flow.source())?.kind(), flow)?;
         }
         let mut next = self.clone();
         next.edit_flows()[index].set_expression(expression);

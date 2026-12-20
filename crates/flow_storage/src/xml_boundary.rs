@@ -10,8 +10,15 @@ use xml::name::OwnedName;
 use xml::namespace::Namespace;
 use xml::reader::{ParserConfig, XmlEvent};
 
-const MODEL: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL";
-const VALUE: usize = 1024 * 1024;
+pub(crate) const START: &str = "startEvent";
+pub(crate) const END: &str = "endEvent";
+pub(crate) const TASK: &str = "task";
+pub(crate) const GATEWAY: &str = "exclusiveGateway";
+pub(crate) const BPMNDI: &str = "http://www.omg.org/spec/BPMN/20100524/DI";
+pub(crate) const DI: &str = "http://www.omg.org/spec/DD/20100524/DI";
+pub(crate) const DC: &str = "http://www.omg.org/spec/DD/20100524/DC";
+pub(crate) const MODEL: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL";
+pub(crate) const VALUE: usize = 1024 * 1024;
 
 impl InputPair {
     /// 単一プロセスの構文と順序フローの参照を確認する。業務上の妥当性は保証しない。
@@ -20,8 +27,8 @@ impl InputPair {
         request: &flow_review::ReviewRequest,
     ) -> Result<ParsedPair, PairFailure> {
         Ok(ParsedPair::from_processes(
-            parse(request, self.old_bytes()).map_err(PairFailure::Old)?,
-            parse(request, self.new_bytes()).map_err(PairFailure::New)?,
+            parse(&|| request.is_cancelled(), self.old_bytes()).map_err(PairFailure::Old)?,
+            parse(&|| request.is_cancelled(), self.new_bytes()).map_err(PairFailure::New)?,
         ))
     }
 }
@@ -33,7 +40,7 @@ struct XmlBoundary {
     references: ReferenceIndex,
 }
 
-fn parse(request: &flow_review::ReviewRequest, bytes: &[u8]) -> Result<Process, XmlFailure> {
+pub(crate) fn parse(cancelled: &dyn Fn() -> bool, bytes: &[u8]) -> Result<Process, XmlFailure> {
     let mut reader = ParserConfig::new()
         .allow_multiple_root_elements(false)
         .max_entity_expansion_length(0)
@@ -52,14 +59,14 @@ fn parse(request: &flow_review::ReviewRequest, bytes: &[u8]) -> Result<Process, 
         references: ReferenceIndex::new(),
     };
     loop {
-        if request.is_cancelled() {
+        if cancelled() {
             return Err(XmlFailure::at(XmlRejection::Cancelled, reader.position()));
         }
         let event = reader
             .next()
             .map_err(|error| XmlFailure::at(XmlRejection::Syntax, error.position()))?;
         if event == XmlEvent::EndDocument {
-            return state.references.finish(request, reader.position());
+            return state.references.finish(cancelled, reader.position());
         }
         state
             .accept(event, reader.position())

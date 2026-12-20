@@ -1,3 +1,4 @@
+use crate::xml_boundary::{END, GATEWAY, START, TASK};
 use flow_domain::NodeKind;
 
 #[derive(Clone, Copy)]
@@ -10,10 +11,10 @@ pub(super) enum Element {
 impl Element {
     pub(super) fn named(local: &str) -> Self {
         match local {
-            "startEvent" => Self::Node(NodeKind::Start),
-            "endEvent" => Self::Node(NodeKind::End),
-            "task" => Self::Node(NodeKind::Task),
-            "exclusiveGateway" => Self::Node(NodeKind::Exclusive),
+            START => Self::Node(NodeKind::Start),
+            END => Self::Node(NodeKind::End),
+            TASK => Self::Node(NodeKind::Task),
+            GATEWAY => Self::Node(NodeKind::Exclusive),
             "sequenceFlow" => Self::Flow,
             _ => Self::Other,
         }

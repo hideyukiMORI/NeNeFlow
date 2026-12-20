@@ -1,0 +1,213 @@
+use super::{Failure, MAX_BYTES};
+use crate::xml_boundary::{BPMNDI, DC, DI, END, GATEWAY, MODEL, START, TASK, VALUE};
+use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
+use flow_domain::{
+    BranchRole, Condition, ElementId, FlowNode, FlowSource, NodeKind, Process, SequenceFlow,
+};
+use xml::common::{is_name_char, is_name_start_char, is_xml10_char};
+
+const VERSION: &str = "urn:neneflow:bpmn:1";
+type Written = Result<(), Failure>;
+
+pub(super) struct Output(String);
+
+fn id(value: &ElementId) -> Result<&str, Failure> {
+    let text = value.as_str();
+    let mut chars = text.chars();
+    if text.len() > VALUE {
+        return Err(Failure::TooLarge);
+    }
+    if text.starts_with("FlowDI_")
+        || text.contains(':')
+        || !chars.next().is_some_and(is_name_start_char)
+        || !chars.all(is_name_char)
+    {
+        return Err(Failure::InvalidId);
+    }
+    Ok(text)
+}
+
+impl Output {
+    pub(super) fn encode(document: &Process) -> Result<Vec<u8>, Failure> {
+        if document.is_review_only() {
+            return Err(Failure::ReviewOnly);
+        }
+        let limits = document.limits();
+        if limits.unsupported_model() != 0
+            || limits.extensions() != 0
+            || limits.unsupported_diagram() != 0
+        {
+            return Err(Failure::UnsupportedFormat);
+        }
+        document.check_edit_rules().map_err(Failure::Edit)?;
+        let process = id(document.id().ok_or(Failure::InvalidId)?)?;
+        let mut out = Self(String::new());
+        out.header(document.expression_language())?;
+        out.push(&format!(
+            "  <bpmn:process id=\"{process}\" isExecutable=\"false\">\n"
+        ))?;
+        out.nodes(document)?;
+        for flow in document.flows() {
+            out.flow(flow)?;
+        }
+        out.push("  </bpmn:process>\n")?;
+        out.diagram(document, process)?;
+        out.push("</bpmn:definitions>\n")?;
+        Ok(out.0.into_bytes())
+    }
+
+    fn push(&mut self, text: &str) -> Written {
+        if text.len() > MAX_BYTES - self.0.len() {
+            return Err(Failure::TooLarge);
+        }
+        self.0.push_str(text);
+        Ok(())
+    }
+
+    fn value(&mut self, text: &str) -> Written {
+        if text.len() > VALUE {
+            return Err(Failure::TooLarge);
+        }
+        if !text.chars().all(is_xml10_char) {
+            return Err(Failure::InvalidText);
+        }
+        // タブも参照表記にし、属性値の空白正規化を避ける。
+        for (i, chunk) in text.split('\t').enumerate() {
+            if i > 0 {
+                self.push("&#x9;")?;
+            }
+            self.push(&xml::escape::escape_str_attribute(chunk))?;
+        }
+        Ok(())
+    }
+    fn optional(&mut self, key: &str, value: Option<&str>) -> Written {
+        if let Some(text) = value {
+            self.push(&format!(" {key}=\""))?;
+            self.value(text)?;
+            self.push("\"")?;
+        }
+        Ok(())
+    }
+    fn header(&mut self, language: Option<&str>) -> Written {
+        self.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")?;
+        self.push(&format!(r#"<bpmn:definitions xmlns:bpmn="{MODEL}" xmlns:bpmndi="{BPMNDI}" xmlns:dc="{DC}" xmlns:di="{DI}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="{VERSION}""#))?;
+        self.optional("expressionLanguage", language)?;
+        self.push(">\n")
+    }
+
+    fn nodes(&mut self, document: &Process) -> Written {
+        let mut defaults = BTreeMap::new();
+        let mut orders: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for flow in document.flows() {
+            if let FlowSource::Exclusive {
+                id: source,
+                role,
+                outgoing,
+                ..
+            } = flow.origin()
+            {
+                if *role == BranchRole::Default && defaults.insert(source, id(flow.id())?).is_some()
+                {
+                    return Err(Failure::Edit(flow_domain::DiagramRejection::InvalidDefault));
+                }
+                if let Some(rank) = outgoing {
+                    orders
+                        .entry(source)
+                        .or_default()
+                        .push((*rank, id(flow.id())?));
+                }
+            }
+        }
+        for node in document.nodes() {
+            let mut order = orders.remove(node.id()).unwrap_or_default();
+            order.sort_unstable();
+            self.node(node, defaults.get(node.id()).copied(), &order)?;
+        }
+        Ok(())
+    }
+
+    fn node(
+        &mut self,
+        node: &FlowNode,
+        default: Option<&str>,
+        order: &[(core::num::NonZeroUsize, &str)],
+    ) -> Written {
+        let tag = match node.kind() {
+            NodeKind::Task => TASK,
+            NodeKind::Start => START,
+            NodeKind::End => END,
+            NodeKind::Exclusive => GATEWAY,
+        };
+        self.push(&format!("    <bpmn:{tag} id=\"{}\"", id(node.id())?))?;
+        self.optional("name", node.name())?;
+        self.optional("default", default)?;
+        if order.is_empty() {
+            return self.push("/>\n");
+        }
+        self.push(">\n")?;
+        for (_, route) in order {
+            self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
+        }
+        self.push(&format!("    </bpmn:{tag}>\n"))
+    }
+
+    fn flow(&mut self, flow: &SequenceFlow) -> Written {
+        self.push(&format!(
+            "    <bpmn:sequenceFlow id=\"{}\" sourceRef=\"{}\" targetRef=\"{}\"",
+            id(flow.id())?,
+            id(flow.source())?,
+            id(flow.target())?
+        ))?;
+        self.optional("name", flow.name())?;
+        match flow.condition() {
+            Condition::Absent => self.push("/>\n"),
+            Condition::Expression(text) => {
+                self.push(
+                    ">\n      <bpmn:conditionExpression xsi:type=\"bpmn:tFormalExpression\"",
+                )?;
+                self.optional("language", flow.language())?;
+                self.push(">")?;
+                self.value(text)?;
+                self.push("</bpmn:conditionExpression>\n    </bpmn:sequenceFlow>\n")
+            }
+        }
+    }
+
+    fn diagram(&mut self, document: &Process, process: &str) -> Written {
+        self.push("  <bpmndi:BPMNDiagram id=\"FlowDI_Diagram\">\n")?;
+        self.push(&format!(
+            "    <bpmndi:BPMNPlane id=\"FlowDI_Plane\" bpmnElement=\"{process}\">\n"
+        ))?;
+        for node in document.nodes() {
+            let key = id(node.id())?;
+            let b = node.bounds().ok_or(Failure::MissingDiagram)?;
+            self.push(&format!(
+                "      <bpmndi:BPMNShape id=\"FlowDI_S_{key}\" bpmnElement=\"{key}\">\n"
+            ))?;
+            self.push(&format!(
+                "        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n",
+                b.origin().x(),
+                b.origin().y(),
+                b.width(),
+                b.height()
+            ))?;
+            self.push("      </bpmndi:BPMNShape>\n")?;
+        }
+        for flow in document.flows() {
+            let key = id(flow.id())?;
+            let edge = flow.layout().ok_or(Failure::MissingDiagram)?;
+            self.push(&format!(
+                "      <bpmndi:BPMNEdge id=\"FlowDI_E_{key}\" bpmnElement=\"{key}\">\n"
+            ))?;
+            for point in edge.points() {
+                self.push(&format!(
+                    "        <di:waypoint x=\"{}\" y=\"{}\"/>\n",
+                    point.x(),
+                    point.y()
+                ))?;
+            }
+            self.push("      </bpmndi:BPMNEdge>\n")?;
+        }
+        self.push("    </bpmndi:BPMNPlane>\n  </bpmndi:BPMNDiagram>\n")
+    }
+}

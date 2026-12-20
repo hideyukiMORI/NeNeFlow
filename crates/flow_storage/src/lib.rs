@@ -4,6 +4,10 @@
 extern crate alloc;
 extern crate std;
 
+mod bpmn;
+mod bpmn_failure;
+pub use bpmn::{read_bpmn, write_bpmn};
+pub use bpmn_failure::BpmnFailure;
 mod input_pair;
 mod open_failure;
 mod read_failure;

@@ -1,0 +1,312 @@
+use super::{Failure, read_bpmn, write_bpmn};
+use crate::XmlRejection;
+use alloc::{string::String, vec, vec::Vec};
+use flow_domain::{
+    Bounds, Condition, DiagramRejection, ElementId, Expression, FlowNode, FlowSource, NodeKind,
+    Process, SequenceFlow, Waypoint,
+};
+use std::fs::File;
+use std::io::Read;
+
+fn key(text: &str) -> Result<ElementId, Failure> {
+    ElementId::parse(text).map_err(|_| Failure::InvalidId)
+}
+fn blank() -> Result<Process, Failure> {
+    Ok(Process::new(Some(key("Process_1")?), None, Vec::new()))
+}
+
+fn purchase() -> Result<Process, Failure> {
+    let mut nodes = Vec::new();
+    for (name, kind, title, x, y) in [
+        ("開始", NodeKind::Start, None, -1.25, 36.),
+        (
+            "申請",
+            NodeKind::Task,
+            Some("購入 📎 \"文具\" & <備品>\r\n\t'見積'"),
+            60.125,
+            16.,
+        ),
+        ("判定", NodeKind::Exclusive, Some(""), 226., 24.),
+        ("承認", NodeKind::Task, Some("部長承認"), 355., -90.),
+        ("終了", NodeKind::End, None, 512., 36.),
+    ] {
+        let b = kind
+            .initial_bounds(x, y)
+            .map_err(|_| Failure::MissingDiagram)?;
+        nodes.push(FlowNode::placed(key(name)?, kind, title, b).map_err(Failure::Edit)?);
+    }
+    let mut p =
+        Process::new(Some(key("購買申請")?), Some("urn:標準".into()), Vec::new()).with_nodes(nodes);
+    for (name, from, to) in [
+        ("A", "開始", "申請"),
+        ("B", "申請", "判定"),
+        ("C", "判定", "承認"),
+        ("D", "判定", "終了"),
+        ("E", "承認", "終了"),
+    ] {
+        p = p
+            .with_connection(key(name)?, &key(from)?, &key(to)?)
+            .map_err(Failure::Edit)?;
+    }
+    let (c, d, g) = (key("C")?, key("D")?, key("判定")?);
+    let bend = Waypoint::new(258.1234567890123, -52.).map_err(|_| Failure::MissingDiagram)?;
+    let expr = Expression::new(
+        "  金額 >= 500000 && a < b ]]> \r\n\t".into(),
+        Some("urn:式?a=1&b=2".into()),
+    );
+    p.with_condition(&c, Some(expr))
+        .and_then(|p| p.with_default_flow(&g, Some(&d)))
+        .and_then(|p| p.with_outgoing(&g, &[d, c.clone()]))
+        .and_then(|p| p.with_bends(&c, &[bend]))
+        .and_then(|p| p.renamed(&c, Some("要承認 & 確認")))
+        .map_err(Failure::Edit)
+}
+fn xml(p: &Process) -> Result<String, Failure> {
+    String::from_utf8(write_bpmn(p)?).map_err(|_| Failure::InvalidText)
+}
+
+#[test]
+fn purchase_round_trips_document_and_explicit_orders_separately() -> Result<(), Failure> {
+    let p = purchase()?;
+    let text = xml(&p)?;
+    assert!(
+        text.contains("<bpmn:outgoing>D</bpmn:outgoing>\n      <bpmn:outgoing>C</bpmn:outgoing>")
+    );
+    assert!(text.contains("default=\"D\""));
+    assert!(text.contains("xsi:type=\"bpmn:tFormalExpression\""));
+    assert!(text.contains("name=\"要承認 &amp; 確認\""));
+    assert!(text.contains("x=\"258.1234567890123\" y=\"-52\""));
+    let loaded = read_bpmn(text.as_bytes())?;
+    assert_eq!(loaded, p);
+    assert_eq!(xml(&loaded)?, text);
+    Ok(())
+}
+
+#[test]
+fn blank_disconnected_and_empty_values_remain_distinct() -> Result<(), Failure> {
+    let p = blank()?;
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    let one = p.with_nodes(vec![
+        FlowNode::new(key("X")?, NodeKind::Task, Some("確認".into()))
+            .with_bounds(Bounds::new(1., 2., 143.5, 71.25).map_err(|_| Failure::MissingDiagram)?),
+    ]);
+    assert_eq!(read_bpmn(&write_bpmn(&one)?)?, one);
+    let p = purchase()?
+        .with_condition(
+            &key("C")?,
+            Some(Expression::new(String::new(), Some(String::new()))),
+        )
+        .map_err(Failure::Edit)?;
+    let loaded = read_bpmn(&write_bpmn(&p)?)?;
+    assert_eq!(loaded, p);
+    assert_eq!(loaded.flows()[2].condition(), Condition::Expression(""));
+    assert_eq!(loaded.flows()[3].condition(), Condition::Absent);
+    Ok(())
+}
+
+#[test]
+fn unsupported_input_cannot_be_resaved_through_review() -> Result<(), Failure> {
+    let text = xml(&purchase()?)?;
+    for (from, to) in [
+        ("urn:neneflow:bpmn:1", "urn:neneflow:bpmn:2"),
+        ("<bpmn:task ", "<bpmn:task custom=\"1\" "),
+        ("<bpmn:process ", "<!--注記--><bpmn:process "),
+        (
+            "<bpmn:definitions ",
+            "<bpmn:definitions xmlns:x=\"urn:other\" ",
+        ),
+        ("<dc:Bounds ", "<dc:Bounds rotation=\"90\" "),
+        (
+            "</bpmn:process>",
+            "<bpmn:extensionElements><x xmlns=\"urn:extra\"/></bpmn:extensionElements></bpmn:process>",
+        ),
+        ("bpmnElement=\"購買申請\"", "bpmnElement=\"missing\""),
+        ("bpmn:tFormalExpression", "bpmn:tExpression"),
+    ] {
+        let altered = text.replacen(from, to, 1);
+        assert_ne!(altered, text);
+        assert_eq!(
+            read_bpmn(altered.as_bytes()),
+            Err(Failure::UnsupportedFormat)
+        );
+        let projected = super::parse(altered.as_bytes())?;
+        let pair = crate::ParsedPair::from_processes(projected.clone(), projected);
+        let renamed = pair
+            .old_process()
+            .renamed(&key("申請")?, Some("改名"))
+            .map_err(Failure::Edit)?;
+        assert_eq!(write_bpmn(&renamed), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn bad_references_keep_positions_and_reasons() -> Result<(), Failure> {
+    let text = xml(&purchase()?)?;
+    for (from, to, reason) in [
+        (
+            "targetRef=\"申請\"",
+            "targetRef=\"不明\"",
+            XmlRejection::InvalidTarget,
+        ),
+        (
+            "sourceRef=\"開始\"",
+            "sourceRef=\"終了\"",
+            XmlRejection::InvalidSource,
+        ),
+        ("id=\"承認\"", "id=\"申請\"", XmlRejection::DuplicateId),
+        (
+            "default=\"D\"",
+            "default=\"E\"",
+            XmlRejection::InvalidDefault,
+        ),
+        ("outgoing>D<", "outgoing>C<", XmlRejection::InvalidOutgoing),
+        (
+            "bpmnElement=\"申請\"",
+            "bpmnElement=\"未知\"",
+            XmlRejection::InvalidShape,
+        ),
+        (
+            "bpmnElement=\"C\"",
+            "bpmnElement=\"未知\"",
+            XmlRejection::InvalidEdge,
+        ),
+    ] {
+        let altered = text.replacen(from, to, 1);
+        assert!(
+            matches!(read_bpmn(altered.as_bytes()),Err(Failure::Xml(error)) if error.reason()==&reason && error.line()>1 && error.column()>0),
+            "{from}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn output_rejects_dangling_and_unrepresentable_data() -> Result<(), Failure> {
+    let p = purchase()?;
+    let f = SequenceFlow::new(
+        key("F")?,
+        FlowSource::Node(key("申請")?),
+        key("無効")?,
+        None,
+    );
+    let invalid =
+        |flow| Process::new(p.id().cloned(), None, vec![flow]).with_nodes(p.nodes().to_vec());
+    assert_eq!(
+        write_bpmn(&invalid(f.clone())),
+        Err(Failure::MissingDiagram)
+    );
+    let layout = p.flows()[0].layout().ok_or(Failure::MissingDiagram)?;
+    assert!(
+        matches!(write_bpmn(&invalid(f.with_layout(layout.clone()))),Err(Failure::Xml(e)) if e.reason()==&XmlRejection::InvalidTarget)
+    );
+    for name in ["FlowDI_Plane", "p:other", "0bad", "bad&name"] {
+        assert_eq!(
+            write_bpmn(&Process::new(Some(key(name)?), None, vec![])),
+            Err(Failure::InvalidId)
+        );
+    }
+    let bad = p
+        .renamed(&key("承認")?, Some("x\0y"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(write_bpmn(&bad), Err(Failure::InvalidText));
+    let long = p
+        .renamed(
+            &key("承認")?,
+            Some(&"x".repeat(crate::xml_boundary::VALUE + 1)),
+        )
+        .map_err(Failure::Edit)?;
+    assert_eq!(write_bpmn(&long), Err(Failure::TooLarge));
+    Ok(())
+}
+
+#[test]
+fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
+    let p = blank()?.with_nodes(vec![FlowNode::new(
+        key("task")?,
+        NodeKind::Task,
+        Some("　".into()),
+    )]);
+    assert_eq!(
+        write_bpmn(&p),
+        Err(Failure::Edit(DiagramRejection::TaskNameRequired))
+    );
+    let t = xml(&purchase()?)?;
+    let both = t.replace("default=\"D\"", "default=\"C\"");
+    assert_eq!(
+        read_bpmn(both.as_bytes()),
+        Err(Failure::Edit(DiagramRejection::InvalidCondition))
+    );
+    Ok(())
+}
+
+#[test]
+fn v1_fixture_stays_readable_and_byte_stable() -> Result<(), Failure> {
+    let mut bytes = Vec::new();
+    let result =
+        File::open("fixtures/draft-v1.bpmn").and_then(|mut file| file.read_to_end(&mut bytes));
+    assert!(result.is_ok());
+    let p = read_bpmn(&bytes)?;
+    assert_eq!(p.nodes()[1].name(), Some("申請 & 確認"));
+    assert_eq!(write_bpmn(&p)?, bytes);
+    let next = p
+        .renamed(&key("Task_1")?, Some("変更後"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&next)?)?, next);
+    Ok(())
+}
+
+#[test]
+fn input_and_output_have_the_same_byte_limit() -> Result<(), Failure> {
+    let bytes = vec![0; super::MAX_BYTES + 1];
+    assert_eq!(read_bpmn(&bytes), Err(Failure::TooLarge));
+    let mut nodes = Vec::new();
+    for n in 1..=6 {
+        let b = NodeKind::Task
+            .initial_bounds(0., 0.)
+            .map_err(|_| Failure::MissingDiagram)?;
+        nodes.push(
+            FlowNode::new(
+                key(&alloc::format!("Task_{n}"))?,
+                NodeKind::Task,
+                Some("\"".repeat(crate::xml_boundary::VALUE)),
+            )
+            .with_bounds(b),
+        );
+    }
+    assert_eq!(
+        write_bpmn(&blank()?.with_nodes(nodes)),
+        Err(Failure::TooLarge)
+    );
+    Ok(())
+}
+
+#[test]
+fn reconstructed_branch_ranks_must_match_before_output() -> Result<(), Failure> {
+    let p = purchase()?;
+    let mut flows = p.flows().to_vec();
+    flows.swap(2, 3);
+    let swapped = Process::new(p.id().cloned(), None, flows).with_nodes(p.nodes().to_vec());
+    assert_eq!(write_bpmn(&swapped), Err(Failure::RoundTripMismatch));
+    Ok(())
+}
+
+#[test]
+fn document_order_alone_does_not_create_explicit_order() -> Result<(), Failure> {
+    let text = xml(&purchase()?)?;
+    let implicit = text.replace(
+        "      <bpmn:outgoing>D</bpmn:outgoing>\n      <bpmn:outgoing>C</bpmn:outgoing>\n",
+        "",
+    );
+    let implicit = implicit.replace(
+        "default=\"D\">\n    </bpmn:exclusiveGateway>",
+        "default=\"D\"/>",
+    );
+    let loaded = read_bpmn(implicit.as_bytes())?;
+    assert!(matches!(
+        loaded.flows()[2].origin(),
+        FlowSource::Exclusive { outgoing: None, .. }
+    ));
+    assert_eq!(xml(&loaded)?, implicit);
+    Ok(())
+}

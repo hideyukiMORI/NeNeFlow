@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::Path;
 use std::vec::Vec;
 
-const MAX_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_BYTES: usize = 32 * 1024 * 1024;
 
 /// 両側を読み終えた入力。XML の妥当性はまだ保証しない。
 #[derive(Debug, PartialEq, Eq)]

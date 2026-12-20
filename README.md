@@ -8,6 +8,8 @@ Windows 11 x64 向けのローカルアプリ。コード名 Flow、製品名は
 
 起動すると白紙の作図画面が開く。作図・接続・条件編集・取消と、補助ツールでの新旧比較を試せる。**作図のファイル保存は未対応。破棄して終了すると図は残らない。** 次の目標は **M1　白紙から作成して保存・再開**。ファイルを用意せずに購買申請を作り、翌日そのまま編集を続けられるところまでを一つの節目にする。
 
+作成した図の [XML 形式](docs/adr/0028-bpmn-roundtrip.md)と[初版のサンプル](crates/flow_storage/fixtures/draft-v1.bpmn)を公開している。初版の読込処理は Flow の出力とバイト単位で一致する文書に限定している。
+
 [製品構想](docs/VISION.md) · [ロードマップ](docs/ROADMAP.md) · [実装 TODO](docs/todo/current.md) · [仕様](SPECIFICATION.md) · [編集画面案](docs/design/README.md) · [実装方法](docs/IMPLEMENTATION.md) · [規約の入口](AGENTS.md)
 
 ## 作図を試す

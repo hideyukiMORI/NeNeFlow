@@ -8,7 +8,7 @@ use flow_domain::{ElementId, FlowNode, NodeKind, Process};
 use gateway::Gateway;
 mod element;
 
-use super::{MODEL, StartTag, XmlFailure, XmlRejection};
+use super::{END, GATEWAY, MODEL, START, StartTag, TASK, XmlFailure, XmlRejection};
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use connection::Connection;
 use element::Element;
@@ -66,24 +66,24 @@ impl ReferenceIndex {
                 Some(MODEL),
                 "definitions"
                 | "process"
-                | "startEvent"
-                | "endEvent"
-                | "exclusiveGateway"
-                | "task"
+                | START
+                | END
+                | GATEWAY
+                | TASK
                 | "sequenceFlow"
                 | "conditionExpression"
                 | "extensionElements",
             ) => {}
             (Some(MODEL), "outgoing") if self.open_gateway.is_some() => {}
             (Some(MODEL), _) => self.model += 1,
-            (Some(edge::BPMNDI), "BPMNDiagram" | "BPMNPlane" | "BPMNEdge" | "BPMNShape") => {}
-            (Some(shape::DC), "Bounds")
+            (Some(super::BPMNDI), "BPMNDiagram" | "BPMNPlane" | "BPMNEdge" | "BPMNShape") => {}
+            (Some(super::DC), "Bounds")
                 if self
                     .shape
                     .as_ref()
                     .is_some_and(|s| s.depth + 1 == tag.depth) => {}
-            (Some(edge::DI), "waypoint") if self.edge.is_some() => {}
-            (Some(edge::BPMNDI | edge::DI | shape::DC), _) => self.diagram += 1,
+            (Some(super::DI), "waypoint") if self.edge.is_some() => {}
+            (Some(super::BPMNDI | super::DI | super::DC), _) => self.diagram += 1,
             _ => self.extensions += 1,
         }
     }
@@ -244,12 +244,12 @@ impl ReferenceIndex {
 
     fn resolve_nodes(
         &mut self,
-        request: &flow_review::ReviewRequest,
+        cancelled: &dyn Fn() -> bool,
         position: TextPosition,
     ) -> Result<Vec<FlowNode>, XmlFailure> {
         let mut nodes = Vec::with_capacity(self.nodes.len());
         for node in self.nodes.drain(..) {
-            check_request(request, position)?;
+            check_request(cancelled, position)?;
             nodes.push(match self.shapes.remove(node.id()) {
                 Some(shape) => node.with_bounds(
                     shape
@@ -260,7 +260,7 @@ impl ReferenceIndex {
             });
         }
         for shape in self.shapes.values() {
-            check_request(request, position)?;
+            check_request(cancelled, position)?;
             if !matches!(self.ids.get(&shape.id), Some(Element::Other)) {
                 return Err(XmlFailure::at(XmlRejection::InvalidShape, shape.position));
             }
@@ -271,16 +271,16 @@ impl ReferenceIndex {
 
     pub(super) fn finish(
         mut self,
-        request: &flow_review::ReviewRequest,
+        cancelled: &dyn Fn() -> bool,
         position: TextPosition,
     ) -> Result<Process, XmlFailure> {
         if !self.seen {
             return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
         }
-        let nodes = self.resolve_nodes(request, position)?;
+        let nodes = self.resolve_nodes(cancelled, position)?;
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
-            check_request(request, position)?;
+            check_request(cancelled, position)?;
             if !matches!(
                 self.ids.get(&flow.source),
                 Some(Element::Node(kind)) if kind.can_start_flow()
@@ -304,7 +304,7 @@ impl ReferenceIndex {
             return Err(XmlFailure::at(XmlRejection::InvalidEdge, edge.position));
         }
         for gateway in self.gateways.into_values() {
-            check_request(request, position)?;
+            check_request(cancelled, position)?;
             gateway.finish()?;
         }
         Ok(Process::new(self.process_id, self.default_language, flows)
@@ -320,11 +320,8 @@ fn attribute<'a>(attrs: &'a [OwnedAttribute], local: &str) -> Option<&'a str> {
         .map(|a| a.value.as_str())
 }
 
-fn check_request(
-    request: &flow_review::ReviewRequest,
-    position: TextPosition,
-) -> Result<(), XmlFailure> {
-    if request.is_cancelled() {
+fn check_request(cancelled: &dyn Fn() -> bool, position: TextPosition) -> Result<(), XmlFailure> {
+    if cancelled() {
         return Err(XmlFailure::at(XmlRejection::Cancelled, position));
     }
     Ok(())
