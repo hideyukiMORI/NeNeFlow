@@ -2,6 +2,7 @@ pub enum Drawing<'a> {
     New,
     Open(&'a str),
     Save(Option<&'a str>),
+    Print { path: &'a str, theme: crate::Theme },
     Poll,
     Undo,
     Redo,

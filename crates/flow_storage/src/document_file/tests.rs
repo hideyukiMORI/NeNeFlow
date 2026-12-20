@@ -100,3 +100,30 @@ fn lock_original(
     drop(lock);
     Ok(())
 }
+
+#[test]
+fn preview_publication_protects_existing_files_and_bpmn() -> Result<(), Failure> {
+    let dir = Path::new("../../target/flow-preview-75");
+    create_dir(dir).map_err(|_| Failure::Write)?;
+    let path = dir.join("印刷.html");
+    let result = preview_files(dir, &path);
+    if path.exists() {
+        remove_file(&path).map_err(|_| Failure::Write)?;
+    }
+    remove_dir(dir).map_err(|_| Failure::Write)?;
+    result
+}
+fn preview_files(dir: &Path, path: &Path) -> Result<(), Failure> {
+    assert_eq!(
+        super::create_preview(&dir.join("図.bpmn"), "test"),
+        Err(Failure::Extension)
+    );
+    let sample = "<html>申請者と承認者</html>";
+    super::create_preview(path, sample)?;
+    assert_eq!(
+        super::create_preview(path, "changed"),
+        Err(Failure::Conflict)
+    );
+    assert_eq!(super::snapshot(path)?.1, sample.as_bytes());
+    Ok(())
+}

@@ -128,6 +128,11 @@ impl Editor {
             Tool::New | Tool::Open | Tool::Save | Tool::SaveAs | Tool::Review => {
                 self.sheet.status == crate::FileStatus::Idle
             }
+            Tool::Print => {
+                self.sheet.status == crate::FileStatus::Idle
+                    && (!self.sheet.process.nodes().is_empty()
+                        || !self.sheet.process.lanes().is_empty())
+            }
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name | Tool::Delete => self.selected.is_some(),
@@ -172,6 +177,7 @@ impl Editor {
             Tool::New
             | Tool::Save
             | Tool::SaveAs
+            | Tool::Print
             | Tool::Open
             | Tool::Undo
             | Tool::Redo
@@ -263,7 +269,7 @@ impl Editor {
     pub(crate) fn activate(&mut self, tool: Tool, size: (i32, i32), value: Option<&str>) {
         self.notice = "";
         match tool {
-            Tool::Open | Tool::Save | Tool::SaveAs => {}
+            Tool::Open | Tool::Save | Tool::SaveAs | Tool::Print => {}
             Tool::Select | Tool::Place(_) | Tool::Connect => {
                 self.cancel();
                 self.tool = tool;

@@ -212,6 +212,7 @@ fn read_only_canvas_allows_selection_but_never_dispatches_drag_or_nudge()
         for tool in [
             Tool::Save,
             Tool::SaveAs,
+            Tool::Print,
             Tool::Delete,
             Tool::Name,
             Tool::Place(NodeKind::Task),

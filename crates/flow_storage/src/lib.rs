@@ -17,7 +17,7 @@ pub use bpmn::{read_bpmn, write_bpmn};
 pub use bpmn_failure::BpmnFailure;
 mod document_file;
 mod file_failure;
-pub use document_file::DocumentFile;
+pub use document_file::{DocumentFile, create_preview};
 pub use file_failure::FileFailure;
 mod input_pair;
 mod open_failure;

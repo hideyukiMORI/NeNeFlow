@@ -23,6 +23,22 @@ pub(super) fn select(window: &gui::WindowMain) -> w::AnyResult<Option<String>> {
 }
 
 pub(super) fn destination(window: &gui::WindowMain) -> w::AnyResult<Option<String>> {
+    save_as(window, "新しい名前で保存", "BPMN", "bpmn")
+}
+pub(super) fn print_path(window: &gui::WindowMain) -> w::AnyResult<Option<String>> {
+    save_as(
+        window,
+        "印刷プレビューを保存して開く（業務図のコピー）",
+        "印刷プレビュー",
+        "html",
+    )
+}
+fn save_as(
+    window: &gui::WindowMain,
+    title: &str,
+    label: &str,
+    extension: &str,
+) -> w::AnyResult<Option<String>> {
     let dialog = w::CoCreateInstance::<w::IFileSaveDialog>(
         &co::CLSID::FileSaveDialog,
         None::<&w::IUnknown>,
@@ -35,10 +51,10 @@ pub(super) fn destination(window: &gui::WindowMain) -> w::AnyResult<Option<Strin
             | co::FOS::DONTADDTORECENT
             | co::FOS::NOTESTFILECREATE,
     )?;
-    dialog.SetTitle("新しい名前で保存")?;
+    dialog.SetTitle(title)?;
     dialog.SetOkButtonLabel("新規保存")?;
-    dialog.SetDefaultExtension("bpmn")?;
-    dialog.SetFileTypes(&[("BPMN", "*.bpmn")])?;
+    dialog.SetDefaultExtension(extension)?;
+    dialog.SetFileTypes(&[(label, &alloc::format!("*.{extension}"))])?;
     if !dialog.Show(window.hwnd())? {
         return Ok(None);
     }

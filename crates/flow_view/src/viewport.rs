@@ -38,7 +38,13 @@ impl Viewport {
     }
     pub(crate) fn lane_header(&self, lane: &flow_domain::Lane) -> ((f32, f32), (f32, f32)) {
         let ((x, y), (r, b)) = self.area(lane.bounds());
-        ((x, y), (r.min(x + 96. * self.scale() as f32), b))
+        (
+            (x, y),
+            (
+                r.min(x + (crate::projection::LANE_HEADER * self.scale()) as f32),
+                b,
+            ),
+        )
     }
     pub(crate) fn pan(&mut self, delta: (i32, i32)) {
         self.origin.0 += f64::from(delta.0);
