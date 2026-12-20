@@ -237,13 +237,24 @@ impl Desktop {
             if ui.state.borrow().modal.is_some() {
                 return Ok(());
             }
-            if let Some(editor) = ui.state.borrow_mut().drawing() {
-                editor
-                    .view
-                    .zoom_at(10 * i32::from(e.wheel_distance.signum()), editor.cursor);
+            let mut state = ui.state.borrow_mut();
+            if let Some(editor) = state.drawing() {
+                if editor.library.open {
+                    editor
+                        .library
+                        .shift(-isize::from(e.wheel_distance.signum()));
+                    let focus = editor.book_focus();
+                    state.focus = focus;
+                } else {
+                    editor
+                        .view
+                        .zoom_at(10 * i32::from(e.wheel_distance.signum()), editor.cursor);
+                }
+                drop(state);
                 ui.changed.set(true);
                 return ui.redraw();
             }
+            drop(state);
             ui.state
                 .borrow_mut()
                 .scroll(-3 * isize::from(e.wheel_distance.signum()));

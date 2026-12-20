@@ -72,6 +72,7 @@ impl Action {
             .into_iter()
             .chain(Self::PICKER)
             .chain(crate::tool::Tool::ACTIONS)
+            .chain(crate::book_tool::BookTool::ACTIONS)
             .chain(crate::modal::Modal::INPUT)
             .chain([Self::Keep])
     }

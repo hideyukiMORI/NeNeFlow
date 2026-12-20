@@ -127,3 +127,46 @@ fn preview_files(dir: &Path, path: &Path) -> Result<(), Failure> {
     assert_eq!(super::snapshot(path)?.1, sample.as_bytes());
     Ok(())
 }
+
+#[test]
+fn ledger_reopens_same_names_and_rejects_stale_writes() -> Result<(), crate::LedgerFailure> {
+    let dir = Path::new("../../target/flow-book-76");
+    create_dir(dir).map_err(|_| Failure::Write)?;
+    let path = dir.join("台帳.flowbook");
+    let result = ledger_exercise(&path);
+    if path.exists() {
+        remove_file(&path).map_err(|_| Failure::Write)?;
+    }
+    remove_dir(dir).map_err(|_| Failure::Write)?;
+    result
+}
+fn ledger_exercise(path: &Path) -> Result<(), crate::LedgerFailure> {
+    use crate::{Ledger, LedgerFailure as Error};
+    let p = DocumentFile::open(Path::new("fixtures/draft-v1.bpmn"))?
+        .process()
+        .clone();
+    let mut book = Ledger::create(path)?;
+    let a = book.register("申請", p.clone())?;
+    let b = book.register("申請", p.clone())?;
+    assert_ne!(a, b);
+    let original = book.entries();
+    let mut stale = Ledger::open(path)?;
+    book.rename(a, "購買申請")?;
+    let draft = p
+        .renamed(p.nodes()[1].id(), Some("下書きの作業"))
+        .map_err(|_| Error::Format)?;
+    book.save_draft(a, draft.clone())?;
+    assert_eq!(
+        stale.rename(b, "競合"),
+        Err(Error::Storage(Failure::Conflict))
+    );
+    assert_eq!(stale.entries(), original);
+    let reopened = Ledger::open(path)?;
+    let updated = reopened.get(a).ok_or(Error::Format)?;
+    assert_eq!(updated.name(), "購買申請");
+    assert_eq!(updated.current(), &p);
+    assert_eq!(updated.draft(), Some(&draft));
+    assert_eq!(updated.revision(), original[0].revision());
+    assert_eq!(reopened.get(b), Some(&original[1]));
+    Ok(())
+}

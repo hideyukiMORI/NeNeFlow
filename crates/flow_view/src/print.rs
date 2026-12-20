@@ -11,7 +11,7 @@ const LARGE: &str = "図が大きすぎます。印刷する範囲を小さく�
 
 pub fn print_preview(sheet: &Sheet, theme: Theme) -> Output<String> {
     let p = &sheet.process;
-    if sheet.read_only() || (p.nodes().is_empty() && p.lanes().is_empty()) {
+    if p.is_review_only() || (p.nodes().is_empty() && p.lanes().is_empty()) {
         return Err("編集できる業務図を開いてください");
     }
     if p.nodes().len() + p.lanes().len() + p.flows().len() > 10000 {

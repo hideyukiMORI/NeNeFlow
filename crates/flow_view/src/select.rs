@@ -2,6 +2,16 @@ use alloc::string::String;
 use winsafe::{self as w, co, gui, prelude::*};
 
 pub(super) fn select(window: &gui::WindowMain) -> w::AnyResult<Option<String>> {
+    open(window, "BPMN / XML", "*.bpmn;*.xml")
+}
+pub(super) fn book(window: &gui::WindowMain, create: bool) -> w::AnyResult<Option<String>> {
+    if create {
+        save_as(window, "業務台帳を作成", "業務台帳", "flowbook")
+    } else {
+        open(window, "業務台帳", "*.flowbook")
+    }
+}
+fn open(window: &gui::WindowMain, label: &str, filter: &str) -> w::AnyResult<Option<String>> {
     let dialog = w::CoCreateInstance::<w::IFileOpenDialog>(
         &co::CLSID::FileOpenDialog,
         None::<&w::IUnknown>,
@@ -13,7 +23,7 @@ pub(super) fn select(window: &gui::WindowMain) -> w::AnyResult<Option<String>> {
             | co::FOS::FILEMUSTEXIST
             | co::FOS::DONTADDTORECENT,
     )?;
-    dialog.SetFileTypes(&[("BPMN / XML", "*.bpmn;*.xml"), ("すべてのファイル", "*.*")])?;
+    dialog.SetFileTypes(&[(label, filter), ("すべてのファイル", "*.*")])?;
     if !dialog.Show(window.hwnd())? {
         return Ok(None);
     }

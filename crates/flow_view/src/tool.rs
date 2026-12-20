@@ -8,6 +8,8 @@ pub(crate) enum Tool {
     Save,
     SaveAs,
     Print,
+    Library,
+    Book(crate::book_tool::BookTool),
     Review,
     Undo,
     Redo,
@@ -32,12 +34,13 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 30] = [
+    pub(crate) const ACTIONS: [Action; 31] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
         Action::Draw(Self::SaveAs),
         Action::Draw(Self::Print),
+        Action::Draw(Self::Library),
         Action::Draw(Self::Undo),
         Action::Draw(Self::Redo),
         Action::Draw(Self::Delete),
@@ -79,7 +82,9 @@ impl Tool {
             Self::Open => [324, 4, 50, 26],
             Self::Save => [376, 4, 50, 26],
             Self::SaveAs => [428, 4, 76, 26],
-            Self::Print => [340, 40, 98, 24],
+            Self::Library => [334, 40, 70, 24],
+            Self::Book(tool) => tool.bounds(w, h),
+            Self::Print => [406, 40, 72, 24],
             Self::New => [10, 40, 88, 24],
             Self::Undo => [110, 40, 64, 24],
             Self::Redo => [178, 40, 80, 24],
@@ -114,6 +119,8 @@ impl Tool {
             Self::Save => "保存",
             Self::SaveAs => "別名保存",
             Self::Print => "印刷・PDF",
+            Self::Library => "業務一覧",
+            Self::Book(tool) => tool.label(),
             Self::Review => "比較ツール",
             Self::Undo => "取消",
             Self::Redo => "やり直し",

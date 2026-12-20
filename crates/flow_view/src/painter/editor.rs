@@ -11,6 +11,9 @@ use mltg::{DrawCommand, Rect, Result};
 
 impl Painter {
     pub(super) fn editor(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {
+        if e.library.open {
+            return self.library(cmd, s, e);
+        }
         let (w, h) = (s.width, s.height);
         let [l, _, cw, _] = Tool::Canvas.bounds(w, h);
         let right = l + cw;
@@ -27,25 +30,14 @@ impl Painter {
             (12, 296, "担当レーン"),
             (right + 12, 73, "プロパティ"),
         ] {
-            self.caption(cmd, (x, y), title)?;
+            if !e.sheet.current() || x != 12 || y == 246 {
+                self.caption(cmd, (x, y), title)?;
+            }
         }
-        if w >= 1010 {
-            self.text(
-                cmd,
-                (453, 41),
-                (
-                    if e.sheet.read_only() {
-                        "読取専用　選択・拡大・移動ができます"
-                    } else {
-                        "1–4  配置      C  接続      V  選択      Esc  中止"
-                    },
-                    |p| &p.muted,
-                ),
-            )?;
-        }
+        self.edit_guide(cmd, e, w)?;
         for a in Tool::ACTIONS {
             if let Action::Draw(tool) = a {
-                if tool != Tool::Canvas {
+                if tool != Tool::Canvas && e.visible(tool) {
                     self.draw_tool(cmd, s, tool)?;
                 }
             } else {
@@ -55,6 +47,47 @@ impl Painter {
         self.properties(cmd, s, e)?;
         self.workspace(cmd, s, e)?;
         self.editor_status(cmd, (w, h), e)
+    }
+    fn edit_guide(&mut self, cmd: &DrawCommand, e: &Editor, w: i32) -> Result<()> {
+        if let Some(b) = e.sheet.business() {
+            let x = if w >= 910 { 490 } else { 12 };
+            let y = if w >= 910 { 42 } else { 426 };
+            let line = if w >= 910 {
+                format!(
+                    "業務 {:04}　 第{}版　 {}",
+                    b.id().number(),
+                    b.revision().number(),
+                    if e.sheet.current() {
+                        "閲覧専用"
+                    } else {
+                        "下書き編集中"
+                    }
+                )
+            } else {
+                format!("{:04} ／ 第{}版", b.id().number(), b.revision().number())
+            };
+            self.caption(cmd, (x, y), &line)?;
+            if w >= 920 {
+                cmd.push_clip(rect([522, 2, w - 716, 31]));
+                self.text(cmd, (522, 7), (b.name(), |p| &p.muted))?;
+                cmd.pop_clip();
+            }
+        } else if w >= 1080 {
+            let guide = if e.sheet.read_only() {
+                "読取専用　選択・拡大・移動ができます"
+            } else {
+                "1–4  配置      C  接続      V  選択      Esc  中止"
+            };
+            self.text(cmd, (492, 41), (guide, |p| &p.muted))?;
+        }
+        if e.sheet.current() {
+            self.caption(cmd, (12, 76), "業務の参照")?;
+            self.text(cmd, (12, 107), ("現行版", |p| &p.control))?;
+            self.caption(cmd, (12, 136), "業務一覧から")?;
+            self.caption(cmd, (12, 158), "下書きを開くと")?;
+            self.caption(cmd, (12, 180), "編集できます")?;
+        }
+        Ok(())
     }
     fn document_tab(&mut self, cmd: &DrawCommand, e: &Editor) -> Result<()> {
         self.logo(cmd);

@@ -4,6 +4,14 @@
 extern crate alloc;
 mod lane;
 pub use lane::Lane;
+mod business;
+mod business_id;
+mod edition;
+mod revision_id;
+pub use business::Business;
+pub use business_id::BusinessId;
+pub use edition::Edition;
+pub use revision_id::RevisionId;
 mod bounds;
 mod branch_role;
 mod comparison_limits;

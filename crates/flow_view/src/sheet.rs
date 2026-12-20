@@ -1,6 +1,11 @@
-use flow_domain::Process;
+use crate::FileStatus;
+use alloc::{string::String, sync::Arc, vec::Vec};
+use flow_domain::{Business, Edition, Process};
 
 pub struct Sheet {
+    pub(crate) book: Option<String>,
+    pub(crate) entries: Arc<Vec<Business>>,
+    pub(crate) edition: Option<Edition>,
     pub(crate) external_notice: Option<&'static str>,
     pub(crate) file: Option<alloc::string::String>,
     pub(crate) status: crate::FileStatus,
@@ -11,21 +16,45 @@ pub struct Sheet {
 }
 
 impl Sheet {
+    pub fn with_ledger(
+        mut self,
+        title: String,
+        entries: Arc<Vec<Business>>,
+        edition: Option<Edition>,
+    ) -> Self {
+        self.book = Some(title);
+        self.entries = entries;
+        self.edition = edition;
+        self
+    }
+    pub(crate) fn business(&self) -> Option<&Business> {
+        let id = self.edition?.business();
+        self.entries.iter().find(|b| b.id() == id)
+    }
+    pub(crate) fn current(&self) -> bool {
+        matches!(self.edition, Some(Edition::Current(_)))
+    }
     pub fn with_external_notice(mut self, notice: Option<&'static str>) -> Self {
         self.external_notice = notice;
         self
     }
     pub(crate) fn read_only(&self) -> bool {
-        self.process.is_review_only()
+        self.process.is_review_only() || self.current()
     }
     pub(crate) fn title(&self) -> &str {
-        self.file.as_deref().unwrap_or("新しい業務フロー")
+        self.business()
+            .map(Business::name)
+            .or(self.file.as_deref())
+            .unwrap_or("新しい業務フロー")
     }
     pub(crate) fn status_label(&self) -> &'static str {
         match self.status {
             crate::FileStatus::Saving => "保存中",
             crate::FileStatus::Opening => "読込中",
-            crate::FileStatus::Idle if self.read_only() => "読取専用",
+            crate::FileStatus::Idle if self.current() => "現行版",
+            FileStatus::Idle if self.edition.is_some() && self.dirty => "下書き＊",
+            FileStatus::Idle if self.edition.is_some() => "下書き",
+            FileStatus::Idle if self.read_only() => "読取専用",
             crate::FileStatus::Idle if self.dirty => "未保存",
             crate::FileStatus::Idle if self.external_notice.is_some() => "外部図",
             crate::FileStatus::Idle if self.file.is_some() => "保存済み",
@@ -45,6 +74,9 @@ impl Sheet {
     }
     pub fn new(process: Process, undo: bool, redo: bool) -> Self {
         Self {
+            book: None,
+            entries: Arc::new(Vec::new()),
+            edition: None,
             external_notice: None,
             file: None,
             status: crate::FileStatus::Idle,

@@ -45,11 +45,28 @@ impl Desktop {
         if matches!(tool, Tool::Save | Tool::Open | Tool::SaveAs) {
             return self.file_action(tool, super::files::AfterSave::Stay);
         }
+        use crate::book_tool::BookTool as B;
+        let choice = if matches!(tool, Tool::Book(B::Create | B::Open)) {
+            match crate::select::book(&self.window, tool == Tool::Book(B::Create)) {
+                Ok(path) => path,
+                Err(_) => {
+                    if let Some(e) = self.state.borrow_mut().drawing() {
+                        e.notice = "台帳の場所を選択できません";
+                    }
+                    self.changed.set(true);
+                    return self.redraw();
+                }
+            }
+        } else {
+            None
+        };
         let mut state = self.state.borrow_mut();
         let size = (state.width, state.height);
         if let Some(editor) = state.drawing() {
-            editor.activate(tool, size, value);
-            state.focus = if editor.active {
+            editor.activate(tool, size, choice.as_deref().or(value));
+            state.focus = if editor.library.open {
+                editor.book_focus()
+            } else if editor.active {
                 Action::Draw(Tool::Canvas)
             } else {
                 Action::Old

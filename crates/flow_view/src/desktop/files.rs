@@ -36,7 +36,9 @@ impl Desktop {
             if e.sheet.status != FileStatus::Idle || !e.available(tool) {
                 return Ok(());
             }
-            e.sheet.file.is_none() || e.sheet.external_notice.is_some() || tool == Tool::SaveAs
+            (e.sheet.file.is_none() && e.sheet.edition.is_none())
+                || e.sheet.external_notice.is_some()
+                || tool == Tool::SaveAs
         };
         let choice = if tool == Tool::Open {
             select(&self.window)
@@ -67,6 +69,14 @@ impl Desktop {
         if let Some(command) = request
             && e.apply(command)
         {
+            if e.sheet.status == FileStatus::Idle {
+                e.notice = "下書きを保存しました。現行版は変更していません";
+                self.after_save.set(AfterSave::Stay);
+                state.focus = Action::Draw(Tool::Canvas);
+                self.changed.set(true);
+                drop(state);
+                return self.after_file(next);
+            }
             self.after_save.set(next);
         }
         state.focus = Action::Draw(Tool::Canvas);
@@ -110,6 +120,9 @@ impl Desktop {
         self.after_save.set(AfterSave::Stay);
         self.changed.set(true);
         drop(state);
+        self.after_file(next)
+    }
+    fn after_file(&self, next: AfterSave) -> w::AnyResult<()> {
         match next {
             AfterSave::Stay => self.redraw(),
             AfterSave::Open => self.file_action(Tool::Open, AfterSave::Stay),
