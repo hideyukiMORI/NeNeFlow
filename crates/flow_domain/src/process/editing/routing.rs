@@ -68,6 +68,14 @@ impl Process {
         Ok(())
     }
 
+    pub fn connection_layout(
+        &self,
+        from: &ElementId,
+        to: &ElementId,
+    ) -> Result<EdgeLayout, Reject> {
+        self.check_connection(from, to)?;
+        route(self.shape(from)?, self.shape(to)?, &[])
+    }
     pub fn with_connection(
         &self,
         id: ElementId,
@@ -75,8 +83,7 @@ impl Process {
         to: &ElementId,
     ) -> Result<Self, Reject> {
         self.check_new_id(&id).map_err(Reject::DuplicateId)?;
-        self.check_connection(from, to)?;
-        let layout = route(self.shape(from)?, self.shape(to)?, &[])?;
+        let layout = self.connection_layout(from, to)?;
         let flow = SequenceFlow::new(id, FlowSource::Node(from.clone()), to.clone(), None);
         let mut next = self.clone();
         next.edit_flows().push(flow.with_layout(layout));

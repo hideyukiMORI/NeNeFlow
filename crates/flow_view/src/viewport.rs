@@ -36,6 +36,14 @@ impl Viewport {
             self.screen(x + b.width(), y + b.height()),
         )
     }
+    pub(crate) fn handles(&self, bounds: &Bounds) -> Option<[(f32, f32); 4]> {
+        let ((x, y), (r, b)) = self.area(bounds);
+        if (r - x).min(b - y) < 16. {
+            return None;
+        }
+        let (cx, cy) = ((x + r) / 2., (y + b) / 2.);
+        Some([(x, cy), (r, cy), (cx, y), (cx, b)])
+    }
     pub(crate) fn lane_header(&self, lane: &flow_domain::Lane) -> ((f32, f32), (f32, f32)) {
         let ((x, y), (r, b)) = self.area(lane.bounds());
         (

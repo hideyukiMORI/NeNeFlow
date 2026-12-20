@@ -80,6 +80,12 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 | [M5](https://github.com/hideyukiMORI/NeNeFlow/milestone/5) | OP-004 | [#79 業務の見直し対象と確認記録を管理する](https://github.com/hideyukiMORI/NeNeFlow/issues/79) | #78 |
 | [M5](https://github.com/hideyukiMORI/NeNeFlow/milestone/5) | OP-005 | [#80 業務図・版・関連情報をまとめて復元する](https://github.com/hideyukiMORI/NeNeFlow/issues/80) | #79 |
 
+### 作図の改善　ED-003（#99）
+
+[経費精算](../design/経費精算.bpmn)を白紙から作成し、ドラッグで接続できない問題を修正した。接続ツールと選択枠の四角から[経路を確認して確定](../design/Connect-99.png)できる。[検証記録](../quality/gate-proofs.md#issue-99)。
+
+次の評価候補は、長い日本語の工程名の折り返しと、分岐条件をどの線に対応付けて読めるか。実例は[完成図](../design/Expense-99.png)。
+
 ## 実装済みの補助機能（#66 統合時点）
 
 - flow_storage の InputPair::open は新旧ファイルを読取専用で各32 MiBまで取得する。
