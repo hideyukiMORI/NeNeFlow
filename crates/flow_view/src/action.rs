@@ -73,6 +73,9 @@ impl Action {
             .chain(Self::PICKER)
             .chain(crate::tool::Tool::ACTIONS)
             .chain(crate::book_tool::BookTool::ACTIONS)
+            .chain([Self::Draw(crate::tool::Tool::Book(
+                crate::book_tool::BookTool::Restore,
+            ))])
             .chain(crate::modal::Modal::INPUT)
             .chain([Self::Keep])
     }

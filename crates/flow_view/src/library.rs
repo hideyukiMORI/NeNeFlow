@@ -1,10 +1,11 @@
 use crate::{Sheet, book_tool::BookTool as B};
 use alloc::{format, string::String, vec::Vec};
-use flow_domain::{Business, BusinessId};
+use flow_domain::{Business, BusinessId, Revision, RevisionId};
 
 pub(crate) struct Library {
     pub(crate) open: bool,
     pub(crate) query: String,
+    history: Vec<RevisionId>,
     rows: Vec<usize>,
     selected: usize,
 }
@@ -13,11 +14,13 @@ impl Library {
         Self {
             open: false,
             query: String::new(),
+            history: Vec::new(),
             rows: Vec::new(),
             selected: 0,
         }
     }
     pub(crate) fn refresh(&mut self, s: &Sheet, key: Option<BusinessId>, query: &str) {
+        self.history.clear();
         self.query = query.trim().into();
         let search = self.query.to_lowercase();
         self.rows = s
@@ -34,13 +37,24 @@ impl Library {
             .unwrap_or(0);
     }
     pub(crate) fn count(&self) -> usize {
-        self.rows.len()
+        if self.in_history() {
+            self.history.len()
+        } else {
+            self.rows.len()
+        }
+    }
+    pub(crate) fn page_size(&self) -> usize {
+        if self.in_history() {
+            B::HISTORY_ROWS
+        } else {
+            B::ROWS
+        }
     }
     pub(crate) fn page(&self) -> usize {
-        self.selected / B::ROWS
+        self.selected / self.page_size()
     }
     pub(crate) fn index(&self) -> usize {
-        self.selected % B::ROWS
+        self.selected % self.page_size()
     }
     pub(crate) fn shift(&mut self, step: isize) {
         self.selected = self
@@ -49,19 +63,80 @@ impl Library {
             .min(self.count().saturating_sub(1));
     }
     pub(crate) fn select(&mut self, i: usize) {
-        let n = self.page() * B::ROWS + i;
+        let n = self.page() * self.page_size() + i;
         if n < self.count() {
             self.selected = n;
         }
     }
     pub(crate) fn row<'a>(&self, s: &'a Sheet, i: usize) -> Option<&'a Business> {
-        s.entries.get(*self.rows.get(self.page() * B::ROWS + i)?)
+        if i >= self.page_size() {
+            return None;
+        }
+        let offset = self.page() * self.page_size() + i;
+        if self.in_history() {
+            let id = self.history.get(offset)?.business();
+            return s
+                .entries
+                .get(id.number() as usize - 1)
+                .filter(|b| b.id() == id);
+        }
+        s.entries.get(*self.rows.get(offset)?)
     }
     pub(crate) fn chosen<'a>(&self, s: &'a Sheet) -> Option<&'a Business> {
         self.row(s, self.index())
     }
+    pub(crate) fn actions(&self) -> &'static [crate::action::Action] {
+        if self.in_history() {
+            &B::VERSIONS
+        } else {
+            &B::ACTIONS
+        }
+    }
+    pub(crate) fn in_history(&self) -> bool {
+        !self.history.is_empty()
+    }
+    pub(crate) fn version<'a>(&self, s: &'a Sheet, i: usize) -> Option<&'a Revision> {
+        self.row(s, i)?
+            .version(*self.history.get(self.page() * self.page_size() + i)?)
+    }
+    pub(crate) fn selected_version<'a>(&self, s: &'a Sheet) -> Option<&'a Revision> {
+        self.version(s, self.index())
+    }
+    pub(crate) fn toggle(&mut self, s: &Sheet) {
+        let Some(item) = self.chosen(s) else { return };
+        if self.in_history() {
+            self.refresh(s, Some(item.id()), &self.query.clone());
+        } else {
+            self.history = item.revisions().rev().map(Revision::id).collect();
+            self.selected = 0;
+        }
+    }
+    fn can_change(&self, s: &Sheet, tool: B) -> bool {
+        let Some(item) = self.chosen(s) else {
+            return false;
+        };
+        if s.dirty {
+            return false;
+        }
+        if let Some(v) = self.selected_version(s) {
+            return v.id() != item.revision()
+                && (tool == B::Compare || (tool == B::Restore && item.draft().is_none()));
+        }
+        tool != B::Restore
+            && item
+                .draft()
+                .is_some_and(|p| tool == B::Compare || !p.nodes().is_empty())
+    }
     pub(crate) fn available(&self, s: &Sheet, tool: B) -> bool {
+        if !self
+            .actions()
+            .contains(&crate::action::Action::Draw(crate::tool::Tool::Book(tool)))
+        {
+            return false;
+        }
         match tool {
+            B::History => self.count() > 0,
+            B::Compare | B::Publish | B::Restore => self.can_change(s, tool),
             B::Back => true,
             B::Open | B::Create => s.edition.is_none(),
             B::Register => {
@@ -74,11 +149,31 @@ impl Library {
             B::Rename => self.count() > 0,
             B::Current | B::Draft => self.count() > 0 && !s.dirty,
             B::Previous => self.page() > 0,
-            B::Next => (self.page() + 1) * B::ROWS < self.count(),
+            B::Next => (self.page() + 1) * self.page_size() < self.count(),
             B::Row(i) => self.row(s, i).is_some(),
         }
     }
     pub(crate) fn label(&self, s: &Sheet, tool: B) -> String {
+        if self.in_history() && tool == B::History {
+            return "一覧に戻る".into();
+        }
+        if self.in_history() && tool == B::Current {
+            return "選択版を開く".into();
+        }
+        if let B::Row(i) = tool
+            && let Some(v) = self.version(s, i)
+        {
+            return format!(
+                "第{}版　{}{}",
+                v.id().number(),
+                v.reason(),
+                if self.index() == i {
+                    "　選択中"
+                } else {
+                    ""
+                }
+            );
+        }
         if let B::Row(i) = tool
             && let Some(item) = self.row(s, i)
         {
@@ -132,4 +227,46 @@ fn ledger_search_pages_and_returns_stable_ids() -> Result<(), &'static str> {
     assert!(!list.available(&sheet, B::Current));
     assert!(!list.available(&sheet, B::Draft));
     Ok(())
+}
+
+#[test]
+fn ledger_history_pages_keep_revision_identity_and_search() -> Result<(), &'static str> {
+    use flow_domain::{ElementId, FlowNode, NodeKind, Process};
+    let id = ElementId::parse("task").map_err(|_| "id")?;
+    let node = FlowNode::new(id, NodeKind::Task, Some("申請".into()));
+    let p = Process::new(None, None, Vec::new()).with_nodes(alloc::vec![node]);
+    let mut b =
+        Business::first(BusinessId::new(1).ok_or("id")?, "購買申請", p.clone()).ok_or("first")?;
+    for _ in 0..B::HISTORY_ROWS {
+        b = b
+            .with_draft(p.clone())
+            .and_then(|item| item.published("改訂"))
+            .ok_or("publish")?;
+    }
+    let mut s = Sheet::new(p, false, false).with_ledger(
+        "台帳".into(),
+        alloc::sync::Arc::new(alloc::vec![b]),
+        None,
+    );
+    verify_history_pages(&mut s);
+    Ok(())
+}
+
+#[cfg(test)]
+fn verify_history_pages(s: &mut Sheet) {
+    let mut list = Library::new();
+    list.refresh(s, None, "購買");
+    list.toggle(s);
+    assert!(!list.available(s, B::Restore));
+    assert!(!list.available(s, B::Compare));
+    list.shift(list.page_size() as isize);
+    assert_eq!(list.page(), 1);
+    assert_eq!(list.selected_version(s).map(|v| v.id().number()), Some(1));
+    assert!(list.available(s, B::Restore));
+    assert!(list.available(s, B::Compare));
+    s.dirty = true;
+    assert!(!list.available(s, B::Restore));
+    list.toggle(s);
+    assert_eq!(list.query, "購買");
+    assert_eq!(list.count(), 1);
 }

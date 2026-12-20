@@ -33,8 +33,8 @@ impl Editor {
         if let Some((_, delta)) = [
             (VK::UP, -1),
             (VK::DOWN, 1),
-            (VK::PRIOR, -(B::ROWS as isize)),
-            (VK::NEXT, B::ROWS as isize),
+            (VK::PRIOR, -(self.library.page_size() as isize)),
+            (VK::NEXT, self.library.page_size() as isize),
         ]
         .into_iter()
         .find(|(k, _)| key == *k)
@@ -45,6 +45,8 @@ impl Editor {
     }
     pub(super) fn book_prompt(&self, b: B) -> Option<(&'static str, String)> {
         match b {
+            B::Publish => Some(("改訂を確定　改訂理由（1〜120文字）", String::new())),
+            B::Compare | B::History | B::Restore => None,
             B::Register => Some((
                 "初版を確定して登録する業務名",
                 self.sheet.title().trim_end_matches(".bpmn").into(),
@@ -64,7 +66,29 @@ impl Editor {
             | B::Draft => None,
         }
     }
+    pub(crate) fn surface_name(&self) -> &'static str {
+        if !self.library.open {
+            "NeNe Flow　業務フローの作図"
+        } else if self.library.in_history() {
+            "NeNe Flow　版履歴"
+        } else {
+            "NeNe Flow　業務一覧"
+        }
+    }
     pub(crate) fn book_description(&self) -> String {
+        if self.library.in_history()
+            && let Some(item) = self.library.chosen(&self.sheet)
+        {
+            return format!(
+                "版履歴　業務 {:04}　{}　現行 第{}版　{}　{}",
+                item.id().number(),
+                item.name(),
+                item.revision().number(),
+                self.library
+                    .label(&self.sheet, B::Row(self.library.index())),
+                self.book_hint()
+            );
+        }
         format!(
             "業務一覧　{}　{}件　{}　{}",
             self.sheet.book.as_deref().unwrap_or("台帳なし"),
@@ -84,34 +108,80 @@ impl Editor {
         if self.sheet.dirty {
             return "別の図を開く前に、作図に戻って変更を保存してください";
         }
+        if self.library.in_history() {
+            return self.history_hint();
+        }
+        if self
+            .library
+            .chosen(&self.sheet)
+            .is_some_and(|b| b.draft().is_some())
+        {
+            return "「改訂を確定」で保存した下書きが新しい現行版になります。比較は任意です";
+        }
         if self.sheet.edition.is_some() {
             return "台帳の切替は作図に戻り、新規作成または BPMN を開いてから行えます";
         }
         "初版登録で現在の図を第1版に確定します。下書きの保存では現行版は変わりません"
     }
+    fn history_hint(&self) -> &'static str {
+        if self
+            .library
+            .chosen(&self.sheet)
+            .is_some_and(|b| b.draft().is_some())
+        {
+            "保存した下書きがあります。復元するには先に改訂を確定してください"
+        } else {
+            "旧版は新しい下書きに復元できます。現行版と版履歴は変わりません"
+        }
+    }
     pub(super) fn book_action(&mut self, b: B, size: (i32, i32), value: Option<&str>) {
         match b {
             B::Back => self.library.open = false,
             B::Row(i) => self.library.select(i),
-            B::Previous => self.library.shift(-(B::ROWS as isize)),
-            B::Next => self.library.shift(B::ROWS as isize),
+            B::Previous => self.library.shift(-(self.library.page_size() as isize)),
+            B::Next => self.library.shift(self.library.page_size() as isize),
             B::Search => self.library.refresh(&self.sheet, None, value.unwrap_or("")),
             B::Open | B::Create | B::Register | B::Rename => self.change_book(b, value),
-            B::Current | B::Draft => {
-                let Some(item) = self.library.chosen(&self.sheet) else {
-                    return;
-                };
-                let edition = if b == B::Current {
-                    Edition::Current(item.revision())
-                } else {
-                    Edition::Draft(item.id())
-                };
-                if self.apply(Drawing::Book(Command::Select(edition))) {
-                    self.library.open = false;
-                    self.selected = None;
-                    self.view.fit(&self.sheet.process, size);
-                }
+            B::History => self.library.toggle(&self.sheet),
+            B::Compare => self.active = false,
+            B::Current | B::Draft | B::Publish | B::Restore => self.open_version(b, size, value),
+        }
+    }
+    fn open_version(&mut self, b: B, size: (i32, i32), value: Option<&str>) {
+        let Some(item) = self.library.chosen(&self.sheet) else {
+            return;
+        };
+        let version = self.library.selected_version(&self.sheet).map(|v| v.id());
+        let command = match b {
+            B::Publish => Command::Publish(item.revision(), value.unwrap_or("")),
+            B::Restore => {
+                let Some(id) = version else { return };
+                Command::Restore(id)
             }
+            B::Current => {
+                let edition = match version {
+                    Some(id) if id != item.revision() => Edition::Historical(id),
+                    Some(_) | None => Edition::Current(item.revision()),
+                };
+                Command::Select(edition)
+            }
+            B::Draft => Command::Select(Edition::Draft(item.id())),
+            B::Back
+            | B::Row(_)
+            | B::Search
+            | B::Previous
+            | B::Next
+            | B::Open
+            | B::Create
+            | B::Rename
+            | B::Register
+            | B::Compare
+            | B::History => return,
+        };
+        if self.apply(Drawing::Book(command)) {
+            self.library.open = false;
+            self.selected = None;
+            self.view.fit(&self.sheet.process, size);
         }
     }
     fn change_book(&mut self, b: B, value: Option<&str>) {
@@ -126,7 +196,17 @@ impl Editor {
                 };
                 Command::Rename(item.id(), value)
             }
-            B::Back | B::Row(_) | B::Search | B::Current | B::Draft | B::Previous | B::Next => {
+            B::Compare
+            | B::History
+            | B::Restore
+            | B::Publish
+            | B::Back
+            | B::Row(_)
+            | B::Search
+            | B::Current
+            | B::Draft
+            | B::Previous
+            | B::Next => {
                 return;
             }
         };

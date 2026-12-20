@@ -98,7 +98,7 @@ impl Editor {
         if let Tool::Book(crate::book_tool::BookTool::Row(i)) = tool {
             return self.library.row(&self.sheet, i).is_some();
         }
-        if self.sheet.current()
+        if self.sheet.published()
             && matches!(
                 tool,
                 Tool::AddLane
@@ -134,7 +134,7 @@ impl Editor {
             return false;
         }
         if self.sheet.read_only()
-            && !(tool == Tool::Print && self.sheet.current())
+            && !(tool == Tool::Print && self.sheet.published())
             && !matches!(
                 tool,
                 Tool::New
@@ -255,7 +255,7 @@ impl Editor {
                 "{}　業務 {:04}　第{}版",
                 self.sheet.status_label(),
                 b.id().number(),
-                b.revision().number()
+                self.sheet.shown_revision(b)
             );
         }
         self.sheet.status_label().into()
@@ -435,6 +435,14 @@ impl Editor {
     pub(crate) fn confirm(&self, tool: Tool) -> Option<String> {
         if matches!(tool, Tool::New | Tool::Open) && self.sheet.dirty {
             return Some("作図の変更を保存してから切り替えますか？".into());
+        }
+        if tool == Tool::Book(crate::book_tool::BookTool::Restore) {
+            let v = self.library.selected_version(&self.sheet)?;
+            return Some(format!(
+                "業務 {:04} の第{}版を新しい下書きに復元しますか？　現行版は変わりません。",
+                v.id().business().number(),
+                v.id().number()
+            ));
         }
         if tool != Tool::Delete {
             return None;

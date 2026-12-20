@@ -7,7 +7,7 @@ pub struct ParsedPair {
 }
 
 impl ParsedPair {
-    pub(crate) fn from_processes(old: Process, new: Process) -> Self {
+    pub fn from_processes(old: Process, new: Process) -> Self {
         Self {
             old: old.into_review_only(),
             new: new.into_review_only(),

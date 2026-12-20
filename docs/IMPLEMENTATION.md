@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | 業務図 | flow_domain の Process、ElementId、Lane、FlowNode、SequenceFlow、Bounds、EdgeLayout | 文書全体の検証済み生成経路。工程・分岐・経路と DI の参照を一括検証する |
 | 編集操作 | flow_edit の [EditSession](adr/0025-authoring-session.md) が新規文書、採番と[編集履歴](adr/0026-diagram-history.md)を管理。レーンの入替と整列は一操作。読取専用では変更を拒否する | 版と編集履歴の分離 |
-| 入出力 | flow_storage の [read_bpmn と write_bpmn](adr/0028-bpmn-roundtrip.md)。InputPair と同じ XML 境界と位置付き診断。[DocumentFile](adr/0029-save-reopen.md) が取り込み判定、競合検出と置換を担当。印刷用 HTML も同じ未使用名への公開経路を使う。[Ledger](adr/0034-business-ledger.md) で台帳を保存 | 台帳の移行と復元 |
-| 操作と描画 | flow_view の [Drawing と Sheet](adr/0027-editor-canvas.md)、比較の Intent と Presentation。Viewport を描画と当たり判定で共用。Direct2D、DirectWrite、UI Automation で入力モーダル、保存確認、担当と折れ点を表示。印刷は SVG の同じ紙面を配布にも使用。業務一覧は Library で絞り込み | 版の履歴 |
-| 実行 | flow_app の Workspace が EditSession と保存済みの図、ファイル処理を所有。外部図の上書きを拒否する。印刷は Sheet の読取だけ。比較は dispatch と ReviewWorker。業務と版の選択は Workspace が保持 | 改訂操作 |
-| 改訂と運用 | Business が業務番号、名称、現行版と下書きを保持 | 改訂履歴・担当・資料を管理。形式・移行・復元は各 ADR で決める |
+| 入出力 | flow_storage の [read_bpmn と write_bpmn](adr/0028-bpmn-roundtrip.md)。InputPair と同じ XML 境界と位置付き診断。[DocumentFile](adr/0029-save-reopen.md) が取り込み判定、競合検出と置換を担当。印刷用 HTML も同じ未使用名への公開経路を使う。[Ledger](adr/0034-business-ledger.md) で台帳を保存。形式1を読んで形式2で保存 | 台帳の一括復元 |
+| 操作と描画 | flow_view の [Drawing と Sheet](adr/0027-editor-canvas.md)、比較の Intent と Presentation。Viewport を描画と当たり判定で共用。Direct2D、DirectWrite、UI Automation で入力モーダル、保存確認、担当と折れ点を表示。印刷は SVG の同じ紙面を配布にも使用。業務一覧と版履歴は Library で選択 | 工程の担当と資料 |
+| 実行 | flow_app の Workspace が EditSession と保存済みの図、ファイル処理を所有。外部図の上書きを拒否する。印刷は Sheet の読取だけ。比較は dispatch と ReviewWorker。Workspace が業務と版の選択・改訂操作を管理 | 工程への関連付け |
+| 改訂と運用 | Business が業務番号、名称、改訂履歴、現行版と下書きを保持 | 担当・資料を管理。形式・移行・復元は各 ADR で決める |
 
 ## 採用するデザインパターンと適用箇所
 
@@ -38,6 +38,8 @@
 ## 版と運用の境界
 
 **#76**　[ADR 0034](adr/0034-business-ledger.md) の BusinessId は台帳内で固定し、RevisionId には版番号も含める。Drawing::Book から Workspace が Edition を選び、現行版の変更を拒否する。下書きを保存するときは台帳全体を直列化して再読込し、保存前のバイト列を照合して置換する。
+
+**#77**　[ADR 0035](adr/0035-revision-history.md) の Revision は版番号と改訂理由、図を保持。Ledger::publish と restore は保存成功後にだけ台帳の状態を更新する。旧版も閲覧専用。比較は同じ Business から取り出した図を ParsedPair::from_processes に渡し、ファイル比較と同じ ReviewWorker で実行する。
 
 業務 ID、確定版 ID、BPMN 要素 ID を分ける。担当・資料の参照にはどの業務のどの版の工程かを残す。名称や座標から別工程へ付け替えない。下書き保存は現行版を動かさない。確定は履歴追加と現行版切替を一単位で行う。復元は過去版から新しい下書きを作る。期限の評価日は明示的に注入し、時刻取得が必要になる前に ARC-007 の境界を整える。
 

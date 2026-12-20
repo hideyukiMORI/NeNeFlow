@@ -10,6 +10,10 @@ fn reason(error: LedgerFailure) -> &'static str {
         LedgerFailure::Version => "未対応の台帳バージョンです",
         LedgerFailure::Format => "台帳の形式または図が不正です。拡張子は .flowbook です",
         LedgerFailure::Size => "台帳の上限（32 MiB）を超えています",
+        LedgerFailure::Reason => "改訂理由を1〜120文字で入力してください",
+        LedgerFailure::Revision => "対象の版を確認してください",
+        LedgerFailure::DraftExists => "保存した下書きがあります。先に改訂を確定してください",
+        LedgerFailure::MissingDraft => "工程のある下書きを保存してください",
         LedgerFailure::Name => "業務名を1〜120文字で入力してください",
         LedgerFailure::Unavailable => "登録する工程または対象の業務を確認してください",
         LedgerFailure::Storage(e) => file_error(e),
@@ -18,7 +22,7 @@ fn reason(error: LedgerFailure) -> &'static str {
 impl Workspace {
     pub(super) fn draft_dirty(&self, edition: Edition) -> bool {
         match edition {
-            Edition::Current(_) => false,
+            Edition::Current(_) | Edition::Historical(_) => false,
             Edition::Draft(id) => self
                 .ledger
                 .as_ref()
@@ -56,13 +60,23 @@ impl Workspace {
                 Ok(())
             }
             BookCommand::Rename(id, name) => self.book()?.rename(id, name).map_err(reason),
+            BookCommand::Select(_) | BookCommand::Publish(..) | BookCommand::Restore(_)
+                if self.dirty() =>
+            {
+                Err("作図に戻り変更を保存してください")
+            }
+            BookCommand::Publish(base, text) => {
+                let rev = self.book()?.publish(base, text).map_err(reason)?;
+                self.select_edition(Edition::Current(rev))
+            }
+            BookCommand::Restore(id) => {
+                self.book()?.restore(id).map_err(reason)?;
+                self.select_edition(Edition::Draft(id.business()))
+            }
             BookCommand::Select(edition) => self.select_edition(edition),
         }
     }
     fn select_edition(&mut self, edition: Edition) -> Done {
-        if self.dirty() {
-            return Err("作図に戻り変更を保存してください");
-        }
         let item = self.book()?.get(edition.business()).ok_or(MISSING)?;
         let process = match edition {
             Edition::Current(rev) => {
@@ -70,6 +84,12 @@ impl Workspace {
                     return Err(MISSING);
                 }
                 item.current()
+            }
+            Edition::Historical(rev) => {
+                if item.revision() == rev {
+                    return Err(MISSING);
+                }
+                item.version(rev).ok_or(MISSING)?.process()
             }
             Edition::Draft(_) => item.working_copy(),
         };

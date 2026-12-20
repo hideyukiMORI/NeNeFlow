@@ -170,3 +170,88 @@ fn ledger_exercise(path: &Path) -> Result<(), crate::LedgerFailure> {
     assert_eq!(reopened.get(b), Some(&original[1]));
     Ok(())
 }
+
+#[test]
+fn ledger_revision_migrates_and_preserves_history_on_conflict() -> Result<(), crate::LedgerFailure>
+{
+    let dir = Path::new("../../target/flow-book-77");
+    create_dir(dir).map_err(|_| Failure::Write)?;
+    let path = dir.join("改訂.flowbook");
+    let result = revision_exercise(&path);
+    if path.exists() {
+        remove_file(&path).map_err(|_| Failure::Write)?;
+    }
+    remove_dir(dir).map_err(|_| Failure::Write)?;
+    result
+}
+fn revision_exercise(path: &Path) -> Result<(), crate::LedgerFailure> {
+    use crate::{Ledger, LedgerFailure as Error};
+    let old = super::snapshot(Path::new("../../docs/design/営業部.flowbook"))?.1;
+    super::store(path, &old, None, None)?;
+    let mut book = Ledger::open(path)?;
+    let mut stale = Ledger::open(path)?;
+    let original = book.entries();
+    let first = original[0].revision();
+    assert_eq!(book.publish(first, "  "), Err(Error::Reason));
+    assert_eq!(book.publish(first, "a\nb"), Err(Error::Reason));
+    assert_eq!(
+        book.publish(original[1].revision(), "変更"),
+        Err(Error::MissingDraft)
+    );
+    assert_eq!(super::snapshot(path)?.1, old);
+    let second = book.publish(first, "  決裁者変更 ")?;
+    assert_eq!(second.number(), 2);
+    assert_eq!(book.publish(first, "変更"), Err(Error::Revision));
+    assert_eq!(
+        stale.publish(first, "競合"),
+        Err(Error::Storage(Failure::Conflict))
+    );
+    assert_eq!(stale.entries(), original);
+    verify_publication(path, &original, second)?;
+    verify_restored(path, &original, second)
+}
+fn verify_publication(
+    path: &Path,
+    original: &[flow_domain::Business],
+    second: flow_domain::RevisionId,
+) -> Result<(), crate::LedgerFailure> {
+    use crate::{Ledger, LedgerFailure as Error};
+    let first = original[0].revision();
+    let mut reopened = Ledger::open(path)?;
+    let current = reopened.get(first.business()).ok_or(Error::Revision)?;
+    assert_eq!(current.revision(), second);
+    assert_eq!(current.draft(), None);
+    assert_eq!(Some(current.current()), original[0].draft());
+    assert_eq!(
+        current.version(second).map(|v| v.reason()),
+        Some("決裁者変更")
+    );
+    assert_eq!(current.version(first), original[0].version(first));
+    assert_eq!(reopened.restore(second), Err(Error::Revision));
+    reopened.restore(first)?;
+    assert_eq!(reopened.restore(first), Err(Error::DraftExists));
+    Ok(())
+}
+fn verify_restored(
+    path: &Path,
+    original: &[flow_domain::Business],
+    second: flow_domain::RevisionId,
+) -> Result<(), crate::LedgerFailure> {
+    use crate::{Ledger, LedgerFailure as Error};
+    let first = original[0].revision();
+    let mut restored = Ledger::open(path)?;
+    let item = restored.get(first.business()).ok_or(Error::Revision)?;
+    assert_eq!(item.draft(), Some(original[0].current()));
+    assert_eq!(item.revision(), second);
+    let third = restored.publish(second, "復旧")?;
+    let history = Ledger::open(path)?.entries();
+    assert_eq!(third.number(), 3);
+    assert_eq!(history[0].version(first), original[0].version(first));
+    assert_eq!(
+        history[0].version(second).map(|v| v.process()),
+        original[0].draft()
+    );
+    assert_eq!(history[0].current(), original[0].current());
+    assert_eq!(history[1], original[1]);
+    Ok(())
+}

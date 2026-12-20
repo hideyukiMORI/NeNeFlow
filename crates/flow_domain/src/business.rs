@@ -1,15 +1,15 @@
-use crate::{BusinessId, Process, RevisionId};
-use alloc::string::String;
+use crate::{BusinessId, Process, Revision, RevisionId};
+use alloc::{string::String, vec::Vec};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Business {
-    revision: RevisionId,
+    history: Vec<Revision>,
     name: String,
-    current: Process,
+    current: Revision,
     draft: Option<Process>,
 }
 
-fn name_of(value: &str) -> Option<String> {
+fn short_text(value: &str) -> Option<String> {
     let text = value.trim();
     if text.is_empty() || text.chars().count() > 120 || text.chars().any(char::is_control) {
         return None;
@@ -23,23 +23,58 @@ impl Business {
             return None;
         }
         Some(Self {
-            revision: RevisionId::first(id),
-            name: name_of(name)?,
-            current,
+            history: Vec::new(),
+            name: short_text(name)?,
+            current: Revision {
+                id: RevisionId::first(id),
+                reason: "初版登録".into(),
+                process: current,
+            },
             draft: None,
         })
     }
     pub fn id(&self) -> BusinessId {
-        self.revision.business()
+        self.current.id.business()
     }
     pub fn revision(&self) -> RevisionId {
-        self.revision
+        self.current.id
     }
     pub fn name(&self) -> &str {
         &self.name
     }
     pub fn current(&self) -> &Process {
-        &self.current
+        self.current.process()
+    }
+    pub fn version(&self, id: RevisionId) -> Option<&Revision> {
+        if id == self.current.id {
+            return Some(&self.current);
+        }
+        self.history
+            .get(id.number() as usize - 1)
+            .filter(|v| v.id == id)
+    }
+    pub fn revisions(&self) -> impl DoubleEndedIterator<Item = &Revision> {
+        self.history.iter().chain(core::iter::once(&self.current))
+    }
+    pub fn published(mut self, reason: &str) -> Option<Self> {
+        let process = self.draft.take()?;
+        if process.nodes().is_empty() {
+            return None;
+        }
+        let next = Revision {
+            id: self.current.id.next()?,
+            reason: short_text(reason)?,
+            process,
+        };
+        self.history
+            .push(core::mem::replace(&mut self.current, next));
+        Some(self)
+    }
+    pub fn restored(&self, id: RevisionId) -> Option<Self> {
+        if id == self.current.id || self.draft.is_some() {
+            return None;
+        }
+        self.clone().with_draft(self.version(id)?.process.clone())
     }
     pub fn draft(&self) -> Option<&Process> {
         self.draft.as_ref()
@@ -49,17 +84,15 @@ impl Business {
     }
     pub fn renamed(&self, name: &str) -> Option<Self> {
         Some(Self {
-            name: name_of(name)?,
+            name: short_text(name)?,
             ..self.clone()
         })
     }
-    pub fn with_draft(&self, process: Process) -> Option<Self> {
+    pub fn with_draft(mut self, process: Process) -> Option<Self> {
         if process.is_review_only() {
             return None;
         }
-        Some(Self {
-            draft: Some(process),
-            ..self.clone()
-        })
+        self.draft = Some(process);
+        Some(self)
     }
 }

@@ -2,7 +2,7 @@ use super::{Business, BusinessId, Failure};
 use crate::{input_pair::MAX_BYTES, read_bpmn, write_bpmn};
 use alloc::vec::Vec;
 const SIGNATURE: &[u8] = b"NeNeFlowBook\n";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 pub(super) fn next_id(len: usize) -> Result<BusinessId, Failure> {
     u32::try_from(len + 1)
         .ok()
@@ -25,8 +25,13 @@ pub(super) fn encode(entries: &[Business]) -> Result<Vec<u8>, Failure> {
         out.extend_from_slice(&entry.id().number().to_le_bytes());
         out.extend_from_slice(&entry.revision().number().to_le_bytes());
         field(&mut out, entry.name().as_bytes())?;
-        let current = write_bpmn(entry.current()).map_err(|_| Failure::Format)?;
-        field(&mut out, &current)?;
+        for version in entry.revisions() {
+            if version.id().number() > 1 {
+                field(&mut out, version.reason().as_bytes())?;
+            }
+            let diagram = write_bpmn(version.process()).map_err(|_| Failure::Format)?;
+            field(&mut out, &diagram)?;
+        }
         let draft = entry
             .draft()
             .map(write_bpmn)
@@ -48,15 +53,28 @@ fn take<'a>(data: &mut &'a [u8]) -> Result<&'a [u8], Failure> {
     *data = rest;
     Ok(value)
 }
-fn entry(data: &mut &[u8], id: BusinessId) -> Result<Business, Failure> {
-    if number(data)? != id.number() || number(data)? != 1 {
+fn entry(data: &mut &[u8], id: BusinessId, format: u32) -> Result<Business, Failure> {
+    let business = number(data)?;
+    let count = number(data)?;
+    if business != id.number() || count == 0 || (format == 1 && count != 1) {
         return Err(Failure::Format);
     }
     let name = core::str::from_utf8(take(data)?).map_err(|_| Failure::Format)?;
     let current = read_bpmn(take(data)?).map_err(|_| Failure::Format)?;
-    let item = Business::first(id, name, current)
+    let mut item = Business::first(id, name, current)
         .filter(|b| b.name() == name)
         .ok_or(Failure::Format)?;
+    for _ in 1..count {
+        let reason = core::str::from_utf8(take(data)?).map_err(|_| Failure::Format)?;
+        if reason.trim() != reason {
+            return Err(Failure::Format);
+        }
+        let diagram = read_bpmn(take(data)?).map_err(|_| Failure::Format)?;
+        item = item
+            .with_draft(diagram)
+            .and_then(|b| b.published(reason))
+            .ok_or(Failure::Format)?;
+    }
     let payload = take(data)?;
     if payload.is_empty() {
         return Ok(item);
@@ -66,13 +84,14 @@ fn entry(data: &mut &[u8], id: BusinessId) -> Result<Business, Failure> {
 }
 pub(super) fn decode(bytes: &[u8]) -> Result<Vec<Business>, Failure> {
     let mut data = bytes.strip_prefix(SIGNATURE).ok_or(Failure::Format)?;
-    if number(&mut data)? != VERSION {
+    let version = number(&mut data)?;
+    if !matches!(version, 1 | VERSION) {
         return Err(Failure::Version);
     }
     let count = number(&mut data)?;
     let mut entries = Vec::new();
     for _ in 0..count {
-        entries.push(entry(&mut data, next_id(entries.len())?)?);
+        entries.push(entry(&mut data, next_id(entries.len())?, version)?);
     }
     if !data.is_empty() {
         return Err(Failure::Format);
@@ -94,7 +113,7 @@ mod tests {
         let bytes = encode(&[a.clone(), b.clone()])?;
         assert_eq!(decode(&bytes)?, [a.clone(), b]);
         let mut version = bytes.clone();
-        version[SIGNATURE.len()] = 2;
+        version[SIGNATURE.len()] = 3;
         assert_eq!(decode(&version), Err(Failure::Version));
         assert!(decode(&encode(&[a.clone(), a])?).is_err());
         assert!(decode(&bytes[..bytes.len() - 1]).is_err());
