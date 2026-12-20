@@ -30,6 +30,10 @@ impl Painter {
         cmd.stroke(&rect(key), &self.rule, 1., None);
         self.centered(cmd, key, ("Esc", |p| &p.muted))?;
         if m.is_language() {
+            let [_, top, _, h] = Action::Dismiss.bounds(w, h);
+            cmd.push_clip(rect([x + 16, top, width - 128, h]));
+            self.text(cmd, (x + 16, top + 4), (m.feedback(), |p| &p.accent))?;
+            cmd.pop_clip();
             return self.languages(cmd, s);
         }
         if let Some(input) = &m.input {

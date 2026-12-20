@@ -59,6 +59,8 @@ Painter::visit_labels を描画と選択の両方で使い、DirectWrite の実�
 
 [ADR 0044](adr/0044-drawing-language.md) に沿い、flow_view の Language ごとに CanvasText を定義する。UI Automation と描画は同じ項目を参照する。追加時は12言語のフィールドを揃え、空文字とタグ重複をテストする。編集コマンドや BPMN に表示言語を渡さない。既定経路の見出しは表示時に差し込み、利用者の条件式や経路名とは区別する。[受入計画](LOCALIZATION.md)。
 
+[ADR 0045](adr/0045-language-preference.md) の表示言語もテーマ・グリッドと同じ設定経路を通す。flow_storage は版と保存値の構造、flow_view の Language はタグと対訳の対応、flow_app は読取結果の分類を担当する。起動時に LoadLanguage、選択確定時に SaveLanguage を発行し、Presentation::Language の成功時にだけ言語を反映する。
+
 ## 保存と再開
 
 - **#68–69**　白紙は新しい文書。読込失敗を空の図に変換しない。ID は文書内の使用済み ID と衝突せず、改名・並べ替え・保存でも変化しない。未完成の接続線はプレビューに留める。

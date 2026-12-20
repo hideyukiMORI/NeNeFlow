@@ -1,6 +1,8 @@
 use alloc::string::String;
 
 pub enum Intent {
+    LoadLanguage,
+    SaveLanguage(crate::Language),
     LoadTheme,
     LoadGrid,
     SaveGrid(crate::Grid),

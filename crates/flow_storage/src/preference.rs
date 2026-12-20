@@ -4,6 +4,8 @@ use winsafe::{HKEY, RegistryValue, co};
 const KEY: &str = r"Software\NeNeFlow";
 const THEME: &str = "Theme";
 const GRID: &str = "Grid";
+const LANGUAGE: &str = "Language";
+const UI: &str = "ui";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PreferenceFailure {
@@ -59,6 +61,21 @@ pub fn load_theme() -> Result<Option<(String, String)>, PreferenceFailure> {
 
 pub fn store_theme(name: &str, accent: &str) -> Result<(), PreferenceFailure> {
     store(THEME, name, accent)
+}
+
+fn language_tag((kind, tag): (String, String)) -> Result<String, PreferenceFailure> {
+    if kind != UI {
+        return Err(PreferenceFailure::Invalid);
+    }
+    Ok(tag)
+}
+
+pub fn load_language() -> Result<Option<String>, PreferenceFailure> {
+    load(LANGUAGE)?.map(language_tag).transpose()
+}
+
+pub fn store_language(tag: &str) -> Result<(), PreferenceFailure> {
+    store(LANGUAGE, UI, tag)
 }
 
 fn grid_values(mode: &str, spacing: &str) -> Result<(bool, u8), PreferenceFailure> {
@@ -117,5 +134,24 @@ fn settings_are_versioned_and_unambiguous() {
     assert_eq!(decode("2/nord/Iris"), Err(PreferenceFailure::Version));
     for invalid in ["", "1//auto", "1/x/", "1/nord/auto/extra", "1/nord/auto\0"] {
         assert_eq!(decode(invalid), Err(PreferenceFailure::Invalid));
+    }
+}
+
+#[test]
+fn language_has_a_versioned_ui_tag_separate_from_grid_and_theme() {
+    assert_ne!(LANGUAGE, GRID);
+    assert_ne!(LANGUAGE, THEME);
+    let parse = |s| decode(s).and_then(language_tag);
+    assert_eq!(parse("1/ui/pt-BR"), Ok("pt-BR".into()));
+    assert_eq!(parse("2/ui/pt-BR"), Err(PreferenceFailure::Version));
+    for s in [
+        "1/ui",
+        "1//en-US",
+        "1/ui/",
+        "1/on/24",
+        "1/ui/en-US/x",
+        "1/ui/vi_VN",
+    ] {
+        assert_eq!(parse(s), Err(PreferenceFailure::Invalid));
     }
 }

@@ -1,7 +1,7 @@
 use crate::{action::Action, modal::Modal, tool::Tool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Language {
+pub enum Language {
     Ja,
     En,
     Zh,
@@ -17,6 +17,15 @@ pub(crate) enum Language {
 }
 
 impl Language {
+    pub fn tag(self) -> &'static str {
+        self.text().tag
+    }
+    pub fn from_tag(tag: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|language| language.tag() == tag)
+    }
+    pub fn save_error(self) -> &'static str {
+        self.text().language_failed
+    }
     pub(crate) const ALL: [Self; 12] = [
         Self::Ja,
         Self::En,
@@ -86,4 +95,14 @@ fn check_actions(s: &crate::controls::Controls) {
         ids.push(a.node_id());
     }
     assert_eq!(ids.len(), 13);
+}
+
+#[test]
+fn language_uses_stable_tags_without_guessing() {
+    for lang in Language::ALL {
+        assert_eq!(Language::from_tag(lang.tag()), Some(lang));
+    }
+    for tag in ["", "en", "en-us", "en-US ", "zh-TW", "12", "xx-XX"] {
+        assert_eq!(Language::from_tag(tag), None);
+    }
 }

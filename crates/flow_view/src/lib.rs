@@ -34,6 +34,7 @@ mod gesture;
 mod grid;
 mod language;
 pub use grid::Grid;
+pub use language::Language;
 mod input;
 mod modal;
 mod sheet;
@@ -67,7 +68,7 @@ pub fn run(
 ) -> w::AnyResult<()> {
     let _apartment = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED)?;
     let window = gui::WindowMain::new(gui::WindowMainOpts {
-        title: "NeNe Flow   |   業務フロー",
+        title: "NeNe Flow",
         size: gui::dpi(1180, 720),
         style: co::WS::OVERLAPPEDWINDOW | co::WS::CLIPCHILDREN,
         process_dlg_msgs: false,

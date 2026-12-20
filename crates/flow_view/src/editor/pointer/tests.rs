@@ -368,3 +368,37 @@ fn language_switch_preserves_drawing_and_selection() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn language_preference_errors_keep_current_view_and_allow_retry() -> TestResult {
+    use crate::{
+        Language, Presentation, action::Action, controls::Controls, modal::Modal, tool::Tool,
+    };
+    let mut s = Controls::initial();
+    let mut e = editor()?;
+    e.selected = Some(id("ab")?);
+    e.view.grid = crate::Grid::new(true, 36).ok_or("grid")?;
+    s.editor = Some(e);
+    s.present(Presentation::Language(Err("unsupported")));
+    assert_eq!(s.text().tag, "ja-JP");
+    assert_eq!(s.editor.as_ref().ok_or("editor")?.notice, "unsupported");
+    s.present(Presentation::Language(Ok(Language::De)));
+    let previous = Action::Draw(Tool::Language);
+    let choose = Action::Draw(Tool::Choose(Language::En));
+    s.modal = Some(Modal::languages(previous));
+    s.focus = choose;
+    s.present(Presentation::Language(Err(Language::En.save_error())));
+    assert_eq!(s.text().tag, "de-DE");
+    assert!(s.focus == choose && s.enabled(choose));
+    assert_eq!(
+        s.modal.as_ref().ok_or("modal")?.feedback(),
+        Language::En.save_error()
+    );
+    s.present(Presentation::Language(Ok(Language::En)));
+    assert!(s.modal.is_none() && s.focus == previous);
+    let e = s.editor.as_ref().ok_or("editor")?;
+    assert_eq!(e.surface_name(), "NeNe Flow   |   Workflow");
+    assert_eq!(e.name(), "承認");
+    assert!(e.view.grid.enabled() && e.view.grid.spacing() == 36 && !e.sheet.dirty);
+    Ok(())
+}

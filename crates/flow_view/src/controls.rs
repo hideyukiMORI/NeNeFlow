@@ -76,8 +76,35 @@ impl Controls {
         }
     }
 
+    fn present_language(&mut self, result: Result<crate::Language, &'static str>) {
+        let Some(e) = self.editor.as_mut() else {
+            return;
+        };
+        match result {
+            Ok(lang) => {
+                e.set_language(lang);
+                if self
+                    .modal
+                    .as_ref()
+                    .is_some_and(crate::modal::Modal::is_language)
+                    && let Some(modal) = self.modal.take()
+                {
+                    self.focus = modal.previous;
+                }
+            }
+            Err(reason) => {
+                if let Some(modal) = self.modal.as_mut().filter(|m| m.is_language()) {
+                    modal.message = reason.into();
+                } else {
+                    e.notice = reason;
+                }
+            }
+        }
+    }
+
     pub(super) fn present(&mut self, message: crate::Presentation) {
         match message {
+            crate::Presentation::Language(result) => self.present_language(result),
             crate::Presentation::Grid(result) => {
                 if let Some(e) = self.editor.as_mut() {
                     e.present_grid(result);

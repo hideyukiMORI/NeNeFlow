@@ -31,7 +31,7 @@ impl Desktop {
         let mut controls = Controls::initial();
         controls.editor = Some(editor);
         controls.focus = Action::Draw(Tool::Canvas);
-        for intent in [Intent::LoadTheme, Intent::LoadGrid] {
+        for intent in [Intent::LoadLanguage, Intent::LoadTheme, Intent::LoadGrid] {
             if let Some(message) = dispatch(intent) {
                 controls.present(message);
             }
@@ -54,6 +54,7 @@ impl Desktop {
         let events = self.window.on();
         let ui = self.clone();
         events.wm_create(move |_| {
+            ui.update_title()?;
             ui.install();
             ui.frame_colors();
             ui.window.hwnd().DragAcceptFiles(true);
@@ -410,6 +411,12 @@ impl Desktop {
                 break;
             }
         }
+    }
+
+    fn update_title(&self) -> w::AnyResult<()> {
+        let title = self.state.borrow().text().window;
+        self.window.hwnd().SetWindowText(title)?;
+        Ok(())
     }
 
     fn redraw(&self) -> w::AnyResult<()> {

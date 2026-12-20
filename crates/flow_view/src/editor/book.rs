@@ -95,7 +95,7 @@ impl Editor {
             return "NeNe Flow　担当・資料";
         }
         if !self.library.open {
-            "NeNe Flow　業務フローの作図"
+            self.text().window
         } else if self.library.in_records() {
             "NeNe Flow　確認履歴"
         } else if self.library.maintenance {

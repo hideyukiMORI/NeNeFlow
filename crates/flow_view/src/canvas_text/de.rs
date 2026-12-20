@@ -1,6 +1,8 @@
 use super::CanvasText;
 
 pub(super) const TEXT: CanvasText = CanvasText {
+    window: "NeNe Flow   |   Geschäftsprozess",
+    language_failed: "Sprache nicht gespeichert. Erneut versuchen.",
     tag: "de-DE",
     name: "Deutsch",
     tools: "Werkzeuge",
