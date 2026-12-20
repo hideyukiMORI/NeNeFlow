@@ -300,6 +300,15 @@ impl Editor {
         if self.drag.as_ref().is_some_and(|d| d.connect && d.moved()) {
             return self.drag_hint();
         }
+        if let Some(d) = &self.drag
+            && d.preview.is_some()
+        {
+            return if d.free {
+                "自由に移動中　Shift を離すと吸着"
+            } else {
+                "Shift で吸着を解除　Esc で中止"
+            };
+        }
         if let Some(notice) = self.sheet.external_notice
             && self.tool == Tool::Select
         {

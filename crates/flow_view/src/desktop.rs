@@ -252,6 +252,7 @@ impl Desktop {
                     editor
                         .view
                         .zoom_at(10 * i32::from(e.wheel_distance.signum()), editor.cursor);
+                    editor.motion(editor.cursor);
                 }
                 drop(state);
                 ui.changed.set(true);
@@ -263,10 +264,18 @@ impl Desktop {
                 .scroll(-3 * isize::from(e.wheel_distance.signum()));
             ui.redraw()
         });
+        self.bind_keys();
+        self.bind_motion();
+    }
+    fn bind_keys(self: &Rc<Self>) {
+        let events = self.window.on();
         let ui = self.clone();
         events.wm_key_down(move |e| {
             if ui.state.borrow().modal.is_some() {
                 return ui.modal_key(e.vkey_code);
+            }
+            if e.vkey_code == w::co::VK::SHIFT {
+                return ui.shift_drag(true);
             }
             let action = ui.state.borrow_mut().key(e.vkey_code);
             if ui.state.borrow().preview.is_some() && action.is_none() {
@@ -275,7 +284,27 @@ impl Desktop {
             ui.changed.set(true);
             ui.act(action)
         });
-        self.bind_motion();
+        let ui = self.clone();
+        events.wm_key_up(move |e| {
+            if e.vkey_code == w::co::VK::SHIFT {
+                return ui.shift_drag(false);
+            }
+            Ok(())
+        });
+    }
+    fn shift_drag(&self, free: bool) -> w::AnyResult<()> {
+        let mut state = self.state.borrow_mut();
+        if let Some(editor) = state.drawing()
+            && let Some(d) = &mut editor.drag
+            && d.preview.is_some()
+            && d.free != free
+        {
+            d.free = free;
+            editor.motion(editor.cursor);
+            drop(state);
+            return self.redraw();
+        }
+        Ok(())
     }
     fn bind_motion(self: &Rc<Self>) {
         let events = self.window.on();
@@ -292,6 +321,9 @@ impl Desktop {
             let hover = state.hit(e.coords.x * 100 / scale, e.coords.y * 100 / scale);
             let canvas = hover == Some(Action::Draw(Tool::Canvas));
             if canvas && let Some(editor) = state.drawing() {
+                if let Some(d) = &mut editor.drag {
+                    d.free = e.vkey_code.has(w::co::MK::SHIFT);
+                }
                 editor.motion((e.coords.x * 100 / scale, e.coords.y * 100 / scale));
             }
             if hover != state.hover || canvas {
@@ -315,7 +347,10 @@ impl Desktop {
                 return ui.redraw();
             }
             let scale = gui::dpi_x(100);
-            let action = ui.canvas_up((e.coords.x * 100 / scale, e.coords.y * 100 / scale));
+            let action = ui.canvas_up(
+                (e.coords.x * 100 / scale, e.coords.y * 100 / scale),
+                e.vkey_code,
+            );
             drop(guard);
             ui.act(action)
         });

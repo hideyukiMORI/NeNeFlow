@@ -225,12 +225,13 @@ impl Desktop {
         editor.pick(Some(id));
         true
     }
-    pub(super) fn canvas_up(&self, p: (i32, i32)) -> Option<Action> {
+    pub(super) fn canvas_up(&self, p: (i32, i32), keys: w::co::MK) -> Option<Action> {
         let mut state = self.state.borrow_mut();
         let on_canvas = state.hit(p.0, p.1) == Some(Action::Draw(Tool::Canvas));
         if let Some(editor) = state.drawing()
-            && editor.drag.is_some()
+            && let Some(d) = &mut editor.drag
         {
+            d.free = keys.has(w::co::MK::SHIFT);
             self.changed.set(true);
             if on_canvas && editor.release(p) && !self.pick_label(editor) {
                 return Some(Action::Draw(Tool::Canvas));

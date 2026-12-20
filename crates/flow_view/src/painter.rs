@@ -23,6 +23,7 @@ pub(super) struct Painter {
     rule: Brush,
     shade: Brush,
     cache: BTreeMap<String, TextLayout>,
+    route_cache: core::cell::RefCell<BTreeMap<String, alloc::rc::Rc<TextLayout>>>,
     paper: Brush,
     panel: Brush,
     band: Brush,
@@ -81,6 +82,7 @@ impl Painter {
             control: factory.create_solid_color_brush(rgb(theme.control()))?,
             mint: factory.create_solid_color_brush(rgb(theme.new_side()))?,
             cache: BTreeMap::new(),
+            route_cache: Default::default(),
             factory,
         })
     }

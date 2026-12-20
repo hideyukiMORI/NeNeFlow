@@ -1,0 +1,176 @@
+use super::{DragPreview, Drawing, Edit, Editor, ElementId, NodeKind};
+use crate::{Sheet, projection::caption};
+use alloc::boxed::Box;
+use flow_domain::{FlowNode, Process};
+
+type TestResult<T = ()> = Result<T, &'static str>;
+
+fn id(s: &str) -> TestResult<ElementId> {
+    ElementId::parse(s).map_err(|_| "id")
+}
+
+fn editor() -> TestResult<Editor> {
+    let task = |name: &str, x, y| -> TestResult<_> {
+        let area = NodeKind::Task.initial_bounds(x, y).map_err(|_| "bounds")?;
+        Ok(FlowNode::new(id(name)?, NodeKind::Task, None).with_bounds(area))
+    };
+    let p = Process::new(None, None, alloc::vec![])
+        .with_nodes(alloc::vec![task("a", 0., 0.)?, task("b", 300., 180.)?])
+        .with_connection(id("ab")?, &id("a")?, &id("b")?)
+        .map_err(|_| "connect")?
+        .renamed(&id("ab")?, Some("承認"))
+        .map_err(|_| "name")?;
+    let sheet = Sheet::new(p.clone(), false, false);
+    let process = core::cell::RefCell::new(p);
+    Ok(Editor::new(
+        sheet,
+        Box::new(move |request| {
+            let mut p = process.borrow_mut();
+            *p = if let Drawing::Edit(Edit::Move { id, x, y }) = request {
+                p.moved(id, x, y)
+            } else if let Drawing::Edit(Edit::SetBends { id, bends }) = request {
+                p.with_bends(id, bends)
+            } else {
+                return Err("unexpected request");
+            }
+            .map_err(|_| "edit")?;
+            Ok(Sheet::new(p.clone(), true, false))
+        }),
+    ))
+}
+
+#[test]
+fn threshold_is_in_screen_units_and_keys_remain_precise() -> TestResult {
+    for zoom in [-50, 0, 50] {
+        let mut e = editor()?;
+        e.view.zoom_at(zoom, (144, 88));
+        let scale = e.view.scale();
+        let start = (144 + (60. * scale) as i32, 88 + (40. * scale) as i32);
+        e.press(start);
+        let y = start.1 + (180. * scale) as i32;
+        e.motion((start.0 + 45, y - 7));
+        let Some(DragPreview::Shape(_, g)) = e.drag.as_ref().and_then(|d| d.preview.as_ref())
+        else {
+            return Err("preview");
+        };
+        assert!(g.horizontal.is_none());
+        e.motion((start.0 + 45, y - 6));
+        let Some(DragPreview::Shape(b, g)) = e.drag.as_ref().and_then(|d| d.preview.as_ref())
+        else {
+            return Err("preview");
+        };
+        assert_eq!(g.horizontal, Some((369., 218.)));
+        assert_eq!(b.origin().y(), 180.);
+        assert!(!e.release((start.0 + 45, y - 6)));
+        assert_eq!(
+            e.node()
+                .and_then(|n| n.bounds())
+                .ok_or("bounds")?
+                .origin()
+                .y(),
+            180.
+        );
+        e.nudge((0, 1));
+        assert_eq!(
+            e.node()
+                .and_then(|n| n.bounds())
+                .ok_or("bounds")?
+                .origin()
+                .y(),
+            180. + 1. / scale
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn shift_and_cancel_do_not_leave_a_snap() -> TestResult {
+    let mut e = editor()?;
+    e.press((213, 126));
+    e.motion((303, 302));
+    e.cancel();
+    assert!(!e.release((303, 302)));
+    assert_eq!(
+        e.sheet.process.nodes()[0]
+            .bounds()
+            .ok_or("node")?
+            .origin()
+            .y(),
+        0.
+    );
+    e.press((213, 126));
+    e.drag.as_mut().ok_or("drag")?.free = true;
+    assert!(!e.release((303, 302)));
+    assert_eq!(
+        e.node()
+            .and_then(|n| n.bounds())
+            .ok_or("bounds")?
+            .origin()
+            .y(),
+        176.
+    );
+    Ok(())
+}
+
+#[test]
+fn inserted_bend_and_caption_share_the_committed_ports() -> TestResult {
+    let mut e = editor()?;
+    let ab = id("ab")?;
+    e.press((363, 216));
+    e.motion((510, 130));
+    let preview = e.route_preview(&ab).ok_or("preview")?.clone();
+    let bend = &preview.points()[1];
+    assert_eq!((bend.x(), bend.y()), (369., 38.));
+    let flow = &e.sheet.process.flows()[0];
+    let (_, x, y) = caption(flow, Some(&preview)).ok_or("label")?;
+    assert_ne!(caption(flow, None), Some(("承認", x, y)));
+    assert!(!e.release((510, 130)));
+    let flow = &e.sheet.process.flows()[0];
+    assert_eq!(flow.layout(), Some(&preview));
+    assert_eq!(caption(flow, None), Some(("承認", x, y)));
+    e.press((513, 126));
+    e.motion((509, 154));
+    let points = e.route_preview(&ab).ok_or("moved bend")?.points();
+    assert_eq!(points.len(), 3);
+    assert_eq!(points[1].x(), 369.);
+    e.drag.as_mut().ok_or("drag")?.free = true;
+    assert!(!e.release((509, 154)));
+    assert_eq!(
+        e.sheet.process.flows()[0]
+            .layout()
+            .ok_or("layout")?
+            .points()[1]
+            .x(),
+        365.
+    );
+    Ok(())
+}
+
+#[test]
+fn a_different_size_can_align_by_center_or_by_edge() -> TestResult {
+    let mut e = editor()?;
+    let p = &e.sheet.process;
+    let bounds = NodeKind::End
+        .initial_bounds(300., 180.)
+        .map_err(|_| "bounds")?;
+    let other = FlowNode::new(id("b")?, NodeKind::End, None).with_bounds(bounds);
+    e.sheet.process = p
+        .clone()
+        .with_nodes(alloc::vec![p.nodes()[0].clone(), other]);
+    for (delta, expected) in [
+        ((246, 156), (249., 160.)),
+        ((295, 182), (300., 180.)),
+        ((200, 144), (198., 140.)),
+    ] {
+        e.press((213, 126));
+        e.motion((213 + delta.0, 126 + delta.1));
+        let Some(DragPreview::Shape(b, g)) = e.drag.as_ref().and_then(|d| d.preview.as_ref())
+        else {
+            return Err("preview");
+        };
+        assert_eq!((b.origin().x(), b.origin().y()), expected);
+        assert!(g.vertical.is_some() && g.horizontal.is_some());
+        e.cancel();
+    }
+    Ok(())
+}
