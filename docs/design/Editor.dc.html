@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>NeNe Flow　購買申請の編集画面案</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#211721;color:#faf4fd;font:15px "Yu Gothic UI",sans-serif}
+main{display:grid;grid-template:54px 58px 1fr 36px / 200px 1fr 278px;height:max(100vh,640px);min-width:1100px}
+header,nav,footer,.tool,.zoom{display:flex;align-items:center;gap:18px}
+header,nav,footer{grid-column:1/-1;padding:0 22px}
+header{background:#350f29}
+header b{font:600 20px "Segoe UI";margin-right:18px}
+header strong{padding-left:26px;border-left:1px solid #79536d}
+small,footer,.muted{color:#cbbdce;font-size:13px}
+.end{margin-left:auto}
+nav,aside{background:#2c202e}
+nav{border-bottom:1px solid #514052;gap:24px}
+.save{padding:7px 20px;border-radius:5px;background:#d4c2ff;color:#241736}
+.divider{height:22px;border-left:1px solid #655069}
+aside{padding:24px 16px;border-right:1px solid #514052}
+aside:last-of-type{border-left:1px solid #514052;padding:24px}
+h2{font-size:14px;margin:0 0 18px;color:#d9ccdd}
+.tool{padding:10px 12px;margin-bottom:7px}
+.tool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.active{color:#e6d9ff;background:#4c3862;border-radius:5px}
+hr{border:0;border-top:1px solid #514052;margin:24px 0}
+section{position:relative;background:radial-gradient(#423343 1px,transparent 1px) center/22px 22px}
+.diagram{position:absolute;inset:0;width:100%;height:100%}
+text{fill:#faf4fd;text-anchor:middle;font-size:16px}
+.note{fill:#d3c8db;font-size:14px}
+.zoom{position:absolute;bottom:24px;right:24px;padding:10px 16px;background:#382c3b;border:1px solid #63526a;border-radius:7px;font-size:14px}
+h3{font-size:20px;margin:0 0 6px}
+.field{padding:9px 12px;margin:8px 0 18px;border:1px solid #796986;border-radius:5px;background:#201723}
+.info{display:grid;grid-template-columns:1fr 1fr;column-gap:10px;margin-top:14px}
+.info .field{font-family:Consolas,monospace}
+footer{background:#351f39}
+</style>
+<main>
+<header><b>NeNe Flow</b><strong>購買申請.bpmn</strong><small>●　未保存</small><small class="end">編集画面案　／　静的サンプル</small></header>
+<nav><span>＋ 新規作成</span><span>開く</span><b class="save">保存</b><span>別名保存</span><i class="divider"></i><span>↶　元に戻す</span><span class="muted">↷　やり直す</span><span class="end">ツール　⌄</span></nav>
+<aside>
+<h2>作図ツール</h2>
+<div class="tool active"><svg viewBox="0 0 24 24"><path d="M4 2L21 13L13 14L9 22Z"/></svg>選択・移動</div>
+<div class="tool"><svg viewBox="0 0 24 24"><path d="M2 19H10V5H22M17 1L22 5L17 9"/></svg>接続</div>
+<hr>
+<h2>部品</h2>
+<div class="tool"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>開始イベント</div>
+<div class="tool"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="4"/></svg>タスク</div>
+<div class="tool"><svg viewBox="0 0 24 24"><path d="M12 1L23 12L12 23L1 12ZM9 9L15 15M9 15L15 9"/></svg>排他分岐</div>
+<div class="tool"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-width="4"/></svg>終了イベント</div>
+</aside>
+<section>
+<svg class="diagram" viewBox="0 0 920 540" role="img" aria-label="購買申請。50万円以上は部長承認、それ以外は通常承認を経て発注する。部長承認を選択中。">
+<defs>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path fill="#d5c9db" d="M0 0L10 5L0 10Z"/></marker>
+</defs>
+<g fill="none" stroke="#d5c9db" stroke-width="2" marker-end="url(#arr)">
+<path d="M72 270H119"/><path d="M257 270H308"/>
+<path d="M340 238V140H430"/><path d="M340 302V400H430"/>
+<path d="M568 140H640V238"/><path d="M568 400H640V302"/>
+<path d="M672 270H715"/><path d="M811 270H851"/>
+</g>
+<g fill="#35293a" stroke="#d5c9db" stroke-width="2">
+<circle cx="54" cy="270" r="18"/><circle cx="870" cy="270" r="18" stroke-width="5"/>
+<rect x="119" y="232" width="138" height="76" rx="12"/>
+<path d="M340 238l32 32-32 32-32-32ZM640 238l32 32-32 32-32-32Z"/>
+<path d="M330 260l20 20m0-20l-20 20M630 260l20 20m0-20l-20 20M332 316l16 10" stroke-width="3"/>
+<rect x="430" y="362" width="138" height="76" rx="12"/>
+<rect x="715" y="232" width="96" height="76" rx="12"/>
+<rect x="430" y="102" width="138" height="76" rx="12" fill="#533973" stroke="#d8c2ff" stroke-width="3"/>
+</g>
+<g fill="#deceff">
+<circle cx="430" cy="140" r="5"/><circle cx="568" cy="140" r="5"/>
+<circle cx="499" cy="102" r="5"/><circle cx="499" cy="178" r="5"/>
+</g>
+<text x="54" y="320" class="note">開始</text><text x="870" y="320" class="note">終了</text>
+<text x="188" y="276">申請する</text><text x="275" y="194" class="note">50万円以上</text>
+<text x="275" y="356" class="note">それ以外</text><text x="499" y="146">部長承認</text>
+<text x="499" y="406">通常承認</text><text x="763" y="276">発注する</text>
+</svg>
+<div class="zoom">－　 100%　 ＋ <i class="divider"></i> 全体表示</div>
+</section>
+<aside>
+<h2>プロパティ</h2>
+<h3>部長承認</h3><small>タスク</small><hr>
+<small>名称</small><div class="field">部長承認</div>
+<small>要素 ID</small><div class="field">Task_Approval</div>
+<hr><h2>位置とサイズ</h2>
+<div class="info">
+<div><small>X</small><div class="field">430</div></div>
+<div><small>Y</small><div class="field">102</div></div>
+<div><small>幅</small><div class="field">138</div></div>
+<div><small>高さ</small><div class="field">76</div></div>
+</div>
+</aside>
+<footer>タスクを選択中　｜　ドラッグで移動　・　接続点から経路を作成　・　Esc で解除<span class="end">BPMN 2.0　／　単一プロセス</span></footer>
+</main>
+</html>

@@ -1,13 +1,45 @@
 # 現在地　2026-12-20
 
-Flow。公開リポジトリ hideyukiMORI/NeNeFlow。製品名は仮称。統合状態は Issue / PR を参照。
+Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**次は M1 の [#68](https://github.com/hideyukiMORI/NeNeFlow/issues/68)**。空の文書にタスクを一つ置く操作から始める。現行製品で試せるのは比較機能。作成・編集・運用は未実装。
+
+[製品構想](../VISION.md) · [仕様](../../SPECIFICATION.md) · [ロードマップ](../ROADMAP.md) · [実装方法](../IMPLEMENTATION.md) · [画面設計](../design/README.md)
+
+## 実装 TODO
+
+状態と受入結果の正本は [GitHub](https://github.com/hideyukiMORI/NeNeFlow/milestones)。先行欄は実装に必要な項目。完了時はこの要約と次の着手点を更新する。
+
+### 最初の作業　ED-001
+
+1. [ADR 0025](../adr/0025-authoring-session.md) の採否を決め、編集状態の所有者と許可する依存を文書・検査に反映する。
+2. 空の業務図を作り、文書座標を指定して「申請する」を配置する。入力ファイル、比較要求、描画デバイスなしで実行できること。
+3. 操作前の空の図が変化しないこと、再実行で同じ ID と矩形を得ること、不正座標・重複 ID を拒否することをテストする。履歴と画面は次の Issue に分ける。
+
+### 全体の順序
+
+| 節目 | 仕様 | Issue | 先行 |
+| --- | --- | --- | --- |
+| [M1](https://github.com/hideyukiMORI/NeNeFlow/milestone/1) | ED-001 | [#68 編集文書の境界を決め、白紙から最初のタスクを作る](https://github.com/hideyukiMORI/NeNeFlow/issues/68) | 計画 #67 |
+| [M1](https://github.com/hideyukiMORI/NeNeFlow/milestone/1) | ED-002 | [#69 図の編集操作を取消・やり直し可能にする](https://github.com/hideyukiMORI/NeNeFlow/issues/69) | #68 |
+| [M1](https://github.com/hideyukiMORI/NeNeFlow/milestone/1) | ED-003 | [#70 起動画面と単一キャンバスから作図できるようにする](https://github.com/hideyukiMORI/NeNeFlow/issues/70) | #69 |
+| [M1](https://github.com/hideyukiMORI/NeNeFlow/milestone/1) | ED-004 | [#71 作成した BPMN と図形を保存用 XML に往復する](https://github.com/hideyukiMORI/NeNeFlow/issues/71) | #69 |
+| [M1](https://github.com/hideyukiMORI/NeNeFlow/milestone/1) | ED-005 | [#72 保存・再起動・再編集までの作業をつなぐ](https://github.com/hideyukiMORI/NeNeFlow/issues/72) | #70、#71 |
+| [M2](https://github.com/hideyukiMORI/NeNeFlow/milestone/2) | ED-006 | [#73 外部 BPMN の編集可否を開く時点で示す](https://github.com/hideyukiMORI/NeNeFlow/issues/73) | #72 |
+| [M2](https://github.com/hideyukiMORI/NeNeFlow/milestone/2) | ED-007 | [#74 担当レーンと分岐を含む図を編集する](https://github.com/hideyukiMORI/NeNeFlow/issues/74) | #73 |
+| [M2](https://github.com/hideyukiMORI/NeNeFlow/milestone/2) | ED-008 | [#75 業務図を印刷・PDF 用に配置して配布する](https://github.com/hideyukiMORI/NeNeFlow/issues/75) | #74 |
+| [M3](https://github.com/hideyukiMORI/NeNeFlow/milestone/3) | OP-001 | [#76 業務一覧と現行版・下書きの管理を導入する](https://github.com/hideyukiMORI/NeNeFlow/issues/76) | #72 |
+| [M3](https://github.com/hideyukiMORI/NeNeFlow/milestone/3) | OP-002 | [#77 改訂を確定し、旧版を履歴から復元できるようにする](https://github.com/hideyukiMORI/NeNeFlow/issues/77) | #76 |
+| [M4](https://github.com/hideyukiMORI/NeNeFlow/milestone/4) | OP-003 | [#78 現行版の工程に担当と手順書を関連付ける](https://github.com/hideyukiMORI/NeNeFlow/issues/78) | #77 |
+| [M5](https://github.com/hideyukiMORI/NeNeFlow/milestone/5) | OP-004 | [#79 業務の見直し対象と確認記録を管理する](https://github.com/hideyukiMORI/NeNeFlow/issues/79) | #78 |
+| [M5](https://github.com/hideyukiMORI/NeNeFlow/milestone/5) | OP-005 | [#80 業務図・版・関連情報をまとめて復元する](https://github.com/hideyukiMORI/NeNeFlow/issues/80) | #79 |
+
+## 実装済みの補助機能（#66 統合時点）
 
 - flow_storage の InputPair::open は新旧ファイルを読取専用で各32 MiBまで取得する。
 - InputPair::parse_bpmn は名前空間、上限、単一プロセスの ID・順序フロー参照を検査し、条件本文と言語を抽出する。
 - flow_review::review_flows は同一由来の確認と所属 ID の一致を要求し、順序フローごとの条件・言語・接続先に加え、同じ排他分岐の既定と文書順・明示順を比較する。片側だけの ID は保留する。ReviewReport に両側の未対応要素と式の未評価件数がある。
 - flow_domain::ChangeSet は対応済みの1本の条件と図形の比較。BPMNEdge の折れ点と条件変更を実ファイルで同時検証済み。
 
-## 変更表
+### 比較の変更表
 
 経路の配置変更は、見出しに記載順の点番号、変わった軸と新旧値、接続先 ID の一致・変更を示す。点数が違う場合は点数の変化、片側に図形がない場合はその旨を示す。明細には新旧の全座標を残す。
 

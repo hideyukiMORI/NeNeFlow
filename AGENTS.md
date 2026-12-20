@@ -5,7 +5,7 @@ the normative documents live in [docs/](docs/).
 
 ## Project identity
 
-- Product: NeNe Flow — Local BPMN revision review for Windows 11 x64
+- Product: NeNe Flow — Local BPMN authoring, editing and operations for Windows 11 x64
 - Language / UI: Rust edition 2024 / Win32 + Direct2D + DirectWrite
 - Package root: `flow`
 - Governing principle: **one meaning, one canonical implementation path, enforced by machines**
@@ -48,5 +48,7 @@ Issue and rule IDs, files and behavior changed, verification commands and result
 documentation or schema changes, active waiver IDs (or `none`), remaining risks.
 
 Investigation-only requests do not authorize editing, committing, pushing, or opening PRs.
+
+Primary workflow: create or open one diagram, edit, save, reopen, and manage revisions and operating references. Comparison is an optional read-only tool. See [product goals](docs/VISION.md), [roadmap](docs/ROADMAP.md) and [implementation plan](docs/IMPLEMENTATION.md). Proposed boundaries do not grant new dependencies.
 
 Codename Flow. Read SPECIFICATION.md and docs/todo/current.md first. Work solo unless explicitly directed or independent read-only review is needed. Verify only affected boundaries.

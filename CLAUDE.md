@@ -93,6 +93,10 @@ Waivers: none | WVR-NNNN
 
 ## 6. いまの状況
 
+主目的は業務フローの新規作成・編集・運用管理。比較は任意の読取専用ツール。新規作成・一文書の編集に二入力を要求しない。最初に [仕様](SPECIFICATION.md) と [現在地](docs/todo/current.md) を確認する。
+
+[製品構想](docs/VISION.md) → [ロードマップ](docs/ROADMAP.md) → [実装方法](docs/IMPLEMENTATION.md)・[画面設計](docs/design/README.md) を参照。提案段階の ADR を実装済みの規則や依存許可として扱わない。
+
 現在のタスクは [docs/todo/current.md](docs/todo/current.md)。GitHub Issue が正で、そこは要約。
 
 
