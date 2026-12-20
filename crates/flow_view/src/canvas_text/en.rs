@@ -1,6 +1,8 @@
 use super::CanvasText;
 
 pub(super) const TEXT: CanvasText = CanvasText {
+    window: "NeNe Flow   |   Workflow",
+    language_failed: "Could not save language. Try again.",
     tag: "en-US",
     name: "English",
     tools: "Tools",

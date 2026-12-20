@@ -13,6 +13,8 @@ mod vi;
 mod zh;
 
 pub(crate) struct CanvasText {
+    pub(crate) window: &'static str,
+    pub(crate) language_failed: &'static str,
     pub(crate) tag: &'static str,
     pub(crate) name: &'static str,
     pub(crate) tools: &'static str,
@@ -170,6 +172,8 @@ fn every_language_has_unique_metadata_and_nonempty_drawing_text() {
 #[cfg(test)]
 fn check_tools(t: &CanvasText) {
     for label in [
+        t.window,
+        t.language_failed,
         t.tag,
         t.name,
         t.tools,

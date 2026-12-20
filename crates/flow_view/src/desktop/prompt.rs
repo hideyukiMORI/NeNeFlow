@@ -115,17 +115,23 @@ impl Desktop {
             state.focus = Action::Field;
             return self.redraw();
         }
+        if let Action::Draw(Tool::Choose(lang)) = action {
+            state.focus = action;
+            if let Some(message) = (self.dispatch)(crate::Intent::SaveLanguage(lang)) {
+                state.present(message);
+            }
+            let applied = state.modal.is_none();
+            drop(state);
+            if applied {
+                self.update_title()?;
+            }
+            return self.redraw();
+        }
         let Some(modal) = state.modal.take() else {
             return Ok(());
         };
         state.focus = modal.previous;
         if modal.is_language() {
-            if let Action::Draw(Tool::Choose(lang)) = action
-                && let Some(e) = state.drawing()
-            {
-                e.set_language(lang);
-            }
-            drop(state);
             return self.redraw();
         }
         if action == Action::Dismiss {

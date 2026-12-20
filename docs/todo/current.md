@@ -9,7 +9,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 **現在は M6**。[表示言語の計画](../LOCALIZATION.md)でプレビューと正式対応を区別する。
 
 - [x] [#112 作図画面の12言語プレビュー](../quality/gate-proofs.md#issue-112)　言語を選び、図を保ったまま操作名と案内を切り替える。
-- [ ] 次に [#114](https://github.com/hideyukiMORI/NeNeFlow/issues/114) で表示言語の復元、作図・入出力・支援技術の6言語対応を仕上げる。
+- [x] [#118 表示言語の保存と復元](../quality/gate-proofs.md#issue-118)　12言語の選択を利用者ごとに保存。作図面のタイトルと読み上げ用の名前も切り替える。
+- [ ] 次に [#114](https://github.com/hideyukiMORI/NeNeFlow/issues/114) の読取専用・接続・吸着の案内、警告、入出力・印刷の6言語対応とDPI別の表示検証を進める。
 - [ ] [#115](https://github.com/hideyukiMORI/NeNeFlow/issues/115) で業務運用・設定・比較を翻訳し、6言語の受入を行う。
 - [ ] M7 [#116](https://github.com/hideyukiMORI/NeNeFlow/issues/116) で追加6言語を同じ基準で確認する。
 

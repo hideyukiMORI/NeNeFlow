@@ -26,6 +26,14 @@ fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
 fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<Presentation> {
     let running = matches!(worker.snapshot(), ReviewSnapshot::Running(_));
     match intent {
+        Intent::LoadLanguage => Some(Presentation::Language(restore_language(
+            flow_storage::load_language(),
+        ))),
+        Intent::SaveLanguage(lang) => Some(Presentation::Language(
+            flow_storage::store_language(lang.tag())
+                .map(|()| lang)
+                .map_err(|_| lang.save_error()),
+        )),
         Intent::LoadGrid => Some(Presentation::Grid(load_grid().map_err(grid_error))),
         Intent::SaveGrid(grid) => Some(Presentation::Grid(
             flow_storage::store_grid(grid.enabled(), grid.spacing())
@@ -67,6 +75,26 @@ fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<Presentation> {
         Intent::Poll(mode) => {
             let state = worker.poll();
             (running && !matches!(state, ReviewSnapshot::Running(_))).then(|| display(state, mode))
+        }
+    }
+}
+
+fn restore_language(
+    value: Result<Option<String>, flow_storage::PreferenceFailure>,
+) -> Result<flow_view::Language, &'static str> {
+    use flow_storage::PreferenceFailure;
+    use flow_view::Language;
+    match value {
+        Ok(None) => Ok(Language::Ja),
+        Err(PreferenceFailure::Version) => {
+            Err("表示言語の設定が未対応の版です。日本語で起動しました")
+        }
+        Err(PreferenceFailure::Invalid) => Err("表示言語の設定が不正です。日本語で起動しました"),
+        Err(PreferenceFailure::Read | PreferenceFailure::Write) => {
+            Err("表示言語を読み込めません。日本語で起動しました")
+        }
+        Ok(Some(tag)) => {
+            Language::from_tag(&tag).ok_or("未対応の表示言語です。日本語で起動しました")
         }
     }
 }
@@ -240,4 +268,20 @@ fn different_process_identifies_the_mismatch() {
         flow_review::ReviewRejection::DifferentProcess,
     ));
     assert!(message.contains("新旧のプロセス ID が異なります"));
+}
+
+#[test]
+fn language_restore_distinguishes_missing_and_unreadable_preferences() {
+    use flow_storage::PreferenceFailure;
+    use flow_view::Language;
+    assert_eq!(restore_language(Ok(None)), Ok(Language::Ja));
+    assert_eq!(restore_language(Ok(Some("zh-CN".into()))), Ok(Language::Zh));
+    assert!(restore_language(Ok(Some("xx-XX".into()))).is_err());
+    for reason in [
+        PreferenceFailure::Read,
+        PreferenceFailure::Version,
+        PreferenceFailure::Invalid,
+    ] {
+        assert!(restore_language(Err(reason)).is_err());
+    }
 }

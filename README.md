@@ -14,7 +14,7 @@ Windows 11 x64 向けのローカルアプリ。コード名 Flow、製品名は
 
 ## 表示言語を試す
 
-「作図ツール」の右の [ja ボタン](docs/design/Languages-112.png) から12言語の作図プレビューを選べます。キーボードなら矢印キーで移動し、Enter で決定、Esc で中止します。再起動すると日本語に戻ります。[翻訳済みの範囲と今後の対応](docs/LOCALIZATION.md)。
+「作図ツール」の右の [言語ボタン](docs/design/Languages-112.png)（初回は ja） から12言語の作図プレビューを選べます。キーボードなら矢印キーで移動し、Enter で決定、Esc で中止します。次回も[選んだ言語で起動](docs/design/Restored-118.png)します。[翻訳済みの範囲と今後の対応](docs/LOCALIZATION.md)。
 
 ## 作図を試す
 
