@@ -480,7 +480,17 @@ impl Editor {
         if let Tool::Guide(g) = tool {
             return self.guide_confirm(g);
         }
-        if tool == Tool::Book(crate::book_tool::BookTool::Restore) {
+        use crate::book_tool::BookTool as B;
+        if tool == Tool::Book(B::Backup) {
+            return Some(format!(
+                "全{}件の業務、下書き、履歴、担当、資料の参照先、確認記録を保存します。\n未保存の変更と外部の手順書本体は含みません。",
+                self.sheet.entries.len()
+            ));
+        }
+        if tool == Tool::Book(B::Recover) {
+            return Some("新しい台帳に復元して開きます。既存の台帳は上書きしません。\n外部の手順書は参照先のみ復元します。".into());
+        }
+        if tool == Tool::Book(B::Restore) {
             let v = self.library.selected_version(&self.sheet)?;
             return Some(format!(
                 "業務 {:04} の第{}版を新しい下書きに復元しますか？　現行版は変わりません。",

@@ -1,6 +1,6 @@
 # 現在地　2026-12-20
 
-Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**M5 の見直しと確認履歴まで完了。次は [#80 バックアップと復元](https://github.com/hideyukiMORI/NeNeFlow/issues/80)**。白紙からの作図、保存、再起動後の編集、外部図の別名保存と比較を利用できる。[実機で保存した購買申請](../design/購買申請.bpmn)で試せる。
+Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**[M1〜M5](../ROADMAP.md) の実装と検証を完了。配布版の公開は別管理**。白紙からの作図、保存、再起動後の編集、外部図の別名保存と比較を利用できる。[実機で保存した購買申請](../design/購買申請.bpmn)で試せる。
 
 [製品構想](../VISION.md) · [仕様](../../SPECIFICATION.md) · [ロードマップ](../ROADMAP.md) · [実装方法](../IMPLEMENTATION.md) · [画面設計](../design/README.md)
 
@@ -58,9 +58,9 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 [ADR 0037](../adr/0037-maintenance.md) に沿い、[担当別の期限と要確認件数](../design/Plans-79.png)を表示。確認結果と次回予定を版ごとに残す。[台帳例](../design/見直し台帳.flowbook)・[検証結果](../quality/gate-proofs.md#issue-79)。
 
-### 次の作業　OP-005（#80）
+### 実装済み　OP-005（#80）
 
-業務図・版・関連情報をまとめてバックアップし、別の場所に復元して確認記録まで照合する。
+[ADR 0038](../adr/0038-ledger-backup.md) に沿い、保存済みの台帳全体を[バックアップ](../design/見直し台帳.flowbackup)して新しい場所に復元できる。外部の手順書は参照先のみを含む。[実画面](../design/Recovered-80.png)・[検証結果](../quality/gate-proofs.md#issue-80)。
 
 ### 全体の順序
 

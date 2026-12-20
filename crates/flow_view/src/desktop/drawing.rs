@@ -72,6 +72,9 @@ impl Desktop {
             return self.file_action(tool, super::files::AfterSave::Stay);
         }
         use crate::book_tool::BookTool as B;
+        if let Tool::Book(b @ (B::Backup | B::Recover)) = tool {
+            return self.archive(b);
+        }
         let choice = match self.choose_link(tool) {
             Ok(path) => path,
             Err(_) => {
@@ -106,6 +109,27 @@ impl Desktop {
         self.redraw()
     }
 
+    fn archive(&self, tool: crate::book_tool::BookTool) -> w::AnyResult<()> {
+        use crate::{BookCommand, book_tool::BookTool as B, select};
+        let paths = if tool == B::Backup {
+            select::backup(&self.window).map(|p| p.map(|dest| (None, dest)))
+        } else {
+            select::recover(&self.window).map(|p| p.map(|(src, dest)| (Some(src), dest)))
+        };
+        let mut state = self.state.borrow_mut();
+        if let Some(e) = state.drawing().filter(|e| e.available(Tool::Book(tool))) {
+            match paths {
+                Err(_) => e.notice = "ファイルの場所を選択できません",
+                Ok(None) => e.notice = "キャンセルしました。台帳は変更していません",
+                Ok(Some((Some(source), dest))) => e.archive(BookCommand::Recover(&source, &dest)),
+                Ok(Some((None, dest))) => e.archive(BookCommand::Backup(&dest)),
+            }
+            state.focus = e.book_focus();
+        }
+        drop(state);
+        self.changed.set(true);
+        self.redraw()
+    }
     fn choose_link(&self, tool: Tool) -> w::AnyResult<Option<alloc::string::String>> {
         use crate::book_tool::BookTool as B;
         if tool == Tool::Guide(G::Attach) {

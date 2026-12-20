@@ -1,6 +1,10 @@
 #[derive(Debug, PartialEq, Eq)]
 pub enum LedgerFailure {
     Format,
+    BackupExtension,
+    BackupVersion,
+    DamagedBackup,
+    ChangedSource,
     Version,
     Name,
     Guide,

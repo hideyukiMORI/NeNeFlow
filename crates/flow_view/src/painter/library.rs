@@ -56,7 +56,10 @@ impl Painter {
         let path = e.sheet.book.as_deref().unwrap_or("台帳を選択してください");
         cmd.push_clip(rect([134, 0, w - 374, 36]));
         let title = path.rsplit(['\\', '/']).next().unwrap_or(path);
-        self.text(cmd, (134, 7), (title, |p| &p.muted))?;
+        if w >= 760 || e.library.query.is_empty() || e.library.in_history() || e.library.maintenance
+        {
+            self.text(cmd, (134, 7), (title, |p| &p.muted))?;
+        }
         cmd.pop_clip();
         if e.library.maintenance {
             self.maintenance_header(cmd, e, w)?;
@@ -152,8 +155,24 @@ impl Painter {
             } else {
                 format!("検索　{}", e.library.query)
             };
-            cmd.push_clip(rect([360, 39, w - 498, 32]));
-            self.text(cmd, (360, 45), (&search, |p| &p.muted))?;
+            let (x, y, width) = if w >= 760 {
+                (
+                    if e.library.query.is_empty() {
+                        w - 188
+                    } else {
+                        556
+                    },
+                    45,
+                    w - 694,
+                )
+            } else {
+                (134, 7, w - 374)
+            };
+            if w < 760 && e.library.query.is_empty() {
+                return Ok(());
+            }
+            cmd.push_clip(rect([x, y - 4, width, 28]));
+            self.text(cmd, (x, y), (&search, |p| &p.muted))?;
         }
         cmd.pop_clip();
         Ok(())

@@ -170,6 +170,8 @@ impl Library {
             B::Owner | B::Due | B::Record | B::History => self.count() > 0,
             B::Compare | B::Publish | B::Restore => self.can_change(s, tool),
             B::Back => true,
+            B::Backup => s.book.is_some() && s.status == crate::FileStatus::Idle,
+            B::Recover => s.edition.is_none() && s.status == crate::FileStatus::Idle,
             B::Open | B::Create => s.edition.is_none(),
             B::Register => {
                 s.book.is_some()
@@ -259,8 +261,10 @@ fn ledger_search_pages_and_returns_stable_ids() -> Result<(), &'static str> {
     assert_eq!(list.count(), 1);
     assert_eq!(list.chosen(&sheet).map(Business::id), BusinessId::new(11));
     list.refresh(&sheet, None, "なし");
+
     assert!(!list.available(&sheet, B::Current));
     assert!(!list.available(&sheet, B::Draft));
+    verify_backup_actions(&list, sheet);
     Ok(())
 }
 
@@ -304,4 +308,17 @@ fn verify_history_pages(s: &mut Sheet) {
     list.toggle(s);
     assert_eq!(list.query, "購買");
     assert_eq!(list.count(), 1);
+}
+
+#[cfg(test)]
+fn verify_backup_actions(list: &Library, mut sheet: Sheet) {
+    assert!(list.available(&sheet, B::Backup));
+    assert!(list.available(&sheet, B::Recover));
+    sheet.edition = Some(crate::Edition::Current(sheet.entries[0].revision()));
+    assert!(list.available(&sheet, B::Backup));
+    assert!(!list.available(&sheet, B::Recover));
+    sheet.edition = None;
+    sheet.book = None;
+    assert!(!list.available(&sheet, B::Backup));
+    assert!(list.available(&sheet, B::Recover));
 }

@@ -255,3 +255,110 @@ fn verify_restored(
     assert_eq!(history[1], original[1]);
     Ok(())
 }
+
+#[test]
+fn backup_keeps_versions_guides_drafts_and_checks_in_a_new_location()
+-> Result<(), crate::LedgerFailure> {
+    let dir = Path::new("../../target/flow-backup-80");
+    create_dir(dir).map_err(|_| Failure::Write)?;
+    let dest = dir.join("復元先");
+    create_dir(&dest).map_err(|_| Failure::Write)?;
+    let result = backup_roundtrip(dir, &dest);
+    for path in [
+        dir.join("台帳.flowbook"),
+        dir.join("保管.flowbackup"),
+        dest.join("台帳.flowbook"),
+        dir.join("破損.flowbackup"),
+    ] {
+        if path.exists() {
+            remove_file(path).map_err(|_| Failure::Write)?;
+        }
+    }
+    remove_dir(dest).map_err(|_| Failure::Write)?;
+    remove_dir(dir).map_err(|_| Failure::Write)?;
+    result
+}
+
+fn backup_roundtrip(dir: &Path, empty: &Path) -> Result<(), crate::LedgerFailure> {
+    use crate::{Ledger, LedgerFailure as Error};
+    let source = dir.join("台帳.flowbook");
+    let archive = dir.join("保管.flowbackup");
+    let dest = empty.join("台帳.flowbook");
+    let initial = super::snapshot("../../docs/design/担当引継ぎ.flowbook".as_ref())?.1;
+    super::store(&source, &initial, None, None)?;
+    let stale = Ledger::open(&source)?;
+    let book = backup_fixture(&source)?;
+    let before = super::snapshot(&source)?.1;
+    assert_eq!(stale.backup(&archive), Err(Error::ChangedSource));
+    book.backup(&archive)?;
+    let packed = super::snapshot(&archive)?.1;
+    verify_recovery(&book, &archive, &dest)?;
+    assert_eq!(super::snapshot(&dest)?.1, before);
+    assert_eq!(super::snapshot(&source)?.1, before);
+    assert_eq!(super::snapshot(&archive)?.1, packed);
+    Ok(())
+}
+fn backup_fixture(source: &Path) -> Result<crate::Ledger, crate::LedgerFailure> {
+    use crate::{Ledger, LedgerFailure as Error};
+    use flow_domain::{Day, MaintenanceChange as Change};
+    let mut book = Ledger::open(source)?;
+    let entry = &book.entries()[0];
+    assert!(!entry.pending().is_empty());
+    let id = entry.revision();
+    let day = Day::parse("2026-12-20").ok_or(Error::Format)?;
+    let next = Day::parse("2027-03-15").ok_or(Error::Format)?;
+    book.maintain(id, day, Change::Owner("購買部長"))?;
+    book.maintain(id, day, Change::Confirm("確認", Some(next)))?;
+    book.save_draft(id.business(), entry.current().clone())?;
+    Ok(book)
+}
+fn verify_recovery(
+    book: &crate::Ledger,
+    archive: &Path,
+    dest: &Path,
+) -> Result<(), crate::LedgerFailure> {
+    use crate::{Ledger, LedgerFailure as Error};
+    let source = book.path();
+    let dir = source.parent().ok_or(Error::Format)?;
+    assert_eq!(book.backup(archive), Err(Error::Storage(Failure::Conflict)));
+    assert_eq!(
+        Ledger::recover(archive, source).err(),
+        Some(Error::Storage(Failure::Conflict))
+    );
+    backup_rejections(dir, &super::snapshot(archive)?.1, dest)?;
+    let (temporary, handle) = super::reserve(dest)?;
+    drop(super::stage(
+        handle,
+        &temporary,
+        &super::snapshot(source)?.1,
+        None,
+    )?);
+    assert!(!dest.exists());
+    let recovered = Ledger::recover(archive, dest)?;
+    remove_file(temporary).map_err(|_| Failure::Write)?;
+    assert_eq!(recovered.path(), dest);
+    assert_eq!(recovered.entries(), book.entries());
+    assert_eq!(Ledger::open(dest)?.entries(), book.entries());
+    Ok(())
+}
+fn backup_rejections(dir: &Path, packed: &[u8], dest: &Path) -> Result<(), crate::LedgerFailure> {
+    use crate::{Ledger, LedgerFailure as Error};
+    let partial = dir.join("破損.flowbackup");
+    super::store(&partial, &packed[..packed.len() - 1], None, None)?;
+    assert_eq!(
+        Ledger::recover(&partial, dest).err(),
+        Some(Error::DamagedBackup)
+    );
+    assert!(!dest.exists());
+    assert_eq!(
+        Ledger::recover(&partial, &dir.join("invalid.txt")).err(),
+        Some(Error::Format)
+    );
+    let archive = dir.join("保管.flowbackup");
+    assert_eq!(
+        Ledger::recover(&archive, &dir.join("missing/台帳.flowbook")).err(),
+        Some(Error::Storage(Failure::Write))
+    );
+    assert!(!dest.exists());
+    Ok(())
+}

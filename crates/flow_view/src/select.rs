@@ -18,6 +18,21 @@ pub(super) fn book(window: &gui::WindowMain, create: bool) -> w::AnyResult<Optio
         open(window, "業務台帳", "*.flowbook")
     }
 }
+pub(super) fn backup(window: &gui::WindowMain) -> w::AnyResult<Option<String>> {
+    save_as(
+        window,
+        "台帳をバックアップ（新しい名前）",
+        "台帳バックアップ",
+        "flowbackup",
+    )
+}
+pub(super) fn recover(window: &gui::WindowMain) -> w::AnyResult<Option<(String, String)>> {
+    let Some(source) = open(window, "台帳バックアップ", "*.flowbackup")? else {
+        return Ok(None);
+    };
+    let path = save_as(window, "台帳を復元（新しい名前）", "業務台帳", "flowbook")?;
+    Ok(path.map(|destination| (source, destination)))
+}
 fn open(window: &gui::WindowMain, label: &str, filter: &str) -> w::AnyResult<Option<String>> {
     let dialog = w::CoCreateInstance::<w::IFileOpenDialog>(
         &co::CLSID::FileOpenDialog,
