@@ -37,13 +37,15 @@ NeNeNib の ExplorerLayout、StatusBarLayout、SettingsPanel と設定画面の�
 - Ctrl+N で新規、Ctrl+O で開く、Ctrl+S で保存、Ctrl+Shift+S で別名保存、Ctrl+Z / Y で取消・やり直し。文字編集中は文字入力欄の履歴を優先する。未保存のまま切り替える場合は保存・破棄・キャンセルを選べる。
 - 文字、線種、フォーカス枠を併用し、UI Automation で役割・名称・状態を伝える。高 DPI、長い日本語名、狭い窓では詳細欄の折り畳みと再表示を確認する。
 
-## 配色の役割（#82）
+## 配色の役割（#82、#89）
 
 既定の Navy / Azure は背景を深い紺、操作欄を一段明るい紺、主操作と選択枠を鮮やかな青にする。図の通常線は低彩度にし、選択した工程と操作を先に見つけられるようにする。業務上の状態は色だけに依存させない。旧版は橙系、新版は緑系を維持し、文字でも区別する。
 
-ベースは暗色15・明色10。アクセントは Azure、Iris、Rose、Cyan、Lime の5種類。製品の配色は [Theme](../../crates/flow_view/src/theme.rs) と [ベース定義](../../crates/flow_view/src/theme/base.rs) で管理し、明暗で前景色を切り替える。編集画面案の配色見本も同時に更新する。例は [001](Editor.dc.html#1)、[077](Editor.dc.html#77)、[125](Editor.dc.html#125)。比較の旧設計例は固定配色。
+[テーマ選択](Themes-89.png)には [NeNe 共通125テーマ](ThemeSources.md) と Navy を用意する。2列7行に背景と標準の強調色を表示。英字の大小を区別せず、空白はハイフンとして検索する。完全一致は先頭。アクセントはテーマ標準に追従するか、Azure、Iris、Rose、Cyan、Lime を指定する。[tokyo-night に Iris を指定した実画面](Tokyo-89.png)。
 
-設定の対象はアプリの表示。BPMN の属性、業務上の判定、印刷色に転用しない。Windows 版の適用範囲は起動中。再起動後の保持は個人設定の保存先と版を決める時に扱う。
+[Theme](../../crates/flow_view/src/theme.rs) と [配色表](../../crates/flow_view/src/theme/base.rs) が正本。暗色と明色で補正方向を変え、前景5色と背景4色のコントラスト比を検査する。編集画面案の色見本は Theme の出力値を収録したもの。例は [Navy](Editor.dc.html#1)、[tokyo-night / Iris](Editor.dc.html#609)。見本の番号は設定に使わない。
+
+設定は [ADR 0030](../adr/0030-shared-themes.md) に沿って利用者別に保持する。BPMN の属性、業務上の判定、印刷色に転用しない。
 
 ## 運用画面への展開
 

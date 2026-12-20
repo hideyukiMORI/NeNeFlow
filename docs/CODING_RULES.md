@@ -157,6 +157,7 @@ UI スレッドのみが描画資源を所有する。比較は世代付き結�
 | accesskit、accesskit_windows | Windows 支援技術への公開 | ADR 0024 |
 | mltg | Direct2D と DirectWrite | ADR 0020 |
 | winsafe | flow_view の Win32 UI | ADR 0018 |
+| winsafe（advapi） | flow_storage の利用者別テーマ設定 | ADR 0030 |
 | xml | flow_storage の XML 逐次読取 | ADR 0004 |
 
 版は lock ファイルで固定し、マニフェストに範囲や `*` を書かない。ゲートは lock が更新される状態を拒む。

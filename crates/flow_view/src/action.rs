@@ -18,6 +18,10 @@ pub(super) enum Action {
     Previous,
     Next,
     Themes,
+    Search,
+    ClearSearch,
+    PageBack,
+    PageNext,
     Base(usize),
     Accent(usize),
     Reset,
@@ -42,19 +46,24 @@ impl Action {
         Self::Next,
     ];
 
-    pub(super) const PICKER: [Self; 33] = {
-        let mut actions = [Self::Apply; 33];
-        let mut i = 0;
-        while i < 25 {
-            actions[i] = Self::Base(i);
+    pub(super) const PICKER: [Self; 27] = {
+        let mut actions = [Self::Apply; 27];
+        actions[0] = Self::Search;
+        let mut i = 1;
+        while i <= crate::picker::PAGE {
+            actions[i] = Self::Base(i - 1);
             i += 1;
         }
-        while i < 30 {
-            actions[i] = Self::Accent(i - 25);
+        actions[15] = Self::ClearSearch;
+        actions[16] = Self::PageBack;
+        actions[17] = Self::PageNext;
+        i = 18;
+        while i < 24 {
+            actions[i] = Self::Accent(i - 18);
             i += 1;
         }
-        actions[30] = Self::Reset;
-        actions[31] = Self::Back;
+        actions[24] = Self::Reset;
+        actions[25] = Self::Back;
         actions
     };
 
@@ -75,7 +84,8 @@ impl Action {
         let [mx, my, mw, mh] = crate::modal::Modal::frame(w, h);
         let column = (w - 64) / 2;
         let left = Self::drawer_left(w) + 18;
-        let stride = (w - left - 14) / 5;
+        let stride = (w - left - 14) / 2;
+        let chip = (w - left - 14) / 6;
         match self {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
@@ -93,13 +103,17 @@ impl Action {
             Self::Previous => [270, 4, 50, 26],
             Self::Next => [424, 4, 50, 26],
             Self::Themes => [w - 84, 4, 72, 26],
+            Self::Search => [left, 50, w - left - 204, 28],
+            Self::ClearSearch => [w - 204, 50, 28, 28],
+            Self::PageBack => [w - 158, 50, 32, 28],
+            Self::PageNext => [w - 50, 50, 32, 28],
             Self::Base(i) => [
-                left + stride * (i % 5) as i32,
-                100 + 32 * (i / 5) as i32,
-                stride - 3,
+                left + stride * (i % 2) as i32,
+                88 + 30 * (i / 2) as i32,
+                stride - 4,
                 28,
             ],
-            Self::Accent(i) => [left + stride * i as i32, 292, stride - 3, 28],
+            Self::Accent(i) => [left + chip * i as i32, 332, chip - 4, 28],
             Self::Reset => [left, h - 46, 100, 30],
             Self::Back => [w - 204, h - 46, 94, 30],
             Self::Apply => [w - 102, h - 46, 84, 30],

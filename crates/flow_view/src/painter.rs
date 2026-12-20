@@ -320,7 +320,11 @@ impl Painter {
             Action::Keep | Action::Field | Action::Dismiss | Action::Accept => String::new(),
             Action::Resume => "作図に戻る".into(),
             Action::Themes => "テーマ".into(),
-            Action::Base(i) => state.theme.with_base(i).base_name().into(),
+            Action::Base(i) => state.picker.label(i).into(),
+            Action::Search => state.picker.query.clone(),
+            Action::ClearSearch => "×".into(),
+            Action::PageBack => "←".into(),
+            Action::PageNext => "→".into(),
             Action::Accent(i) => state.theme.with_accent(i).accent_name().into(),
             Action::Reset => "既定に戻す".into(),
             Action::Back => "キャンセル".into(),
@@ -342,6 +346,9 @@ impl Painter {
         if matches!(
             action,
             Action::Apply
+                | Action::PageBack
+                | Action::ClearSearch
+                | Action::PageNext
                 | Action::Back
                 | Action::Reset
                 | Action::Themes

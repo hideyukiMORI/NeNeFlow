@@ -54,7 +54,7 @@ button:hover,select:hover,:focus-visible{outline:1px solid var(--accent);outline
 <main>
 <header><b>NeNe Flow</b><span class="tab">購買申請.bpmn <small>●</small></span><span>＋</span><small>未保存</small><div id="theme" class="end">
 <span>配色プレビュー</span><output id="number" aria-live="polite"></output>
-<label><select aria-label="ベース" id="base"></select></label>
+<label><select aria-label="テーマ" id="base"></select></label>
 <label><select aria-label="アクセント" id="accent"></select></label>
 <button id="reset">既定に戻す</button></div></header>
 <nav><span>新規作成</span><span>開く</span><b class="save">保存</b><span>別名保存</span><i class="divider"></i><span>↶ 元に戻す</span><span class="muted">↷ やり直す</span><span class="end">ツール　⌄</span></nav>
@@ -127,58 +127,156 @@ button:hover,select:hover,:focus-visible{outline:1px solid var(--accent);outline
 </main>
 <script>
 // 設計用の見本。製品の正本は flow_view/src/theme.rs と theme/base.rs。
+// Theme の表示値のスナップショット。名前、明暗、面4、文字2、標準と指定5色。
 const bases = [
-  ["Navy","0a1425","11223b","0e1b31","16385e"],
-  ["Ocean","061e2b","0c3040","092735","0f3d50"],
-  ["Ink","0d1020","1a2035","12182b","2b3350"],
-  ["Storm","151f2c","222f40","182736","2c3a4c"],
-  ["Cobalt","071332","142355","0c1c43","1c3564"],
-  ["Carbon","101216","1c1f26","15181f","333944"],
-  ["Onyx","030407","101115","090b0f","24262e"],
-  ["Graphite","1b1c20","2a2b31","222327","36383f"],
-  ["Mocha","221919","332726","291e1e","433231"],
-  ["Copper","24170e","372417","2d1d14","463322"],
-  ["Pine","0a1c19","112f2a","0e2521","193d37"],
-  ["Lagoon","03191e","082b31","052329","0a383f"],
-  ["Moss","121c10","212d1e","192517","303b29"],
-  ["Plum","201321","302034","29182d","432d4b"],
-  ["Berry","260f1c","3a192b","301223","4c263e"],
-  ["Frost","f4f8ff","ffffff","e7effb","d5e6fc"],
-  ["Porcelain","ffffff","f5f7fa","ebedf2","dfe5ed"],
-  ["Silver","e8edf3","f5f8fc","dfe5ed","d1dce9"],
-  ["Glacier","effbfe","f8feff","ddf3fa","c9e9f6"],
-  ["Mint","effaf4","fbfffc","e0f3e9","cdebdc"],
-  ["Linen","f9f5ec","fffdfa","f2ebdc","eae1cd"],
-  ["Sand","fff4df","fffbf3","f9eace","f1dbb7"],
-  ["Sakura","fff3f6","fffbfc","fae7ee","f7d9e3"],
-  ["Lilac","f7f4ff","fdfbff","ebe6fa","e2dbf7"],
-  ["Sage","f1f6ea","fbfff8","e6efdd","dbe8ce"]
+  ["Navy","0","0a1425","11223b","0e1b31","16385e","eff6ff","bbcce0","65bdff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["abyss","0","000c18","061323","03101d","0e1d31","6688cc","6e85af","7285a8","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["alloy-core","0","19151b","262227","201b21","383336","f3e9dc","b8b0a8","e4af55","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["amber-haze","0","301c18","3c2823","36221d","4b3732","f1e0cf","bdab9e","eaa25c","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["arcane-library","0","181b30","25273a","1e2135","353747","eae2d1","b1aca6","d8b778","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["arena-sunset","0","192c29","263733","1f322e","374640","ece8cf","b3b5a2","f29b77","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["ayu-dark","0","10141c","1b1e25","151921","292c32","bfbdb6","969592","e6b450","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["ayu-light","1","fcfcfc","f2f3f3","f7f7f8","e6e6e7","5c6166","5f6164","915b0e","004da7","5836a5","922364","005b76","515c00"],
+  ["ayu-mirage","0","242936","2e333e","292e3a","3c404a","cccac2","adadab","ffcc66","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["biolume-forest","0","0c2038","182c43","12263e","283c52","d5e8f1","9fb2bf","69cdd9","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["blue","0","000087","0f0d7f","080683","241e74","ffd700","ba9d24","bcbcbc","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["carnival-ashes","0","20332a","2c3e34","26382f","3b4c41","e3e5cf","b2b9a7","ceb472","6dc0ff","bdabff","ff9ac8","6cdeff","e3ea73"],
+  ["catppuccin","0","1e1e2e","29293a","232434","37384a","cdd6f4","9ea4bf","f2cdcd","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["catppuccin-frappe","0","303446","393d51","35394b","454a5f","c6d0f5","b6bcd4","a3bbf1","74c4ff","c1b0ff","ff9fcb","6cdeff","e3ea73"],
+  ["catppuccin-latte","1","eff1f5","e5e7ed","eaecf1","d8dae1","4c4f69","5a5c6b","1a57d0","004da7","5836a5","922364","005b76","515c00"],
+  ["catppuccin-macchiato","0","24273a","2e3145","292c40","3b3f54","cad3f5","a7aec9","8aadf4","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["celestial-brass","1","eee8d8","e3ddce","e8e3d3","d4cfc1","343631","575750","6d5426","004da7","5836a5","922364","005b76","515c00"],
+  ["chrome-wasteland","0","253239","313c42","2b373d","404a4d","e8e0c9","bbb9ab","e6ac72","6dc0ff","bdabff","ff9ac8","6cdeff","e3ea73"],
+  ["cobalt2","0","193549","274154","203b4e","395162","ffffff","c1c8ce","b6c4cd","7cc7ff","c8b9ff","ffa4ce","6cdeff","e3ea73"],
+  ["code-rain","0","08130e","142019","0e1914","233129","c9e9cd","95af99","75e59a","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["cosmic-mixtape","0","251630","31223c","2b1c36","41324c","eee0f5","b8a9c0","e68bcd","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["crimson-mercenary","0","27161b","332227","2d1c21","433236","ede1dc","b8aaa8","e6848b","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["curious-garden","1","e7eedd","dde4d4","e2e9d8","cfd7c7","3a4840","545e55","3e5f54","004da7","5836a5","922364","005b76","515c00"],
+  ["darcula","0","2b2b2b","333334","2f2f30","3d3f41","a9b7c6","a5adb5","ffc66d","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["darkblue","0","000040","0c0c48","060644","1b1b52","c0c0c0","8c8c9d","90fff0","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["default","0","000000","0f0f0f","080808","242424","ffffff","bababa","40ffff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["delek","1","ffffff","f0f0f0","f7f7f7","dbdbdb","000000","454545","006868","004da7","5836a5","922364","005b76","515c00"],
+  ["desert","0","333333","3f3f3f","393939","505050","ffffff","c8c8c8","89fb98","84caff","c8b9ff","ffa9d0","6cdeff","e3ea73"],
+  ["desert-oracle","1","ebe0c9","e1d6c0","e6dbc4","d4c9b4","463c31","5c5348","6e4e21","004da7","5836a5","922364","005b76","4d5700"],
+  ["dracula","0","282a36","343641","2e303c","454750","f8f8f2","c0c0bf","caa9fa","65bdff","bdabff","ff9ac8","6cdeff","e3ea73"],
+  ["editorial-cafe","1","e5ede7","dbe3dd","e0e8e2","cdd6d1","364a48","515e5c","3b5e58","004da7","5836a5","922364","005b76","515c00"],
+  ["elflord","0","000000","000f0f","000808","002424","00ffff","00baba","40ffff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["evening","0","333333","3f3f3f","393939","505050","ffffff","c8c8c8","00ffff","84caff","c8b9ff","ffa9d0","6cdeff","e3ea73"],
+  ["everforest-dark","0","2d353b","373e42","32393e","44494b","d3c6aa","bcb7a9","a7c080","6dc0ff","bdabff","ff9ac8","6cdeff","e3ea73"],
+  ["everforest-light","1","fdf6e3","f3eedc","f8f2e0","e6e2d3","57656c","5c6262","5c6901","004da7","5836a5","922364","005b76","515c00"],
+  ["folded-city","0","202f3a","2b3a45","26353f","3b4953","dee8eb","afbabe","97bacb","65bdff","bdabff","ff9ac8","6cdeff","e3ea73"],
+  ["github-dark","0","0d1117","181d23","13171d","272c32","c9d1d9","969da5","d2a8ff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["github-dark-dimmed","0","22272e","2a3037","262b33","353c43","adbac7","9fa8b1","dcbdfb","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["github-light","1","ffffff","f2f2f3","f8f9f9","e0e1e2","24292f","5f6367","7548c9","004da7","5836a5","922364","005b76","515c00"],
+  ["gruvbox","0","282828","343330","2e2d2c","43413b","ebdbb2","baaf93","b8bb26","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["gruvbox-light","1","fbf1c7","f0e6be","f5ebc3","e0d7b3","3c3836","5f5a4f","615d0b","004da7","5836a5","922364","005b76","515c00"],
+  ["habamax","0","1c1c1c","262626","212121","343434","c7c7c7","9e9e9e","87afaf","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["industry","0","000000","0d0d0d","070707","1f1f1f","dadada","9f9f9f","ff00ff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["infinite-dusk","0","2c1d32","38293d","322337","47394b","f0e2e8","bbadb7","dda286","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["intellij-light","1","ffffff","f0f0f0","f7f7f7","dbdbdb","000000","454545","000000","004da7","5836a5","922364","005b76","515c00"],
+  ["ivory-agent","1","f2efe8","e6e4de","ece9e3","d7d5d0","31363b","56585a","9f3534","004da7","5836a5","922364","005b76","515c00"],
+  ["kanagawa","0","1f1f28","2a2a31","25252c","39393c","dcd7ba","a9a593","8ba6dc","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["kanagawa-dragon","0","181616","222121","1d1b1b","302f2f","c5c9c5","969996","8ba4b0","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["kanagawa-lotus","1","f2ecbc","e9e3b7","ede7b9","dcd7b0","545464","595857","415984","004da7","5836a5","922364","005b76","515c00"],
+  ["kimbie-dark","0","221a0f","2d2316","271e13","3b2f20","d3af86","b1997d","b79570","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["koehler","0","000000","0f0f0f","080808","242424","ffffff","bababa","40ffff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["lagoon-whisper","0","103437","1c3f41","16393c","2c4d4f","dbe9df","a9bcb6","8bc6bc","65bdff","bdabff","ff9ac8","6cdeff","e3ea73"],
+  ["last-outlaw","0","2a221c","352d26","302821","453c34","e8ddc9","b5ab9a","cda571","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["lunaperche","0","000000","0c0c0c","060606","1c1c1c","c6c6c6","919191","e4e4e4","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["material-darker","0","212121","2a2a2b","252626","353738","b0bec5","9ba4a8","82aaff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["material-deep-ocean","0","0f111a","171922","13151e","21232d","8f93a2","898d97","82aaff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["material-lighter","1","fafafa","f0f2f2","f5f6f6","e3e6e8","506974","58656a","49628a","004da7","5836a5","922364","005b76","515c00"],
+  ["material-oceanic","0","263238","2e3a40","2a363c","39464c","b0bec5","a8b2b7","8fb3ff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["material-palenight","0","292d3e","313547","2d3142","3b3f52","a6accd","a9adc1","82aaff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["midnight-drive","0","12343c","1f3f45","183941","304d51","e7e6d3","b1baae","bcd8c9","6dc0ff","bdabff","ff9ac8","6cdeff","e3ea73"],
+  ["monalisa","0","120b0d","201712","191110","322719","f6d666","b89f4e","f6d666","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["monokai","0","272822","34342e","2d2e28","44453f","f8f8f2","c0c0ba","a6e22e","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["monokai-dimmed","0","1e1e1e","282828","232323","353636","c5c8c6","9d9f9e","90a2d6","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["morning","1","e4e4e4","d6d6d6","dddddd","c4c4c4","000000","3e3e3e","005858","004da7","5836a5","922364","005670","495300"],
+  ["murphy","0","000000","080f08","040804","132413","87ff87","63ba63","00ffff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["neon-grid","0","061d27","132a33","0c232d","243b43","d9f0f2","a0b7bb","6eddec","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["neutral-light","1","f4f5f7","e7e8ea","edeff1","d6d7d9","1b1f24","56595d","a33b16","004da7","5836a5","922364","005b76","515c00"],
+  ["night-owl","0","011627","0e2233","071c2d","1f3242","d6deeb","9ca8b6","82aaff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["night-owl-light","1","fbfbfb","f0f0f1","f5f5f6","e1e1e3","403f53","61616d","3a5eab","004da7","5836a5","922364","005b76","515c00"],
+  ["noir-vigil","0","1d181a","292426","231e20","393335","e5dcdd","afa7a8","d98680","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["nord","0","2e3440","383e4a","333945","464c58","d8dee9","b7bcc5","94c6d5","74c4ff","c4b4ff","ff9fcb","6cdeff","e3ea73"],
+  ["novum","0","14161b","202227","1a1c21","313338","e0e2ea","a9abb2","a6dbff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["one-dark","0","282c34","30343c","2c3038","3a3f47","abb2bf","a6aab3","69b3f0","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["one-light","1","fafafa","eeeeef","f4f4f4","dfdfe0","383a42","616368","305ab6","004da7","5836a5","922364","005b76","515c00"],
+  ["orbital-frost","1","ebf0f3","e0e6e9","e6ebee","d2d8dc","35434e","525b62","425c6f","004da7","5836a5","922364","005b76","515c00"],
+  ["pablo","0","000000","0f0f0f","080808","242424","ffffff","bababa","00c0c0","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["pastel-concierge","1","f6e7e6","ecdddd","f1e2e1","dfcfd0","543d4c","66565e","8b415f","004da7","5836a5","922364","005b76","515c00"],
+  ["peachpuff","1","ffdab9","f0cdae","f7d3b3","dbbb9f","000000","453b32","005353","00499f","5836a5","8b215f","005670","495300"],
+  ["prism-sanctum","0","102825","1d3430","172e2a","2e433e","e9e9d7","aeb5a7","eda657","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["quantum-honey","0","282218","342e23","2e281e","443d32","eee6d3","b9b1a1","e4b651","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["quiet","0","000000","0d0d0d","070707","1f1f1f","dadada","9f9f9f","dadada","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["quiet-light","1","f5f5f5","e9e9e9","efefef","dadada","333333","5d5d5d","6a4a9a","004da7","5836a5","922364","005b76","515c00"],
+  ["red","0","390000","440f0f","3f0707","542323","f8f8f8","c4b5b5","d48585","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["relic-sand","1","f1e4c6","e6d9bc","ecdec1","d7caaf","3a2c20","5b5041","7e441f","004da7","5836a5","922364","005b76","4d5700"],
+  ["retrobox","0","1c1c1c","282725","222221","393731","ebdbb2","b3a78a","89aa9d","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["ron","0","000000","000f0f","000808","002424","00ffff","00baba","00ffff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["rose-pine","0","191724","252330","1f1d2a","353341","e0def4","aaa8bc","ebbcba","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["rose-pine-dawn","1","faf4ed","efe9e5","f5efe9","e1dbd9","464261","5f5b6c","814e4c","004da7","5836a5","922364","005b76","515c00"],
+  ["rose-pine-moon","0","232136","2e2c41","29273c","3d3b51","e0def4","adabc1","ea9a97","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["royal-kinetic","0","110e1c","1e1b29","171422","2f2b3a","e6dff3","aca7b9","b582f5","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["scarlet-web","0","121c31","1f283d","182237","30394c","e8ecf3","aeb4bf","ed8683","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["shine","1","ffffff","f0f0f0","f7f7f7","dbdbdb","000000","454545","006868","004da7","5836a5","922364","005b76","515c00"],
+  ["slate","0","262626","333333","2d2d2d","444444","ffffff","c4c4c4","ff9393","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["soap-rebellion","0","1b2524","27312f","212b29","37403d","e1e8d6","acb3a6","f39bad","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["solarized-dark","0","002b36","08313c","042e39","123a43","96a4a6","92a2a6","5ca8dd","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["solarized-light","1","fdf6e3","f3eedc","f8f2e0","e6e3d4","4f6369","586161","1d689e","004da7","5836a5","922364","005b76","515c00"],
+  ["sorbet","0","161821","22242c","1c1e27","31333b","dadada","a5a6a8","87d75f","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["stellar-pilot","0","141e35","212a3f","1b243a","323a4c","ede7d9","b2b1ad","d6b766","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["striped-haunt","1","efedea","e4e1e0","e9e7e5","d5d2d2","332b40","5c5663","6b4b76","004da7","5836a5","922364","005b76","515c00"],
+  ["synthwave-84","0","262335","302e3f","2b283a","3e3c4b","d4d4d4","aaa9ad","b1b1b5","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["tidebound-gold","0","292b23","35362d","2f3028","44443a","e9dfc7","b9b2a0","d8b56f","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["tokyo-night","0","1a1b26","242632","1f202c","313443","c0caf5","939bbd","7aa2f7","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["tokyo-night-light","1","e6e7ed","dbdde4","e1e2e9","cdcfd8","343b59","505467","525356","004da7","5836a5","922364","005b76","515c00"],
+  ["tokyo-night-moon","0","222436","2c2f41","27293c","393d51","c8d3f5","a0a9c4","82aaff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["tokyo-night-storm","0","24283b","2d3246","292d41","3a3f55","c0caf5","a6adcc","87abf8","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["tomorrow-night-blue","0","002451","0f315b","082b56","244369","ffffff","bac4d0","bbdaff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["torte","0","000000","0c0c0c","060606","1d1d1d","cccccc","959595","40ffff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["twilight-jazz","0","1c2146","282d50","22274b","393c5e","e9e4f2","b2afc4","e4c86b","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["ubuntu-aubergine","0","300a24","3b1830","36112a","4b2a40","eeeeec","bbb0b6","ef7f58","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["unokai","0","282923","34352f","2e2f29","454640","f8f8f2","c0c0ba","66d9ef","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["velvet-cabaret","0","351820","40242b","3b1e25","4f3439","f1ded5","bea9a4","e2b375","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["verdant-rage","0","14201b","202c26","1a2621","313d36","e4ecd9","acb5a6","9ace6a","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["vscode-dark","0","1e1e1e","292929","232323","373737","d4d4d4","a3a3a3","67a6da","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["vscode-dark-2026","0","121314","1c1d1e","171819","2a2b2c","bbbebf","939697","6c9aad","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["vscode-dark-modern","0","1f1f1f","292929","242424","373737","cccccc","a2a2a2","59a7e3","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["vscode-dark-plus","0","1e1e1e","292929","232323","373737","d4d4d4","a3a3a3","dcdcaa","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["vscode-high-contrast","0","000000","0f0f0f","080808","242424","ffffff","bababa","dcdcaa","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["vscode-high-contrast-light","1","ffffff","f2f2f2","f9f9f9","e1e1e1","292929","636363","5e2cbc","004da7","5836a5","922364","005b76","515c00"],
+  ["vscode-light","1","ffffff","f0f0f0","f7f7f7","dbdbdb","000000","454545","0000ff","004da7","5836a5","922364","005b76","515c00"],
+  ["vscode-light-2026","1","ffffff","f2f2f2","f8f8f8","e0e0e0","202020","5c5c5c","005fb8","004da7","5836a5","922364","005b76","515c00"],
+  ["vscode-light-modern","1","ffffff","f3f3f3","f9f9f9","e4e4e4","3b3b3b","656565","005fb8","004da7","5836a5","922364","005b76","515c00"],
+  ["vscode-light-plus","1","ffffff","f0f0f0","f7f7f7","dbdbdb","000000","454545","735924","004da7","5836a5","922364","005b76","515c00"],
+  ["wildcharm","0","000000","0c0c0c","060606","1d1d1d","d0d0d0","989898","ff87ff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["winter-sentinel","0","142431","20303c","1a2a37","303f4c","dde8ef","a7b3bc","8fb9cb","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["zaibatsu","0","0e0024","1c0f31","15082b","302443","ffffff","bebac4","87ffff","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"],
+  ["zellner","1","ffffff","f0f0f0","f7f7f7","dbdbdb","000000","454545","0000ff","004da7","5836a5","922364","005b76","515c00"]
 ];
-const accents = ["Azure","Iris","Rose","Cyan","Lime"];
-const dark = ["eff6ff","bbcce0","65bdff","baa7ff","ff9ac8","6cdeff","e3ea73"];
-const light = ["112339","374658","004da7","5836a5","922364","005b76","515c00"];
+const accents = ["標準","Azure","Iris","Rose","Cyan","Lime"];
 const base = document.getElementById('base');
 const accent = document.getElementById('accent');
 for (const [name] of bases) base.add(new Option(name));
 for (const name of accents) accent.add(new Option(name));
 function paint() {
   const b = base.selectedIndex, a = accent.selectedIndex;
-  const [,paper,panel,band,focus] = bases[b];
-  const tones = b < 15 ? dark : light;
-  const [ink,muted] = tones;
+  const [,light,paper,panel,band,focus,ink,muted,...tones] = bases[b];
   const root = document.documentElement.style;
-  for(const [key,value] of Object.entries({paper,panel,band,focus,ink,muted,accent:tones[a+2]}))
+  for(const [key,value] of Object.entries({paper,panel,band,focus,ink,muted,accent:tones[a]}))
     root.setProperty('--'+key,'#'+value);
-  root.colorScheme = b < 15 ? 'dark' : 'light';
-  const n = b * 5 + a + 1;
-  document.getElementById('number').value = String(n).padStart(3,'0')+' / 125';
+  root.colorScheme = light === "1" ? "light" : "dark";
+  const n = b * accents.length + a + 1;
+  document.getElementById('number').value = String(n).padStart(3,'0')+' / '+(bases.length * accents.length);
   return n;
 }
 function showPreset() {
   const n = Number(location.hash.slice(1));
-  const index = Number.isInteger(n) && n >= 1 && n <= 125 ? n-1 : 0;
-  base.selectedIndex = Math.floor(index/5);
-  accent.selectedIndex = index%5;
+  const index = Number.isInteger(n) && n >= 1 && n <= bases.length * accents.length ? n-1 : 0;
+  base.selectedIndex = Math.floor(index/accents.length);
+  accent.selectedIndex = index%accents.length;
   paint();
 }
 base.onchange = accent.onchange = () => {location.hash = paint()};

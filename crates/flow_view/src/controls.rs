@@ -11,6 +11,8 @@ pub(super) struct Controls {
     pub(crate) editor: Option<crate::editor::Editor>,
     pub(super) theme: Theme,
     pub(super) preview: Option<Theme>,
+    pub(super) picker: crate::picker::Picker,
+    pub(super) theme_error: Option<&'static str>,
     pub(super) diagrams: Option<alloc::sync::Arc<crate::Diagrams>>,
     pub(super) welcome: bool,
     pub(super) selection: crate::selection::Selection,
@@ -34,6 +36,8 @@ impl Controls {
             modal:None,editor:None,
             theme:Theme::NAVY,
             preview:None,
+            picker:crate::picker::Picker::new(Theme::NAVY),
+            theme_error:None,
             diagrams: None,
             welcome:true,
             selection:crate::selection::Selection::none(),
@@ -72,6 +76,24 @@ impl Controls {
 
     pub(super) fn present(&mut self, message: crate::Presentation) {
         match message {
+            crate::Presentation::Theme(Ok(theme)) => {
+                self.theme = theme;
+                if let Some(e) = self.editor.as_mut()
+                    && self.theme_error == Some(e.notice)
+                {
+                    e.notice = "";
+                }
+                self.theme_error = None;
+                self.close_theme();
+            }
+            crate::Presentation::Theme(Err(reason)) => {
+                self.theme_error = Some(reason);
+                if self.preview.is_none()
+                    && let Some(e) = self.editor.as_mut()
+                {
+                    e.notice = reason;
+                }
+            }
             crate::Presentation::Message(text) => self.show(&text),
             crate::Presentation::Review(text, diagrams) => {
                 self.show(&text);
@@ -166,6 +188,9 @@ impl Controls {
     }
 
     pub(super) fn available(&self, action: Action) -> bool {
+        if self.preview.is_some() && self.actions().contains(&action) {
+            return self.picker.available(action);
+        }
         if let Action::Draw(tool) = action {
             self.editor.as_ref().is_some_and(|e| e.available(tool))
         } else if action == Action::Previous {
@@ -283,29 +308,22 @@ impl Controls {
         self.focus = action;
         match action {
             Action::Resume => return self.resume(),
+            Action::ClearSearch => {
+                self.search("");
+                return None;
+            }
             Action::Draw(_) | Action::Keep | Action::Dismiss | Action::Accept | Action::Field => {
                 return None;
             }
-            Action::Themes => {
-                self.preview = Some(self.theme);
-                self.focus = self.theme.selected_base();
-                return None;
-            }
-            Action::Base(i) => {
-                self.preview = Some(self.preview?.with_base(i));
-                return None;
-            }
-            Action::Accent(i) => {
-                self.preview = Some(self.preview?.with_accent(i));
-                return None;
-            }
-            Action::Reset => {
-                self.preview = Some(Theme::NAVY);
-                return None;
-            }
-            Action::Apply | Action::Back => {
-                return self.close_theme(action);
-            }
+            Action::Themes
+            | Action::Search
+            | Action::Base(_)
+            | Action::Accent(_)
+            | Action::Reset
+            | Action::PageBack
+            | Action::PageNext
+            | Action::Apply
+            | Action::Back => return self.pick(action),
             Action::Old => self.old = path?,
             Action::New => self.new = path?,
             Action::Swap => core::mem::swap(&mut self.old, &mut self.new),
@@ -335,15 +353,6 @@ impl Controls {
         Some(Intent::Clear)
     }
 
-    fn close_theme(&mut self, action: Action) -> Option<Intent> {
-        let preview = self.preview.take()?;
-        if action == Action::Apply {
-            self.theme = preview;
-        }
-        self.focus = Action::Themes;
-        None
-    }
-
     fn resume(&mut self) -> Option<Intent> {
         self.editor.as_mut()?.active = true;
         self.focus = Action::Draw(crate::tool::Tool::Canvas);
@@ -361,44 +370,6 @@ impl Controls {
         }
         self.left = 0;
         self.scroll(0);
-    }
-
-    fn picker_key(&mut self, key: co::VK) -> Option<Action> {
-        if key == co::VK::ESCAPE {
-            return Some(Action::Back);
-        }
-        if key == co::VK::RETURN || key == co::VK::SPACE {
-            return Some(self.focus);
-        }
-        if key == co::VK::TAB {
-            self.tab();
-            return None;
-        }
-        let i = Action::PICKER.iter().position(|a| *a == self.focus)?;
-        let last = Action::PICKER.len() - 1;
-        let next = if key == co::VK::LEFT {
-            i.saturating_sub(1)
-        } else if key == co::VK::RIGHT {
-            (i + 1).min(last)
-        } else if key == co::VK::UP {
-            if i >= 30 {
-                25 + 2 * (i - 30)
-            } else {
-                i.saturating_sub(5)
-            }
-        } else if key == co::VK::DOWN {
-            if i < 25 {
-                i + 5
-            } else if i < 30 {
-                30 + (i - 25) / 2
-            } else {
-                i
-            }
-        } else {
-            return None;
-        };
-        self.focus = Action::PICKER[next];
-        None
     }
 
     pub(super) fn dropped(&mut self, paths: Vec<String>, side: Option<Action>) -> Option<Intent> {
@@ -481,11 +452,12 @@ fn choose_theme_by_key(s: &mut Controls) {
     assert!(s.focus == Action::Base(0));
     assert!(s.key(co::VK::F8).is_none());
     s.key(co::VK::DOWN);
-    assert!(s.focus == Action::Base(5));
+    assert!(s.focus == Action::Base(2));
+    assert_eq!(s.preview, Some(Theme::NAVY.with_base(2)));
     let select = s.key(co::VK::RETURN);
-    assert!(select == Some(Action::Base(5)));
+    assert!(select == Some(Action::Base(2)));
     s.activate(s.focus, None);
-    assert_eq!(s.preview, Some(Theme::NAVY.with_base(5)));
+    assert_eq!(s.preview, Some(Theme::NAVY.with_base(2)));
 }
 
 #[cfg(test)]
@@ -505,16 +477,34 @@ fn theme_pointer_and_apply_cover_all_presets() {
         assert!(x >= 0 && y >= 0 && x + w <= s.width && y + h <= s.height);
         assert!(s.press(x, y));
         assert!(s.release(x + w - 1, y + h - 1) == Some(a));
-        assert!(s.activate(a, None).is_none());
+        if a == Action::Apply {
+            let intent = s.activate(a, None);
+            assert!(matches!(intent, Some(Intent::SaveTheme(_))));
+            if let Some(Intent::SaveTheme(value)) = intent {
+                s.present(crate::Presentation::Theme(Ok(value)));
+            }
+        } else {
+            assert!(s.activate(a, None).is_none());
+        }
     }
     let mut s = Controls::initial();
     s.width = 680;
     s.height = 530;
-    for base in 0..25 {
-        for accent in 0..5 {
+    for base in 0..crate::theme::COUNT {
+        for accent in 0..6 {
+            click(&mut s, Action::Themes);
+            while s.picker.base(0).is_some_and(|i| i > base) {
+                click(&mut s, Action::PageBack);
+            }
+            while s
+                .picker
+                .base(0)
+                .is_some_and(|i| i + crate::picker::PAGE <= base)
+            {
+                click(&mut s, Action::PageNext);
+            }
             for a in [
-                Action::Themes,
-                Action::Base(base),
+                Action::Base(base % crate::picker::PAGE),
                 Action::Accent(accent),
                 Action::Apply,
             ] {
@@ -526,7 +516,7 @@ fn theme_pointer_and_apply_cover_all_presets() {
     }
     s.activate(Action::Themes, None);
     s.activate(Action::Reset, None);
-    s.activate(Action::Apply, None);
+    click(&mut s, Action::Apply);
     assert_eq!(s.theme, Theme::NAVY);
 }
 

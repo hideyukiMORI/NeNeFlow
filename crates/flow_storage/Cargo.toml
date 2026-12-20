@@ -11,5 +11,6 @@ workspace = true
 [dependencies]
 flow_domain = { path = "../flow_domain" }
 xml = "=1.4.0"
+winsafe = { version = "=0.0.29", features = ["advapi"] }
 
 flow_review = { path = "../flow_review" }

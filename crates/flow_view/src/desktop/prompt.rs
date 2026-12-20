@@ -12,6 +12,15 @@ impl Desktop {
         let ui = self.clone();
         self.window.on().wm(WM::CHAR, move |event| {
             let mut state = ui.state.borrow_mut();
+            if state.preview.is_some() {
+                if let Some(ch) = char::from_u32(event.wparam as u32) {
+                    state.type_search(ch);
+                    ui.changed.set(true);
+                    drop(state);
+                    ui.redraw()?;
+                }
+                return Ok(0);
+            }
             if state.focus == Action::Field
                 && let Some(input) = state.modal.as_mut().and_then(|m| m.input.as_mut())
             {
