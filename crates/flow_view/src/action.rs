@@ -71,7 +71,16 @@ impl Action {
         Self::ALL
             .into_iter()
             .chain(Self::PICKER)
-            .chain(crate::tool::Tool::ACTIONS)
+            .chain(
+                crate::tool::Tool::ACTIONS
+                    .into_iter()
+                    .filter(|a| *a != Self::Themes),
+            )
+            .chain([
+                Self::Draw(crate::tool::Tool::Guide(crate::guide_tool::GuideTool::Show)),
+                Self::Draw(crate::tool::Tool::Guide(crate::guide_tool::GuideTool::Open)),
+            ])
+            .chain(crate::guide_tool::GuideTool::ACTIONS)
             .chain(crate::book_tool::BookTool::ACTIONS)
             .chain([Self::Draw(crate::tool::Tool::Book(
                 crate::book_tool::BookTool::Restore,

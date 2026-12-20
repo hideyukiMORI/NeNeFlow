@@ -2,7 +2,8 @@ use super::{Business, BusinessId, Failure};
 use crate::{input_pair::MAX_BYTES, read_bpmn, write_bpmn};
 use alloc::vec::Vec;
 const SIGNATURE: &[u8] = b"NeNeFlowBook\n";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+mod guides;
 pub(super) fn next_id(len: usize) -> Result<BusinessId, Failure> {
     u32::try_from(len + 1)
         .ok()
@@ -31,6 +32,7 @@ pub(super) fn encode(entries: &[Business]) -> Result<Vec<u8>, Failure> {
             }
             let diagram = write_bpmn(version.process()).map_err(|_| Failure::Format)?;
             field(&mut out, &diagram)?;
+            guides::encode(&mut out, version)?;
         }
         let draft = entry
             .draft()
@@ -38,6 +40,11 @@ pub(super) fn encode(entries: &[Business]) -> Result<Vec<u8>, Failure> {
             .transpose()
             .map_err(|_| Failure::Format)?;
         field(&mut out, draft.as_deref().unwrap_or(&[]))?;
+        out.extend_from_slice(&(entry.pending().len() as u32).to_le_bytes());
+        for (rev, id) in entry.pending() {
+            out.extend_from_slice(&rev.number().to_le_bytes());
+            field(&mut out, id.as_str().as_bytes())?;
+        }
     }
     Ok(out)
 }
@@ -64,6 +71,7 @@ fn entry(data: &mut &[u8], id: BusinessId, format: u32) -> Result<Business, Fail
     let mut item = Business::first(id, name, current)
         .filter(|b| b.name() == name)
         .ok_or(Failure::Format)?;
+    item = guides::load(data, format, item)?;
     for _ in 1..count {
         let reason = core::str::from_utf8(take(data)?).map_err(|_| Failure::Format)?;
         if reason.trim() != reason {
@@ -74,18 +82,20 @@ fn entry(data: &mut &[u8], id: BusinessId, format: u32) -> Result<Business, Fail
             .with_draft(diagram)
             .and_then(|b| b.published(reason))
             .ok_or(Failure::Format)?;
+        item = guides::load(data, format, item)?;
     }
     let payload = take(data)?;
-    if payload.is_empty() {
-        return Ok(item);
+    if !payload.is_empty() {
+        item = item
+            .with_draft(read_bpmn(payload).map_err(|_| Failure::Format)?)
+            .ok_or(Failure::Format)?;
     }
-    item.with_draft(read_bpmn(payload).map_err(|_| Failure::Format)?)
-        .ok_or(Failure::Format)
+    guides::pending(data, format, item)
 }
 pub(super) fn decode(bytes: &[u8]) -> Result<Vec<Business>, Failure> {
     let mut data = bytes.strip_prefix(SIGNATURE).ok_or(Failure::Format)?;
     let version = number(&mut data)?;
-    if !matches!(version, 1 | VERSION) {
+    if !matches!(version, 1 | 2 | VERSION) {
         return Err(Failure::Version);
     }
     let count = number(&mut data)?;
@@ -113,7 +123,7 @@ mod tests {
         let bytes = encode(&[a.clone(), b.clone()])?;
         assert_eq!(decode(&bytes)?, [a.clone(), b]);
         let mut version = bytes.clone();
-        version[SIGNATURE.len()] = 3;
+        version[SIGNATURE.len()] = 4;
         assert_eq!(decode(&version), Err(Failure::Version));
         assert!(decode(&encode(&[a.clone(), a])?).is_err());
         assert!(decode(&bytes[..bytes.len() - 1]).is_err());
@@ -122,4 +132,39 @@ mod tests {
         assert!(decode(&bad).is_err());
         Ok(())
     }
+}
+
+#[test]
+fn guide_migrates_v2_and_reloads_pending_and_resolved_references() -> Result<(), Failure> {
+    use flow_domain::{Guide, GuideChange as Change};
+    let bytes = crate::document_file::snapshot("../../docs/design/改訂履歴.flowbook".as_ref())?.1;
+    let mut entries = decode(&bytes)?;
+    let business = entries.remove(0);
+    let rev = business.revision();
+    let key = (rev, business.current().nodes()[1].id().clone());
+    let path = r"C:\規程\承認.pdf";
+    let item = business
+        .change_guide(rev, Change::Document(&key.1, path))
+        .and_then(|b| b.published("担当確認"))
+        .ok_or(Failure::Guide)?;
+    let encoded = encode(&[item.clone(), entries.remove(0)])?;
+    let reopened = decode(&encoded)?.remove(0);
+    assert_eq!(reopened, item);
+    assert!(reopened.pending().contains(&key));
+    let current = reopened.revision();
+    let b = reopened
+        .change_guide(current, Change::Transfer(&key, &key.1))
+        .ok_or(Failure::Guide)?;
+    let bytes = encode(&[b])?;
+    let stored = decode(&bytes)?.remove(0);
+    assert!(stored.pending().is_empty());
+    assert_eq!(
+        stored.guide(&(current, key.1.clone())).map(Guide::path),
+        Some(path)
+    );
+    assert_eq!(stored.guide(&key).map(Guide::path), Some(path));
+    let mut invalid = encoded;
+    invalid[SIGNATURE.len()] = 2;
+    assert!(decode(&invalid).is_err());
+    Ok(())
 }

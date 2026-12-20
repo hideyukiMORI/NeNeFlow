@@ -1,5 +1,6 @@
 pub enum Drawing<'a> {
     Book(crate::BookCommand<'a>),
+    Guides(Option<crate::GuideChange<'a>>),
     New,
     Open(&'a str),
     Save(Option<&'a str>),

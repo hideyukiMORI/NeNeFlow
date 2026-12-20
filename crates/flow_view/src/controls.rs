@@ -167,8 +167,8 @@ impl Controls {
             &Action::PICKER
         } else if let Some(e) = self.editor.as_ref().filter(|e| e.active && e.library.open) {
             e.library.actions()
-        } else if self.editing() {
-            &crate::tool::Tool::ACTIONS
+        } else if let Some(e) = self.editor.as_ref().filter(|e| e.active) {
+            e.editor_actions()
         } else {
             self.review_actions()
         }
@@ -263,8 +263,13 @@ impl Controls {
         let focus = self.focus;
         if key != co::VK::TAB
             && let Some(editor) = self.drawing()
-            && editor.library.open
+            && (editor.library.open || editor.guides.open)
         {
+            if editor.guides.open {
+                let action = editor.guide_key(key, focus);
+                self.focus = editor.guide_focus();
+                return action;
+            }
             let action = editor.book_key(key, focus);
             self.focus = editor.book_focus();
             return action;

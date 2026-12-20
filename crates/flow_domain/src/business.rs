@@ -1,15 +1,18 @@
-use crate::{BusinessId, Process, Revision, RevisionId};
+mod guides;
+use crate::{BusinessId, GuideKey, Process, Revision, RevisionId};
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::{string::String, vec::Vec};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Business {
+    pending: BTreeSet<GuideKey>,
     history: Vec<Revision>,
     name: String,
     current: Revision,
     draft: Option<Process>,
 }
 
-fn short_text(value: &str) -> Option<String> {
+pub(crate) fn short_text(value: &str) -> Option<String> {
     let text = value.trim();
     if text.is_empty() || text.chars().count() > 120 || text.chars().any(char::is_control) {
         return None;
@@ -23,9 +26,11 @@ impl Business {
             return None;
         }
         Some(Self {
+            pending: BTreeSet::new(),
             history: Vec::new(),
             name: short_text(name)?,
             current: Revision {
+                guides: BTreeMap::new(),
                 id: RevisionId::first(id),
                 reason: "初版登録".into(),
                 process: current,
@@ -61,7 +66,14 @@ impl Business {
         if process.nodes().is_empty() {
             return None;
         }
+        self.pending.extend(
+            self.current
+                .guides
+                .keys()
+                .map(|key| (self.current.id, key.clone())),
+        );
         let next = Revision {
+            guides: BTreeMap::new(),
             id: self.current.id.next()?,
             reason: short_text(reason)?,
             process,

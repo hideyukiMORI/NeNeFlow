@@ -1,7 +1,7 @@
 use crate::BusinessId;
 use core::num::NonZeroU32;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RevisionId {
     business: BusinessId,
     number: NonZeroU32,

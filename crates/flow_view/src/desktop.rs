@@ -239,7 +239,10 @@ impl Desktop {
             }
             let mut state = ui.state.borrow_mut();
             if let Some(editor) = state.drawing() {
-                if editor.library.open {
+                if editor.guides.open {
+                    editor.guides.shift(-isize::from(e.wheel_distance.signum()));
+                    state.focus = editor.guide_focus();
+                } else if editor.library.open {
                     editor
                         .library
                         .shift(-isize::from(e.wheel_distance.signum()));

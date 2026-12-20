@@ -1,4 +1,5 @@
 use super::Desktop;
+use crate::guide_tool::GuideTool as G;
 use crate::{action::Action, modal::Modal, tool::Tool};
 use alloc::rc::Rc;
 use winsafe::{self as w, prelude::*};
@@ -50,6 +51,9 @@ impl Desktop {
         self.finish_tool(tool, None)
     }
     pub(super) fn finish_tool(&self, tool: Tool, value: Option<&str>) -> w::AnyResult<()> {
+        if let Tool::Guide(g @ (G::Open | G::Read)) = tool {
+            return self.open_manual(g);
+        }
         if tool == Tool::Print {
             return self.print();
         }
@@ -57,25 +61,23 @@ impl Desktop {
             return self.file_action(tool, super::files::AfterSave::Stay);
         }
         use crate::book_tool::BookTool as B;
-        let choice = if matches!(tool, Tool::Book(B::Create | B::Open)) {
-            match crate::select::book(&self.window, tool == Tool::Book(B::Create)) {
-                Ok(path) => path,
-                Err(_) => {
-                    if let Some(e) = self.state.borrow_mut().drawing() {
-                        e.notice = "台帳の場所を選択できません";
-                    }
-                    self.changed.set(true);
-                    return self.redraw();
+        let choice = match self.choose_link(tool) {
+            Ok(path) => path,
+            Err(_) => {
+                if let Some(e) = self.state.borrow_mut().drawing() {
+                    e.notice = "ファイルの場所を選択できません";
                 }
+                self.changed.set(true);
+                return self.redraw();
             }
-        } else {
-            None
         };
         let mut state = self.state.borrow_mut();
         let size = (state.width, state.height);
         if let Some(editor) = state.drawing() {
             editor.activate(tool, size, choice.as_deref().or(value));
-            state.focus = if editor.library.open {
+            state.focus = if editor.guides.open {
+                editor.guide_focus()
+            } else if editor.library.open {
                 editor.book_focus()
             } else if editor.active {
                 Action::Draw(Tool::Canvas)
@@ -93,6 +95,35 @@ impl Desktop {
         self.redraw()
     }
 
+    fn choose_link(&self, tool: Tool) -> w::AnyResult<Option<alloc::string::String>> {
+        use crate::book_tool::BookTool as B;
+        if tool == Tool::Guide(G::Attach) {
+            return crate::select::manual(&self.window);
+        }
+        if matches!(tool, Tool::Book(B::Create | B::Open)) {
+            return crate::select::book(&self.window, tool == Tool::Book(B::Create));
+        }
+        Ok(None)
+    }
+    fn open_manual(&self, tool: G) -> w::AnyResult<()> {
+        let path = self
+            .state
+            .borrow_mut()
+            .drawing()
+            .and_then(|e| e.manual(tool));
+        if let Some(path) = path
+            && self
+                .window
+                .hwnd()
+                .ShellExecute("open", &path, None, None, w::co::SW::SHOWNORMAL)
+                .is_err()
+            && let Some(e) = self.state.borrow_mut().drawing()
+        {
+            e.notice = "手順書を開けません。既定のアプリと参照先を確認してください";
+        }
+        self.changed.set(true);
+        self.redraw()
+    }
     fn print(&self) -> w::AnyResult<()> {
         let notice = match crate::select::print_path(&self.window) {
             Err(_) => "印刷プレビューの保存先を選択できません",

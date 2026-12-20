@@ -75,6 +75,7 @@ impl Workspace {
             return Err("確定版は閲覧専用です");
         }
         match request {
+            Drawing::Guides(change) => return self.guides(change),
             Drawing::Book(command) => self.book_action(command)?,
             Drawing::Print { path, theme } => self.print(path, theme)?,
             Drawing::Poll => self.poll()?,

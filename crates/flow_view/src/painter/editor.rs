@@ -11,6 +11,9 @@ use mltg::{DrawCommand, Rect, Result};
 
 impl Painter {
     pub(super) fn editor(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {
+        if e.guides.open {
+            return self.guides(cmd, s, e);
+        }
         if e.library.open {
             return self.library(cmd, s, e);
         }
@@ -35,7 +38,7 @@ impl Painter {
             }
         }
         self.edit_guide(cmd, e, w)?;
-        for a in Tool::ACTIONS {
+        for &a in e.editor_actions() {
             if let Action::Draw(tool) = a {
                 if tool != Tool::Canvas && e.visible(tool) {
                     self.draw_tool(cmd, s, tool)?;
@@ -98,6 +101,18 @@ impl Painter {
             };
             self.caption(cmd, (12, 158), guide)?;
             self.caption(cmd, (12, 180), "編集できます")?;
+            if matches!(e.sheet.edition, Some(crate::Edition::Current(_)))
+                && let Some(b) = e.sheet.business()
+                && !b.pending().is_empty()
+            {
+                self.text(
+                    cmd,
+                    (12, 211),
+                    (&format!("資料要確認 {}", b.pending().len()), |p| {
+                        &p.accent
+                    }),
+                )?;
+            }
         }
         Ok(())
     }
@@ -204,7 +219,7 @@ impl Painter {
         }
     }
 
-    fn draw_tool(&mut self, cmd: &DrawCommand, s: &Controls, tool: Tool) -> Result<()> {
+    pub(super) fn draw_tool(&mut self, cmd: &DrawCommand, s: &Controls, tool: Tool) -> Result<()> {
         let Some(e) = s.editor.as_ref() else {
             return Ok(());
         };
@@ -226,7 +241,7 @@ impl Painter {
         if chosen {
             cmd.fill(&area, &self.focus);
             cmd.fill(&rect([x, y, 2, h]), &self.control);
-        } else if enabled && (hover || tool == Tool::New) {
+        } else if enabled && (hover || tool == Tool::New || matches!(tool, Tool::Guide(_))) {
             cmd.stroke(
                 &area,
                 if hover { &self.control } else { &self.rule },
@@ -368,6 +383,9 @@ impl Painter {
                 }
             }
             self.placement(cmd, e, x)?;
+            if e.sheet.published() && e.node().is_some() {
+                self.guide_fields(cmd, e, x)?;
+            }
         } else {
             self.text(cmd, (x, 108), ("工程・線・レーンを選択", |p| &p.muted))?;
         }
@@ -377,7 +395,7 @@ impl Painter {
 
     fn placement(&mut self, cmd: &DrawCommand, e: &Editor, x: i32) -> Result<()> {
         if e.node().is_some() && !e.sheet.process.lanes().is_empty() {
-            self.caption(cmd, (x, 270), "担当")?;
+            self.caption(cmd, (x, 270), "レーン")?;
             self.text(
                 cmd,
                 (x + 54, 268),

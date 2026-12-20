@@ -3,6 +3,8 @@ pub enum LedgerFailure {
     Format,
     Version,
     Name,
+    Guide,
+    Document,
     Reason,
     DraftExists,
     MissingDraft,
