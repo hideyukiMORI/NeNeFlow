@@ -86,6 +86,7 @@ impl Editor {
             (VK::CHAR_4, Tool::Place(NodeKind::End)),
             (VK::CHAR_C, Tool::Connect),
             (VK::CHAR_V, Tool::Select),
+            (VK::CHAR_G, Tool::Grid),
             (VK::DELETE, Tool::Delete),
             (VK::F2, Tool::Name),
             (VK::PRIOR, Tool::Previous),
@@ -101,6 +102,18 @@ impl Editor {
     fn arrows(&mut self, (dx, dy): (i32, i32), ctrl: bool, size: (i32, i32)) {
         if ctrl {
             self.view.pan((dx * 32, dy * 32));
+            return;
+        }
+        if self.grid && !self.free_move && matches!(self.tool, Tool::Place(_)) {
+            let (x, y) = self.placement_center();
+            let step = self.view.grid_step();
+            let (x, y) = self
+                .view
+                .screen(x + step * f64::from(dx), y + step * f64::from(dy));
+            let [l, t, w, h] = Tool::Canvas.bounds(size.0, size.1);
+            if x >= l as f32 && x < (l + w) as f32 && y >= t as f32 && y < (t + h) as f32 {
+                self.cursor = (x.round() as i32, y.round() as i32);
+            }
             return;
         }
         let step = if winsafe::GetKeyState(VK::SHIFT).0 {

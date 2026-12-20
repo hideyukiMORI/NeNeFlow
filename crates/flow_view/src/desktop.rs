@@ -277,6 +277,13 @@ impl Desktop {
             if e.vkey_code == w::co::VK::SHIFT {
                 return ui.shift_drag(true);
             }
+            if e.vkey_code == w::co::VK::CHAR_G && e.key_was_previously_down {
+                return Ok(());
+            }
+            // 名称入力中は配置位置を固定し、作図に戻った最初のキーで修飾状態を取り直す。
+            if let Some(editor) = ui.state.borrow_mut().drawing() {
+                editor.free_move = w::GetKeyState(w::co::VK::SHIFT).0;
+            }
             let action = ui.state.borrow_mut().key(e.vkey_code);
             if ui.state.borrow().preview.is_some() && action.is_none() {
                 ui.frame_colors();
@@ -295,11 +302,12 @@ impl Desktop {
     fn shift_drag(&self, free: bool) -> w::AnyResult<()> {
         let mut state = self.state.borrow_mut();
         if let Some(editor) = state.drawing()
-            && let Some(d) = &mut editor.drag
-            && d.preview.is_some()
-            && d.free != free
+            && editor.free_move != free
         {
-            d.free = free;
+            editor.free_move = free;
+            if editor.drag.is_none() && !matches!(editor.tool, Tool::Place(_)) {
+                return Ok(());
+            }
             editor.motion(editor.cursor);
             drop(state);
             return self.redraw();
@@ -321,9 +329,7 @@ impl Desktop {
             let hover = state.hit(e.coords.x * 100 / scale, e.coords.y * 100 / scale);
             let canvas = hover == Some(Action::Draw(Tool::Canvas));
             if canvas && let Some(editor) = state.drawing() {
-                if let Some(d) = &mut editor.drag {
-                    d.free = e.vkey_code.has(w::co::MK::SHIFT);
-                }
+                editor.free_move = e.vkey_code.has(w::co::MK::SHIFT);
                 editor.motion((e.coords.x * 100 / scale, e.coords.y * 100 / scale));
             }
             if hover != state.hover || canvas {

@@ -29,6 +29,41 @@ impl Viewport {
             (f64::from(point.1) - self.origin.1) / self.scale(),
         )
     }
+    const GRID: f64 = 24.;
+    pub(crate) fn grid_step(&self) -> f64 {
+        let mut step = Self::GRID;
+        while step * self.scale() < 12. {
+            step *= 2.;
+        }
+        step
+    }
+    pub(crate) fn grid_point(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let step = self.grid_step();
+        ((x / step).round() * step, (y / step).round() * step)
+    }
+    pub(crate) fn grid_dots(
+        &self,
+        [x, y, w, h]: [i32; 4],
+        snap: bool,
+        mut draw: impl FnMut(i32, i32),
+    ) {
+        let step = if snap {
+            self.grid_step() * self.scale()
+        } else {
+            Self::GRID
+        };
+        let axis = |start: i32, length: i32, origin: f64| {
+            let first = (origin - f64::from(start)).rem_euclid(step);
+            (0..=(f64::from(length) / step) as i32)
+                .map(move |i| start + (first + f64::from(i) * step).round() as i32)
+                .take_while(move |n| *n < start + length)
+        };
+        for i in axis(x, w, self.origin.0) {
+            for j in axis(y, h, self.origin.1) {
+                draw(i, j);
+            }
+        }
+    }
     pub(crate) fn area(&self, b: &Bounds) -> ((f32, f32), (f32, f32)) {
         let (x, y) = (b.origin().x(), b.origin().y());
         (
@@ -106,4 +141,32 @@ impl Viewport {
             f64::from(y + h / 2) - (bottom + top) * self.scale() / 2.,
         );
     }
+}
+
+#[test]
+fn grid_points_match_visible_dots_across_pan_and_zoom() {
+    for zoom in [1, 10, 24, 49, 50, 80, 100, 111, 150, 300] {
+        let mut view = Viewport::initial();
+        view.pan((153, 94));
+        view.zoom_at(zoom - 100, (266, 133));
+        view.zoom = zoom;
+        let mut count = 0;
+        view.grid_dots([125, 68, 620, 324], true, |x, y| {
+            count += 1;
+            let (a, b) = view.grid_point(view.document((x, y)));
+            let (u, v) = view.screen(a, b);
+            assert!((u - x as f32).abs() <= 0.501 && (v - y as f32).abs() <= 0.501);
+        });
+        assert!(count > 0 && count <= 52 * 27);
+        assert!(view.grid_step() * view.scale() >= 12.);
+    }
+}
+#[test]
+fn grid_rounds_both_sides_of_the_document_origin() {
+    let mut view = Viewport::initial();
+    assert_eq!(view.grid_point((-13., 11.)), (-24., 0.));
+    view.zoom_at(-60, (150, 320));
+    assert_eq!(view.grid_point((-25., 20.)), (-48., 0.));
+    view.zoom_at(110, (480, 151));
+    assert_eq!(view.grid_point((-13., 11.)), (-24., 0.));
 }

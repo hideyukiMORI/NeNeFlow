@@ -169,7 +169,13 @@ impl Painter {
         cmd.push_clip(rect([
             0,
             h - 28,
-            if w >= 850 { w - 312 } else { w - 170 },
+            if e.sheet.read_only() {
+                w - 170
+            } else if w >= 960 {
+                w - 436
+            } else {
+                w - 312
+            },
             28,
         ]));
         self.text(cmd, (12, h - 24), (e.hint(), |p| &p.ink))?;
@@ -179,10 +185,10 @@ impl Painter {
             e.sheet.process.nodes().len(),
             e.sheet.process.flows().len()
         );
-        if w >= 850 && !e.sheet.read_only() {
+        if w >= 960 && !e.sheet.read_only() {
             self.caption(
                 cmd,
-                (w - 300, h - 23),
+                (w - 425, h - 23),
                 if e.sheet.external_notice.is_some() {
                     "Ctrl+S  別名保存"
                 } else {
@@ -239,7 +245,7 @@ impl Painter {
         };
         let (y, h) = (y + inset, h - inset);
         let area = rect([x, y, w, h]);
-        let chosen = tool == e.tool;
+        let chosen = tool == e.tool || (tool == Tool::Grid && e.grid && !e.sheet.read_only());
         let enabled = e.available(tool);
         let hover = s.hover == Some(a) || s.focus == a;
         if matches!(
@@ -312,7 +318,9 @@ impl Painter {
             }
             return self.caption(cmd, (x + w - 32, y + 4), "F2");
         }
-        let label = if tool == Tool::DefaultFlow && e.is_default() {
+        let label = if tool == Tool::Grid {
+            e.grid_label()
+        } else if tool == Tool::DefaultFlow && e.is_default() {
             "既定経路を解除"
         } else {
             tool.label()
@@ -459,12 +467,15 @@ impl Painter {
         {
             view.pan((d.last.0 - d.start.0, d.last.1 - d.start.1));
         }
-        let (ox, oy) = view.screen(0., 0.);
-        for i in (x + (ox as i32 - x).rem_euclid(24)..x + w).step_by(24) {
-            for j in (y + (oy as i32 - y).rem_euclid(24)..y + h).step_by(24) {
-                cmd.fill(&rect([i, j, 1, 1]), &self.focus);
-            }
-        }
+        let snap = e.grid && !e.sheet.read_only();
+        view.grid_dots(area, snap, |i, j| {
+            let dot = if snap {
+                [i - 1, j - 1, 2, 2]
+            } else {
+                [i, j, 1, 1]
+            };
+            cmd.fill(&rect(dot), &self.focus);
+        });
         self.lanes(cmd, e, &view)?;
         if e.sheet.process.nodes().is_empty()
             && e.sheet.process.lanes().is_empty()
@@ -721,7 +732,13 @@ impl Painter {
         }
     }
     fn preview_edit(&self, cmd: &DrawCommand, e: &Editor, view: &crate::viewport::Viewport) {
-        let (x, y) = e.cursor;
+        let (x, y) = if matches!(e.tool, Tool::Place(_)) {
+            let (x, y) = e.placement_center();
+            let (x, y) = view.screen(x, y);
+            (x.round() as i32, y.round() as i32)
+        } else {
+            e.cursor
+        };
         if let Some(DragPreview::Shape(b, ..)) = e.drag.as_ref().and_then(|d| d.preview.as_ref()) {
             let (from, to) = view.area(b);
             cmd.stroke(&Rect::from_points(from, to), &self.control, 2., None);

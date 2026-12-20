@@ -229,9 +229,9 @@ impl Desktop {
         let mut state = self.state.borrow_mut();
         let on_canvas = state.hit(p.0, p.1) == Some(Action::Draw(Tool::Canvas));
         if let Some(editor) = state.drawing()
-            && let Some(d) = &mut editor.drag
+            && editor.drag.is_some()
         {
-            d.free = keys.has(w::co::MK::SHIFT);
+            editor.free_move = keys.has(w::co::MK::SHIFT);
             self.changed.set(true);
             if on_canvas && editor.release(p) && !self.pick_label(editor) {
                 return Some(Action::Draw(Tool::Canvas));
@@ -243,6 +243,7 @@ impl Desktop {
             && let Some(Action::Draw(Tool::Place(kind))) = state.pressed.take()
             && let Some(editor) = state.drawing()
         {
+            editor.free_move = keys.has(w::co::MK::SHIFT);
             editor.tool = Tool::Place(kind);
             editor.cursor = p;
             return Some(Action::Draw(Tool::Canvas));
