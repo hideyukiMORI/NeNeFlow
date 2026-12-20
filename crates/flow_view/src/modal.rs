@@ -1,3 +1,4 @@
+use crate::guide_tool::GuideTool as G;
 use crate::{action::Action, input::Input, tool::Tool};
 use alloc::string::String;
 
@@ -25,7 +26,9 @@ impl Modal {
         }
     }
     pub(crate) fn confirm(tool: Option<Tool>, message: String, previous: Action) -> Self {
-        let title = if tool == Some(Tool::Book(crate::book_tool::BookTool::Restore)) {
+        let title = if matches!(tool, Some(Tool::Guide(_))) {
+            "担当・手順書の確認"
+        } else if tool == Some(Tool::Book(crate::book_tool::BookTool::Restore)) {
             "旧版の復元"
         } else if tool == Some(Tool::Delete) {
             "要素の削除"
@@ -50,6 +53,12 @@ impl Modal {
     pub(crate) fn accept(&self) -> &'static str {
         if self.input.is_some() {
             "確定"
+        } else if self.tool == Some(Tool::Guide(G::Transfer)) {
+            "引き継ぐ"
+        } else if self.tool == Some(Tool::Guide(G::Dismiss)) {
+            "不要とする"
+        } else if self.tool == Some(Tool::Guide(G::Detach)) {
+            "解除"
         } else if self.tool == Some(Tool::Book(crate::book_tool::BookTool::Restore)) {
             "復元"
         } else if self.tool == Some(Tool::Delete) {

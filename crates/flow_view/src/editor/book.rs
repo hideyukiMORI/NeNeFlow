@@ -67,6 +67,9 @@ impl Editor {
         }
     }
     pub(crate) fn surface_name(&self) -> &'static str {
+        if self.guides.open {
+            return "NeNe Flow　担当・資料";
+        }
         if !self.library.open {
             "NeNe Flow　業務フローの作図"
         } else if self.library.in_history() {

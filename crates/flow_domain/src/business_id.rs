@@ -1,6 +1,6 @@
 use core::num::NonZeroU32;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BusinessId(NonZeroU32);
 
 impl BusinessId {

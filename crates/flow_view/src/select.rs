@@ -4,6 +4,13 @@ use winsafe::{self as w, co, gui, prelude::*};
 pub(super) fn select(window: &gui::WindowMain) -> w::AnyResult<Option<String>> {
     open(window, "BPMN / XML", "*.bpmn;*.xml")
 }
+pub(super) fn manual(window: &gui::WindowMain) -> w::AnyResult<Option<String>> {
+    open(
+        window,
+        "手順書・資料",
+        "*.pdf;*.docx;*.xlsx;*.pptx;*.txt;*.md;*.png;*.jpg;*.jpeg",
+    )
+}
 pub(super) fn book(window: &gui::WindowMain, create: bool) -> w::AnyResult<Option<String>> {
     if create {
         save_as(window, "業務台帳を作成", "業務台帳", "flowbook")

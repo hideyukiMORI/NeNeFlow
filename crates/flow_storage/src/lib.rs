@@ -17,6 +17,8 @@ pub use bpmn::{read_bpmn, write_bpmn};
 pub use bpmn_failure::BpmnFailure;
 mod document_file;
 mod ledger;
+mod manual;
+pub use manual::manual_available;
 mod ledger_failure;
 pub use ledger::Ledger;
 pub use ledger_failure::LedgerFailure;

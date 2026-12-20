@@ -1,6 +1,6 @@
 # 現在地　2026-12-20
 
-Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**M3 完了。次は M4 の [#78 現行版の工程に担当と手順書を関連付ける](https://github.com/hideyukiMORI/NeNeFlow/issues/78)**。白紙からの作図、保存、再起動後の編集、外部図の別名保存と比較を利用できる。[実機で保存した購買申請](../design/購買申請.bpmn)で試せる。
+Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**M4 完了。次は M5 の [#79 業務の見直し対象と確認記録](https://github.com/hideyukiMORI/NeNeFlow/issues/79)**。白紙からの作図、保存、再起動後の編集、外部図の別名保存と比較を利用できる。[実機で保存した購買申請](../design/購買申請.bpmn)で試せる。
 
 [製品構想](../VISION.md) · [仕様](../../SPECIFICATION.md) · [ロードマップ](../ROADMAP.md) · [実装方法](../IMPLEMENTATION.md) · [画面設計](../design/README.md)
 
@@ -50,9 +50,13 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 [ADR 0035](../adr/0035-revision-history.md) に沿い、理由を付けて下書きを確定し、[版履歴](../design/History-77.png)から旧版を参照・復元できる。[サンプル台帳](../design/改訂履歴.flowbook)・[実機確認と競合テスト](../quality/gate-proofs.md#issue-77)。
 
-### 次の作業　OP-003（#78）
+### 実装済み　OP-003（#78）
 
-現行版の工程に担当と手順書を関連付ける。業務番号、版、工程 ID で参照先を特定する。
+[ADR 0036](../adr/0036-task-guides.md) に沿い、[現行版の工程](../design/Task-78.png)に担当・資料を登録する。参照切れと改訂後の要確認を一覧化し、確認後に引き継げる。[台帳例](../design/担当引継ぎ.flowbook)・[検証結果](../quality/gate-proofs.md#issue-78)。
+
+### 次の作業　OP-004（#79）
+
+見直しの期限と確認対象の版を管理し、改訂後は前の版の確認で要確認が消えないことを検証する。
 
 ### 全体の順序
 

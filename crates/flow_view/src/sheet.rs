@@ -3,6 +3,7 @@ use alloc::{string::String, sync::Arc, vec::Vec};
 use flow_domain::{Business, Edition, Process};
 
 pub struct Sheet {
+    pub(crate) missing: alloc::collections::BTreeSet<crate::GuideKey>,
     pub(crate) book: Option<String>,
     pub(crate) entries: Arc<Vec<Business>>,
     pub(crate) edition: Option<Edition>,
@@ -16,6 +17,19 @@ pub struct Sheet {
 }
 
 impl Sheet {
+    pub fn with_missing_guides(
+        mut self,
+        missing: alloc::collections::BTreeSet<crate::GuideKey>,
+    ) -> Self {
+        self.missing = missing;
+        self
+    }
+    pub(crate) fn version(&self) -> Option<&flow_domain::Revision> {
+        let (Edition::Current(id) | Edition::Historical(id)) = self.edition? else {
+            return None;
+        };
+        self.business()?.version(id)
+    }
     pub fn with_ledger(
         mut self,
         title: String,
@@ -91,6 +105,7 @@ impl Sheet {
     }
     pub fn new(process: Process, undo: bool, redo: bool) -> Self {
         Self {
+            missing: alloc::collections::BTreeSet::new(),
             book: None,
             entries: Arc::new(Vec::new()),
             edition: None,

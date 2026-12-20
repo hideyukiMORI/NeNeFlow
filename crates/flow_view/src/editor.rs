@@ -10,12 +10,15 @@ use flow_domain::{
 };
 
 mod book;
+mod guides;
+use crate::guide_tool::GuideTool as G;
 mod keyboard;
 mod pointer;
 type Dispatch = dyn Fn(Drawing<'_>) -> Result<Sheet, &'static str>;
 
 pub(crate) struct Editor {
     pub(crate) sheet: Sheet,
+    pub(crate) guides: crate::guides::Guides,
     pub(crate) library: crate::library::Library,
     pub(crate) active: bool,
     pub(crate) view: Viewport,
@@ -31,6 +34,7 @@ impl Editor {
     pub(crate) fn new(sheet: Sheet, dispatch: Box<Dispatch>) -> Self {
         Self {
             sheet,
+            guides: crate::guides::Guides::new(),
             library: crate::library::Library::new(),
             dispatch,
             active: true,
@@ -95,6 +99,12 @@ impl Editor {
         })
     }
     pub(crate) fn visible(&self, tool: Tool) -> bool {
+        if let Tool::Guide(g) = tool {
+            if let G::Row(i) = g {
+                return self.guides.row(i).is_some();
+            }
+            return self.sheet.published() && (g != G::Open || self.node().is_some());
+        }
         if let Tool::Book(crate::book_tool::BookTool::Row(i)) = tool {
             return self.library.row(&self.sheet, i).is_some();
         }
@@ -127,6 +137,12 @@ impl Editor {
         if self.sheet.status == crate::FileStatus::Opening {
             return false;
         }
+        if let Tool::Guide(g) = tool {
+            return self.guide_allowed(g);
+        }
+        if self.guides.open {
+            return false;
+        }
         if let Tool::Book(b) = tool {
             return self.library.open && self.can_activate(Tool::Book(b));
         }
@@ -156,6 +172,7 @@ impl Editor {
     }
     fn can_activate(&self, tool: Tool) -> bool {
         match tool {
+            Tool::Guide(g) => self.guide_allowed(g),
             Tool::Book(b) => self.library.available(&self.sheet, b),
             Tool::New | Tool::Library | Tool::Open | Tool::Save | Tool::SaveAs | Tool::Review => {
                 self.sheet.status == crate::FileStatus::Idle
@@ -194,6 +211,8 @@ impl Editor {
     }
     pub(crate) fn label(&self, tool: Tool) -> String {
         match tool {
+            Tool::Guide(G::Row(i)) => self.guides.label(&self.sheet, i),
+            Tool::Guide(g) => g.label().into(),
             Tool::Library => "業務一覧".into(),
             Tool::Book(b) => self.library.label(&self.sheet, b),
             Tool::Select if self.sheet.read_only() => "選択".into(),
@@ -232,12 +251,24 @@ impl Editor {
         }
     }
     pub(crate) fn description(&self) -> String {
+        if self.guides.open {
+            return format!(
+                "担当・資料　{}　{}　{}　{}",
+                self.sheet.title(),
+                self.status(),
+                self.guides.label(&self.sheet, self.guides.index()),
+                self.notice
+            );
+        }
         if self.library.open {
             return self.book_description();
         }
         let p = &self.sheet.process;
+        let guide = self.active_guide().map_or_else(String::new, |g| {
+            format!("　担当 {}　手順書 {}", g.owner(), g.filename())
+        });
         format!(
-            "工程 {}　経路 {}　選択 {} {}　{}　{}　{}　{}　{}",
+            "工程 {}　経路 {}　選択 {} {}　{}　{}　{}　{}　{}{guide}",
             p.nodes().len(),
             p.flows().len(),
             self.selected.as_ref().map_or("", ElementId::as_str),
@@ -318,6 +349,7 @@ impl Editor {
         self.notice = "";
         match tool {
             Tool::Open | Tool::Save | Tool::SaveAs | Tool::Print => {}
+            Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
             Tool::Book(b) => self.book_action(b, size, value),
             Tool::Select | Tool::Place(_) | Tool::Connect => {
@@ -415,6 +447,14 @@ impl Editor {
     }
 
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if tool == Tool::Guide(G::Owner) {
+            return Some((
+                "担当者・担当部署（空欄で解除）",
+                self.chosen_guide()
+                    .map_or("", flow_domain::Guide::owner)
+                    .into(),
+            ));
+        }
         if let Tool::Book(b) = tool {
             return self.book_prompt(b);
         }
@@ -435,6 +475,9 @@ impl Editor {
     pub(crate) fn confirm(&self, tool: Tool) -> Option<String> {
         if matches!(tool, Tool::New | Tool::Open) && self.sheet.dirty {
             return Some("作図の変更を保存してから切り替えますか？".into());
+        }
+        if let Tool::Guide(g) = tool {
+            return self.guide_confirm(g);
         }
         if tool == Tool::Book(crate::book_tool::BookTool::Restore) {
             let v = self.library.selected_version(&self.sheet)?;

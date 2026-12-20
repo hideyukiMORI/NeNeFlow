@@ -14,6 +14,8 @@ fn reason(error: LedgerFailure) -> &'static str {
         LedgerFailure::Revision => "対象の版を確認してください",
         LedgerFailure::DraftExists => "保存した下書きがあります。先に改訂を確定してください",
         LedgerFailure::MissingDraft => "工程のある下書きを保存してください",
+        LedgerFailure::Guide => "担当は120文字まで。引継先は未登録の工程を選んでください",
+        LedgerFailure::Document => "参照できる文書を選んでください（PDF・Office・テキスト・画像）",
         LedgerFailure::Name => "業務名を1〜120文字で入力してください",
         LedgerFailure::Unavailable => "登録する工程または対象の業務を確認してください",
         LedgerFailure::Storage(e) => file_error(e),
@@ -97,6 +99,40 @@ impl Workspace {
         self.file = None;
         self.edition = Some(edition);
         Ok(())
+    }
+    pub(super) fn guides(
+        &mut self,
+        change: Option<flow_view::GuideChange<'_>>,
+    ) -> Result<flow_view::Sheet, &'static str> {
+        if self.job.is_some() {
+            return Err("ファイル処理中です");
+        }
+        let Some(Edition::Current(id) | Edition::Historical(id)) = self.edition else {
+            return Err(MISSING);
+        };
+        if let Some(action) = change {
+            if !matches!(self.edition, Some(Edition::Current(_))) {
+                return Err("旧版は閲覧専用です");
+            }
+            self.book()?.change_guide(id, action).map_err(reason)?;
+        }
+        let item = self.book()?.get(id.business()).ok_or(MISSING)?;
+        let version = item.version(id).ok_or(MISSING)?;
+        let mut missing = alloc::collections::BTreeSet::new();
+        for (key, guide) in version.guides() {
+            if !guide.path().is_empty() && !flow_storage::manual_available(guide.path()) {
+                missing.insert((id, key.clone()));
+            }
+        }
+        if id == item.revision() {
+            for key in item.pending() {
+                let guide = item.guide(key).ok_or(MISSING)?;
+                if !guide.path().is_empty() && !flow_storage::manual_available(guide.path()) {
+                    missing.insert(key.clone());
+                }
+            }
+        }
+        Ok(self.sheet().with_missing_guides(missing))
     }
     pub(super) fn save_draft(&mut self, id: BusinessId) -> Done {
         if self.job.is_some() {

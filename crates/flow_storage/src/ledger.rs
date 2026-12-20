@@ -92,6 +92,24 @@ impl Ledger {
         let next = entry.restored(id).ok_or(Failure::Revision)?;
         self.replace(next)
     }
+    pub fn change_guide(
+        &mut self,
+        id: RevisionId,
+        change: flow_domain::GuideChange<'_>,
+    ) -> Result<(), Failure> {
+        let entry = self.get(id.business()).ok_or(Failure::Revision)?;
+        if let flow_domain::GuideChange::Document(_, path) = &change
+            && !path.is_empty()
+            && !crate::manual_available(path)
+        {
+            return Err(Failure::Document);
+        }
+        let updated = entry
+            .clone()
+            .change_guide(id, change)
+            .ok_or(Failure::Guide)?;
+        self.replace(updated)
+    }
     fn replace(&mut self, item: Business) -> Result<(), Failure> {
         let mut entries = self.entries.as_ref().clone();
         let index = item.id().number() as usize - 1;
