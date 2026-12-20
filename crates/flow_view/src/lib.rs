@@ -26,6 +26,8 @@ mod projection;
 pub use print::print_preview;
 mod file_status;
 pub use file_status::FileStatus;
+mod alignment;
+mod drag_preview;
 mod editor;
 mod gesture;
 mod input;

@@ -1,3 +1,4 @@
+use crate::drag_preview::DragPreview;
 mod caption;
 mod labels;
 use super::{Painter, diagram, rect};
@@ -12,6 +13,9 @@ use flow_domain::{FlowSource, NodeKind};
 use labels::label_origin;
 use mltg::{DrawCommand, Rect, Result};
 
+fn outside_canvas(((l, t), (r, b)): labels::Area, [x, y, w, h]: [i32; 4]) -> bool {
+    r < (x - 4) as f32 || b < (y - 4) as f32 || l > (x + w + 4) as f32 || t > (y + h + 4) as f32
+}
 impl Painter {
     pub(super) fn editor(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {
         if e.guides.open {
@@ -478,8 +482,9 @@ impl Painter {
                 ("左のツールを選んで、ここに配置します", |p| &p.muted),
             )?;
         }
+        self.alignment_guides(cmd, e, &view);
         self.lines(cmd, e, &view)?;
-        self.shapes(cmd, e, &view)?;
+        self.shapes(cmd, e, (&view, area))?;
         self.preview_edit(cmd, e, &view);
         cmd.pop_clip();
 
@@ -536,8 +541,8 @@ impl Painter {
             let Some(layout) = f.layout() else {
                 continue;
             };
-            let preview = e.drag.as_ref().and_then(|d| e.dragged_route(f.id(), d));
-            let points = preview.as_deref().unwrap_or(layout.points());
+            let preview = e.route_preview(f.id());
+            let points = preview.unwrap_or(layout).points();
             let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
             let selected = preview.is_some()
                 || (e.connection_source().is_none() && e.selected.as_ref() == Some(f.id()));
@@ -596,7 +601,7 @@ impl Painter {
         &self,
         e: &Editor,
         view: &crate::viewport::Viewport,
-        mut visit: impl FnMut(&flow_domain::ElementId, labels::Area, mltg::TextLayout),
+        mut visit: impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
     ) -> Result<()> {
         let mut used: alloc::vec::Vec<_> = e
             .sheet
@@ -608,7 +613,8 @@ impl Painter {
             .collect();
         let nodes = used.len();
         for flow in e.sheet.process.flows() {
-            let Some((label, x, y)) = crate::projection::caption(flow) else {
+            let Some((label, x, y)) = crate::projection::caption(flow, e.route_preview(flow.id()))
+            else {
                 continue;
             };
             let center = view.screen(x, y);
@@ -617,7 +623,7 @@ impl Painter {
                 let (l, t) = label_origin(center, (w, h), &used);
                 ((l, t), (l + w, t + h))
             };
-            let mut text = self.fitted_caption(label, (112., 38.), mltg::TextAlignment::Center)?;
+            let mut text = self.route_caption(label)?;
             let mut bounds = place(&text);
             if !labels::inline(center, bounds, &used[..nodes])
                 && matches!(flow.condition(), flow_domain::Condition::Expression(_))
@@ -631,7 +637,7 @@ impl Painter {
                         "条件…".into()
                     }
                 };
-                text = self.fitted_caption(&marker, (112., 38.), mltg::TextAlignment::Center)?;
+                text = self.route_caption(&marker)?;
                 bounds = place(&text);
             }
             used.push(bounds);
@@ -644,7 +650,7 @@ impl Painter {
         &mut self,
         cmd: &DrawCommand,
         e: &Editor,
-        view: &crate::viewport::Viewport,
+        (view, clip): (&crate::viewport::Viewport, [i32; 4]),
     ) -> Result<()> {
         let candidate = self.connection_line(cmd, e, view);
         for n in e.sheet.process.nodes() {
@@ -652,6 +658,10 @@ impl Painter {
                 continue;
             };
             let area = view.area(bounds);
+            // タスク名は矩形内にクリップされる。外に描く接続ハンドルの分は残す。
+            if n.kind() == NodeKind::Task && outside_canvas(area, clip) {
+                continue;
+            }
             let ((x, _), (_, b)) = area;
             let name = n.name().unwrap_or("");
             let selected = e.connection_source().or(e.selected.as_ref()) == Some(n.id());
@@ -676,30 +686,45 @@ impl Painter {
         }
         Ok(())
     }
-    fn preview_edit(&self, cmd: &DrawCommand, e: &Editor, view: &crate::viewport::Viewport) {
-        let (x, y) = e.cursor;
-        if let Some(d) = &e.drag
-            && e.tool == Tool::Select
-            && !d.connect
-            && !e.sheet.read_only()
-            && d.moved()
-            && let Some(b) = e
-                .sheet
-                .process
-                .nodes()
-                .iter()
-                .find(|n| Some(n.id()) == d.target.as_ref())
-                .and_then(|n| n.bounds())
-        {
-            let ((l, t), (r, b)) = view.area(b);
-            let dx = (d.last.0 - d.start.0) as f32;
-            let dy = (d.last.1 - d.start.1) as f32;
+    fn alignment_guides(&self, cmd: &DrawCommand, e: &Editor, view: &crate::viewport::Viewport) {
+        let Some(preview) = e.drag.as_ref().and_then(|d| d.preview.as_ref()) else {
+            return;
+        };
+        let ((x, y), guides) = match preview {
+            DragPreview::Shape(b, g) => (
+                (
+                    b.origin().x() + b.width() / 2.,
+                    b.origin().y() + b.height() / 2.,
+                ),
+                g,
+            ),
+            DragPreview::Route(_, pos, g) => (*pos, g),
+        };
+        let (cx, cy) = view.screen(x, y);
+        if let Some((x, y)) = guides.vertical {
+            let (l, t) = view.screen(x, y);
             cmd.stroke(
-                &Rect::from_points((l + dx, t + dy), (r + dx, b + dy)),
-                &self.control,
-                2.,
+                &mltg::line((l, t.min(cy) - 12.), (l, t.max(cy) + 12.)),
+                &self.mint,
+                1.,
                 None,
             );
+        }
+        if let Some((x, y)) = guides.horizontal {
+            let (l, t) = view.screen(x, y);
+            cmd.stroke(
+                &mltg::line((l.min(cx) - 12., t), (l.max(cx) + 12., t)),
+                &self.mint,
+                1.,
+                None,
+            );
+        }
+    }
+    fn preview_edit(&self, cmd: &DrawCommand, e: &Editor, view: &crate::viewport::Viewport) {
+        let (x, y) = e.cursor;
+        if let Some(DragPreview::Shape(b, ..)) = e.drag.as_ref().and_then(|d| d.preview.as_ref()) {
+            let (from, to) = view.area(b);
+            cmd.stroke(&Rect::from_points(from, to), &self.control, 2., None);
         }
         if e.tool != Tool::Select && e.connection_target().is_none() {
             cmd.fill(&rect([x - 7, y, 15, 1]), &self.control);
@@ -750,4 +775,14 @@ impl Painter {
         );
         target.map(|n| (n.id(), false))
     }
+}
+
+#[test]
+fn culling_keeps_task_handles_on_the_canvas_edge() {
+    let clip = [100, 60, 400, 300];
+    for (x, y) in [(96., 175.), (504., 200.), (125., 56.), (255., 364.)] {
+        assert!(!outside_canvas(((x, y), (x, y)), clip));
+    }
+    assert!(outside_canvas(((1., 75.), (95., 125.)), clip));
+    assert!(outside_canvas(((150., 365.), (195., 422.)), clip));
 }

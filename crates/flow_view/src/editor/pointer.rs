@@ -1,4 +1,6 @@
 use super::{Drawing, Edit, Editor, ElementId, Gesture, NodeKind, Tool};
+use crate::{alignment::Alignment, drag_preview::DragPreview};
+use flow_domain::{Bounds, Waypoint};
 
 fn near(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> bool {
     let dx = b.0 - a.0;
@@ -80,8 +82,10 @@ impl Editor {
     }
     pub(crate) fn motion(&mut self, point: (i32, i32)) {
         self.cursor = point;
-        if let Some(drag) = self.drag.as_mut() {
+        if let Some(mut drag) = self.drag.take() {
             drag.update(point);
+            drag.preview = self.drag_preview(&drag);
+            self.drag = Some(drag);
         }
     }
     pub(crate) fn release(&mut self, point: (i32, i32)) -> bool {
@@ -102,50 +106,106 @@ impl Editor {
         let delta = (point.0 - drag.start.0, point.1 - drag.start.1);
         if let Some(id) = &drag.target {
             self.selected = Some(id.clone());
-            if let Some(points) = self.dragged_route(id, &drag) {
-                self.apply(Drawing::Edit(Edit::SetBends {
-                    id,
-                    bends: &points[1..points.len() - 1],
-                }));
-            } else {
-                self.nudge(delta);
+            match drag.preview {
+                Some(DragPreview::Shape(b, _)) => {
+                    self.apply(Drawing::Edit(Edit::Move {
+                        id,
+                        x: b.origin().x(),
+                        y: b.origin().y(),
+                    }));
+                }
+                Some(DragPreview::Route(layout, ..)) => {
+                    let points = layout.points();
+                    self.apply(Drawing::Edit(Edit::SetBends {
+                        id,
+                        bends: &points[1..points.len() - 1],
+                    }));
+                }
+                None => {}
             }
         } else {
             self.view.pan(delta);
         }
         false
     }
-    pub(crate) fn dragged_route(
-        &self,
-        id: &ElementId,
-        drag: &Gesture,
-    ) -> Option<alloc::vec::Vec<flow_domain::Waypoint>> {
-        if drag.target.as_ref() != Some(id)
-            || !drag.moved()
-            || self.tool != Tool::Select
-            || self.sheet.read_only()
-        {
+    fn drag_preview(&self, drag: &Gesture) -> Option<DragPreview> {
+        if drag.connect || !drag.moved() || self.tool != Tool::Select || self.sheet.read_only() {
             return None;
         }
-        let flow = self.sheet.process.flows().iter().find(|f| f.id() == id)?;
+        let id = drag.target.as_ref()?;
+        let p = &self.sheet.process;
+        if let Some(node) = p.nodes().iter().find(|n| n.id() == id) {
+            let b = node.bounds()?;
+            let delta = (drag.last.0 - drag.start.0, drag.last.1 - drag.start.1);
+            let (x, y) = self.moved_origin(b, delta);
+            let raw = Bounds::new(x, y, b.width(), b.height()).ok()?;
+            if drag.free {
+                return Some(DragPreview::Shape(raw, Alignment::NONE));
+            }
+            let ((x, y), guides) = Alignment::shape(&raw, p.nodes(), node, self.view.scale());
+            let snapped = Bounds::new(x, y, b.width(), b.height()).ok()?;
+            return Some(DragPreview::Shape(snapped, guides));
+        }
+        self.bend_preview(id, drag)
+    }
+    fn bend_preview(&self, id: &ElementId, drag: &Gesture) -> Option<DragPreview> {
+        let p = &self.sheet.process;
+        let flow = p.flows().iter().find(|f| f.id() == id)?;
         let mut points = flow.layout()?.points().to_vec();
         let end = points.len() - 1;
-        let (x, y) = self.view.document(drag.last);
-        let point = flow_domain::Waypoint::new(x, y).ok()?;
-        let screen = |p: &flow_domain::Waypoint| self.view.screen(p.x(), p.y());
         let at = (drag.start.0 as f32, drag.start.1 as f32);
-        if let Some(b) = points[1..end]
-            .iter_mut()
-            .find(|p| near(at, screen(p), screen(p)))
+        let screen = |p: &Waypoint| self.view.screen(p.x(), p.y());
+        let raw = self.view.document(drag.last);
+        let point = Waypoint::new(raw.0, raw.1).ok()?;
+        let index = if let Some(i) = points[1..end]
+            .iter()
+            .position(|p| near(at, screen(p), screen(p)))
         {
-            *b = point;
+            points[i + 1] = point;
+            i + 1
         } else {
             let i = points
                 .windows(2)
                 .position(|w| near(at, screen(&w[0]), screen(&w[1])))?;
             points.insert(i + 1, point);
+            i + 1
+        };
+        let layout = p.bend_layout(id, &points[1..points.len() - 1]).ok()?;
+        let pts = layout.points();
+        let (pos, guides) = if drag.free {
+            (raw, Alignment::NONE)
+        } else {
+            Alignment::bend(raw, &pts[index - 1], &pts[index + 1], self.view.scale())
+        };
+        if pos != raw {
+            points[index] = Waypoint::new(pos.0, pos.1).ok()?;
+            let snapped = p.bend_layout(id, &points[1..points.len() - 1]).ok()?;
+            // 吸着で端点が別の辺へ移った場合、消えた接点をガイドにしない。
+            let next = snapped.points();
+            let (confirmed, lines) =
+                Alignment::bend(raw, &next[index - 1], &next[index + 1], self.view.scale());
+            if confirmed != pos {
+                return Some(DragPreview::Route(layout, raw, Alignment::NONE));
+            }
+            return Some(DragPreview::Route(snapped, pos, lines));
         }
-        Some(points)
+        Some(DragPreview::Route(layout, pos, guides))
+    }
+    fn moved_origin(&self, b: &Bounds, delta: (i32, i32)) -> (f64, f64) {
+        (
+            b.origin().x() + f64::from(delta.0) / self.view.scale(),
+            b.origin().y() + f64::from(delta.1) / self.view.scale(),
+        )
+    }
+    pub(crate) fn route_preview(&self, id: &ElementId) -> Option<&flow_domain::EdgeLayout> {
+        let drag = self.drag.as_ref()?;
+        if drag.target.as_ref() != Some(id) {
+            return None;
+        }
+        match drag.preview.as_ref()? {
+            DragPreview::Shape(..) => None,
+            DragPreview::Route(layout, ..) => Some(layout),
+        }
     }
     pub(super) fn nudge(&mut self, delta: (i32, i32)) {
         if self.sheet.read_only() {
@@ -158,8 +218,7 @@ impl Editor {
             return;
         };
         let id = node.id().clone();
-        let x = bounds.origin().x() + f64::from(delta.0) / self.view.scale();
-        let y = bounds.origin().y() + f64::from(delta.1) / self.view.scale();
+        let (x, y) = self.moved_origin(bounds, delta);
         self.apply(Drawing::Edit(Edit::Move { id: &id, x, y }));
     }
     pub(super) fn click(&mut self, value: Option<&str>) {
@@ -273,3 +332,6 @@ fn line_hits_stop_at_the_segment_ends() {
     assert!(!segment((36., 70.)));
     assert!(!segment((30., 96.)));
 }
+
+#[cfg(test)]
+mod tests;

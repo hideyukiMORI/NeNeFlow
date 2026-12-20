@@ -2,6 +2,8 @@ use flow_domain::ElementId;
 
 pub(crate) struct Gesture {
     moved: bool,
+    pub(crate) free: bool,
+    pub(crate) preview: Option<crate::drag_preview::DragPreview>,
     pub(crate) connect: bool,
     pub(crate) start: (i32, i32),
     pub(crate) target: Option<ElementId>,
@@ -15,6 +17,8 @@ impl Gesture {
             target,
             connect,
             moved: false,
+            free: false,
+            preview: None,
         }
     }
     pub(crate) fn update(&mut self, point: (i32, i32)) {

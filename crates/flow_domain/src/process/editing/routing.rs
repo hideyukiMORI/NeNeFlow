@@ -116,10 +116,19 @@ impl Process {
         Ok(next)
     }
 
+    pub fn bend_layout(&self, id: &ElementId, bends: &[Waypoint]) -> Result<EdgeLayout, Reject> {
+        self.layout_for(&self.flows[self.flow_index(id)?], bends)
+    }
+    fn layout_for(&self, flow: &SequenceFlow, bends: &[Waypoint]) -> Result<EdgeLayout, Reject> {
+        route(
+            self.shape(flow.source())?,
+            self.shape(flow.target())?,
+            bends,
+        )
+    }
     pub fn with_bends(&self, id: &ElementId, bends: &[Waypoint]) -> Result<Self, Reject> {
         let index = self.flow_index(id)?;
-        let old = &self.flows[index];
-        let layout = route(self.shape(old.source())?, self.shape(old.target())?, bends)?;
+        let layout = self.layout_for(&self.flows[index], bends)?;
         let mut next = self.clone();
         next.edit_flows()[index].set_layout(layout);
         Ok(next)

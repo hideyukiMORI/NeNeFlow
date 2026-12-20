@@ -1,8 +1,21 @@
 use super::Painter;
+use alloc::rc::Rc;
 use alloc::{format, string::String};
 use mltg::{Result, TextAlignment, TextLayout};
 
 impl Painter {
+    pub(super) fn route_caption(&self, label: &str) -> Result<Rc<TextLayout>> {
+        if let Some(layout) = self.route_cache.borrow().get(label) {
+            return Ok(layout.clone());
+        }
+        let layout = Rc::new(self.fitted_caption(label, (112., 38.), TextAlignment::Center)?);
+        let mut cache = self.route_cache.borrow_mut();
+        if cache.len() < 512 && label.len() <= 1024 {
+            cache.insert(label.into(), layout.clone());
+        }
+        Ok(layout)
+    }
+
     pub(super) fn fitted_caption(
         &self,
         text: &str,
