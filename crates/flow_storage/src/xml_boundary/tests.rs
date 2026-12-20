@@ -399,14 +399,51 @@ fn purchase_files_keep_both_changes() -> Result<(), crate::OpenFailure> {
 }
 
 fn diagram(edge: &str) -> Result<flow_domain::Process, crate::XmlFailure> {
-    let input = [ROOT,r#"<process id="p"><task id="a"/><task id="b"/><sequenceFlow id="f" sourceRef="a" targetRef="b"/></process>
+    diagram_to(edge, "b")
+}
+
+fn diagram_to(edge: &str, target: &str) -> Result<flow_domain::Process, crate::XmlFailure> {
+    let input = alloc::format!(
+        r#"{ROOT}<process id="p"><task id="a"/><task id="b"/><sequenceFlow id="f" sourceRef="a" targetRef="{target}"/></process>
         <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:i="http://www.omg.org/spec/DD/20100524/DI">
-        <d:BPMNPlane bpmnElement="p">"#,edge,"</d:BPMNPlane></d:BPMNDiagram>",END].concat();
+        <d:BPMNPlane bpmnElement="p">{edge}</d:BPMNPlane></d:BPMNDiagram>{END}"#
+    );
     parse(input.as_bytes())
 }
 
 #[test]
+fn route_summary_respects_point_count_and_target() -> Result<(), crate::XmlFailure> {
+    use alloc::string::ToString;
+    use flow_review::{Origin, review_flows};
+    let edge = r#"<d:BPMNEdge bpmnElement="f"><i:waypoint x="1" y="2"/><i:waypoint x="1" y="3"/><i:waypoint x="1" y="2"/></d:BPMNEdge>"#;
+    let old = diagram(edge)?;
+    let moved = diagram_to(
+        &edge
+            .replace("x=\"1\"", "x=\"4\"")
+            .replace("y=\"2\"", "y=\"5\""),
+        "a",
+    )?;
+    let shorter = diagram(&edge.replace(r#"<i:waypoint x="1" y="3"/>"#, ""))?;
+    let mut session = ReviewSession::<(), ()>::empty();
+    let request = session.begin();
+    assert!(review_flows(&request, &old, &moved, Origin::ConfirmedSame).is_ok_and(|report| {
+        let text = report.to_string();
+        text.contains("経路の配置　1〜3点目の X　1 → 4　1点目の Y　2 → 5　3点目の Y　2 → 5　接続先 ID が変更")
+            && !text.contains("接続先 ID は同じ")
+            && report.without_layout().to_string().contains("1. 接続先")
+    }));
+    assert!(
+        review_flows(&request, &old, &shorter, Origin::ConfirmedSame).is_ok_and(|report| {
+            let text = report.to_string();
+            text.contains("経路の配置　3点 → 2点　接続先 ID は同じ") && !text.contains("点目")
+        })
+    );
+    Ok(())
+}
+
+#[test]
 fn missing_and_invalid_diagrams() -> Result<(), crate::XmlFailure> {
+    use alloc::string::ToString;
     use flow_domain::ChangeSet;
     use flow_review::{FlowReview, Origin, review_flows};
     let edge = r#"<d:BPMNEdge bpmnElement="f"><i:waypoint x="-0" y="2.5"/><i:waypoint x="1" y="3"/></d:BPMNEdge>"#;
@@ -422,6 +459,20 @@ fn missing_and_invalid_diagrams() -> Result<(), crate::XmlFailure> {
         matches!(rows.as_ref().map(|report| report.rows()),Ok([FlowReview::Matched(row), FlowReview::Node(_), FlowReview::Node(_)]) if row.changes() == ChangeSet::LayoutOnly && row.old_flow().layout().is_none())
     );
     assert_eq!(new, diagram(&edge.replace("-0", "0.0"))?);
+    assert!(rows.is_ok_and(|report| {
+        report
+            .to_string()
+            .contains("経路の配置　図形なし → 2点　接続先 ID は同じ")
+    }));
+    assert!(
+        review_flows(
+            &ReviewSession::<(), ()>::empty().begin(),
+            &new,
+            &old,
+            Origin::ConfirmedSame,
+        )
+        .is_ok_and(|report| report.to_string().contains("経路の配置　2点 → 図形なし"))
+    );
     for invalid in [
         edge.repeat(2),
         edge.replace("-0", "NaN"),

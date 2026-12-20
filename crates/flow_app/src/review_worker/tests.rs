@@ -91,6 +91,8 @@ fn approval_pair_has_one_condition_and_one_layout_change() {
     assert!(
         matches!(worker.snapshot(),ReviewSnapshot::Complete(Ok(text))
         if text.full().contains("一覧 2件（うち条件 1件、配置 1件")
+        && text.full().contains("2. 経路の配置　2〜3点目の X　320 → 407　接続先 ID は同じ")
+        && !text.without_layout().contains("320 → 407")
         && text.without_layout().contains("amount >= 500000"))
     );
 }

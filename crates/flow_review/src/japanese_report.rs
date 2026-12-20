@@ -1,6 +1,6 @@
 use crate::{ChangeItem, ChangeKind, FlowReview, ReviewReport};
 use core::fmt::{self, Display, Formatter};
-use flow_domain::{BranchRole, ComparisonLimits, Condition, FlowSource, SequenceFlow};
+use flow_domain::{BranchRole, ComparisonLimits, Condition, FlowSource, SequenceFlow, Waypoint};
 
 impl Display for ReviewReport<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -45,7 +45,11 @@ impl Display for ReportLines<'_, '_> {
         }
         for (index, item) in visible().enumerate() {
             let title = label(item.kind(), item.row());
-            writeln!(f, "\n{}. {}", index + 1, title)?;
+            write!(f, "\n{}. {}", index + 1, title)?;
+            if let (ChangeKind::Layout, FlowReview::Matched(pair)) = (item.kind(), item.row()) {
+                route_summary(f, pair)?;
+            }
+            writeln!(f)?;
             describe(f, item)?;
         }
         Ok(())
@@ -167,6 +171,66 @@ fn value(
         },
         ChangeKind::Layout => coordinates(f, flow),
     }
+}
+
+fn route_summary(f: &mut Formatter<'_>, pair: &crate::MatchedFlow<'_>) -> fmt::Result {
+    match (pair.old_flow().layout(), pair.new_flow().layout()) {
+        (Some(old), Some(new)) => {
+            let old = old.points();
+            let new = new.points();
+            if old.len() == new.len() {
+                axis_changes(
+                    f,
+                    "X",
+                    old.iter().map(Waypoint::x),
+                    new.iter().map(Waypoint::x),
+                )?;
+                axis_changes(
+                    f,
+                    "Y",
+                    old.iter().map(Waypoint::y),
+                    new.iter().map(Waypoint::y),
+                )?;
+            } else {
+                write!(f, "　{}点 → {}点", old.len(), new.len())?;
+            }
+        }
+        (None, Some(new)) => write!(f, "　図形なし → {}点", new.points().len())?,
+        (Some(old), None) => write!(f, "　{}点 → 図形なし", old.points().len())?,
+        (None, None) => return Err(fmt::Error),
+    }
+    if pair.target_changed() {
+        f.write_str("　接続先 ID が変更")
+    } else {
+        f.write_str("　接続先 ID は同じ")
+    }
+}
+
+fn axis_changes(
+    f: &mut Formatter<'_>,
+    axis: &str,
+    old: impl Iterator<Item = f64>,
+    new: impl Iterator<Item = f64>,
+) -> fmt::Result {
+    let mut points = old.zip(new).enumerate().peekable();
+    while let Some((start, (before, after))) = points.next() {
+        if before == after {
+            continue;
+        }
+        let mut end = start;
+        while points
+            .next_if(|(_, values)| *values == (before, after))
+            .is_some()
+        {
+            end += 1;
+        }
+        write!(f, "　{}", start + 1)?;
+        if start != end {
+            write!(f, "〜{}", end + 1)?;
+        }
+        write!(f, "点目の {axis}　{before} → {after}")?;
+    }
+    Ok(())
 }
 
 fn coordinates(f: &mut Formatter<'_>, flow: &SequenceFlow) -> fmt::Result {
