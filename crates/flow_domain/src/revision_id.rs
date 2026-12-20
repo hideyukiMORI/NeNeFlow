@@ -13,6 +13,12 @@ impl RevisionId {
             number: NonZeroU32::MIN,
         }
     }
+    pub(crate) fn next(self) -> Option<Self> {
+        Some(Self {
+            business: self.business,
+            number: NonZeroU32::new(self.number.get().checked_add(1)?)?,
+        })
+    }
     pub fn business(self) -> BusinessId {
         self.business
     }

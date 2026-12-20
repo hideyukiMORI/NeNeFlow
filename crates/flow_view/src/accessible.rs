@@ -83,6 +83,7 @@ impl Action {
                 .as_ref()
                 .map(|e| e.label(tool))
                 .unwrap_or_default(),
+            Self::Resume if state.prior_files.is_some() => "一覧に戻る".into(),
             Self::Resume => "作図に戻る".into(),
             Self::Themes => format!("テーマ　{}", state.theme.title()),
             Self::Base(i) => format!("配色　{}", state.picker.label(i)),
@@ -164,14 +165,10 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
             state.theme_error.unwrap_or("")
         ));
     } else if let Some(editor) = state.editor.as_ref().filter(|e| e.active) {
-        root.set_label(if editor.library.open {
-            "NeNe Flow　業務一覧"
-        } else {
-            "NeNe Flow　業務フローの作図"
-        });
+        root.set_label(editor.surface_name());
         let mut info = Node::new(Role::Label);
         info.set_value(editor.description());
-        nodes.push((NodeId(100), info));
+        nodes.push((NodeId(1000), info));
     } else {
         let mut report = Node::new(Role::Label);
         if state.selection.count() > 0 {
@@ -183,7 +180,7 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
         }
         report.set_value(state.lines.join("\n"));
         report.set_bounds(scale(state.report_bounds()));
-        nodes.push((NodeId(100), report));
+        nodes.push((NodeId(1000), report));
     }
     root.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());
     nodes.insert(0, (NodeId(0), root));

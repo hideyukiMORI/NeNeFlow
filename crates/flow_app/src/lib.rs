@@ -9,6 +9,7 @@ mod report_text;
 pub use report_text::ReportText;
 mod review_failure;
 mod review_job;
+mod review_source;
 mod review_worker;
 
 pub use review_failure::ReviewFailure;

@@ -1,6 +1,6 @@
 # 現在地　2026-12-20
 
-Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**M3 の業務一覧を実装。次は [#77 改訂の確定と旧版の復元](https://github.com/hideyukiMORI/NeNeFlow/issues/77)**。白紙からの作図、保存、再起動後の編集、外部図の別名保存と比較を利用できる。[実機で保存した購買申請](../design/購買申請.bpmn)で試せる。
+Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**M3 完了。次は M4 の [#78 現行版の工程に担当と手順書を関連付ける](https://github.com/hideyukiMORI/NeNeFlow/issues/78)**。白紙からの作図、保存、再起動後の編集、外部図の別名保存と比較を利用できる。[実機で保存した購買申請](../design/購買申請.bpmn)で試せる。
 
 [製品構想](../VISION.md) · [仕様](../../SPECIFICATION.md) · [ロードマップ](../ROADMAP.md) · [実装方法](../IMPLEMENTATION.md) · [画面設計](../design/README.md)
 
@@ -46,9 +46,13 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 [ADR 0034](../adr/0034-business-ledger.md) に沿い、[業務一覧](../design/Book-76.png)から業務番号で現行版と下書きを開き分ける。[サンプル台帳](../design/営業部.flowbook)・[改名と再起動の検証](../quality/gate-proofs.md#issue-76)。
 
-### 次の作業　OP-002（#77）
+### 実装済み　OP-002（#77）
 
-改訂理由とともに下書きを確定し、履歴に残した旧版を参照する。復元は新しい下書きとして行い、現行版と履歴を維持する。
+[ADR 0035](../adr/0035-revision-history.md) に沿い、理由を付けて下書きを確定し、[版履歴](../design/History-77.png)から旧版を参照・復元できる。[サンプル台帳](../design/改訂履歴.flowbook)・[実機確認と競合テスト](../quality/gate-proofs.md#issue-77)。
+
+### 次の作業　OP-003（#78）
+
+現行版の工程に担当と手順書を関連付ける。業務番号、版、工程 ID で参照先を特定する。
 
 ### 全体の順序
 

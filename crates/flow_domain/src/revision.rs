@@ -1,0 +1,20 @@
+use crate::{Process, RevisionId};
+use alloc::string::String;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Revision {
+    pub(crate) id: RevisionId,
+    pub(crate) reason: String,
+    pub(crate) process: Process,
+}
+impl Revision {
+    pub fn id(&self) -> RevisionId {
+        self.id
+    }
+    pub fn reason(&self) -> &str {
+        &self.reason
+    }
+    pub fn process(&self) -> &Process {
+        &self.process
+    }
+}

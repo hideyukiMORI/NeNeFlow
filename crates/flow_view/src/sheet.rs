@@ -31,15 +31,25 @@ impl Sheet {
         let id = self.edition?.business();
         self.entries.iter().find(|b| b.id() == id)
     }
-    pub(crate) fn current(&self) -> bool {
-        matches!(self.edition, Some(Edition::Current(_)))
+    pub(crate) fn shown_revision(&self, item: &Business) -> u32 {
+        if let Some(Edition::Historical(id)) = self.edition {
+            id.number()
+        } else {
+            item.revision().number()
+        }
+    }
+    pub(crate) fn published(&self) -> bool {
+        matches!(
+            self.edition,
+            Some(Edition::Current(_) | Edition::Historical(_))
+        )
     }
     pub fn with_external_notice(mut self, notice: Option<&'static str>) -> Self {
         self.external_notice = notice;
         self
     }
     pub(crate) fn read_only(&self) -> bool {
-        self.process.is_review_only() || self.current()
+        self.process.is_review_only() || self.published()
     }
     pub(crate) fn title(&self) -> &str {
         self.business()
@@ -51,14 +61,21 @@ impl Sheet {
         match self.status {
             crate::FileStatus::Saving => "保存中",
             crate::FileStatus::Opening => "読込中",
-            crate::FileStatus::Idle if self.current() => "現行版",
-            FileStatus::Idle if self.edition.is_some() && self.dirty => "下書き＊",
-            FileStatus::Idle if self.edition.is_some() => "下書き",
+            FileStatus::Idle if self.edition.is_some() => self.edition_label(),
             FileStatus::Idle if self.read_only() => "読取専用",
             crate::FileStatus::Idle if self.dirty => "未保存",
             crate::FileStatus::Idle if self.external_notice.is_some() => "外部図",
             crate::FileStatus::Idle if self.file.is_some() => "保存済み",
             crate::FileStatus::Idle => "新規",
+        }
+    }
+    fn edition_label(&self) -> &'static str {
+        match self.edition {
+            Some(Edition::Historical(_)) => "旧版",
+            Some(Edition::Current(_)) => "現行版",
+            Some(Edition::Draft(_)) if self.dirty => "下書き＊",
+            Some(Edition::Draft(_)) => "下書き",
+            None => "",
         }
     }
     pub fn with_file(

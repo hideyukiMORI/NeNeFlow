@@ -30,7 +30,7 @@ impl Painter {
             (12, 296, "担当レーン"),
             (right + 12, 73, "プロパティ"),
         ] {
-            if !e.sheet.current() || x != 12 || y == 246 {
+            if !e.sheet.published() || x != 12 || y == 246 {
                 self.caption(cmd, (x, y), title)?;
             }
         }
@@ -56,15 +56,19 @@ impl Painter {
                 format!(
                     "業務 {:04}　 第{}版　 {}",
                     b.id().number(),
-                    b.revision().number(),
-                    if e.sheet.current() {
+                    e.sheet.shown_revision(b),
+                    if e.sheet.published() {
                         "閲覧専用"
                     } else {
                         "下書き編集中"
                     }
                 )
             } else {
-                format!("{:04} ／ 第{}版", b.id().number(), b.revision().number())
+                format!(
+                    "{:04} ／ 第{}版",
+                    b.id().number(),
+                    e.sheet.shown_revision(b)
+                )
             };
             self.caption(cmd, (x, y), &line)?;
             if w >= 920 {
@@ -80,11 +84,19 @@ impl Painter {
             };
             self.text(cmd, (492, 41), (guide, |p| &p.muted))?;
         }
-        if e.sheet.current() {
+        self.reference_guide(cmd, e)
+    }
+    fn reference_guide(&mut self, cmd: &DrawCommand, e: &Editor) -> Result<()> {
+        if e.sheet.published() {
             self.caption(cmd, (12, 76), "業務の参照")?;
-            self.text(cmd, (12, 107), ("現行版", |p| &p.control))?;
+            self.text(cmd, (12, 107), (e.sheet.status_label(), |p| &p.control))?;
             self.caption(cmd, (12, 136), "業務一覧から")?;
-            self.caption(cmd, (12, 158), "下書きを開くと")?;
+            let guide = if matches!(e.sheet.edition, Some(crate::Edition::Historical(_))) {
+                "旧版を復元すると"
+            } else {
+                "下書きを開くと"
+            };
+            self.caption(cmd, (12, 158), guide)?;
             self.caption(cmd, (12, 180), "編集できます")?;
         }
         Ok(())

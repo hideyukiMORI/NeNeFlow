@@ -10,7 +10,7 @@
 | [M4 担当と手順書の運用](https://github.com/hideyukiMORI/NeNeFlow/milestone/4) | 現行版の工程から担当・手順書に到達でき、参照切れや改訂時の要確認事項が分かる。 | OP-003 |
 | [M5 見直しと保守](https://github.com/hideyukiMORI/NeNeFlow/milestone/5) | 改訂の影響を確認し、見直しを記録できる。業務図・版・関連情報をバックアップから復元できる。 | OP-004、OP-005 |
 
-M1 は2026-12-20に[購買申請の保存と再開](quality/gate-proofs.md#issue-72)を確認。M2 は [ED-006 外部図の取り込みと原本保護](quality/gate-proofs.md#issue-73)、[ED-007 担当レーン](quality/gate-proofs.md#issue-74)、[ED-008 印刷・PDF](quality/gate-proofs.md#issue-75) を完了。M3 は [OP-001 業務一覧と現行版・下書き](quality/gate-proofs.md#issue-76) を実装。次は [OP-002 改訂の確定と旧版の復元](https://github.com/hideyukiMORI/NeNeFlow/issues/77)。
+M1 は2026-12-20に[購買申請の保存と再開](quality/gate-proofs.md#issue-72)を確認。M2 は [ED-006 外部図の取り込みと原本保護](quality/gate-proofs.md#issue-73)、[ED-007 担当レーン](quality/gate-proofs.md#issue-74)、[ED-008 印刷・PDF](quality/gate-proofs.md#issue-75) を完了。M3 は [OP-001 業務一覧と現行版・下書き](quality/gate-proofs.md#issue-76) と [OP-002 改訂の確定と旧版の復元](quality/gate-proofs.md#issue-77) を完了。次は M4 の [OP-003 担当と手順書](https://github.com/hideyukiMORI/NeNeFlow/issues/78)。
 
 ## 実装の順序
 

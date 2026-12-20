@@ -65,13 +65,14 @@ impl Workspace {
         if matches!(self.job, Some((FileStatus::Opening, _))) && !matches!(request, Drawing::Poll) {
             return Err("開いています");
         }
-        if matches!(self.edition, Some(Edition::Current(_)))
-            && matches!(
-                request,
-                Drawing::Edit(_) | Drawing::Undo | Drawing::Redo | Drawing::Save(_)
-            )
-        {
-            return Err("現行版は閲覧専用です");
+        if matches!(
+            self.edition,
+            Some(Edition::Current(_) | Edition::Historical(_))
+        ) && matches!(
+            request,
+            Drawing::Edit(_) | Drawing::Undo | Drawing::Redo | Drawing::Save(_)
+        ) {
+            return Err("確定版は閲覧専用です");
         }
         match request {
             Drawing::Book(command) => self.book_action(command)?,

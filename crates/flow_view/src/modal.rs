@@ -12,7 +12,7 @@ impl Modal {
     pub(crate) const INPUT: [Action; 3] = [Action::Field, Action::Dismiss, Action::Accept];
     pub(crate) const UNSAVED: [Action; 3] = [Action::Dismiss, Action::Keep, Action::Accept];
     pub(crate) fn unsaved(&self) -> bool {
-        self.input.is_none() && self.tool != Some(Tool::Delete)
+        self.input.is_none() && matches!(self.tool, None | Some(Tool::New | Tool::Open))
     }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn edit(tool: Tool, title: &'static str, value: String, previous: Action) -> Self {
@@ -25,7 +25,9 @@ impl Modal {
         }
     }
     pub(crate) fn confirm(tool: Option<Tool>, message: String, previous: Action) -> Self {
-        let title = if tool == Some(Tool::Delete) {
+        let title = if tool == Some(Tool::Book(crate::book_tool::BookTool::Restore)) {
+            "旧版の復元"
+        } else if tool == Some(Tool::Delete) {
             "要素の削除"
         } else {
             "未保存の業務フロー"
@@ -48,6 +50,8 @@ impl Modal {
     pub(crate) fn accept(&self) -> &'static str {
         if self.input.is_some() {
             "確定"
+        } else if self.tool == Some(Tool::Book(crate::book_tool::BookTool::Restore)) {
+            "復元"
         } else if self.tool == Some(Tool::Delete) {
             "削除"
         } else {

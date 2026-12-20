@@ -1,5 +1,6 @@
 use crate::{ReportText, ReviewFailure, review_job::ReviewJob};
 
+use crate::review_source::ReviewSource;
 use flow_review::{Origin, ReviewRequest, ReviewSession, ReviewSnapshot};
 use std::path::PathBuf;
 use std::thread::{Builder, JoinHandle};
@@ -23,8 +24,17 @@ impl ReviewWorker {
     }
 
     pub fn submit(&mut self, old: PathBuf, new: PathBuf, origin: Origin) {
+        self.start(ReviewSource::Files(old, new), origin);
+    }
+    pub fn submit_versions(&mut self, pair: flow_storage::ParsedPair) {
+        self.start(
+            ReviewSource::Versions(alloc::boxed::Box::new(pair)),
+            Origin::ConfirmedSame,
+        );
+    }
+    fn start(&mut self, source: ReviewSource, origin: Origin) {
         let request = self.session.begin();
-        self.waiting = Some(ReviewJob::new(request, old, new, origin));
+        self.waiting = Some(ReviewJob::new(request, source, origin));
         self.launch();
     }
 

@@ -14,6 +14,7 @@ pub(super) struct Controls {
     pub(super) picker: crate::picker::Picker,
     pub(super) theme_error: Option<&'static str>,
     pub(super) diagrams: Option<alloc::sync::Arc<crate::Diagrams>>,
+    pub(super) prior_files: Option<(String, String, bool)>,
     pub(super) welcome: bool,
     pub(super) selection: crate::selection::Selection,
     pub(super) old: String,
@@ -39,6 +40,7 @@ impl Controls {
             picker:crate::picker::Picker::new(Theme::NAVY),
             theme_error:None,
             diagrams: None,
+            prior_files:None,
             welcome:true,
             selection:crate::selection::Selection::none(),
             old: String::new(),
@@ -163,12 +165,8 @@ impl Controls {
         }
         if self.preview.is_some() {
             &Action::PICKER
-        } else if self
-            .editor
-            .as_ref()
-            .is_some_and(|e| e.active && e.library.open)
-        {
-            &crate::book_tool::BookTool::ACTIONS
+        } else if let Some(e) = self.editor.as_ref().filter(|e| e.active && e.library.open) {
+            e.library.actions()
         } else if self.editing() {
             &crate::tool::Tool::ACTIONS
         } else {
@@ -194,6 +192,14 @@ impl Controls {
     }
 
     pub(super) fn available(&self, action: Action) -> bool {
+        if self.prior_files.is_some()
+            && matches!(
+                action,
+                Action::Old | Action::New | Action::Origin | Action::Swap
+            )
+        {
+            return false;
+        }
         if self.preview.is_some() && self.actions().contains(&action) {
             return self.picker.available(action);
         }
@@ -369,6 +375,14 @@ impl Controls {
     }
 
     fn resume(&mut self) -> Option<Intent> {
+        if let Some(files) = self.prior_files.take() {
+            (self.old, self.new, self.confirmed) = files;
+            self.show("旧版と新版の BPMN を選択してください。");
+            let editor = self.editor.as_mut()?;
+            editor.active = true;
+            self.focus = editor.book_focus();
+            return Some(Intent::Clear);
+        }
         self.editor.as_mut()?.active = true;
         self.focus = Action::Draw(crate::tool::Tool::Canvas);
         None
@@ -388,7 +402,7 @@ impl Controls {
     }
 
     pub(super) fn dropped(&mut self, paths: Vec<String>, side: Option<Action>) -> Option<Intent> {
-        if self.editing() {
+        if self.editing() || self.prior_files.is_some() {
             return None;
         }
         if self.modal.is_some() || self.preview.is_some() {
@@ -422,7 +436,37 @@ impl Controls {
         Some(Intent::Clear)
     }
 
+    pub(crate) fn compare_versions(&mut self) -> Option<Intent> {
+        let e = self.editor.as_ref()?;
+        let item = e.library.chosen(&e.sheet)?;
+        let current = alloc::format!(
+            "業務 {:04}　第{}版",
+            item.id().number(),
+            item.revision().number()
+        );
+        if self.prior_files.is_none() {
+            self.prior_files = Some((self.old.clone(), self.new.clone(), self.confirmed));
+        }
+        let pair = if let Some(v) = e.library.selected_version(&e.sheet) {
+            self.old = alloc::format!("業務 {:04}　第{}版", item.id().number(), v.id().number());
+            self.new = current;
+            (v.process().clone(), item.current().clone())
+        } else {
+            let draft = item.draft()?;
+            self.old = current;
+            self.new = alloc::format!("業務 {:04}　保存した下書き", item.id().number());
+            (item.current().clone(), draft.clone())
+        };
+
+        self.confirmed = true;
+        self.hidden = false;
+        self.focus = Action::Resume;
+        Some(Intent::Versions(alloc::boxed::Box::new(pair)))
+    }
     fn compare(&mut self) -> Option<Intent> {
+        if self.prior_files.is_some() {
+            return self.compare_versions();
+        }
         if self.old.is_empty() || self.new.is_empty() {
             self.show("旧版と新版を両方選んでください。");
         } else if !self.confirmed {

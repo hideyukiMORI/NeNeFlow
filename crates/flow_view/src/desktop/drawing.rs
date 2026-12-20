@@ -34,7 +34,18 @@ impl Desktop {
             return self.open_modal(Modal::confirm(Some(tool), text, previous));
         }
         if let Some((title, initial)) = prompt {
-            return self.open_modal(Modal::edit(tool, title, initial, previous));
+            let mut modal = Modal::edit(tool, title, initial, previous);
+            if tool == Tool::Book(crate::book_tool::BookTool::Publish)
+                && let Some(editor) = self.state.borrow().editor.as_ref()
+                && let Some(item) = editor.library.chosen(&editor.sheet)
+            {
+                modal.message = alloc::format!(
+                    "業務 {:04}　保存した下書きを第{}版にします",
+                    item.id().number(),
+                    item.revision().number() + 1
+                );
+            }
+            return self.open_modal(modal);
         }
         self.finish_tool(tool, None)
     }
@@ -71,6 +82,11 @@ impl Desktop {
             } else {
                 Action::Old
             };
+        }
+        if tool == Tool::Book(B::Compare)
+            && let Some(message) = state.compare_versions().and_then(&self.dispatch)
+        {
+            state.present(message);
         }
         drop(state);
         self.changed.set(true);

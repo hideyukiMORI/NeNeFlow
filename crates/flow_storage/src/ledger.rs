@@ -3,7 +3,7 @@ use crate::{
     document_file::{snapshot, store},
 };
 use alloc::{sync::Arc, vec::Vec};
-use flow_domain::{Business, BusinessId, Process};
+use flow_domain::{Business, BusinessId, Process, RevisionId};
 use std::path::Path;
 
 mod codec;
@@ -65,8 +65,32 @@ impl Ledger {
     }
     pub fn save_draft(&mut self, id: BusinessId, process: Process) -> Result<(), Failure> {
         let entry = self.get(id).ok_or(Failure::Unavailable)?;
-        let item = entry.with_draft(process).ok_or(Failure::Unavailable)?;
+        let item = entry
+            .clone()
+            .with_draft(process)
+            .ok_or(Failure::Unavailable)?;
         self.replace(item)
+    }
+    pub fn publish(&mut self, base: RevisionId, reason: &str) -> Result<RevisionId, Failure> {
+        let entry = self.get(base.business()).ok_or(Failure::Unavailable)?;
+        if entry.revision() != base {
+            return Err(Failure::Revision);
+        }
+        if entry.draft().is_none_or(|p| p.nodes().is_empty()) {
+            return Err(Failure::MissingDraft);
+        }
+        let next = entry.clone().published(reason).ok_or(Failure::Reason)?;
+        let revision = next.revision();
+        self.replace(next)?;
+        Ok(revision)
+    }
+    pub fn restore(&mut self, id: RevisionId) -> Result<(), Failure> {
+        let entry = self.get(id.business()).ok_or(Failure::Unavailable)?;
+        if entry.draft().is_some() {
+            return Err(Failure::DraftExists);
+        }
+        let next = entry.restored(id).ok_or(Failure::Revision)?;
+        self.replace(next)
     }
     fn replace(&mut self, item: Business) -> Result<(), Failure> {
         let mut entries = self.entries.as_ref().clone();

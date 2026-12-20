@@ -35,6 +35,11 @@ fn dispatch(worker: &mut ReviewWorker, intent: Intent) -> Option<Presentation> {
                     .map_err(preference_error),
             ))
         }
+        Intent::Versions(pair) => {
+            let (old, new) = *pair;
+            worker.submit_versions(flow_storage::ParsedPair::from_processes(old, new));
+            Some(display(worker.snapshot(), LayoutVisibility::Visible))
+        }
         Intent::Compare { old, new } => {
             worker.submit(
                 PathBuf::from(old),
