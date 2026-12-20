@@ -106,6 +106,10 @@ impl Desktop {
             state.focus = Action::Field;
             return self.redraw();
         }
+        if action == Action::Accept && state.modal.as_mut().is_some_and(Modal::advance_check) {
+            state.focus = Action::Field;
+            return self.redraw();
+        }
         let Some(modal) = state.modal.take() else {
             return Ok(());
         };
@@ -120,10 +124,24 @@ impl Desktop {
             drop(state);
             return self.save_before(modal.tool);
         }
+        drop(state);
+        self.submit_modal(modal)
+    }
+    fn submit_modal(&self, modal: Modal) -> w::AnyResult<()> {
         if let Some(tool) = modal.tool {
+            let mut state = self.state.borrow_mut();
             let value = modal.input.as_ref().map(|i| i.text.as_str());
-            drop(state);
-            self.finish_tool(tool, value)?;
+            if let (Some(text), Some(input), Some(editor)) =
+                (modal.result.as_deref(), value, state.drawing())
+            {
+                editor.maintain(crate::book_tool::BookTool::Record, input, Some(text));
+                state.focus = editor.book_focus();
+                drop(state);
+                self.redraw()?;
+            } else {
+                drop(state);
+                self.finish_tool(tool, value)?;
+            }
             let mut state = self.state.borrow_mut();
             if modal.input.is_some()
                 && let Some(editor) = state.drawing()
@@ -132,10 +150,10 @@ impl Desktop {
                 let message = core::mem::take(&mut editor.notice).into();
                 state.modal = Some(Modal { message, ..modal });
                 state.focus = Action::Field;
+                return self.redraw();
             }
             return Ok(());
         }
-        drop(state);
         self.window.hwnd().DestroyWindow()?;
         Ok(())
     }

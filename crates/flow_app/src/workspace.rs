@@ -75,6 +75,20 @@ impl Workspace {
             return Err("確定版は閲覧専用です");
         }
         match request {
+            Drawing::Maintenance(change) => {
+                if self.job.is_some() {
+                    return Err("ファイル処理中です");
+                }
+                let day = flow_win32::local_day().ok_or("システムの日付を確認してください")?;
+                if let Some((id, action)) = change {
+                    self.ledger
+                        .as_mut()
+                        .ok_or("台帳を開いてください")?
+                        .maintain(id, day, action)
+                        .map_err(book::reason)?;
+                }
+                return Ok(self.sheet().on_day(day));
+            }
             Drawing::Guides(change) => return self.guides(change),
             Drawing::Book(command) => self.book_action(command)?,
             Drawing::Print { path, theme } => self.print(path, theme)?,

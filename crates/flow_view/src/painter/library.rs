@@ -13,30 +13,8 @@ impl Painter {
         cmd.fill(&rect([0, 36, w, 38]), &self.panel);
         cmd.fill(&rect([0, h - 52, w, 52]), &self.band);
         self.logo(cmd);
-        let history = e.library.in_history();
-        self.text(
-            cmd,
-            (39, 7),
-            (if history { "版履歴" } else { "業務一覧" }, |p| {
-                &p.ink
-            }),
-        )?;
-        let path = e.sheet.book.as_deref().unwrap_or("台帳を選択してください");
-        cmd.push_clip(rect([134, 0, w - 264, 36]));
-        let title = path.rsplit(['\\', '/']).next().unwrap_or(path);
-        self.text(cmd, (134, 7), (title, |p| &p.muted))?;
-        cmd.pop_clip();
-        self.book_header(cmd, e, w)?;
+        self.library_heading(cmd, e, w)?;
         let n = e.library.count();
-        let page = format!(
-            "{} 件　　 {} / {} ページ",
-            n,
-            e.library.page() + 1,
-            n.div_ceil(e.library.page_size()).max(1)
-        );
-        self.caption(cmd, (18, 81), &page)?;
-        cmd.fill(&rect([12, 108, w - 24, 27]), &self.panel);
-        self.columns(cmd, w, history)?;
         for &action in e.library.actions() {
             if let Action::Draw(Tool::Book(B::Row(i))) = action {
                 self.business_row(cmd, s, (e, i))?;
@@ -49,13 +27,58 @@ impl Painter {
                 "「新規台帳」または「台帳を開く」から始めます"
             } else if !e.library.query.is_empty() {
                 "該当する業務がありません。検索欄を空にして全件表示できます"
+            } else if e.library.maintenance {
+                "業務一覧で業務を登録してください"
             } else {
                 "作図した業務を「この図を初版登録」で追加できます"
             };
             self.centered(cmd, [12, 162, w - 24, 40], (msg, |p| &p.muted))?;
         }
-        self.long_reason(cmd, e, w)?;
+        if e.library.maintenance {
+            self.maintenance_detail(cmd, e, (w, h))?;
+        } else {
+            self.long_reason(cmd, e, w)?;
+        }
         self.book_detail(cmd, s, e)
+    }
+    fn library_heading(&mut self, cmd: &DrawCommand, e: &Editor, w: i32) -> Result<()> {
+        let history = e.library.in_history();
+        let title = if e.library.in_records() {
+            "確認履歴"
+        } else if e.library.maintenance {
+            "見直し一覧"
+        } else if history {
+            "版履歴"
+        } else {
+            "業務一覧"
+        };
+        self.text(cmd, (39, 7), (title, |p| &p.ink))?;
+        let path = e.sheet.book.as_deref().unwrap_or("台帳を選択してください");
+        cmd.push_clip(rect([134, 0, w - 374, 36]));
+        let title = path.rsplit(['\\', '/']).next().unwrap_or(path);
+        self.text(cmd, (134, 7), (title, |p| &p.muted))?;
+        cmd.pop_clip();
+        if e.library.maintenance {
+            self.maintenance_header(cmd, e, w)?;
+        } else {
+            self.book_header(cmd, e, w)?;
+        }
+        let n = e.library.count();
+        let page = format!(
+            "{} 件　　 {} / {} ページ",
+            n,
+            e.library.page() + 1,
+            n.div_ceil(e.library.page_size()).max(1)
+        );
+        self.caption(cmd, (18, 81), &page)?;
+        cmd.fill(&rect([12, 108, w - 24, 27]), &self.panel);
+        if e.library.maintenance {
+            self.maintenance_columns(cmd, w, e.library.in_records())?;
+        } else {
+            self.columns(cmd, w, history)?;
+        }
+
+        Ok(())
     }
     fn long_reason(&mut self, cmd: &DrawCommand, e: &Editor, w: i32) -> Result<()> {
         let Some(v) = e.library.selected_version(&e.sheet) else {
@@ -137,7 +160,8 @@ impl Painter {
     }
     fn book_detail(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {
         let (w, h) = (s.width, s.height);
-        if h >= 558
+        if !e.library.maintenance
+            && h >= 558
             && let Some(b) = e.library.chosen(&e.sheet)
         {
             let y = h - 177;
@@ -234,7 +258,14 @@ impl Painter {
         let b = action.bounds(s.width, s.height);
         let r = rect(b);
         let enabled = s.enabled(action);
-        let primary = action == Action::Draw(Tool::Book(B::Current));
+        let primary = action
+            == Action::Draw(Tool::Book(
+                if s.editor.as_ref().is_some_and(|e| e.library.maintenance) {
+                    B::Record
+                } else {
+                    B::Current
+                },
+            ));
         if enabled && (primary || s.hover == Some(action) || s.focus == action) {
             cmd.fill(&r, &self.focus);
         }
@@ -284,6 +315,9 @@ impl Painter {
             cmd.stroke(&rect(area), &self.control, 1., None);
         }
         cmd.fill(&rect([12, y + 23, w - 24, 1]), &self.rule);
+        if e.library.maintenance {
+            return self.maintenance_row(cmd, e, (w, y, i));
+        }
         if let Some(v) = e.library.version(&e.sheet, i) {
             return self.revision_row(cmd, v, (w, y, v.id() == b.revision()));
         }

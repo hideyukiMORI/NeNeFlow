@@ -1,4 +1,4 @@
-use super::{Business, Failure, Vec, field, number, take};
+use super::{Business, Failure, Vec, field, number, text};
 use alloc::collections::{BTreeMap, BTreeSet};
 use flow_domain::{ElementId, Guide, Revision};
 
@@ -10,9 +10,6 @@ pub(super) fn encode(out: &mut Vec<u8>, version: &Revision) -> Result<(), Failur
         field(out, guide.path().as_bytes())?;
     }
     Ok(())
-}
-fn text<'a>(data: &mut &'a [u8]) -> Result<&'a str, Failure> {
-    core::str::from_utf8(take(data)?).map_err(|_| Failure::Format)
 }
 fn node(data: &mut &[u8]) -> Result<ElementId, Failure> {
     ElementId::parse(text(data)?).map_err(|_| Failure::Format)

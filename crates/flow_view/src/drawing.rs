@@ -1,4 +1,5 @@
 pub enum Drawing<'a> {
+    Maintenance(Option<(flow_domain::RevisionId, crate::MaintenanceChange<'a>)>),
     Book(crate::BookCommand<'a>),
     Guides(Option<crate::GuideChange<'a>>),
     New,

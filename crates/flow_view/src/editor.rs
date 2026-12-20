@@ -11,6 +11,7 @@ use flow_domain::{
 
 mod book;
 mod guides;
+mod maintenance;
 use crate::guide_tool::GuideTool as G;
 mod keyboard;
 mod pointer;

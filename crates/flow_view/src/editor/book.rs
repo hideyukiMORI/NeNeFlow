@@ -6,6 +6,7 @@ impl Editor {
     pub(super) fn show_book(&mut self) {
         self.cancel();
         self.library.open = true;
+        self.library.maintenance = false;
         self.library
             .refresh(&self.sheet, self.sheet.edition.map(Edition::business), "");
     }
@@ -45,6 +46,29 @@ impl Editor {
     }
     pub(super) fn book_prompt(&self, b: B) -> Option<(&'static str, String)> {
         match b {
+            B::Maintenance | B::Records => None,
+            B::Owner => Some((
+                "見直し担当（空欄で未割当）",
+                self.library
+                    .chosen(&self.sheet)?
+                    .maintenance()
+                    .owner()
+                    .into(),
+            )),
+            B::Due => Some((
+                "見直し期限　YYYY-MM-DD（空欄で解除）",
+                self.library
+                    .chosen(&self.sheet)?
+                    .maintenance()
+                    .due()
+                    .map(|d| format!("{d}"))
+                    .unwrap_or_default(),
+            )),
+            B::Record => Some(("確認結果　1 / 2（1〜120文字）", String::new())),
+            B::Search if self.library.maintenance => Some((
+                "担当で検索（未割当も検索可能・空欄で全件）",
+                self.library.query.clone(),
+            )),
             B::Publish => Some(("改訂を確定　改訂理由（1〜120文字）", String::new())),
             B::Compare | B::History | B::Restore => None,
             B::Register => Some((
@@ -72,6 +96,10 @@ impl Editor {
         }
         if !self.library.open {
             "NeNe Flow　業務フローの作図"
+        } else if self.library.in_records() {
+            "NeNe Flow　確認履歴"
+        } else if self.library.maintenance {
+            "NeNe Flow　見直し一覧"
         } else if self.library.in_history() {
             "NeNe Flow　版履歴"
         } else {
@@ -93,7 +121,8 @@ impl Editor {
             );
         }
         format!(
-            "業務一覧　{}　{}件　{}　{}",
+            "{}　{}　{}件　{}　{}",
+            self.surface_name(),
             self.sheet.book.as_deref().unwrap_or("台帳なし"),
             self.library.count(),
             self.library
@@ -107,6 +136,12 @@ impl Editor {
         }
         if self.sheet.book.is_none() {
             return "新しい台帳を作成するか、保存した .flowbook を開いてください";
+        }
+        if self.library.in_records() {
+            return "確認した時点の担当と次回予定を表示しています";
+        }
+        if self.library.maintenance {
+            return "現行版の確認結果を記録します。改訂すると新しい版が要確認になります";
         }
         if self.sheet.dirty {
             return "別の図を開く前に、作図に戻って変更を保存してください";
@@ -139,6 +174,10 @@ impl Editor {
     }
     pub(super) fn book_action(&mut self, b: B, size: (i32, i32), value: Option<&str>) {
         match b {
+            B::Maintenance if self.library.in_records() => self.library.toggle_records(&self.sheet),
+            B::Maintenance => self.toggle_maintenance(),
+            B::Records => self.library.toggle_records(&self.sheet),
+            B::Owner | B::Due | B::Record => self.maintain(b, value.unwrap_or(""), None),
             B::Back => self.library.open = false,
             B::Row(i) => self.library.select(i),
             B::Previous => self.library.shift(-(self.library.page_size() as isize)),
@@ -170,6 +209,11 @@ impl Editor {
             }
             B::Draft => Command::Select(Edition::Draft(item.id())),
             B::Back
+            | B::Maintenance
+            | B::Records
+            | B::Owner
+            | B::Record
+            | B::Due
             | B::Row(_)
             | B::Search
             | B::Previous
@@ -200,6 +244,11 @@ impl Editor {
                 Command::Rename(item.id(), value)
             }
             B::Compare
+            | B::Maintenance
+            | B::Records
+            | B::Owner
+            | B::Record
+            | B::Due
             | B::History
             | B::Restore
             | B::Publish

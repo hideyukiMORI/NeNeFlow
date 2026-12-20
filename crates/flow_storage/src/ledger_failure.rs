@@ -4,6 +4,8 @@ pub enum LedgerFailure {
     Version,
     Name,
     Guide,
+    Maintenance,
+    ReviewOwner,
     Document,
     Reason,
     DraftExists,

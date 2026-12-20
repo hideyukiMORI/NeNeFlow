@@ -19,7 +19,7 @@ mod guide_tool;
 mod guides;
 mod library;
 pub use book_command::BookCommand;
-pub use flow_domain::{GuideChange, GuideKey};
+pub use flow_domain::{GuideChange, GuideKey, MaintenanceChange};
 mod drawing;
 mod print;
 mod projection;

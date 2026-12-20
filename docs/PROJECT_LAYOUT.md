@@ -10,7 +10,7 @@
 
 ## 1. 承認されたモジュール
 
-実体は flow_domain、flow_edit（ADR 0025 / 0026）、flow_review、flow_storage（ADR 0003 / 0004 / 0016 / 0028 / 0029 / 0030、flow_domain・flow_review を参照し外部依存は xml と設定用の winsafe）。flow_app は編集セッション、ワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は設計案。導入前に ADR と依存表を更新する。
+実体は flow_domain、flow_edit（ADR 0025 / 0026）、flow_review、flow_storage（ADR 0003 / 0004 / 0016 / 0028 / 0029 / 0030、flow_domain・flow_review を参照し外部依存は xml と設定用の winsafe）。flow_app は編集セッション、ワーカーと flow_view を合成する（ADR 0017、0018）。flow_win32 は見直し基準日を取得する（ADR 0037）。
 
 
 
@@ -49,7 +49,7 @@ flow_edit / flow_review
     -> flow_domain
 
 flow_win32
-    -> flow_review, flow_domain
+    -> flow_domain, winsafe（kernel、ローカル暦日）
 
 flow_storage
     -> flow_review, flow_domain, xml, winsafe（advapi、利用者別の配色のみ）
@@ -58,7 +58,7 @@ flow_view
     -> flow_domain（図形）、flow_review（表示順）、winsafe（gui、shell、dwm で窓、入力、タイトルバーの配色）、mltg（Direct2D と DirectWrite）、accesskit と accesskit_windows（支援技術）
 
 flow_app
-    -> flow_edit, flow_review, flow_storage, flow_view（ADR 0027）
+    -> flow_edit, flow_review, flow_storage, flow_view, flow_win32（ADR 0027 / 0037）
 ```
 
 ここに無い依存はすべて禁止である。とくに:

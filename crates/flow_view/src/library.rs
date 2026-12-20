@@ -2,7 +2,11 @@ use crate::{Sheet, book_tool::BookTool as B};
 use alloc::{format, string::String, vec::Vec};
 use flow_domain::{Business, BusinessId, Revision, RevisionId};
 
+pub(crate) mod maintenance;
 pub(crate) struct Library {
+    pub(crate) maintenance: bool,
+    pub(crate) check_count: usize,
+    records: Vec<(RevisionId, usize)>,
     pub(crate) open: bool,
     pub(crate) query: String,
     history: Vec<RevisionId>,
@@ -12,6 +16,9 @@ pub(crate) struct Library {
 impl Library {
     pub(crate) fn new() -> Self {
         Self {
+            maintenance: false,
+            check_count: 0,
+            records: Vec::new(),
             open: false,
             query: String::new(),
             history: Vec::new(),
@@ -21,15 +28,25 @@ impl Library {
     }
     pub(crate) fn refresh(&mut self, s: &Sheet, key: Option<BusinessId>, query: &str) {
         self.history.clear();
+        self.records.clear();
         self.query = query.trim().into();
         let search = self.query.to_lowercase();
         self.rows = s
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, b)| b.name().to_lowercase().contains(&search))
+            .filter(|(_, b)| {
+                (if self.maintenance {
+                    maintenance::owner(b.maintenance().owner())
+                } else {
+                    b.name()
+                })
+                .to_lowercase()
+                .contains(&search)
+            })
             .map(|(i, _)| i)
             .collect();
+        self.check_count = s.today.map_or(0, |day| self.check_count(s, day));
         self.selected = self
             .rows
             .iter()
@@ -37,14 +54,16 @@ impl Library {
             .unwrap_or(0);
     }
     pub(crate) fn count(&self) -> usize {
-        if self.in_history() {
+        if self.in_records() {
+            self.records.len()
+        } else if self.in_history() {
             self.history.len()
         } else {
             self.rows.len()
         }
     }
     pub(crate) fn page_size(&self) -> usize {
-        if self.in_history() {
+        if self.in_history() || self.in_records() {
             B::HISTORY_ROWS
         } else {
             B::ROWS
@@ -73,8 +92,13 @@ impl Library {
             return None;
         }
         let offset = self.page() * self.page_size() + i;
-        if self.in_history() {
-            let id = self.history.get(offset)?.business();
+        if self.in_history() || self.in_records() {
+            let id = if self.in_records() {
+                self.records.get(offset)?.0
+            } else {
+                *self.history.get(offset)?
+            }
+            .business();
             return s
                 .entries
                 .get(id.number() as usize - 1)
@@ -86,7 +110,11 @@ impl Library {
         self.row(s, self.index())
     }
     pub(crate) fn actions(&self) -> &'static [crate::action::Action] {
-        if self.in_history() {
+        if self.in_records() {
+            &B::RECORDS
+        } else if self.maintenance {
+            &B::PLANS
+        } else if self.in_history() {
             &B::VERSIONS
         } else {
             &B::ACTIONS
@@ -135,7 +163,11 @@ impl Library {
             return false;
         }
         match tool {
-            B::History => self.count() > 0,
+            B::Maintenance => s.book.is_some(),
+            B::Records => self
+                .chosen(s)
+                .is_some_and(|b| b.revisions().any(|v| !v.maintenance().records().is_empty())),
+            B::Owner | B::Due | B::Record | B::History => self.count() > 0,
             B::Compare | B::Publish | B::Restore => self.can_change(s, tool),
             B::Back => true,
             B::Open | B::Create => s.edition.is_none(),
@@ -154,6 +186,9 @@ impl Library {
         }
     }
     pub(crate) fn label(&self, s: &Sheet, tool: B) -> String {
+        if self.maintenance {
+            return self.maintenance_label(s, tool);
+        }
         if self.in_history() && tool == B::History {
             return "一覧に戻る".into();
         }

@@ -30,6 +30,7 @@ impl Business {
             history: Vec::new(),
             name: short_text(name)?,
             current: Revision {
+                maintenance: crate::Maintenance::empty(),
                 guides: BTreeMap::new(),
                 id: RevisionId::first(id),
                 reason: "初版登録".into(),
@@ -73,6 +74,7 @@ impl Business {
                 .map(|key| (self.current.id, key.clone())),
         );
         let next = Revision {
+            maintenance: self.maintenance().inherited(),
             guides: BTreeMap::new(),
             id: self.current.id.next()?,
             reason: short_text(reason)?,
@@ -87,6 +89,25 @@ impl Business {
             return None;
         }
         self.clone().with_draft(self.version(id)?.process.clone())
+    }
+    pub fn maintenance(&self) -> &crate::Maintenance {
+        self.current.maintenance()
+    }
+    pub fn with_maintenance(mut self, plan: crate::Maintenance) -> Self {
+        self.current.maintenance = plan;
+        self
+    }
+    pub fn maintain(
+        mut self,
+        id: RevisionId,
+        today: crate::Day,
+        change: crate::MaintenanceChange<'_>,
+    ) -> Option<Self> {
+        if id != self.revision() {
+            return None;
+        }
+        self.current.maintenance.change(today, change)?;
+        Some(self)
     }
     pub fn draft(&self) -> Option<&Process> {
         self.draft.as_ref()

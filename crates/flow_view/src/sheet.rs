@@ -3,6 +3,7 @@ use alloc::{string::String, sync::Arc, vec::Vec};
 use flow_domain::{Business, Edition, Process};
 
 pub struct Sheet {
+    pub(crate) today: Option<flow_domain::Day>,
     pub(crate) missing: alloc::collections::BTreeSet<crate::GuideKey>,
     pub(crate) book: Option<String>,
     pub(crate) entries: Arc<Vec<Business>>,
@@ -17,6 +18,10 @@ pub struct Sheet {
 }
 
 impl Sheet {
+    pub fn on_day(mut self, day: flow_domain::Day) -> Self {
+        self.today = Some(day);
+        self
+    }
     pub fn with_missing_guides(
         mut self,
         missing: alloc::collections::BTreeSet<crate::GuideKey>,
@@ -105,6 +110,7 @@ impl Sheet {
     }
     pub fn new(process: Process, undo: bool, redo: bool) -> Self {
         Self {
+            today: None,
             missing: alloc::collections::BTreeSet::new(),
             book: None,
             entries: Arc::new(Vec::new()),

@@ -1,0 +1,13 @@
+[package]
+name = "flow_win32"
+edition = "2024"
+version = "0.0.0"
+publish = false
+license = "MIT"
+
+[lints]
+workspace = true
+
+[dependencies]
+flow_domain = { path = "../flow_domain" }
+winsafe = { version = "=0.0.29", features = ["kernel"] }

@@ -5,8 +5,10 @@ use flow_view::{BookCommand, BusinessId};
 const MISSING: &str = "対象の業務が見つかりません";
 type Done = Result<(), &'static str>;
 
-fn reason(error: LedgerFailure) -> &'static str {
+pub(super) fn reason(error: LedgerFailure) -> &'static str {
     match error {
+        LedgerFailure::ReviewOwner => "見直し担当は120文字以内で入力してください",
+        LedgerFailure::Maintenance => "次回予定は明日以降か空欄にしてください",
         LedgerFailure::Version => "未対応の台帳バージョンです",
         LedgerFailure::Format => "台帳の形式または図が不正です。拡張子は .flowbook です",
         LedgerFailure::Size => "台帳の上限（32 MiB）を超えています",
