@@ -6,6 +6,13 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ## 実装 TODO
 
+**現在は M6**。[表示言語の計画](../LOCALIZATION.md)でプレビューと正式対応を区別する。
+
+- [x] [#112 作図画面の12言語プレビュー](../quality/gate-proofs.md#issue-112)　言語を選び、図を保ったまま操作名と案内を切り替える。
+- [ ] 次に [#114](https://github.com/hideyukiMORI/NeNeFlow/issues/114) で表示言語の復元、作図・入出力・支援技術の6言語対応を仕上げる。
+- [ ] [#115](https://github.com/hideyukiMORI/NeNeFlow/issues/115) で業務運用・設定・比較を翻訳し、6言語の受入を行う。
+- [ ] M7 [#116](https://github.com/hideyukiMORI/NeNeFlow/issues/116) で追加6言語を同じ基準で確認する。
+
 共通 UI の [#82 テーマ選択](https://github.com/hideyukiMORI/NeNeFlow/issues/82) を #70 で作図面・独自モーダル・タイトルバーへ展開。[#89](https://github.com/hideyukiMORI/NeNeFlow/issues/89) で共通125テーマと Navy、標準と5色のアクセント、名前検索、即時プレビューと再起動後の復元に更新した。既定の Navy の標準色は Azure。[実画面](../design/Themes-89.png)。
 
 状態と受入結果の正本は [GitHub](https://github.com/hideyukiMORI/NeNeFlow/milestones)。先行欄は実装に必要な項目。完了時はこの要約と次の着手点を更新する。

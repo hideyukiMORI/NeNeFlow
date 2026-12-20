@@ -158,9 +158,17 @@ impl Controls {
         self.top = self.top.saturating_add_signed(delta).min(bar.last());
     }
 
+    pub(super) fn text(&self) -> &'static crate::canvas_text::CanvasText {
+        self.editor.as_ref().filter(|e| e.active).map_or(
+            crate::language::Language::Ja.text(),
+            crate::editor::Editor::text,
+        )
+    }
     pub(super) fn actions(&self) -> &'static [Action] {
         if let Some(modal) = &self.modal {
-            return if modal.input.is_some() {
+            return if modal.is_language() {
+                &crate::language::Language::ACTIONS
+            } else if modal.input.is_some() {
                 &crate::modal::Modal::INPUT
             } else if modal.unsaved() {
                 &crate::modal::Modal::UNSAVED

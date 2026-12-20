@@ -122,12 +122,12 @@ fn inserted_bend_and_caption_share_the_committed_ports() -> TestResult {
     let bend = &preview.points()[1];
     assert_eq!((bend.x(), bend.y()), (369., 38.));
     let flow = &e.sheet.process.flows()[0];
-    let (_, x, y) = caption(flow, Some(&preview)).ok_or("label")?;
-    assert_ne!(caption(flow, None), Some(("承認", x, y)));
+    let (_, x, y) = caption(flow, Some(&preview), e.text()).ok_or("label")?;
+    assert_ne!(caption(flow, None, e.text()), Some(("承認", x, y)));
     assert!(!e.release((510, 130)));
     let flow = &e.sheet.process.flows()[0];
     assert_eq!(flow.layout(), Some(&preview));
-    assert_eq!(caption(flow, None), Some(("承認", x, y)));
+    assert_eq!(caption(flow, None, e.text()), Some(("承認", x, y)));
     e.press((513, 126));
     e.motion((509, 154));
     let points = e.route_preview(&ab).ok_or("moved bend")?.points();
@@ -342,5 +342,29 @@ fn nearby_rows_prefer_short_guides_and_do_not_flicker() -> TestResult {
             .y(),
         185.
     );
+    Ok(())
+}
+
+#[test]
+fn language_switch_preserves_drawing_and_selection() -> TestResult {
+    use crate::{language::Language, tool::Tool};
+    let mut e = editor()?;
+    assert_eq!(e.language, Language::Ja);
+    let before = e.sheet.process.clone();
+    e.selected = Some(id("ab")?);
+    e.view.zoom = 140;
+    for lang in Language::ALL {
+        e.set_language(lang);
+        assert!(e.sheet.process == before && !e.sheet.dirty);
+        assert_eq!(e.name(), "承認");
+        assert_eq!(e.view.zoom, 140);
+        assert!(e.tool == Tool::Select);
+        assert_eq!(
+            e.prompt(Tool::Name),
+            Some((lang.text().rename, "承認".into()))
+        );
+        assert!(e.description().contains(lang.text().flows));
+        assert_eq!(e.label(Tool::Place(NodeKind::Task)), lang.text().task);
+    }
     Ok(())
 }

@@ -75,9 +75,13 @@ impl Action {
     fn accessible_label(self, state: &Controls) -> alloc::string::String {
         match self {
             Self::Field => state.modal.as_ref().map_or("", |m| m.title).into(),
-            Self::Accept => state.modal.as_ref().map_or("", |m| m.accept()).into(),
+            Self::Accept => state
+                .modal
+                .as_ref()
+                .map_or("", |m| m.accept_label(state.text()))
+                .into(),
             Self::Keep => "保存".into(),
-            Self::Dismiss => "キャンセル".into(),
+            Self::Dismiss => state.text().cancel.into(),
             Self::Draw(tool) => state
                 .editor
                 .as_ref()
@@ -85,7 +89,7 @@ impl Action {
                 .unwrap_or_default(),
             Self::Resume if state.prior_files.is_some() => "一覧に戻る".into(),
             Self::Resume => "作図に戻る".into(),
-            Self::Themes => format!("テーマ　{}", state.theme.title()),
+            Self::Themes => format!("{}　{}", state.text().themes, state.theme.title()),
             Self::Base(i) => format!("配色　{}", state.picker.label(i)),
             Self::Search => "テーマ名で検索".into(),
             Self::ClearSearch => "検索をクリア".into(),

@@ -35,10 +35,10 @@ impl Painter {
             (&format!("{}%", e.view.zoom), |p| &p.ink),
         )?;
         for (x, y, title) in [
-            (12, 73, "作図ツール"),
-            (12, 246, "要素の選択"),
-            (12, 296, "担当レーン"),
-            (right + 12, 73, "プロパティ"),
+            (12, 73, e.text().tools),
+            (12, 246, e.text().selection),
+            (12, 296, e.text().lanes),
+            (right + 12, 73, e.text().properties),
         ] {
             if !e.sheet.published() || x != 12 || y == 246 {
                 self.caption(cmd, (x, y), title)?;
@@ -90,7 +90,7 @@ impl Painter {
             let guide = if e.sheet.read_only() {
                 "読取専用　選択・拡大・移動ができます"
             } else {
-                "1–4  配置      C  接続      V  選択      Esc  中止"
+                e.text().shortcuts
             };
             self.text(cmd, (492, 41), (guide, |p| &p.muted))?;
         }
@@ -99,7 +99,11 @@ impl Painter {
     fn reference_guide(&mut self, cmd: &DrawCommand, e: &Editor) -> Result<()> {
         if e.sheet.published() {
             self.caption(cmd, (12, 76), "業務の参照")?;
-            self.text(cmd, (12, 107), (e.sheet.status_label(), |p| &p.control))?;
+            self.text(
+                cmd,
+                (12, 107),
+                (e.sheet.status_for(e.text()), |p| &p.control),
+            )?;
             self.caption(cmd, (12, 136), "業務一覧から")?;
             let guide = if matches!(e.sheet.edition, Some(crate::Edition::Historical(_))) {
                 "旧版を復元すると"
@@ -128,16 +132,20 @@ impl Painter {
         self.text(cmd, (39, 7), ("NeNe Flow", |p| &p.ink))?;
         cmd.fill(&rect([134, 0, 186, 36]), &self.panel);
         cmd.fill(&rect([134, 34, 186, 2]), &self.control);
-        if self.tab_title.0 != e.sheet.title() {
-            self.tab_title = (e.sheet.title().into(), self.short_title(e.sheet.title())?);
+        if self.tab_title.0 != e.sheet.title_for(e.text()) {
+            self.tab_title = (
+                e.sheet.title_for(e.text()).into(),
+                self.short_text(e.sheet.title_for(e.text()), 100.)?,
+            );
         }
         let title = self.tab_title.1.clone();
         self.text(cmd, (146, 7), (&title, |p| &p.ink))?;
+        let state = self.short_text(e.sheet.status_for(e.text()), 60.)?;
         self.text(
             cmd,
             (256, 7),
             (
-                e.sheet.status_label(),
+                &state,
                 if e.sheet.dirty || e.sheet.read_only() {
                     |p| &p.accent
                 } else {
@@ -146,11 +154,11 @@ impl Painter {
             ),
         )
     }
-    fn short_title(&self, title: &str) -> Result<alloc::string::String> {
+    fn short_text(&self, title: &str, width_limit: f32) -> Result<alloc::string::String> {
         let fits = |s: &str| {
             self.factory
                 .create_text_layout(s, &self.font, mltg::TextAlignment::Leading, None)
-                .map(|l| l.size().width <= 100.)
+                .map(|l| l.size().width <= width_limit)
         };
         if fits(title)? {
             return Ok(title.into());
@@ -181,20 +189,27 @@ impl Painter {
         self.text(cmd, (12, h - 24), (e.hint(), |p| &p.ink))?;
         cmd.pop_clip();
         let count = format!(
-            "要素 {}　経路 {}",
+            "{} {}　{} {}",
+            e.text().elements,
             e.sheet.process.nodes().len(),
+            e.text().flows,
             e.sheet.process.flows().len()
         );
         if w >= 960 && !e.sheet.read_only() {
+            cmd.push_clip(rect([w - 509, h - 28, 115, 28]));
             self.caption(
                 cmd,
                 (w - 509, h - 23),
-                if e.sheet.external_notice.is_some() {
-                    "Ctrl+S  別名保存"
-                } else {
-                    "Ctrl+S  保存"
-                },
+                &format!(
+                    "Ctrl+S  {}",
+                    if e.sheet.external_notice.is_some() {
+                        e.text().save_as
+                    } else {
+                        e.text().save
+                    }
+                ),
             )?;
+            cmd.pop_clip();
         }
         let label = self.factory.create_text_layout(
             &count,
@@ -202,6 +217,14 @@ impl Painter {
             mltg::TextAlignment::Leading,
             None,
         )?;
+        if label.size().width > 156. {
+            let short = format!(
+                "{} / {}",
+                e.sheet.process.nodes().len(),
+                e.sheet.process.flows().len()
+            );
+            return self.centered(cmd, [w - 170, h - 28, 170, 28], (&short, |p| &p.muted));
+        }
         cmd.fill(
             &label.position(((w - 12) as f32 - label.size().width, (h - 23) as f32)),
             &self.muted,
@@ -263,7 +286,7 @@ impl Painter {
             cmd.fill(&rect([x, y, 2, h]), &self.control);
         } else if enabled
             && (hover
-                || matches!(tool, Tool::New | Tool::Spacing)
+                || matches!(tool, Tool::Language | Tool::New | Tool::Spacing)
                 || matches!(tool, Tool::Guide(_)))
         {
             cmd.stroke(
@@ -278,6 +301,23 @@ impl Painter {
         }
         self.tool_label(cmd, (tool, e), [x, y, w, h])
     }
+    fn palette_label(
+        &mut self,
+        cmd: &DrawCommand,
+        (tool, e): (Tool, &Editor),
+        [x, y, w, _]: [i32; 4],
+    ) -> Result<()> {
+        let enabled = e.available(tool);
+        if enabled {
+            self.symbol(cmd, tool, (x + 15, y + 12));
+        }
+        let text = self.short_text(&e.label(tool), (w - 33) as f32)?;
+        self.text(
+            cmd,
+            (x + 30, y + 3),
+            (&text, if enabled { |p| &p.ink } else { |p| &p.muted }),
+        )
+    }
     fn tool_label(
         &mut self,
         cmd: &DrawCommand,
@@ -286,16 +326,16 @@ impl Painter {
     ) -> Result<()> {
         let enabled = e.available(tool);
         if matches!(tool, Tool::Place(_) | Tool::Connect | Tool::Select) {
-            if !enabled {
-                return self.text(cmd, (x + 30, y + 3), (tool.label(), |p| &p.muted));
-            }
-            self.symbol(cmd, tool, (x + 15, y + 12));
-            return self.text(cmd, (x + 30, y + 3), (&e.label(tool), |p| &p.ink));
+            return self.palette_label(cmd, (tool, e), [x, y, w, h]);
         }
         if tool == Tool::Condition {
             let value = e.condition();
             let text = self.fitted_caption(
-                if value.is_empty() { "未設定" } else { value },
+                if value.is_empty() {
+                    e.text().unset
+                } else {
+                    value
+                },
                 ((w - 14) as f32, (h - 6) as f32),
                 mltg::TextAlignment::Leading,
             )?;
@@ -310,7 +350,7 @@ impl Painter {
                 (x + 7, y + 3),
                 (
                     if content.is_empty() {
-                        "未設定"
+                        e.text().unset
                     } else {
                         content
                     },
@@ -324,18 +364,15 @@ impl Painter {
             return self.caption(cmd, (x + w - 32, y + 4), "F2");
         }
         if tool == Tool::Spacing {
-            return self.centered(
-                cmd,
-                [x, y, w, h],
-                (&format!("間隔  {}", e.view.grid.spacing()), |p| &p.ink),
-            );
+            let label = format!("{}  {}", e.text().spacing, e.view.grid.spacing());
+            return self.centered(cmd, [x, y, w, h], (&label, |p| &p.ink));
         }
         let label = if tool == Tool::Grid {
             e.grid_label()
         } else if tool == Tool::DefaultFlow && e.is_default() {
-            "既定経路を解除"
+            e.text().unset_default
         } else {
-            tool.label()
+            tool.label(e.text())
         };
         self.centered(
             cmd,
@@ -394,32 +431,43 @@ impl Painter {
         let width = s.width - x - 12;
         cmd.push_clip(rect([x, 96, width, s.height - 126]));
         if let Some(id) = e.selected.as_ref() {
-            self.caption(cmd, (x, 103), "名称")?;
+            self.caption(cmd, (x, 103), e.text().name_label)?;
             let detail = if e.lane().is_some() {
-                "担当レーン"
+                e.text().lanes
             } else {
-                e.node().map_or("順序フロー", |n| kind_label(n.kind()))
+                e.node()
+                    .map_or(e.text().sequence, |n| kind_label(n.kind(), e.text()))
             };
-            self.caption(cmd, (x, 164), "種類")?;
+            self.caption(cmd, (x, 164), e.text().kind)?;
             self.text(cmd, (x + 54, 162), (detail, |p| &p.ink))?;
             self.caption(cmd, (x, 188), "ID")?;
             self.text(cmd, (x + 54, 186), (id.as_str(), |p| &p.muted))?;
             cmd.fill(&rect([x, 214, width, 1]), &self.rule);
             if let Some(flow) = e.flow() {
-                self.caption(cmd, (x, 221), "接続先")?;
+                self.caption(cmd, (x, 221), e.text().target)?;
                 self.text(cmd, (x + 54, 219), (flow.target().as_str(), |p| &p.ink))?;
                 if let FlowSource::Exclusive {
                     outgoing: Some(order),
                     ..
                 } = flow.origin()
                 {
-                    self.caption(cmd, (x, 245), "分岐順")?;
+                    self.caption(cmd, (x, 245), e.text().order)?;
                     self.text(cmd, (x + 54, 243), (&format!("{}", order), |p| &p.ink))?;
                 }
                 if e.visible(Tool::Condition) {
-                    self.caption(cmd, (x, 268), "条件式")?;
+                    self.caption(cmd, (x, 268), e.text().condition)?;
                     if !e.sheet.read_only() {
-                        self.caption(cmd, (x + width - 32, 268), "編集")?;
+                        let text = self.factory.create_text_layout(
+                            e.text().edit,
+                            &self.heading,
+                            mltg::TextAlignment::Leading,
+                            None,
+                        )?;
+                        self.caption(
+                            cmd,
+                            (x + width - text.size().width.ceil() as i32, 268),
+                            e.text().edit,
+                        )?;
                     }
                 }
             }
@@ -428,7 +476,7 @@ impl Painter {
                 self.guide_fields(cmd, e, x)?;
             }
         } else {
-            self.text(cmd, (x, 108), ("工程・線・レーンを選択", |p| &p.muted))?;
+            self.text(cmd, (x, 108), (e.text().pick, |p| &p.muted))?;
         }
         cmd.pop_clip();
         Ok(())
@@ -436,11 +484,11 @@ impl Painter {
 
     fn placement(&mut self, cmd: &DrawCommand, e: &Editor, x: i32) -> Result<()> {
         if e.node().is_some() && !e.sheet.process.lanes().is_empty() {
-            self.caption(cmd, (x, 270), "レーン")?;
+            self.caption(cmd, (x, 270), e.text().lane)?;
             self.text(
                 cmd,
                 (x + 54, 268),
-                (e.owner().unwrap_or("未所属"), |p| &p.control),
+                (e.owner().unwrap_or(e.text().unassigned), |p| &p.control),
             )?;
         }
         if let Some(b) = e
@@ -448,7 +496,7 @@ impl Painter {
             .and_then(|n| n.bounds())
             .or_else(|| e.lane().map(|l| l.bounds()))
         {
-            self.caption(cmd, (x, 222), "位置")?;
+            self.caption(cmd, (x, 222), e.text().position)?;
             self.text(
                 cmd,
                 (x + 54, 220),
@@ -457,7 +505,7 @@ impl Painter {
                     |p| &p.ink,
                 ),
             )?;
-            self.caption(cmd, (x, 246), "サイズ")?;
+            self.caption(cmd, (x, 246), e.text().size)?;
             self.text(
                 cmd,
                 (x + 54, 244),
@@ -494,16 +542,12 @@ impl Painter {
             && e.tool == Tool::Select
         {
             let center = (x + w / 2, y + h / 2);
-            self.text(
+            self.centered(
                 cmd,
-                (center.0 - 88, center.1 - 32),
-                ("白紙から業務フローを作成", |p| &p.control),
+                [x, center.1 - 32, w, 24],
+                (e.text().title, |p| &p.control),
             )?;
-            self.text(
-                cmd,
-                (center.0 - 133, center.1),
-                ("左のツールを選んで、ここに配置します", |p| &p.muted),
-            )?;
+            self.centered(cmd, [x, center.1, w, 24], (e.text().intro, |p| &p.muted))?;
         }
         self.alignment_guides(cmd, e, &view);
         self.lines(cmd, e, &view)?;
@@ -636,7 +680,8 @@ impl Painter {
             .collect();
         let nodes = used.len();
         for flow in e.sheet.process.flows() {
-            let Some((label, x, y)) = crate::projection::caption(flow, e.route_preview(flow.id()))
+            let Some((label, x, y)) =
+                crate::projection::caption(flow, e.route_preview(flow.id()), e.text())
             else {
                 continue;
             };

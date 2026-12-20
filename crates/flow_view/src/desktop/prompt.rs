@@ -1,4 +1,5 @@
 use super::Desktop;
+use crate::tool::Tool;
 use crate::{action::Action, modal::Modal};
 use alloc::rc::Rc;
 use winsafe::{
@@ -74,7 +75,11 @@ impl Desktop {
     }
     pub(super) fn open_modal(&self, modal: Modal) -> w::AnyResult<()> {
         let mut state = self.state.borrow_mut();
-        state.focus = if modal.input.is_some() {
+        state.focus = if modal.is_language() {
+            Action::Draw(Tool::Choose(
+                state.editor.as_ref().ok_or("missing editor")?.language,
+            ))
+        } else if modal.input.is_some() {
             Action::Field
         } else {
             Action::Dismiss
@@ -114,6 +119,15 @@ impl Desktop {
             return Ok(());
         };
         state.focus = modal.previous;
+        if modal.is_language() {
+            if let Action::Draw(Tool::Choose(lang)) = action
+                && let Some(e) = state.drawing()
+            {
+                e.set_language(lang);
+            }
+            drop(state);
+            return self.redraw();
+        }
         if action == Action::Dismiss {
             if modal.tool != Some(crate::tool::Tool::Spacing)
                 && let Some(editor) = state.drawing()
@@ -162,6 +176,15 @@ impl Desktop {
     pub(super) fn modal_key(&self, key: VK) -> w::AnyResult<()> {
         let mut state = self.state.borrow_mut();
         self.changed.set(true);
+        if let Action::Draw(Tool::Choose(lang)) = state.focus
+            && let Some((_, step)) = [(VK::LEFT, -1), (VK::RIGHT, 1), (VK::UP, -3), (VK::DOWN, 3)]
+                .into_iter()
+                .find(|(k, _)| *k == key)
+        {
+            state.focus = Action::Draw(Tool::Choose(lang.next(step)));
+            drop(state);
+            return self.redraw();
+        }
         if key == VK::ESCAPE {
             drop(state);
             return self.modal_action(Action::Dismiss);
