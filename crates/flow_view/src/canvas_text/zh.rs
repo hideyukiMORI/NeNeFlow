@@ -86,6 +86,13 @@ pub(super) const TEXT: CanvasText = CanvasText {
     timer_catch: "中间定时器",
     escalation_end: "升级结束事件",
     escalation_throw: "中间升级抛出事件",
+    signal: [
+        "信号开始",
+        "信号结束",
+        "边界信号",
+        "中间信号捕获",
+        "中间信号抛出",
+    ],
     terminate_end: "终止结束事件",
     message_start: "消息开始",
     message_end: "消息结束",

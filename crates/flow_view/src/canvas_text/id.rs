@@ -86,6 +86,13 @@ pub(super) const TEXT: CanvasText = CanvasText {
     timer_catch: "Pewaktu antara",
     escalation_end: "Akhir eskalasi",
     escalation_throw: "Pengiriman eskalasi antara",
+    signal: [
+        "Awal sinyal",
+        "Akhir sinyal",
+        "Sinyal batas",
+        "Penerimaan sinyal",
+        "Pengiriman sinyal",
+    ],
     terminate_end: "Akhir terminasi",
     message_start: "Awal pesan",
     message_end: "Akhir pesan",

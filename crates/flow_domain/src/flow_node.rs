@@ -11,8 +11,7 @@ pub struct FlowNode {
     attachment: Option<alloc::boxed::Box<crate::Attachment>>,
     activity_loop: Option<alloc::boxed::Box<crate::ActivityLoop>>,
     timer: Option<alloc::boxed::Box<crate::TimerExpression>>,
-    escalation_ref: Option<ElementId>,
-    message_ref: Option<ElementId>,
+    trigger_ref: Option<ElementId>,
     label: Option<crate::Label>,
     collapsed: bool,
     omitted_expansion: bool,
@@ -39,8 +38,7 @@ impl FlowNode {
             attachment: None,
             activity_loop: None,
             timer: None,
-            escalation_ref: None,
-            message_ref: None,
+            trigger_ref: None,
             collapsed: false,
             omitted_expansion: false,
             marker: None,
@@ -93,6 +91,28 @@ impl FlowNode {
     pub fn non_interrupting(&self) -> bool {
         self.attachment().is_some_and(|a| a.cancel == Some(false))
     }
+    pub fn signal_ref(&self) -> Option<&ElementId> {
+        self.trigger_ref.as_ref().filter(|_| self.kind.is_signal())
+    }
+    pub fn define_signal(&mut self, id: Option<ElementId>, reference: Option<ElementId>) -> bool {
+        use crate::IntermediateEvent as Event;
+        if self.kind == NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
+            self.kind = NodeKind::Boundary(crate::BoundaryEvent::Signal);
+        } else if self.kind == NodeKind::Intermediate(Event::Catch) {
+            self.kind = NodeKind::Intermediate(Event::SignalCatch);
+        } else if self.kind == NodeKind::Intermediate(Event::Throw) {
+            self.kind = NodeKind::Intermediate(Event::SignalThrow);
+        } else if self.kind == NodeKind::Start {
+            self.kind = NodeKind::SignalStart;
+        } else if self.kind == NodeKind::End {
+            self.kind = NodeKind::SignalEnd;
+        } else {
+            return false;
+        }
+        self.trigger_ref = reference;
+        self.event_id = id;
+        true
+    }
     pub fn define_escalation(
         &mut self,
         id: Option<ElementId>,
@@ -109,17 +129,21 @@ impl FlowNode {
             return false;
         }
         self.event_id = id;
-        self.escalation_ref = reference;
+        self.trigger_ref = reference;
         true
     }
     pub fn escalation_ref(&self) -> Option<&ElementId> {
-        self.escalation_ref.as_ref()
+        self.trigger_ref
+            .as_ref()
+            .filter(|_| self.kind.is_escalation())
     }
     pub fn event_id(&self) -> Option<&ElementId> {
         self.event_id.as_ref()
     }
     pub fn message_ref(&self) -> Option<&ElementId> {
-        self.message_ref.as_ref()
+        self.trigger_ref
+            .as_ref()
+            .filter(|_| self.kind.message_direction().is_some())
     }
     pub fn define_timer(&mut self, id: Option<ElementId>) -> bool {
         use crate::IntermediateEvent as Event;
@@ -167,18 +191,23 @@ impl FlowNode {
             NodeKind::Intermediate(Event::Catch) => NodeKind::Intermediate(Event::MessageCatch),
             NodeKind::Intermediate(Event::Throw) => NodeKind::Intermediate(Event::MessageThrow),
             NodeKind::Intermediate(
-                Event::MessageCatch
+                Event::SignalCatch
+                | Event::SignalThrow
+                | Event::MessageCatch
                 | Event::MessageThrow
                 | Event::EscalationThrow
                 | Event::TimerCatch,
             )
             | NodeKind::Boundary(
                 crate::BoundaryEvent::Timer
+                | crate::BoundaryEvent::Signal
                 | crate::BoundaryEvent::Escalation
                 | crate::BoundaryEvent::Message,
             )
+            | NodeKind::SignalStart
             | NodeKind::MessageStart
             | NodeKind::TimerStart
+            | NodeKind::SignalEnd
             | NodeKind::MessageEnd
             | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd
@@ -197,7 +226,7 @@ impl FlowNode {
             | NodeKind::SubProcess => return false,
         };
         self.event_id = id;
-        self.message_ref = reference;
+        self.trigger_ref = reference;
         true
     }
     pub fn direction(&self) -> Option<crate::GatewayDirection> {
@@ -225,7 +254,7 @@ impl FlowNode {
         explicit_non_start: bool,
     ) -> Self {
         if matches!(self.kind, NodeKind::SendTask | NodeKind::ReceiveTask) {
-            self.message_ref = reference;
+            self.trigger_ref = reference;
             self.explicit_non_start = self.kind == NodeKind::ReceiveTask && explicit_non_start;
         }
         self

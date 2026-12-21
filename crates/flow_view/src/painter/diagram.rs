@@ -260,12 +260,13 @@ impl Painter {
     fn event_polygon(
         &self,
         cmd: &DrawCommand,
-        points: &[(f32, f32)],
+        (points, (cx, cy, u)): (&[[i32; 2]], (f32, f32, f32)),
         (color, filled): (&mltg::Brush, bool),
     ) -> Result<()> {
-        let mut figure = self.factory.create_filled_path()?.begin(points[0]);
-        for &point in &points[1..] {
-            figure = figure.line_to(point);
+        let point = |[a, b]: [i32; 2]| (cx + u * a as f32, cy + u * b as f32);
+        let mut figure = self.factory.create_filled_path()?.begin(point(points[0]));
+        for &vertex in &points[1..] {
+            figure = figure.line_to(point(vertex));
         }
         let path = figure.end(mltg::FigureEnd::Closed)?.close()?;
         if filled {
@@ -299,12 +300,10 @@ impl Painter {
                 dash,
             );
         }
-        if kind.is_escalation() {
-            let u = w.min(h) / 36.;
-            let point = |[a, b]: [i32; 2]| (cx + u * a as f32, cy + u * b as f32);
+        if let Some(points) = crate::projection::event_polygon(kind) {
             self.event_polygon(
                 cmd,
-                &crate::projection::ESCALATION_MARK.map(point),
+                (points, (cx, cy, w.min(h) / 36.)),
                 (color, kind.is_throwing()),
             )?;
         }
@@ -465,8 +464,10 @@ impl Painter {
             }
             NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
+            | NodeKind::SignalStart
             | NodeKind::MessageStart
             | NodeKind::TimerStart
+            | NodeKind::SignalEnd
             | NodeKind::MessageEnd
             | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd

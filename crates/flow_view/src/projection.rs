@@ -253,8 +253,10 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         | NodeKind::Start
         | NodeKind::Boundary(_)
         | NodeKind::Intermediate(_)
+        | NodeKind::SignalStart
         | NodeKind::MessageStart
         | NodeKind::TimerStart
+        | NodeKind::SignalEnd
         | NodeKind::MessageEnd
         | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd
@@ -289,8 +291,10 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind, visible: bool) -> &'stat
         | NodeKind::Start
         | NodeKind::Boundary(_)
         | NodeKind::Intermediate(_)
+        | NodeKind::SignalStart
         | NodeKind::MessageStart
         | NodeKind::TimerStart
+        | NodeKind::SignalEnd
         | NodeKind::MessageEnd
         | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd
@@ -369,4 +373,13 @@ pub(crate) const CLOCK_LINES: [[i32; 4]; 14] = [
 pub(crate) const INCLUSIVE_RADIUS: f64 = 0.24;
 pub(crate) const WAIT_RINGS: [i32; 2] = [15, 12];
 pub(crate) const WAIT_MARK: [[i32; 2]; 6] = [[0, -9], [9, -3], [5, 7], [-5, 7], [-9, -3], [0, -9]];
-pub(crate) const ESCALATION_MARK: [[i32; 2]; 5] = [[0, -9], [8, 8], [0, 3], [-8, 8], [0, -9]];
+pub(crate) fn event_polygon(kind: flow_domain::NodeKind) -> Option<&'static [[i32; 2]]> {
+    if kind.is_signal() {
+        Some(&[[0, -10], [9, 7], [-9, 7], [0, -10]])
+    } else if kind.is_escalation() {
+        Some(&ESCALATION_MARK)
+    } else {
+        None
+    }
+}
+const ESCALATION_MARK: [[i32; 2]; 5] = [[0, -9], [8, 8], [0, 3], [-8, 8], [0, -9]];

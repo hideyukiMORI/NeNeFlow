@@ -12,6 +12,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### 次版の作図機能
 
+- [ ] [#191 シグナルイベント5種と同一文書の signalRef を往復する](../quality/signal-events-191.md)　ED-077。開発ブランチで検証。未統合。
+
 - [ ] [#190 中間送出・終了のエスカレーションを外部図と往復する](../quality/escalation-throw-190.md)　ED-076。開発ブランチで検証。未統合。
 
 - [ ] [#189 境界イベントの escalationRef と同一文書の escalation を保持する](../quality/escalation-refs-189.md)　ED-075。開発ブランチで検証。未統合。

@@ -1699,6 +1699,122 @@ fn escalation_example() -> Result<alloc::string::String, Failure> {
 }
 
 #[test]
+fn signal_events_roundtrip_after_rename() -> Result<(), Failure> {
+    let text = sample_file("fixtures/signal.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:m="urn:example:shipping" "#,
+        )
+        .replace(r#"signalRef="Next""#, r#"signalRef="m:Next""#);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.signal_ids().count(), 2);
+    assert_eq!(p.root_definitions().0.len(), 1);
+    assert_eq!(p.root_definitions().1.len(), 1);
+    assert_eq!(p.nodes()[1].signal_ref(), Some(&key("Next")?));
+    assert_eq!(p.nodes()[6].signal_ref(), Some(&key("Task_2")?));
+    let changed = p
+        .renamed(&key("Send")?, Some("通知"))
+        .map_err(Failure::Edit)?;
+    let bytes = write_bpmn(&changed)?;
+    let saved = core::str::from_utf8(&bytes).map_err(|_| Failure::InvalidText)?;
+    assert_eq!(saved.matches(r#"signalRef="Next""#).count(), 3);
+    assert!(saved.contains("依頼 &amp; 変更"));
+    assert_eq!(read_bpmn(&bytes)?, changed);
+    Ok(())
+}
+
+#[test]
+fn signal_event_connections_are_not_message_routes() -> Result<(), Failure> {
+    use flow_domain::IntermediateEvent as E;
+    let text = sample_file("fixtures/signal.bpmn")?;
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    for (i, kind) in [
+        (0, NodeKind::SignalStart),
+        (1, NodeKind::Intermediate(E::SignalCatch)),
+        (3, NodeKind::Intermediate(E::SignalThrow)),
+        (5, NodeKind::SignalEnd),
+        (6, NodeKind::Boundary(flow_domain::BoundaryEvent::Signal)),
+    ] {
+        let node = &p.nodes()[i];
+        assert_eq!(node.kind(), kind);
+        assert!(kind.is_signal());
+        assert_eq!(kind.is_throwing(), i == 3 || i == 5);
+        assert_eq!(kind.can_start_flow(), i != 5);
+        assert_eq!(kind.can_end_flow(), i != 0 && i != 6);
+        assert!(node.message_ref().is_none() && node.escalation_ref().is_none());
+        assert!(!kind.message_to(NodeKind::Pool) && !NodeKind::Pool.message_to(kind));
+    }
+    Ok(())
+}
+
+#[test]
+fn signal_event_protects_missing_and_wrong_targets() -> Result<(), Failure> {
+    let text = sample_file("fixtures/signal.bpmn")?;
+    for changed in [
+        text.replace(r#"signalRef="Next""#, r#"signalRef="Task_3""#),
+        text.replace(r#"signalRef="Next""#, r#"signalRef="Absent""#),
+        text.replace(r#"signalRef="Next""#, r#"signalRef="""#),
+        text.replace(r#"signal id="Next""#, r#"message id="Next""#),
+        text.replace("<bpmn:signal ", r#"<bpmn:signal structureRef="Task_3" "#),
+        text.replace("signalRef=", r#"messageRef="Task_2" signalRef="#),
+        text.replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:m="urn:foreign" "#,
+        )
+        .replace(r#"signalRef="Next""#, r#"signalRef="m:Next""#),
+    ] {
+        assert_ne!(text, changed);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    assert!(super::inspect(text.replace(r#"id="Next""#, r#"id="Task_2""#).as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
+fn signal_event_gateway_accepts_signal_and_message_waits() -> Result<(), Failure> {
+    let text = sample_file("fixtures/event-gateway.bpmn")?;
+    let begin = text
+        .find("<bpmn:timerEventDefinition")
+        .ok_or(Failure::InvalidText)?;
+    let end = text
+        .find("</bpmn:timerEventDefinition>")
+        .ok_or(Failure::InvalidText)?
+        + "</bpmn:timerEventDefinition>".len();
+    let mut changed = text.clone();
+    changed.replace_range(begin..end, "<bpmn:signalEventDefinition/>");
+    let (p, access) = super::inspect(changed.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.nodes()[3].kind().is_signal());
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    assert!(
+        p.with_connection(key("Bad")?, &key("Start_1")?, &key("Deadline")?)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn signal_event_anonymous_catch_and_boundary_are_editable() -> Result<(), Failure> {
+    let boundary = sample_file("fixtures/boundary.bpmn")?
+        .replace("messageEventDefinition", "signalEventDefinition");
+    let catch = sample_file("fixtures/intermediate.bpmn")?.replace(
+        r#"<bpmn:messageEventDefinition id="Task_1"/>"#,
+        "<bpmn:signalEventDefinition/>",
+    );
+    for (text, i) in [(boundary, 2), (catch, 1)] {
+        let (p, access) = super::inspect(text.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert!(p.nodes()[i].kind().is_signal());
+        assert_eq!(p.nodes()[i].signal_ref(), None);
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    }
+    Ok(())
+}
+
+#[test]
 fn escalation_throw_kinds_roundtrip_after_rename() -> Result<(), Failure> {
     let text = sample_file("fixtures/escalation.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;
@@ -1919,7 +2035,7 @@ fn boundary_event_on_subprocess_stays_outside_children() -> Result<(), Failure> 
 fn boundary_event_protects_other_triggers_and_detached_shapes() -> Result<(), Failure> {
     let text = sample_file("fixtures/boundary.bpmn")?;
     for changed in [
-        text.replace("messageEventDefinition", "signalEventDefinition"),
+        text.replace("messageEventDefinition", "compensateEventDefinition"),
         text.replace(
             r#"id="Reply"/>"#,
             r#"id="Reply"/><bpmn:timerEventDefinition/>"#,
@@ -4106,7 +4222,7 @@ fn intermediate_unsupported_definitions_are_protected() -> Result<(), Failure> {
     let d = "<bpmn:messageEventDefinition id=\"Task_1\"/>";
     for other in [
         "",
-        "<bpmn:signalEventDefinition/>",
+        "<bpmn:compensateEventDefinition/>",
         "<bpmn:messageEventDefinition messageRef=\"missing\"/>",
         "<bpmn:messageEventDefinition/><bpmn:messageEventDefinition/>",
         "<bpmn:messageEventDefinition/><bpmn:signalEventDefinition/>",

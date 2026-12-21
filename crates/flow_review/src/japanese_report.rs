@@ -302,6 +302,9 @@ fn pending_node(
     if old.timer() != new.timer() {
         writeln!(f, "   根拠　タイマー式またはその指定が変わりました。")?;
     }
+    if old.signal_ref() != new.signal_ref() {
+        writeln!(f, "   根拠　シグナルの参照先が変わりました。")?;
+    }
     if old.escalation_ref() != new.escalation_ref() {
         writeln!(f, "   根拠　エスカレーションの参照先が変わりました。")?;
     }
@@ -373,6 +376,8 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
     match kind {
         NodeKind::Start => "開始イベント",
         NodeKind::TimerStart => "タイマー開始",
+        NodeKind::SignalStart => "シグナル開始",
+        NodeKind::SignalEnd => "シグナル終了",
         NodeKind::MessageStart => "メッセージ開始",
         NodeKind::EscalationEnd => "エスカレーション終了",
         NodeKind::TerminateEnd => "強制終了イベント",
@@ -383,6 +388,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
                 B::Unknown => "境界イベント",
                 B::Message => "境界メッセージ",
                 B::Timer => "境界タイマー",
+                B::Signal => "境界シグナル",
                 B::Escalation => "境界エスカレーション",
             }
         }
@@ -392,6 +398,8 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
                 Event::Catch => "中間受信イベント",
                 Event::Throw => "中間送出イベント",
                 Event::TimerCatch => "中間タイマー",
+                Event::SignalCatch => "中間シグナル受信",
+                Event::SignalThrow => "中間シグナル送出",
                 Event::MessageCatch => "中間メッセージ受信",
                 Event::EscalationThrow => "中間エスカレーション送出",
                 Event::MessageThrow => "中間メッセージ送出",
@@ -440,11 +448,14 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
             flag(a.parallel)
         )?;
     }
-    if let Some(key) = node.escalation_ref() {
-        write!(f, "エスカレーション {:?}　", key.as_str())?;
-    }
-    if let Some(key) = node.message_ref() {
-        write!(f, "メッセージ {:?}　", key.as_str())?;
+    for (label, target) in [
+        ("シグナル", node.signal_ref()),
+        ("エスカレーション", node.escalation_ref()),
+        ("メッセージ", node.message_ref()),
+    ] {
+        if let Some(key) = target {
+            write!(f, "{label} {:?}　", key.as_str())?;
+        }
     }
     if let Some(expr) = node.timer() {
         let unit = match expr.kind {

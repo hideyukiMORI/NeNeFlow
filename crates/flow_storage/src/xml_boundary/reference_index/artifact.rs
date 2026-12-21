@@ -40,6 +40,10 @@ impl ReferenceIndex {
                 id: key.clone(),
                 name: text("name"),
             }),
+            (2, "signal") => roots.push(RootDefinition::Signal {
+                id: key.clone(),
+                name: text("name"),
+            }),
             (2, "escalation") => roots.push(RootDefinition::Escalation {
                 id: key.clone(),
                 name: text("name"),
