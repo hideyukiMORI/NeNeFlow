@@ -1031,6 +1031,63 @@ fn optional_label_no_invented_position() -> Result<(), Failure> {
 }
 
 #[test]
+fn uneven_lane_shift_keeps_gap_members_and_labels() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
+    let (doc, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(read_bpmn(&write_bpmn(&doc)?)?, doc);
+    let row = key("Row")?;
+    let review = key("Review")?;
+    let p = doc.shift_lane(&review, true).map_err(Failure::Edit)?;
+    assert_eq!(doc.shift_lane(&row, false).map_err(Failure::Edit)?, p);
+    assert_swapped_rows(&p, &review, &row);
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    assert_eq!(p.shift_lane(&review, false).map_err(Failure::Edit)?, doc);
+    Ok(())
+}
+
+fn assert_swapped_rows(p: &Process, review: &ElementId, row: &ElementId) {
+    for (lane, (id, y, h, ly)) in p
+        .lanes()
+        .iter()
+        .zip([(review, 40., 240., 120.), (row, 300., 160., 350.)])
+    {
+        assert_eq!(lane.id(), id);
+        assert_eq!((lane.bounds().origin().y(), lane.bounds().height()), (y, h));
+        assert_eq!(
+            lane.label()
+                .and_then(|l| l.bounds.as_ref())
+                .map(|b| b.origin().y()),
+            Some(ly)
+        );
+    }
+    assert_eq!(p.nodes()[0].bounds().map(|b| b.origin().y()), Some(340.));
+    assert_eq!(p.nodes()[1].bounds().map(|b| b.origin().y()), Some(120.));
+    assert_eq!(
+        p.flows()[0]
+            .layout()
+            .map(|e| (e.points()[0].y(), e.points()[1].y())),
+        Some((340., 180.))
+    );
+}
+
+#[test]
+fn uneven_lane_rejects_conflicting_geometry() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
+    for changed in [
+        sample.replace("y=\"220\"", "y=\"190\""),
+        sample.replace("430\" height=\"240", "440\" height=\"240"),
+        sample.replace("y=\"220\"", "y=\"350\""),
+    ] {
+        assert_ne!(changed, sample);
+        let (doc, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert!(write_bpmn(&doc).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn optional_label_lane_follows_rename_and_shift() -> Result<(), Failure> {
     let p = optional_labels()?;
     let lane = key("Row")?;
