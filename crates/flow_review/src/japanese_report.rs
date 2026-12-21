@@ -214,7 +214,10 @@ fn route_summary(f: &mut Formatter<'_>, pair: &crate::MatchedFlow<'_>) -> fmt::R
         }
         (None, Some(new)) => write!(f, "　図形なし → {}点", new.points().len())?,
         (Some(old), None) => write!(f, "　{}点 → 図形なし", old.points().len())?,
-        (None, None) => return Err(fmt::Error),
+        (None, None) => f.write_str("　経路の座標なし")?,
+    }
+    if pair.old_flow().label_bounds() != pair.new_flow().label_bounds() {
+        f.write_str("　ラベル位置・サイズの変更")?;
     }
     if pair.target_changed() {
         f.write_str("　接続先 ID が変更")
@@ -251,6 +254,7 @@ fn axis_changes(
 }
 
 fn coordinates(f: &mut Formatter<'_>, flow: &SequenceFlow) -> fmt::Result {
+    label_area(f, flow.label_bounds())?;
     match flow.layout() {
         None => f.write_str("図形なし"),
         Some(layout) => {
@@ -305,6 +309,8 @@ fn describe_node(
                 "   根拠　同じ ID と種別のノードの{}を比較。内容は未確認。",
                 if old.kind() == flow_domain::NodeKind::SubProcess {
                     "矩形と展開状態"
+                } else if old.label_bounds() != new.label_bounds() {
+                    "矩形とラベル位置・サイズ"
                 } else {
                     "矩形"
                 }
@@ -351,8 +357,23 @@ fn name_value(f: &mut Formatter<'_>, name: Option<&str>) -> fmt::Result {
     }
 }
 
+fn label_area(f: &mut Formatter<'_>, bounds: Option<&flow_domain::Bounds>) -> fmt::Result {
+    if let Some(b) = bounds {
+        write!(
+            f,
+            "ラベル ({}, {}) 幅 {} 高さ {}　",
+            b.origin().x(),
+            b.origin().y(),
+            b.width(),
+            b.height()
+        )?;
+    }
+    Ok(())
+}
+
 fn node_bounds(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
     write!(f, "   {side}　ID {:?}　", node.id().as_str())?;
+    label_area(f, node.label_bounds())?;
     if node.kind() == flow_domain::NodeKind::SubProcess {
         let state = if node.collapsed() {
             "折りたたみ"

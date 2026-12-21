@@ -181,6 +181,24 @@ mod tests {
     }
 
     #[test]
+    fn label_bounds_preview_uses_the_external_center() -> Result<(), DiagramRejection> {
+        let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let start = FlowNode::placed(
+            id("s")?,
+            NodeKind::Start,
+            Some("受注"),
+            NodeKind::Start.initial_bounds(0., 0.)?,
+        )?
+        .with_label_bounds(Some(flow_domain::Bounds::new(4., 230., 76., 24.)?));
+        let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![start]);
+        let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::UnknownNode)?;
+        assert!(html.contains("x='42' y='242' data-w='76' data-h='24'>受注</text>"));
+        assert_eq!(html.matches("受注").count(), 1);
+        Ok(())
+    }
+
+    #[test]
     fn subprocess_preview_shows_only_visible_steps() -> Result<(), DiagramRejection> {
         let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let parent = id("sub")?;

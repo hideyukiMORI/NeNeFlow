@@ -752,6 +752,17 @@ impl Painter {
             .filter_map(|n| n.bounds())
             .map(|bounds| view.area(bounds))
             .collect();
+        for n in e.sheet.process.visible_nodes() {
+            if let (Some(b), Some(name)) = (n.label_bounds(), n.name())
+                && !name.is_empty()
+            {
+                let text = self.route_caption(name)?;
+                let (x, y) = b.center();
+                let area = labels::centered(view.screen(x, y), &text);
+                used.push(area);
+                visit(n.id(), area, text);
+            }
+        }
         let nodes = used.len();
         for flow in e.sheet.process.visible_flows() {
             let Some((label, x, y)) =
@@ -766,6 +777,12 @@ impl Painter {
                 ((l, t), (l + w, t + h))
             };
             let mut text = self.route_caption(label)?;
+            if flow.label_bounds().is_some() {
+                let area = labels::centered(center, &text);
+                used.push(area);
+                visit(flow.id(), area, text);
+                continue;
+            }
             let mut bounds = place(&text);
             if !labels::inline(center, bounds, &used[..nodes])
                 && matches!(flow.condition(), flow_domain::Condition::Expression(_))
@@ -811,6 +828,7 @@ impl Painter {
             self.node(cmd, area, (n.kind(), n.collapsed(), name, stroke))?;
             if !matches!(n.kind(), NodeKind::Pool | NodeKind::SubProcess)
                 && !n.kind().is_task()
+                && n.label_bounds().is_none()
                 && !name.is_empty()
             {
                 self.text(cmd, (x as i32, b as i32 + 4), (name, |p| &p.ink))?;

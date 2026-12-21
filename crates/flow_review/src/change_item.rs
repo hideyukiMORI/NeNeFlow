@@ -30,7 +30,8 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                     NodeReview::Matched(old, new) => {
                         fields[2] = (old.parent() != new.parent()).then_some(ChangeKind::Pending);
                         fields[1] = (old.bounds() != new.bounds()
-                            || old.collapsed() != new.collapsed())
+                            || old.collapsed() != new.collapsed()
+                            || old.label_bounds() != new.label_bounds())
                         .then_some(ChangeKind::Layout);
                         (old.name() != new.name()).then_some(ChangeKind::Name)
                     }

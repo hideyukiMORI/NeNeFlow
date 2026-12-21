@@ -292,6 +292,12 @@ impl Output {
         self.push("  </bpmn:collaboration>\n")
     }
 
+    fn label(&mut self, bounds: Option<&flow_domain::Bounds>) -> Written {
+        if let Some(b) = bounds {
+            self.push(&format!("        <bpmndi:BPMNLabel>\n          <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n        </bpmndi:BPMNLabel>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
+        }
+        Ok(())
+    }
     fn diagram(&mut self, document: &Process, process: &str) -> Written {
         self.push("  <bpmndi:BPMNDiagram id=\"FlowDI_Diagram\">\n")?;
         self.push(&format!(
@@ -300,7 +306,7 @@ impl Output {
         let lanes = document
             .lanes()
             .iter()
-            .map(|l| (l.id(), Some(l.bounds()), " isHorizontal=\"true\""));
+            .map(|l| (l.id(), Some(l.bounds()), None, " isHorizontal=\"true\""));
         if let Some(b) = document.local_pool() {
             self.push(&format!("      <bpmndi:BPMNShape id=\"FlowDI_S_FlowDI_Local\" bpmnElement=\"FlowDI_Local\" isHorizontal=\"true\">\n        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n      </bpmndi:BPMNShape>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
         }
@@ -308,6 +314,7 @@ impl Output {
             (
                 n.id(),
                 n.bounds(),
+                n.label_bounds(),
                 if n.kind() == NodeKind::SubProcess {
                     if n.collapsed() {
                         " isExpanded=\"false\""
@@ -321,7 +328,7 @@ impl Output {
                 },
             )
         });
-        for (element, bounds, orientation) in lanes.chain(nodes) {
+        for (element, bounds, label, orientation) in lanes.chain(nodes) {
             let key = id(element)?;
             let b = bounds.ok_or(Failure::MissingDiagram)?;
             self.push(&format!(
@@ -334,8 +341,14 @@ impl Output {
                 b.width(),
                 b.height()
             ))?;
+            self.label(label)?;
             self.push("      </bpmndi:BPMNShape>\n")?;
         }
+        self.edges(document)?;
+        self.push("    </bpmndi:BPMNPlane>\n  </bpmndi:BPMNDiagram>\n")
+    }
+
+    fn edges(&mut self, document: &Process) -> Written {
         for flow in document.flows() {
             let key = id(flow.id())?;
             let edge = flow.layout().ok_or(Failure::MissingDiagram)?;
@@ -349,8 +362,9 @@ impl Output {
                     point.y()
                 ))?;
             }
+            self.label(flow.label_bounds())?;
             self.push("      </bpmndi:BPMNEdge>\n")?;
         }
-        self.push("    </bpmndi:BPMNPlane>\n  </bpmndi:BPMNDiagram>\n")
+        Ok(())
     }
 }

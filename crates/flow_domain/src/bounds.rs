@@ -22,6 +22,20 @@ impl Bounds {
             height,
         })
     }
+    pub(crate) fn shifted(&self, dx: f64, dy: f64) -> Result<Self, LayoutRejection> {
+        Self::new(
+            self.origin.x() + dx,
+            self.origin.y() + dy,
+            self.width,
+            self.height,
+        )
+    }
+    pub fn center(&self) -> (f64, f64) {
+        (
+            self.origin.x() + self.width * 0.5,
+            self.origin.y() + self.height * 0.5,
+        )
+    }
     pub fn origin(&self) -> &Waypoint {
         &self.origin
     }

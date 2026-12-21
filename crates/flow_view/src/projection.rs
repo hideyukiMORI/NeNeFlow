@@ -141,6 +141,10 @@ pub(crate) fn caption<'a>(
     if label.is_empty() {
         return None;
     }
+    if let Some(area) = flow.label_bounds() {
+        let (x, y) = area.center();
+        return Some((label, x, y));
+    }
     let pair = preview
         .or_else(|| flow.layout())?
         .points()

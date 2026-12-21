@@ -43,6 +43,8 @@ pub(super) struct ReferenceIndex {
     edge: Option<Edge>,
     shape: Option<Shape>,
     shapes: BTreeMap<ElementId, Shape>,
+    label: Option<(usize, ElementId)>,
+    labels: BTreeMap<ElementId, flow_domain::Bounds>,
     edges: BTreeMap<ElementId, Edge>,
     gateways: BTreeMap<ElementId, Gateway>,
     open_gateway: Option<ElementId>,
@@ -73,6 +75,8 @@ impl ReferenceIndex {
             edge: None,
             shape: None,
             shapes: BTreeMap::new(),
+            label: None,
+            labels: BTreeMap::new(),
             edges: BTreeMap::new(),
             gateways: BTreeMap::new(),
             open_gateway: None,
@@ -115,8 +119,39 @@ impl ReferenceIndex {
         }
     }
 
+    fn record_label(&mut self, tag: &StartTag<'_>) -> Result<bool, XmlRejection> {
+        let kind = (tag.name.namespace.as_deref(), tag.name.local_name.as_str());
+        if let Some((depth, id)) = &self.label
+            && tag.depth == depth + 1
+            && kind == (Some(super::DC), "Bounds")
+        {
+            let bounds = Shape::rectangle(tag)?;
+            if self.labels.insert(id.clone(), bounds).is_some() {
+                return Err(XmlRejection::InvalidBounds);
+            }
+            return Ok(true);
+        }
+        if kind != (Some(super::BPMNDI), "BPMNLabel") {
+            return Ok(false);
+        }
+        let owner = self
+            .shape
+            .as_ref()
+            .map(|s| (s.depth, &s.id))
+            .or_else(|| self.edge.as_ref().map(|e| (e.depth, &e.id)));
+        if let Some((depth, id)) = owner
+            && tag.depth == depth + 1
+        {
+            if self.labels.contains_key(id) {
+                return Err(XmlRejection::InvalidBounds);
+            }
+            self.label = Some((tag.depth, id.clone()));
+            return Ok(true);
+        }
+        Ok(false)
+    }
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
-        if !self.links.start(&tag, self.open_gateway.is_some())? {
+        if !self.links.start(&tag, self.open_gateway.is_some())? && !self.record_label(&tag)? {
             self.count_unsupported(&tag);
         }
         if self.condition_depth.is_some() {
@@ -315,6 +350,11 @@ impl ReferenceIndex {
         if depth == 2 {
             self.collaborating = false;
         }
+        if let Some((_, id)) = self.label.take_if(|(level, _)| *level == depth)
+            && !self.labels.contains_key(&id)
+        {
+            self.diagram += 1;
+        }
         self.links.close(depth)?;
         self.lanes.close(depth);
         let node_depth = 3 + usize::from(self.sub.is_some());
@@ -359,6 +399,15 @@ impl ReferenceIndex {
         let mut nodes = Vec::with_capacity(self.nodes.len());
         for node in self.nodes.drain(..) {
             check_request(cancelled, position)?;
+            let node = if matches!(
+                node.kind(),
+                NodeKind::Start | NodeKind::End | NodeKind::Exclusive | NodeKind::Parallel
+            ) {
+                let label = self.labels.remove(node.id());
+                node.with_label_bounds(label)
+            } else {
+                node
+            };
             nodes.push(match self.shapes.remove(node.id()) {
                 Some(shape) => node.with_collapsed(!shape.expanded).with_bounds(
                     shape
@@ -397,6 +446,8 @@ impl ReferenceIndex {
             flow.validate(&self.ids)?;
             let gateway = self.gateways.get_mut(&flow.source);
             let parsed = flow.into_flow(gateway)?;
+            let label = self.labels.remove(parsed.id());
+            let parsed = parsed.with_label_bounds(label);
             flows.push(match self.edges.remove(parsed.id()) {
                 Some(edge) => parsed.with_layout(edge.layout()?),
                 None => parsed,
@@ -416,7 +467,11 @@ impl ReferenceIndex {
         let document = lanes
             .and_then(|list| self.lanes.attach(&process, list, &mut self.model))
             .unwrap_or(process);
-        Ok(document.with_unsupported(self.model, self.extensions, self.diagram))
+        Ok(document.with_unsupported(
+            self.model,
+            self.extensions,
+            self.diagram + self.labels.len(),
+        ))
     }
 }
 

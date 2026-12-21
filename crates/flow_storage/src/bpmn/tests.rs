@@ -474,6 +474,56 @@ fn document_attributes_protect_duplicate_ids_and_vendor_details() -> Result<(), 
     Ok(())
 }
 
+#[test]
+fn label_bounds_import_move_and_save() -> Result<(), Failure> {
+    let source = sample_file("fixtures/labelled-shipping.bpmn")?;
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(
+        xml(&p)?,
+        source.replace("urn:example:warehouse", "urn:neneflow:bpmn:1")
+    );
+    let g = key("Gateway_1")?;
+    let moved = p.moved(&g, 148., 188.).map_err(Failure::Edit)?;
+    assert_eq!(
+        moved.nodes()[1].label_bounds().map(Bounds::center),
+        Some((91., 162.))
+    );
+    assert_eq!(
+        moved.flows()[1].label_bounds().map(Bounds::center),
+        Some((214., 56.))
+    );
+    assert_eq!(read_bpmn(&write_bpmn(&moved)?)?, moved);
+    Ok(())
+}
+
+#[test]
+fn label_bounds_protect_styles_duplicates_and_bad_sizes() -> Result<(), Failure> {
+    let source = sample_file("fixtures/labelled-shipping.bpmn")?;
+    for (from, to) in [
+        (
+            "<bpmndi:BPMNLabel>",
+            "<bpmndi:BPMNLabel labelStyle=\"font1\">",
+        ),
+        (
+            "</bpmndi:BPMNLabel>",
+            "<dc:Bounds x=\"1\" y=\"2\" width=\"4\" height=\"4\"/></bpmndi:BPMNLabel>",
+        ),
+        ("width=\"76\" height=\"24\"", "width=\"0\" height=\"24\""),
+        (
+            "</bpmndi:BPMNLabel>",
+            "</bpmndi:BPMNLabel><bpmndi:BPMNLabel/>",
+        ),
+    ] {
+        let input = source.replacen(from, to, 1);
+        assert_ne!(input, source);
+        if let Ok((p, _access)) = super::inspect(input.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
 fn explicit_sample() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/explicit-shipping.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;
