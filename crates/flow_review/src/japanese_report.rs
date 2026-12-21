@@ -333,7 +333,7 @@ fn node_lane(
     f: &mut Formatter<'_>,
     side: &str,
     node: &flow_domain::FlowNode,
-    lane: Option<&flow_domain::Lane>,
+    lane: Option<crate::LaneAssignment<'_>>,
 ) -> fmt::Result {
     write!(
         f,
@@ -343,8 +343,13 @@ fn node_lane(
     )?;
     name_value(f, node.name())?;
     if let Some(value) = lane {
-        write!(f, "　レーン ID {:?}　", value.id().as_str())?;
-        name_value(f, (!value.name().is_empty()).then_some(value.name()))?;
+        if let Some((id, name)) = value.parent {
+            write!(f, "　親レーン ID {:?}　", id.as_str())?;
+            name_value(f, (!name.is_empty()).then_some(name))?;
+        }
+        let (id, name) = value.direct;
+        write!(f, "　レーン ID {:?}　", id.as_str())?;
+        name_value(f, (!name.is_empty()).then_some(name))?;
         writeln!(f)
     } else {
         writeln!(f, "　所属レーンを確認できません")

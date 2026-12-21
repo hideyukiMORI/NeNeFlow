@@ -65,6 +65,8 @@ fn nodes<'a>(
     new: &'a Process,
 ) -> Result<BTreeMap<&'a ElementId, NodeReview<'a>>, ReviewRejection> {
     let mut rows = BTreeMap::new();
+    let before = crate::LaneAssignment::lookup(old);
+    let after = crate::LaneAssignment::lookup(new);
     for node in old.nodes() {
         check_request(request)?;
         if rows.insert(node.id(), NodeReview::OldOnly(node)).is_some() {
@@ -75,7 +77,7 @@ fn nodes<'a>(
         check_request(request)?;
         let row = match rows.remove(node.id()) {
             Some(NodeReview::OldOnly(previous)) if previous.kind() == node.kind() => {
-                NodeReview::Matched(previous, node, old.lane_of(previous), new.lane_of(node))
+                NodeReview::Matched(previous, node, before(previous), after(node))
             }
             Some(NodeReview::OldOnly(previous)) => NodeReview::TypeConflict(previous, node),
             None => NodeReview::NewOnly(node),
