@@ -4,13 +4,17 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 [製品構想](../VISION.md) · [仕様](../../SPECIFICATION.md) · [ロードマップ](../ROADMAP.md) · [実装方法](../IMPLEMENTATION.md) · [画面設計](../design/README.md)
 
+## 配布準備
+
+- [ ] [#120 Microsoft Store 提出準備](../quality/store-readiness.md)　Windows 11 x64 の試験用 MSIX を生成し展開照合。正式な製品情報、クリーン環境の受入、掲載・認定の確認が残る。
+
 ## 実装 TODO
 
 **現在は M6**。[表示言語の計画](../LOCALIZATION.md)でプレビューと正式対応を区別する。
 
 - [x] [#112 作図画面の12言語プレビュー](../quality/gate-proofs.md#issue-112)　言語を選び、図を保ったまま操作名と案内を切り替える。
 - [x] [#118 表示言語の保存と復元](../quality/gate-proofs.md#issue-118)　12言語の選択を利用者ごとに保存。作図面のタイトルと読み上げ用の名前も切り替える。
-- [ ] 次に [#114](https://github.com/hideyukiMORI/NeNeFlow/issues/114) の読取専用・接続・吸着の案内、警告、入出力・印刷の6言語対応とDPI別の表示検証を進める。
+- [x] [#114 作図と入出力の案内](../quality/flow-2026-12-21.md)　6言語で読取専用・接続・吸着の案内、警告、入出力・印刷を検証。実機の全倍率と読み上げの確認は正式対応までに行う。
 - [ ] [#115](https://github.com/hideyukiMORI/NeNeFlow/issues/115) で業務運用・設定・比較を翻訳し、6言語の受入を行う。
 - [ ] M7 [#116](https://github.com/hideyukiMORI/NeNeFlow/issues/116) で追加6言語を同じ基準で確認する。
 
