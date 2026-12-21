@@ -16,22 +16,7 @@ impl Display for ReportLines<'_, '_> {
             Self::All(report) | Self::WithoutLayout(report) => report,
         };
         writeln!(f, "業務フロー変更表　旧版 → 新版")?;
-        let messages = report.rows().iter().any(|row| match row {
-            FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => f.is_message(),
-            FlowReview::Matched(pair) => {
-                pair.old_flow().is_message() || pair.new_flow().is_message()
-            }
-            FlowReview::Node(_) => false,
-        });
-        let scope = if messages {
-            "順序フロー・メッセージフロー"
-        } else {
-            "順序フロー"
-        };
-        writeln!(
-            f,
-            "対象は同一由来・同一プロセスの{scope}と対応ノード。文書全体の一致は判定しません。"
-        )?;
+        scope(f, report)?;
         writeln!(
             f,
             "条件式は本文を比較し、実行しません。分岐の順序は記載順です。"
@@ -68,6 +53,32 @@ impl Display for ReportLines<'_, '_> {
     }
 }
 
+fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
+    let messages = report.rows().iter().any(|row| match row {
+        FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => f.is_message(),
+        FlowReview::Matched(pair) => pair.old_flow().is_message() || pair.new_flow().is_message(),
+        FlowReview::Node(_) | FlowReview::Documentation { .. } => false,
+    });
+    let scope = if messages {
+        "順序フロー・メッセージフロー"
+    } else {
+        "順序フロー"
+    };
+    let notes = if report
+        .rows()
+        .iter()
+        .any(|row| matches!(row, FlowReview::Documentation { .. }))
+    {
+        "、プロセス・工程・経路の説明文"
+    } else {
+        ""
+    };
+    writeln!(
+        f,
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{notes}。文書全体の一致は判定しません。"
+    )
+}
+
 fn limits(f: &mut Formatter<'_>, side: &str, limits: &ComparisonLimits) -> fmt::Result {
     writeln!(
         f,
@@ -83,6 +94,13 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
     match kind {
         ChangeKind::Name if matches!(row, FlowReview::Matched(_)) => "経路の名称",
         ChangeKind::Name => "名称",
+        ChangeKind::Documentation => match row {
+            FlowReview::Documentation { owner, .. } => documentation_label(*owner),
+            FlowReview::Node(_)
+            | FlowReview::Matched(_)
+            | FlowReview::OldOnly(_)
+            | FlowReview::NewOnly(_) => "説明文",
+        },
         ChangeKind::Lane => "工程の所属レーン",
         ChangeKind::Pending => "対応確認待ち",
         ChangeKind::Condition => "条件式",
@@ -96,6 +114,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::DocumentOrder => "同じ分岐内の文書順",
         ChangeKind::OutgoingOrder => "明示された分岐順",
         ChangeKind::Layout => match row {
+            FlowReview::Documentation { .. } => "説明文",
             FlowReview::Node(_) => "ノードの配置",
             FlowReview::Matched(_) | FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
                 "経路の配置"
@@ -106,6 +125,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
 
 fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
     match item.row() {
+        FlowReview::Documentation { owner, old, new } => documentation(f, *owner, old, new),
         FlowReview::Node(node) => describe_node(f, node, item.kind()),
         FlowReview::OldOnly(flow) => pending(f, "旧版", flow),
         FlowReview::NewOnly(flow) => pending(f, "新版", flow),
@@ -126,6 +146,56 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
             writeln!(f)
         }
     }
+}
+
+fn documentation_label(owner: crate::DocumentationOwner<'_>) -> &'static str {
+    use crate::DocumentationOwner;
+    match owner {
+        DocumentationOwner::Process(_) => "プロセスの説明文",
+        DocumentationOwner::Node(_) => "工程の説明文",
+        DocumentationOwner::Flow(_) => "経路の説明文",
+    }
+}
+
+fn documentation(
+    f: &mut Formatter<'_>,
+    owner: crate::DocumentationOwner<'_>,
+    old: &[flow_domain::Documentation],
+    new: &[flow_domain::Documentation],
+) -> fmt::Result {
+    writeln!(
+        f,
+        "   根拠　同じ ID {:?} の説明文を記載順で比較。内容は未確認。",
+        owner.id().as_str()
+    )?;
+    for i in 0..old.len().max(new.len()) {
+        let (a, b) = (old.get(i), new.get(i));
+        if a != b {
+            note(f, "旧版", i + 1, a)?;
+            note(f, "新版", i + 1, b)?;
+        }
+    }
+    Ok(())
+}
+
+fn note(
+    f: &mut Formatter<'_>,
+    side: &str,
+    index: usize,
+    item: Option<&flow_domain::Documentation>,
+) -> fmt::Result {
+    write!(f, "   {side}　{index}件目　")?;
+    let Some(value) = item else {
+        return writeln!(f, "記載なし");
+    };
+    write!(f, "{:?}", value.text)?;
+    if let Some(id) = &value.id {
+        write!(f, "　ID {:?}", id.as_str())?;
+    }
+    if value.explicit_plain {
+        f.write_str("　text/plain 明示")?;
+    }
+    writeln!(f)
 }
 
 fn pending(f: &mut Formatter<'_>, side: &str, flow: &SequenceFlow) -> fmt::Result {
@@ -150,7 +220,7 @@ fn value(
 ) -> fmt::Result {
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
-        ChangeKind::Pending | ChangeKind::Lane => Err(fmt::Error),
+        ChangeKind::Pending | ChangeKind::Lane | ChangeKind::Documentation => Err(fmt::Error),
         ChangeKind::ConditionId => {
             f.write_str(flow.condition_id().map_or("指定なし", |id| id.as_str()))
         }

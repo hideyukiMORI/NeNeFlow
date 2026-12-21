@@ -1,5 +1,5 @@
-use crate::NodeReview;
 use crate::ReviewReport;
+use crate::{DocumentationOwner, NodeReview};
 use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
 use alloc::collections::BTreeMap;
 use flow_domain::{ElementId, Process};
@@ -38,25 +38,78 @@ pub fn review_flows<'a>(
                 new.expression_language(),
             )),
             None => FlowReview::NewOnly(flow),
-            Some(FlowReview::Matched(_) | FlowReview::NewOnly(_) | FlowReview::Node(_)) => {
+            Some(
+                FlowReview::Matched(_)
+                | FlowReview::NewOnly(_)
+                | FlowReview::Node(_)
+                | FlowReview::Documentation { .. },
+            ) => {
                 return Err(ReviewRejection::DuplicateFlowId);
             }
         };
         rows.insert(flow.id(), row);
     }
     let report = ReviewReport::new(
-        rows.into_values()
-            .chain(
+        with_documentation(
+            request,
+            (old, new),
+            before,
+            rows.into_values().chain(
                 nodes(request, old, new)?
                     .into_values()
                     .map(FlowReview::Node),
-            )
-            .collect(),
+            ),
+        )?,
         old.comparison_limits(),
         new.comparison_limits(),
     );
     check_request(request)?;
     Ok(report)
+}
+
+fn with_documentation<'a>(
+    request: &crate::ReviewRequest,
+    (old, new): (&'a Process, &'a Process),
+    id: &'a ElementId,
+    rows: impl Iterator<Item = FlowReview<'a>>,
+) -> Result<alloc::boxed::Box<[FlowReview<'a>]>, ReviewRejection> {
+    let change = |owner: DocumentationOwner<'a>| {
+        let a = old.documentation(owner.id());
+        let b = new.documentation(owner.id());
+        (a != b).then_some(FlowReview::Documentation {
+            owner,
+            old: a,
+            new: b,
+        })
+    };
+    let mut result = alloc::vec::Vec::new();
+    result.extend(change(DocumentationOwner::Process(id)));
+    for row in rows {
+        check_request(request)?;
+        let note = owner_of(&row).and_then(change);
+        result.push(row);
+        result.extend(note);
+    }
+    Ok(result.into_boxed_slice())
+}
+
+fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
+    match row {
+        FlowReview::Node(NodeReview::Matched(a, b, ..)) if a.parent() == b.parent() => {
+            Some(DocumentationOwner::Node(a.id()))
+        }
+        FlowReview::Matched(pair)
+            if pair.old_flow().is_message() == pair.new_flow().is_message()
+                && pair.old_flow().parent() == pair.new_flow().parent() =>
+        {
+            Some(DocumentationOwner::Flow(pair.old_flow().id()))
+        }
+        FlowReview::Matched(_)
+        | FlowReview::OldOnly(_)
+        | FlowReview::NewOnly(_)
+        | FlowReview::Node(_)
+        | FlowReview::Documentation { .. } => None,
+    }
 }
 
 fn nodes<'a>(
