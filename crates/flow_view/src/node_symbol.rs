@@ -32,7 +32,7 @@ impl NodeSymbol {
         Self {
             kind: node.kind(),
             event_subprocess: node.event_subprocess(),
-            start: starts.marker(node).map(FlowNode::kind),
+            start: crate::projection::start_marker(starts, node).map(FlowNode::kind),
             repeat: node.activity_loop().map(|v| v.kind.marker()),
             insets: [0.; 4],
             heading_height: 27.,

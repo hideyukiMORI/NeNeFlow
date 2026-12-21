@@ -35,7 +35,12 @@ pub(super) fn draw(
     let starts = crate::projection::EventStarts::new(p);
     let insets = crate::projection::TaskInsets::new(p);
     for node in crate::projection::paint_order(p) {
-        shape(out, node, insets.for_node(node), starts.marker(node))?;
+        shape(
+            out,
+            node,
+            insets.for_node(node),
+            crate::projection::start_marker(&starts, node),
+        )?;
     }
     routes(out, p, true)?;
     for flow in p.visible_flows() {

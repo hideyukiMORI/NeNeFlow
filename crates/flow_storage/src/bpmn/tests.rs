@@ -3708,6 +3708,97 @@ fn subprocess_trigger_review_keeps_event_inputs_protected() -> Result<(), Failur
 }
 
 #[test]
+fn event_subprocess_import_edits_and_folds() -> Result<(), Failure> {
+    let source = sample_file("fixtures/event-subprocess.bpmn")?;
+    for flag in ["true", "1"] {
+        let input = source.replace(
+            r#"triggeredByEvent="true""#,
+            &alloc::format!(r#"triggeredByEvent="{flag}""#),
+        );
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let owner = p.nodes()[1].id();
+        let changed = p
+            .renamed(owner, Some("通知を受信"))
+            .and_then(|q| q.toggled(owner))
+            .map_err(Failure::Edit)?;
+        let saved = xml(&changed)?;
+        assert!(saved.contains(r#"triggeredByEvent="true""#));
+        assert!(saved.contains(r#"messageEventDefinition id="Entry""#));
+        assert_eq!(read_bpmn(saved.as_bytes())?, changed);
+        assert_eq!(
+            changed
+                .toggled(owner)
+                .map_err(Failure::Edit)?
+                .visible_nodes()
+                .count(),
+            p.nodes().len()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn event_subprocess_rejects_edits_that_break_the_trigger() -> Result<(), Failure> {
+    let input = sample_file("fixtures/event-subprocess.bpmn")?;
+    let (p, _) = super::inspect(input.as_bytes())?;
+    let id = |i: usize| p.nodes()[i].id();
+    assert!(p.removed(id(2)).is_err());
+    let extra = ElementId::parse("Extra").map_err(|_| Failure::InvalidId)?;
+    let start = FlowNode::placed(
+        extra.clone(),
+        NodeKind::Start,
+        None,
+        NodeKind::Start
+            .initial_bounds(200., 80.)
+            .map_err(|_| Failure::MissingDiagram)?,
+    )
+    .map_err(Failure::Edit)?;
+    assert!(p.scoped_node(start).is_err());
+    for (from, to) in [(0, 1), (1, 6), (3, 2)] {
+        assert!(p.connection_layout(id(from), id(to)).is_err());
+        assert!(p.with_connection(extra.clone(), id(from), id(to)).is_err());
+    }
+    assert!(p.reconnected(p.flows()[3].id(), id(0), id(1)).is_err());
+    assert!(write_bpmn(&p.removed(id(1)).map_err(Failure::Edit)?).is_ok());
+    Ok(())
+}
+
+#[test]
+fn event_subprocess_protects_incomplete_or_unhandled_input() -> Result<(), Failure> {
+    let input = sample_file("fixtures/event-subprocess.bpmn")?;
+    let start = r#"<bpmn:startEvent id="Start_2">"#;
+    let def = r#"<bpmn:messageEventDefinition id="Entry"/>"#;
+    for (from, to) in [
+        (
+            start,
+            r#"<bpmn:startEvent id="Start_2" isInterrupting="false">"#,
+        ),
+        (
+            r#"<bpmn:startEvent id="Start_2"><bpmn:messageEventDefinition id="Entry"/></bpmn:startEvent>"#,
+            r#"<bpmn:task id="Start_2"/>"#,
+        ),
+        (def, ""),
+        (def, r#"<bpmn:signalEventDefinition id="Entry"/>"#),
+        ("bpmn:userTask", "bpmn:startEvent"),
+        (r#"targetRef="End_1""#, r#"targetRef="SubProcess_1""#),
+        (r#"sourceRef="Start_1""#, r#"sourceRef="SubProcess_1""#),
+        (r#"targetRef="Task_2""#, r#"targetRef="Start_2""#),
+    ] {
+        let changed = input.replacen(from, to, 1);
+        assert_ne!(changed, input);
+        if let Ok((p, access)) = super::inspect(changed.as_bytes()) {
+            assert!(
+                matches!(access, crate::DocumentAccess::ReadOnly(_)),
+                "{from}"
+            );
+            assert!(write_bpmn(&p).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn subprocess_protects_other_scopes_and_event_types() -> Result<(), Failure> {
     let text = sample_file("fixtures/subprocess.bpmn")?;
     for (from, to) in [
