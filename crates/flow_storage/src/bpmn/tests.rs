@@ -2631,6 +2631,57 @@ fn optional_label_bad_ids_extensions_and_executable_are_protected() -> Result<()
     Ok(())
 }
 
+const BPSIM_DECL: &str = r#"xmlns:bpsim="http://www.bpsim.org/schemas/1.0""#;
+
+#[test]
+fn bpsim_namespace_survives_edit_and_native_reopen() -> Result<(), Failure> {
+    let base = sample_file("fixtures/inclusive.bpmn")?;
+    let text = base.replace(
+        "<bpmn:definitions ",
+        &alloc::format!("<bpmn:definitions {BPSIM_DECL} "),
+    );
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let changed = p
+        .renamed(&key("Task_1")?, Some("Email"))
+        .map_err(Failure::Edit)?;
+    let saved = xml(&changed)?;
+    assert_eq!(saved.matches(BPSIM_DECL).count(), 1);
+    assert_eq!(
+        super::inspect(saved.as_bytes())?,
+        (changed, crate::DocumentAccess::Native)
+    );
+    let (plain, _access) = super::inspect(base.as_bytes())?;
+    assert!(!xml(&plain)?.contains("bpsim"));
+    Ok(())
+}
+
+#[test]
+fn bpsim_namespace_protects_extensions_and_rebinding() -> Result<(), Failure> {
+    let base = sample_file("fixtures/inclusive.bpmn")?;
+    let text = base.replace(
+        "<bpmn:definitions ",
+        &alloc::format!("<bpmn:definitions {BPSIM_DECL} "),
+    );
+    for changed in [
+        text.replace("schemas/1.0", "schemas/2.0"),
+        text.replace("xmlns:bpsim=", "xmlns:vendor="),
+        text.replace("<bpmn:task ", r#"<bpmn:task bpsim:key="x" "#),
+        text.replace("<bpmn:task ", "<bpsim:extra/><bpmn:task "),
+        text.replace(
+            "<bpmn:task ",
+            r#"<bpmn:task xmlns:bpsim="http://www.omg.org/spec/BPMN/20100524/MODEL" "#,
+        ),
+        base.replace("<bpmn:task ", &alloc::format!("<bpmn:task {BPSIM_DECL} ")),
+    ] {
+        assert_ne!(changed, text);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
 #[test]
 fn modeler_platform_alias_and_edit() -> Result<(), Failure> {
     let source = sample_file("fixtures/modeler-office.bpmn")?;

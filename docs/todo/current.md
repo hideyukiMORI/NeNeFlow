@@ -12,6 +12,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### 次版の作図機能
 
+- [ ] [#169 MIWG 基本図の BPSim 名前空間宣言](../quality/miwg-reference-169.md)　ED-055。開発ブランチで検証。未統合。
+
 - [ ] [#168 順序フローの即時指定と条件式ID](../quality/flow-attributes-168.md)　ED-054。開発ブランチで検証。未統合。
 
 - [ ] [#167 包含ゲートウェイの分岐と合流](../quality/inclusive-gateway-167.md)　ED-053。開発ブランチで検証。未統合。
