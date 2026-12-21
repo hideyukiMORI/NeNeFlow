@@ -52,7 +52,7 @@ pub(super) struct ReferenceIndex {
     awaiting_subplane: bool,
     subplane: Option<ElementId>,
     process_name: Option<String>,
-    sub: Vec<ElementId>,
+    sub: Vec<(ElementId, bool)>,
     default_language: Option<String>,
     flow_depth: Option<usize>,
     event_depth: Option<usize>,
@@ -453,6 +453,20 @@ impl ReferenceIndex {
         }
     }
 
+    fn parent_id(&self) -> Option<ElementId> {
+        self.sub.last().map(|(id, _)| id.clone())
+    }
+    fn start_interrupting(&self, tag: &StartTag<'_>) -> Result<Option<bool>, XmlRejection> {
+        if tag.name.local_name != super::START || !self.sub.last().is_some_and(|(_, event)| *event)
+        {
+            return Ok(None);
+        }
+        attribute(tag.attrs, "isInterrupting")
+            .map(str::parse)
+            .transpose()
+            .map_err(|_| XmlRejection::InvalidTarget)
+    }
+
     fn process_child(
         &mut self,
         tag: StartTag<'_>,
@@ -476,6 +490,7 @@ impl ReferenceIndex {
                         attribute(tag.attrs, "name").map(String::from),
                     )
                     .with_attachment(attachment(&tag)?)
+                    .with_start_interrupting(self.start_interrupting(&tag)?)
                     .with_task_message(
                         attribute(tag.attrs, "messageRef")
                             .and_then(|raw| ElementId::parse(raw).ok()),
@@ -486,11 +501,14 @@ impl ReferenceIndex {
                     .with_activity_defaults(
                         super::ACTIVITY_DEFAULTS.map(|(k, v)| attribute(tag.attrs, k) == Some(v)),
                     )
-                    .with_parent(self.sub.last().cloned()),
+                    .with_parent(self.parent_id()),
                 );
                 if node_kind == NodeKind::SubProcess {
                     self.model += usize::from(!self.sub.is_empty());
-                    self.sub.push(id.clone());
+                    self.sub.push((
+                        id.clone(),
+                        self.nodes.last().is_some_and(FlowNode::event_subprocess),
+                    ));
                 }
             }
             if let Element::Node(n) = kind
@@ -508,7 +526,7 @@ impl ReferenceIndex {
             }
             if matches!(kind, Element::Flow) {
                 let mut flow = Connection::read(id, tag.attrs, tag.position)?;
-                flow.parent = self.sub.last().cloned();
+                flow.parent = self.parent_id();
                 self.pending.push(flow);
                 self.flow_depth = Some(tag.depth);
             }

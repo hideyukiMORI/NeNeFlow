@@ -3765,6 +3765,31 @@ fn event_subprocess_rejects_edits_that_break_the_trigger() -> Result<(), Failure
 }
 
 #[test]
+fn event_subprocess_interrupting_defaults_and_numeric_forms() -> Result<(), Failure> {
+    let xml_text = sample_file("fixtures/event-subprocess.bpmn")?;
+    let (old, _) = super::inspect(xml_text.as_bytes())?;
+    for (raw, value) in [("0", false), ("false", false), ("true", true), ("1", true)] {
+        let text = xml_text.replace(
+            r#"id="Start_2""#,
+            &alloc::format!(r#"id="Start_2" isInterrupting="{raw}""#),
+        );
+        let (p, access) = super::inspect(text.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(p.nodes()[2].start_interrupting(), Some(value));
+        assert_eq!(p.nodes()[2].non_interrupting(), !value);
+        let saved = xml(&p)?;
+        assert!(saved.contains(&alloc::format!(r#"isInterrupting="{value}""#)));
+        assert_eq!(read_bpmn(saved.as_bytes())?, p);
+        let report = comparison_report(&old, &p)?;
+        assert_eq!(report.changes().count(), usize::from(!value));
+        let reason = alloc::format!("{}", report.without_layout());
+        assert_eq!(reason.contains("開始イベントの割込指定"), !value);
+        assert_eq!(reason.contains("false（非割込）"), !value);
+    }
+    Ok(())
+}
+
+#[test]
 fn event_subprocess_protects_incomplete_or_unhandled_input() -> Result<(), Failure> {
     let input = sample_file("fixtures/event-subprocess.bpmn")?;
     let start = r#"<bpmn:startEvent id="Start_2">"#;
@@ -3772,7 +3797,11 @@ fn event_subprocess_protects_incomplete_or_unhandled_input() -> Result<(), Failu
     for (from, to) in [
         (
             start,
-            r#"<bpmn:startEvent id="Start_2" isInterrupting="false">"#,
+            r#"<bpmn:startEvent id="Start_2" isInterrupting="maybe">"#,
+        ),
+        (
+            r#"<bpmn:startEvent id="Start_1"/>"#,
+            r#"<bpmn:startEvent id="Start_1" isInterrupting="false"/>"#,
         ),
         (
             r#"<bpmn:startEvent id="Start_2"><bpmn:messageEventDefinition id="Entry"/></bpmn:startEvent>"#,

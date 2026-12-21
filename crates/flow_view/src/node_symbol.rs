@@ -4,7 +4,7 @@ use flow_domain::{FlowNode, NodeKind};
 pub(crate) struct NodeSymbol {
     pub(crate) kind: NodeKind,
     pub(crate) event_subprocess: bool,
-    pub(crate) start: Option<NodeKind>,
+    pub(crate) start: Option<(NodeKind, bool)>,
     pub(crate) repeat: Option<flow_domain::LoopMarker>,
     pub(crate) insets: [f64; 4],
     pub(crate) heading_height: f32,
@@ -32,7 +32,8 @@ impl NodeSymbol {
         Self {
             kind: node.kind(),
             event_subprocess: node.event_subprocess(),
-            start: crate::projection::start_marker(starts, node).map(FlowNode::kind),
+            start: crate::projection::start_marker(starts, node)
+                .map(|n| (n.kind(), n.non_interrupting())),
             repeat: node.activity_loop().map(|v| v.kind.marker()),
             insets: [0.; 4],
             heading_height: 27.,

@@ -288,18 +288,16 @@ impl Painter {
         &self,
         cmd: &DrawCommand,
         (x, y, w, h): (f32, f32, f32, f32),
-        (start, brush): (Option<NodeKind>, &mltg::Brush),
+        (start, brush): (Option<(NodeKind, bool)>, &mltg::Brush),
     ) -> Result<f32> {
-        let Some(kind) = start else {
+        let Some((kind, non_interrupting)) = start else {
             return Ok(0.);
         };
         let d = crate::projection::start_diameter(w.into(), h.into()) as f32;
         let offset = 4. + d / 2.;
-        self.event_mark(
-            cmd,
-            (x + offset, y + offset, d, d),
-            (crate::node_symbol::NodeSymbol::plain(kind), brush),
-        )?;
+        let mut marker = crate::node_symbol::NodeSymbol::plain(kind);
+        marker.non_interrupting = non_interrupting;
+        self.event_mark(cmd, (x + offset, y + offset, d, d), (marker, brush))?;
         Ok(d + 6.)
     }
 

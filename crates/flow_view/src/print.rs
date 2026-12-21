@@ -635,7 +635,7 @@ mod tests {
         let start = |key, kind| -> Result<_, DiagramRejection> {
             Ok(FlowNode::new(id(key)?, kind, None).with_parent(Some(parent.clone())))
         };
-        let child = start("mail", NodeKind::MessageStart)?;
+        let child = start("mail", NodeKind::MessageStart)?.with_start_interrupting(Some(false));
         let basic = start("other", NodeKind::Start)?;
         for (owner, children, dotted, marker) in [
             (event.clone(), alloc::vec![child.clone()], true, true),
@@ -655,11 +655,15 @@ mod tests {
             let starts = crate::projection::EventStarts::new(&p);
             let symbol = crate::node_symbol::NodeSymbol::project(&owner, &starts);
             assert_eq!(symbol.event_subprocess, dotted);
-            assert_eq!(symbol.start, marker.then_some(NodeKind::MessageStart));
+            assert_eq!(
+                symbol.start,
+                marker.then_some((NodeKind::MessageStart, true))
+            );
             let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
                 .map_err(|_| DiagramRejection::UnknownNode)?;
             assert_eq!(html.contains("stroke-dasharray='1.6 4'"), dotted);
             assert_eq!(html.contains("<ellipse "), marker);
+            assert_eq!(html.contains("stroke-dasharray='5 3'"), marker);
             assert!(html.contains("M-4 0H4M0 -4V4"));
         }
         Ok(())

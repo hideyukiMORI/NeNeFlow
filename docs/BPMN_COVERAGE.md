@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜215）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜216）を区別する。
 
 初回 Store 申請の目標と残る検証は [Process Modeling 受入表](quality/process-modeling-206.md) にまとめる。
 
@@ -143,7 +143,7 @@
 - #171 で外部図のゲートウェイ名と図形が縮小時に重なる問題を補正。[試験記録](quality/gateway-labels-171.md)。
 - 境界イベントを起点とする経路を読み取り専用で表示できる。[試験記録](quality/boundary-review-172.md)。
 - 通常サブプロセスの明示的な既定属性を保持。補償は保護する。[試験記録](quality/subprocess-defaults-173.md)。
-- #213〜215 はイベント起動の[比較](quality/event-trigger-213.md)、[描画](quality/event-outline-214.md)、[メッセージ開始の限定往復](quality/event-roundtrip-215.md)。新規配置は未対応。
+- #213〜215 はイベント起動の[比較](quality/event-trigger-213.md)、[描画](quality/event-outline-214.md)、[メッセージ開始の限定往復](quality/event-roundtrip-215.md)。[割込・非割込](quality/start-interruption-216.md)も保持する。新規配置は未対応。
 - #172 の閲覧対応のうち単一定義の境界イベントは条件付きで編集・保存できる。[試験記録](quality/boundary-edit-174.md)。
 - 境界イベントの名称を外側に配置し、画面と選択範囲を一致させる。[試験記録](quality/boundary-labels-175.md)。
 - 協調図の共通平面にある複数プロセスの対応部分を閲覧できる。[試験記録](quality/collaboration-review-176.md)。

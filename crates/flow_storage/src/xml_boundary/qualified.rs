@@ -40,6 +40,7 @@ fn boolean(name: &OwnedName, key: &str) -> bool {
         (Some(MODEL), super::STANDARD_LOOP) => key == "testBefore",
         (Some(MODEL), super::MULTI_LOOP) => key == "isSequential",
         (Some(MODEL), "sequenceFlow") => key == "isImmediate",
+        (Some(MODEL), super::START) => key == "isInterrupting",
         (Some(MODEL), super::BOUNDARY) => matches!(key, "cancelActivity" | "parallelMultiple"),
         (Some(MODEL), "dataObject") => key == "isCollection",
         (Some(MODEL), "process") => matches!(key, "isExecutable" | "isClosed"),

@@ -456,6 +456,7 @@ impl Output {
 
     fn activity_attributes(&mut self, node: &FlowNode) -> Written {
         self.optional("calledElement", node.called_element().map(id).transpose()?)?;
+        self.optional_bool("isInterrupting", node.start_interrupting())?;
         if let Some(a) = node.attachment() {
             self.optional("attachedToRef", Some(id(&a.activity)?))?;
             self.optional_bool("cancelActivity", a.cancel)?;

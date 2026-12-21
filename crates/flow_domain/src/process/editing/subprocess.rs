@@ -139,6 +139,11 @@ impl Process {
             .filter(|n| n.event_subprocess())
             .map(FlowNode::id)
             .collect();
+        if self.nodes().iter().any(|n| {
+            n.start_interrupting().is_some() && n.parent().is_none_or(|p| !owners.contains(p))
+        }) {
+            return Err(Reject::InvalidTarget);
+        }
         if owners.is_empty() {
             return Ok(());
         }

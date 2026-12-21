@@ -539,6 +539,22 @@ fn pending_node(
     for change in NodeChange::between(old, new) {
         let field = match change {
             NodeChange::Parent => "同じ ID の工程で所属先",
+            NodeChange::Interrupting => {
+                let flag = |n: &flow_domain::FlowNode| {
+                    if n.non_interrupting() {
+                        "false（非割込）"
+                    } else {
+                        "true または指定なし（割込）"
+                    }
+                };
+                writeln!(
+                    f,
+                    "   isInterrupting　旧版 {}　新版 {}",
+                    flag(old),
+                    flag(new)
+                )?;
+                "開始イベントの割込指定"
+            }
             NodeChange::Trigger => "サブプロセスの起動指定",
             NodeChange::Loop => "反復の種類・指定または識別子",
             NodeChange::Call => "呼出先",
