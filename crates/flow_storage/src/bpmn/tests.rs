@@ -227,6 +227,68 @@ fn unsupported_input_cannot_be_resaved_through_review() -> Result<(), Failure> {
     Ok(())
 }
 
+const RELATED: &str = r#"<bpmndi:BPMNEdge id="wire" bpmnElement="link"><di:waypoint x="3" y="5"/><di:waypoint x="4" y="6"/></bpmndi:BPMNEdge>"#;
+
+fn association_sample() -> Result<String, Failure> {
+    Ok(sample_file("fixtures/manual-shipping.bpmn")?
+        .replace("</bpmn:process>",r#"<bpmn:association id="link" sourceRef="Task_3" targetRef="note"/><bpmn:textAnnotation id="note"><bpmn:text>添付</bpmn:text></bpmn:textAnnotation></bpmn:process>"#)
+        .replace("</bpmndi:BPMNPlane>",&alloc::format!("{RELATED}</bpmndi:BPMNPlane>")))
+}
+
+#[test]
+fn association_review_preserves_only_supported_connections() -> Result<(), Failure> {
+    let input = association_sample()?;
+    for kind in [
+        "association",
+        "dataInputAssociation",
+        "dataOutputAssociation",
+    ] {
+        let sample = input.replace("bpmn:association", &alloc::format!("bpmn:{kind}"));
+        let (p, access) = super::inspect(sample.as_bytes())?;
+        assert_eq!(
+            access,
+            crate::DocumentAccess::ReadOnly(crate::ImportLimit::Diagram)
+        );
+        assert_eq!(p.limits().unsupported_diagram(), 1);
+        assert_eq!((p.nodes().len(), p.flows().len()), (7, 7));
+        assert!(p.is_review_only());
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        assert_eq!(
+            read_bpmn(sample.as_bytes()),
+            Err(Failure::UnsupportedFormat)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn association_review_rejects_wrong_targets_duplicates_and_bad_routes() -> Result<(), Failure> {
+    let input = association_sample()?;
+    for (wire, reason) in [
+        (
+            RELATED.replace("link", "unknown"),
+            XmlRejection::InvalidEdge,
+        ),
+        (RELATED.replace("link", "note"), XmlRejection::InvalidEdge),
+        (RELATED.replace("link", "Task_3"), XmlRejection::InvalidEdge),
+        (
+            RELATED.replace("<di:waypoint x=\"3\" y=\"5\"/>", ""),
+            XmlRejection::InvalidWaypoint,
+        ),
+        (
+            RELATED.replace("x=\"3\"", "x=\"NaN\""),
+            XmlRejection::InvalidWaypoint,
+        ),
+        (RELATED.repeat(2), XmlRejection::DuplicateEdge),
+    ] {
+        let changed = input.replace(RELATED, &wire);
+        assert!(
+            matches!(super::inspect(changed.as_bytes()), Err(Failure::Xml(e)) if *e.reason()==reason)
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn bad_references_keep_positions_and_reasons() -> Result<(), Failure> {
     let text = xml(&purchase()?)?;

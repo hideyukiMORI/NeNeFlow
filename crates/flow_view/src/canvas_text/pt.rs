@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "Somente leitura · Não é possível manter certos atributos ou tipos",
     read_structure: "Somente leitura · Elementos ou ordem incompatíveis. Exibição parcial",
     read_extension: "Somente leitura · Há extensões. Apenas as partes compatíveis são exibidas",
-    read_diagram: "Somente leitura · Não é possível manter alguns detalhes ou referências do diagrama",
+    read_diagram: "Somente leitura · Apenas formas e referências compatíveis são exibidas",
     read_annotation: "Somente leitura · Não é possível manter comentários ou texto adicional",
     read_version: "Somente leitura · Formato incompatível. Confira a versão do documento",
     read_rules: "Somente leitura · IDs, nomes ou ramificações impedem a edição",

@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "Schreibgeschützt · Attribute oder Typen können verloren gehen",
     read_structure: "Schreibgeschützt · Elemente oder Reihenfolge nicht unterstützt. Teilansicht",
     read_extension: "Schreibgeschützt · Erweiterungen gefunden. Nur unterstützte Teile sichtbar",
-    read_diagram: "Schreibgeschützt · Diagrammdetails oder Verweise können verloren gehen",
+    read_diagram: "Schreibgeschützt · Nur unterstützte Formen und Verweise sichtbar",
     read_annotation: "Schreibgeschützt · Kommentare oder Zusatztexte können verloren gehen",
     read_version: "Schreibgeschützt · Format nicht unterstützt. Dokumentversion prüfen",
     read_rules: "Schreibgeschützt · IDs, Namen oder Verzweigungen verhindern die Bearbeitung",

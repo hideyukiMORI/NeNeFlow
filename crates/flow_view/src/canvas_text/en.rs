@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "Read-only · Some attributes or types cannot be preserved",
     read_structure: "Read-only · Unsupported elements or order. Only supported parts are shown",
     read_extension: "Read-only · Extensions found. Only supported parts are shown",
-    read_diagram: "Read-only · Some diagram details or references cannot be preserved",
+    read_diagram: "Read-only · Only supported shapes and references are shown",
     read_annotation: "Read-only · Comments or extra text cannot be preserved",
     read_version: "Read-only · Unsupported format. Check the document version",
     read_rules: "Read-only · IDs, names or branches do not meet editing requirements",

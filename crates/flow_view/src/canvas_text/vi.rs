@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "Chỉ đọc · Không thể giữ lại một số thuộc tính hoặc kiểu",
     read_structure: "Chỉ đọc · Phần tử hoặc thứ tự không được hỗ trợ. Chỉ hiện phần được hỗ trợ",
     read_extension: "Chỉ đọc · Có phần mở rộng. Chỉ hiện phần được hỗ trợ",
-    read_diagram: "Chỉ đọc · Không thể giữ lại một số chi tiết hoặc tham chiếu của sơ đồ",
+    read_diagram: "Chỉ đọc · Chỉ hiển thị hình và tham chiếu được hỗ trợ",
     read_annotation: "Chỉ đọc · Không thể giữ lại chú thích hoặc văn bản bổ sung",
     read_version: "Chỉ đọc · Định dạng không được hỗ trợ. Kiểm tra phiên bản tài liệu",
     read_rules: "Chỉ đọc · ID, tên hoặc nhánh không đáp ứng điều kiện chỉnh sửa",

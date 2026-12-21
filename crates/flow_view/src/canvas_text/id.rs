@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "Hanya baca · Beberapa atribut atau tipe tidak dapat dipertahankan",
     read_structure: "Hanya baca · Elemen atau urutan tidak didukung. Hanya sebagian yang ditampilkan",
     read_extension: "Hanya baca · Ada ekstensi. Hanya bagian yang didukung yang ditampilkan",
-    read_diagram: "Hanya baca · Beberapa detail atau referensi diagram tidak dapat dipertahankan",
+    read_diagram: "Hanya baca · Hanya bentuk dan referensi yang didukung yang ditampilkan",
     read_annotation: "Hanya baca · Komentar atau teks tambahan tidak dapat dipertahankan",
     read_version: "Hanya baca · Format tidak didukung. Periksa versi dokumen",
     read_rules: "Hanya baca · ID, nama, atau cabang tidak memenuhi syarat pengeditan",

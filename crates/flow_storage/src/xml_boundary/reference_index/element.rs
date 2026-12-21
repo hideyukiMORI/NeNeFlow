@@ -7,10 +7,17 @@ use flow_domain::NodeKind;
 pub(super) enum Element {
     Node(NodeKind),
     Flow,
+    Association,
     Other,
 }
 
 impl Element {
+    pub(super) fn is_flow_element(self) -> bool {
+        match self {
+            Self::Node(_) | Self::Flow => true,
+            Self::Association | Self::Other => false,
+        }
+    }
     pub(super) fn named(local: &str) -> Self {
         match local {
             START => Self::Node(NodeKind::Start),
@@ -23,6 +30,7 @@ impl Element {
             GATEWAY => Self::Node(NodeKind::Exclusive),
             PARALLEL => Self::Node(NodeKind::Parallel),
             "sequenceFlow" => Self::Flow,
+            "association" | "dataInputAssociation" | "dataOutputAssociation" => Self::Association,
             _ => Self::Other,
         }
     }

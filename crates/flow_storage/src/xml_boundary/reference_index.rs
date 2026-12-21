@@ -314,7 +314,7 @@ impl ReferenceIndex {
         kind: Element,
         id: Option<ElementId>,
     ) -> Result<(), XmlRejection> {
-        if !matches!(kind, Element::Other) {
+        if kind.is_flow_element() {
             if self.process.is_none()
                 || tag.depth != 3 + usize::from(self.sub.is_some())
                 || (self.sub.is_some() && matches!(kind, Element::Node(NodeKind::SubProcess)))
@@ -558,9 +558,7 @@ impl ReferenceIndex {
                 None => parsed,
             });
         }
-        if let Some(edge) = self.edges.into_values().next() {
-            return Err(XmlFailure::at(XmlRejection::InvalidEdge, edge.position));
-        }
+        self.diagram += edge::count_associations(self.edges, &self.ids, cancelled)?;
         for gateway in self.gateways.into_values() {
             check_request(cancelled, position)?;
             gateway.finish()?;

@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "Lecture seule · Certains attributs ou types ne peuvent pas être conservés",
     read_structure: "Lecture seule · Éléments ou ordre non pris en charge. Vue partielle",
     read_extension: "Lecture seule · Extensions détectées. Seules les parties prises en charge sont visibles",
-    read_diagram: "Lecture seule · Certains détails du diagramme ou renvois seraient perdus",
+    read_diagram: "Lecture seule · Seuls les éléments et liens pris en charge sont affichés",
     read_annotation: "Lecture seule · Les commentaires ou textes supplémentaires seraient perdus",
     read_version: "Lecture seule · Format non pris en charge. Vérifier la version du document",
     read_rules: "Lecture seule · Identifiants, noms ou branches incompatibles avec la modification",
