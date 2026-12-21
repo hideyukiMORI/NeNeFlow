@@ -302,6 +302,9 @@ fn pending_node(
     if old.timer() != new.timer() {
         writeln!(f, "   根拠　タイマー式またはその指定が変わりました。")?;
     }
+    if old.escalation_ref() != new.escalation_ref() {
+        writeln!(f, "   根拠　エスカレーションの参照先が変わりました。")?;
+    }
     if old.message_ref() != new.message_ref() {
         writeln!(f, "   根拠　メッセージの参照先が変わりました。")?;
     }
@@ -434,6 +437,9 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
             flag(a.cancel),
             flag(a.parallel)
         )?;
+    }
+    if let Some(key) = node.escalation_ref() {
+        write!(f, "エスカレーション {:?}　", key.as_str())?;
     }
     if let Some(key) = node.message_ref() {
         write!(f, "メッセージ {:?}　", key.as_str())?;

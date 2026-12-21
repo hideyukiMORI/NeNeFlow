@@ -127,6 +127,21 @@ fn global_calls_reserve_ids_on_resume() -> Result<(), EditRejection> {
 }
 
 #[test]
+fn escalation_ids_are_reserved() -> Result<(), EditRejection> {
+    let id = ElementId::parse("Task_1").map_err(EditRejection::InvalidId)?;
+    let p = flow_domain::Process::new(None, None, alloc::vec![]).with_roots(
+        alloc::vec![],
+        alloc::vec![flow_domain::RootDefinition::Escalation {
+            id,
+            name: None,
+            code: None
+        }],
+    );
+    assert_eq!(Ids::resume(&p).node(NodeKind::Task)?.as_str(), "Task_2");
+    Ok(())
+}
+
+#[test]
 fn intermediate_event_ids_are_reserved() -> Result<(), EditRejection> {
     let kind = NodeKind::Intermediate(flow_domain::IntermediateEvent::Catch);
     let mut node = flow_domain::FlowNode::new(

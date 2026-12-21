@@ -38,6 +38,7 @@ impl Process {
             .chain(self.categories().flat_map(crate::Category::ids))
             .chain(self.global_calls().map(|(id, _)| id))
             .chain(self.message_ids())
+            .chain(self.escalation_ids())
             .chain(self.store_ids())
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().map(crate::DataItem::id))

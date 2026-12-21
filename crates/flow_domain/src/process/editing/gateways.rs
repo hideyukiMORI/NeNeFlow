@@ -200,7 +200,7 @@ impl Process {
         {
             return Err(Reject::InvalidLane);
         }
-        if !self.valid_groups() || !self.valid_messages() || !self.valid_calls() {
+        if !self.valid_groups() || !self.valid_event_references() || !self.valid_calls() {
             return Err(Reject::InvalidTarget);
         }
         self.check_directions()?;

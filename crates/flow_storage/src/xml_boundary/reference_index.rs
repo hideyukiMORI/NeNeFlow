@@ -407,7 +407,10 @@ impl ReferenceIndex {
             super::STANDARD_LOOP | super::MULTI_LOOP => {
                 activity_loop(tag, id).is_some_and(|value| node.define_loop(value))
             }
-            super::ESCALATION_EVENT => node.define_escalation(id.cloned()),
+            super::ESCALATION_EVENT => attribute(tag.attrs, "escalationRef")
+                .map(ElementId::parse)
+                .transpose()
+                .is_ok_and(|reference| node.define_escalation(id.cloned(), reference)),
             super::TIMER_EVENT => node.define_timer(id.cloned()),
             super::TERMINATE_EVENT => node.define_terminate(id.cloned()),
             super::MESSAGE_EVENT => attribute(tag.attrs, "messageRef")
