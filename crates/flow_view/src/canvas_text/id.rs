@@ -115,6 +115,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     user_task: "Tugas pengguna",
     service_task: "Tugas layanan",
     manual_task: "Tugas manual",
+    business_rule_task: "Tugas aturan bisnis",
     exclusive: "Pilihan eksklusif",
     parallel: "Gerbang paralel",
     event_based: "Gerbang berbasis peristiwa",

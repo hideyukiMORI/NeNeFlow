@@ -110,6 +110,7 @@ mod tests {
             ("user", NodeKind::UserTask, 0.),
             ("service", NodeKind::ServiceTask, 200.),
             ("manual", NodeKind::ManualTask, 600.),
+            ("rule", NodeKind::BusinessRuleTask, 1200.),
             ("plain", NodeKind::Task, 400.),
             ("send", NodeKind::SendTask, 800.),
             ("receive", NodeKind::ReceiveTask, 1000.),
@@ -125,7 +126,9 @@ mod tests {
         let sheet = Sheet::new(p, false, false);
         assert!(
             print_preview(&sheet, Theme::NAVY, Language::Ja).is_ok_and(|s| {
-                s.matches("stroke-linejoin='round' d='M").count() == 3
+                s.matches("stroke-linejoin='round' d='M").count() == 4
+                    && s.contains("d='M1 2 19 2 19 18 1 18 1 2")
+                    && s.contains("data-w='113' data-h='76'>rule</text>")
                     && s.contains("d='M1 7 5 7")
                     && s.contains("data-w='113' data-h='76'>manual</text>")
                     && s.contains("d='M6 5 7 2")

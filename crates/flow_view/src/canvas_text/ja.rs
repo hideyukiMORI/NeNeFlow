@@ -115,6 +115,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     user_task: "ユーザータスク",
     service_task: "サービスタスク",
     manual_task: "手作業タスク",
+    business_rule_task: "業務ルールタスク",
     exclusive: "排他分岐",
     parallel: "並列分岐・合流",
     event_based: "イベントベース分岐",

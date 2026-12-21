@@ -187,6 +187,7 @@ impl ReferenceIndex {
                 | USER_TASK
                 | SERVICE_TASK
                 | MANUAL_TASK
+                | super::BUSINESS_RULE_TASK
                 | super::SEND_TASK
                 | super::RECEIVE_TASK
                 | "sequenceFlow"
@@ -491,6 +492,7 @@ impl ReferenceIndex {
                     )
                     .with_attachment(attachment(&tag)?)
                     .with_start_interrupting(self.start_interrupting(&tag)?)
+                    .with_implementation(attribute(tag.attrs, "implementation"))
                     .with_task_message(
                         attribute(tag.attrs, "messageRef")
                             .and_then(|raw| ElementId::parse(raw).ok()),

@@ -633,6 +633,7 @@ impl Painter {
             | NodeKind::UserTask
             | NodeKind::ServiceTask
             | NodeKind::ManualTask
+            | NodeKind::BusinessRuleTask
             | NodeKind::SendTask
             | NodeKind::ReceiveTask => {
                 self.draw_task(cmd, ((x, y), (r, b)), (symbol, name, stroke_color))?;

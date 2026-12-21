@@ -119,6 +119,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     user_task: "Tarefa de usuário",
     service_task: "Tarefa de serviço",
     manual_task: "Tarefa manual",
+    business_rule_task: "Tarefa de regra de negócio",
     exclusive: "Desvio exclusivo",
     parallel: "Desvio paralelo",
     event_based: "Gateway baseado em eventos",

@@ -82,6 +82,7 @@ impl Ids {
             | NodeKind::UserTask
             | NodeKind::ServiceTask
             | NodeKind::ManualTask
+            | NodeKind::BusinessRuleTask
             | NodeKind::SendTask
             | NodeKind::ReceiveTask => issue("Task", &mut self.task),
             NodeKind::Exclusive | NodeKind::Parallel | NodeKind::Inclusive => {

@@ -14,6 +14,7 @@ pub(crate) enum NodeChange {
     Signal,
     Escalation,
     Message,
+    Implementation,
 }
 
 impl NodeChange {
@@ -33,6 +34,8 @@ impl NodeChange {
             (old.signal_ref() != new.signal_ref()).then_some(Self::Signal),
             (old.escalation_ref() != new.escalation_ref()).then_some(Self::Escalation),
             (old.message_ref() != new.message_ref()).then_some(Self::Message),
+            (old.effective_implementation() != new.effective_implementation())
+                .then_some(Self::Implementation),
         ]
         .into_iter()
         .flatten()
