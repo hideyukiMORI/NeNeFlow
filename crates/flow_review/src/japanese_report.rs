@@ -299,7 +299,12 @@ fn describe_node(
             node_name(f, "新版", new)
         }
         NodeReview::Matched(old, new) if kind == ChangeKind::Pending => {
-            writeln!(f, "   根拠　同じ ID の工程で所属先が変わりました。")?;
+            if old.parent() != new.parent() {
+                writeln!(f, "   根拠　同じ ID の工程で所属先が変わりました。")?;
+            }
+            if old.message_ref() != new.message_ref() {
+                writeln!(f, "   根拠　メッセージの参照先が変わりました。")?;
+            }
             node_name(f, "旧版", old)?;
             node_name(f, "新版", new)
         }
@@ -355,6 +360,9 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
     if let Some(parent) = node.parent() {
         write!(f, "親 {:?}　", parent.as_str())?;
+    }
+    if let Some(key) = node.message_ref() {
+        write!(f, "メッセージ {:?}　", key.as_str())?;
     }
     name_value(f, node.name())?;
     writeln!(f)

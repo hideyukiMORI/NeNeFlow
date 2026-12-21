@@ -249,7 +249,7 @@ fn group_values_shared_forward_refs_and_shape_order_survive_edit() -> Result<(),
     let (p, access) = super::inspect(text.as_bytes())?;
     assert_eq!(access, crate::DocumentAccess::Import);
     assert_eq!(p.category_value(&key("Value_1")?), Some("書類 & 記録"));
-    assert_eq!(p.categories()[0].values.len(), 2);
+    assert_eq!(p.categories().next().map(|c| c.values.len()), Some(2));
     assert_eq!((p.nodes().len(), p.flows().len()), (7, 7));
     assert!(p.document_ids().any(|id| id.as_str() == "Value_2"));
     let edited = p.removed(&key("Task_3")?).map_err(Failure::Edit)?;
@@ -2246,6 +2246,78 @@ fn explicit_links_keep_exclusive_priority_separate() -> Result<(), Failure> {
 
 fn shipping_sample() -> Result<String, Failure> {
     sample_file("fixtures/parallel-shipping.bpmn")
+}
+
+#[test]
+fn message_refs_share_local_definition_after_edit() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-refs.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:m="urn:example:shipping" "#,
+        )
+        .replacen(r#"messageRef="Order""#, r#"messageRef="m:Order""#, 1);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let order = key("Order")?;
+    assert_eq!(p.nodes()[1].message_ref(), Some(&order));
+    assert_eq!(p.nodes()[3].message_ref(), Some(&order));
+    assert_eq!(p.message_ids().count(), 2);
+    assert_eq!(p.root_definitions().0.len(), 2);
+    let changed = p.removed(&key("Receive")?).map_err(Failure::Edit)?;
+    let bytes = write_bpmn(&changed)?;
+    let saved = core::str::from_utf8(&bytes).map_err(|_| Failure::InvalidText)?;
+    assert_eq!(saved.matches(r#"messageRef="Order""#).count(), 1);
+    assert!(saved.contains("注文 &amp; 確認"));
+    assert_eq!(read_bpmn(&bytes)?, changed);
+    Ok(())
+}
+
+#[test]
+fn message_refs_reject_wrong_targets_and_foreign_namespaces() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-refs.bpmn")?.replace(
+        "<bpmn:definitions ",
+        r#"<bpmn:definitions xmlns:m="urn:foreign" "#,
+    );
+    for reference in [
+        "Task_1", "Task_3", "Stage", "Waiting", "Unknown", "m:Order", "",
+    ] {
+        let changed = text.replacen(
+            r#"messageRef="Order""#,
+            &alloc::format!("messageRef=\"{reference}\""),
+            1,
+        );
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(
+            matches!(access, crate::DocumentAccess::ReadOnly(_)),
+            "{reference}"
+        );
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    let duplicate = text.replace(r#"id="Notice""#, r#"id="Order""#);
+    assert!(super::inspect(duplicate.as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
+fn message_refs_protect_extra_attributes_and_children() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-refs.bpmn")?;
+    for changed in [
+        text.replace("<bpmn:message ", r#"<bpmn:message itemRef="Stage" "#),
+        text.replace(
+            r#"name="確認"/>"#,
+            r#"name="確認"><bpmn:documentation>x</bpmn:documentation></bpmn:message>"#,
+        ),
+        text.replace(
+            "<bpmn:messageEventDefinition ",
+            r#"<bpmn:messageEventDefinition operationRef="Other" "#,
+        ),
+    ] {
+        assert_ne!(changed, text);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
 }
 
 #[test]

@@ -126,7 +126,7 @@ impl Process {
     /// 参照の整合性は読取境界で検査する。ここでは編集固有の名称と条件を確認する。
     pub fn check_edit_rules(&self) -> Result<(), Reject> {
         self.check_scopes()?;
-        if !self.valid_groups() {
+        if !self.valid_groups() || !self.valid_messages() {
             return Err(Reject::InvalidTarget);
         }
         self.check_directions()?;

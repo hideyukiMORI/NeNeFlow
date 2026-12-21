@@ -11,27 +11,33 @@ pub(super) enum Pending {
 }
 
 impl ReferenceIndex {
-    pub(super) fn record_category(
-        &mut self,
-        tag: &StartTag<'_>,
-        id: Option<&ElementId>,
-    ) -> Option<()> {
+    pub(super) fn record_root(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) -> Option<()> {
+        use flow_domain::RootDefinition;
         let key = id?;
+        let roots = if self.seen {
+            &mut self.after_roots
+        } else {
+            &mut self.before_roots
+        };
         let text = |k| attribute(tag.attrs, k).map(String::from);
         match (tag.depth, tag.name.local_name.as_str()) {
+            (2, "message") => roots.push(RootDefinition::Message {
+                id: key.clone(),
+                name: text("name"),
+            }),
             (2, "category") => {
-                self.categories.push(flow_domain::Category {
+                roots.push(RootDefinition::Category(flow_domain::Category {
                     id: key.clone(),
                     name: text("name"),
                     values: Vec::new(),
-                });
+                }));
                 self.in_category = true;
             }
             (3, "categoryValue") if self.in_category => {
-                self.categories
-                    .last_mut()?
-                    .values
-                    .push((key.clone(), text("value")));
+                let RootDefinition::Category(category) = roots.last_mut()? else {
+                    return None;
+                };
+                category.values.push((key.clone(), text("value")));
             }
             _ => return None,
         }

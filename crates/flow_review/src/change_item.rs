@@ -28,7 +28,9 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                     | NodeReview::NewOnly(_)
                     | NodeReview::TypeConflict(..) => Some(ChangeKind::Pending),
                     NodeReview::Matched(old, new) => {
-                        fields[2] = (old.parent() != new.parent()).then_some(ChangeKind::Pending);
+                        fields[2] = (old.parent() != new.parent()
+                            || old.message_ref() != new.message_ref())
+                        .then_some(ChangeKind::Pending);
                         fields[1] = (old.bounds() != new.bounds()
                             || old.collapsed() != new.collapsed()
                             || old.label_bounds() != new.label_bounds())

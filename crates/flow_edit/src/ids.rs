@@ -90,13 +90,23 @@ fn intermediate_event_ids_are_reserved() -> Result<(), EditRejection> {
         kind,
         None,
     );
-    assert!(node.define_message(Some(
-        ElementId::parse("Task_1").map_err(EditRejection::InvalidId)?
-    )));
-    let p = flow_domain::Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![node]);
+    let message = ElementId::parse("Task_2").map_err(EditRejection::InvalidId)?;
+    assert!(node.define_message(
+        Some(ElementId::parse("Task_1").map_err(EditRejection::InvalidId)?),
+        Some(message.clone())
+    ));
+    let p = flow_domain::Process::new(None, None, alloc::vec![])
+        .with_nodes(alloc::vec![node])
+        .with_roots(
+            alloc::vec![],
+            alloc::vec![flow_domain::RootDefinition::Message {
+                id: message,
+                name: None
+            }],
+        );
     let mut ids = Ids::resume(&p);
     assert_eq!(ids.node(kind), Err(EditRejection::ReadOnly));
-    assert_eq!(ids.node(NodeKind::Task)?.as_str(), "Task_2");
+    assert_eq!(ids.node(NodeKind::Task)?.as_str(), "Task_3");
     Ok(())
 }
 
