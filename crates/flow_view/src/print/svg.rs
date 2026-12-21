@@ -29,6 +29,10 @@ pub(super) fn draw(
         artifact(out, p, item)?;
     }
     routes(out, p, false)?;
+    for link in p.visible_data_links() {
+        out.push_str("<polyline stroke-dasharray='1.6 4' marker-end='url(#open)' points='");
+        points(out, &link.layout)?;
+    }
     for d in p.data_shapes() {
         data_shape(out, p, d)?;
     }

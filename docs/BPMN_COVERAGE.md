@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-22　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜239）を区別する。
+2026-12-22　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜240）を区別する。
 
 初回 Store 申請の目標と残る検証は [Process Modeling 受入表](quality/process-modeling-206.md) にまとめる。
 
@@ -85,9 +85,9 @@
 | 展開・折りたたみサブプロセス | 未対応 | 一部 | 編集は通常の埋め込み1段と[4種の開始によるイベント起動](quality/event-starts-217.md)の一部。[多段・内部注釈](quality/nested-roundtrip-230.md)を含む対応図は改名・別名保存に限定。通常の1段は同一平面で開閉可能。折りたたみの独立した内訳図1枚は座標と順序を保持し、直接展開は未対応 |
 | 呼出アクティビティ | 未対応 | 一部 | [同じ文書の共通タスク・共通ユーザータスク](../crates/flow_storage/fixtures/global-calls.bpmn)への呼出工程を単一プロセスで編集・保存。[プロセス呼出](../crates/flow_storage/fixtures/calls.bpmn)は閲覧のみ。実行・呼出先の編集は未対応 |
 | 反復・複数インスタンス | 未対応 | 一部 | [標準反復、逐次・並列](../crates/flow_storage/fixtures/loops.bpmn)を画面と印刷で区別。単純な指定は保存。反復条件や件数、実行、設定変更は未対応 |
-| データオブジェクト、データストア参照 | 未対応 | 一部 | プロセス直下の[単体・集合の定義と参照](quality/data-collection-238.md)、参照先未指定または[文書内のストア](../crates/flow_storage/fixtures/store-refs.bpmn)を表示・印刷・保持。[共通タスクとストアの定義名を比較](quality/definition-review-236.md)。[データの名称・参照先と配置を比較](quality/data-review-237.md)。新規作図とデータ関連は未対応 |
+| データオブジェクト、データストア参照 | 未対応 | 一部 | プロセス直下の[単体・集合の定義と参照](quality/data-collection-238.md)、参照先未指定または[文書内のストア](../crates/flow_storage/fixtures/store-refs.bpmn)を表示・印刷・保持。[共通タスクとストアの定義名を比較](quality/definition-review-236.md)。[データの名称・参照先と配置を比較](quality/data-review-237.md)。新規作図は未対応 |
 | 注釈、関連 | 未対応 | 一部 | プロセス直下のプレーン注釈と工程から注釈への無向関連を表示・印刷・保存する。[サブプロセス内](../crates/flow_storage/fixtures/inner-annotations.bpmn)は親の開閉に連動して閲覧。新規作図と本文変更は未対応 |
-| データ関連 | 未対応 | 閲覧・比較 | [工程・参照先と折れ点を比較](quality/data-link-review-239.md)。単一の入出力関連を解決できる場合に限る。編集・保存には未対応 |
+| データ関連 | 未対応 | 一部 | [工程・参照先と折れ点を比較](quality/data-link-review-239.md)。[単純な入出力のある図の改名・別名保存と印刷](quality/data-link-import-240.md)。変換、複数ソースは対象外 |
 | 境界イベント | 未対応 | 取込のみ | [取り付け先と割込み](../crates/flow_storage/fixtures/boundary.bpmn)。メッセージ、タイマー、エスカレーションを表示。レーンなしの直下で単一定義を取り付け先と移動・保存。[内側に境界がある図と空のレーン集合](quality/nested-boundaries-231.md)の改名・保存を確認。比較時には[既定値の省略](quality/boundary-defaults-205.md)だけで変更としない |
 | 通常の開始・終了イベント | 可 | 可 | 種別指定のない開始・終了。ID と名称を保持 |
 | 中間イベント | 未対応 | 取込のみ | [受信・通知の図](../crates/flow_storage/fixtures/intermediate.bpmn)のようにメッセージ受信・送出と定義なしの送出を編集できる。[同じ文書のメッセージ宣言](../crates/flow_storage/fixtures/message-refs.bpmn)を共有可能。[共通定義4種の名称とコードを比較](quality/trigger-review-232.md) |

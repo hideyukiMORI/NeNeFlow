@@ -67,6 +67,9 @@ impl ReferenceIndex {
             let before = links.len();
             links.retain(|link| kept.contains(&link.data));
             self.diagram += before - links.len();
+            if !self.scopes.multiple() {
+                self.model -= self.data_links.resolved_count(&links);
+            }
         }
         Ok((data, links))
     }

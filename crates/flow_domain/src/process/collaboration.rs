@@ -126,6 +126,8 @@ impl Process {
             .chain(self.store_ids())
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().map(crate::DataItem::id))
+            .chain(self.data_links().iter().map(|link| &link.id))
+            .chain(self.properties.values().flatten().map(|item| &item.id))
             .chain(self.labels().filter_map(|label| label.id.as_ref()))
             .chain(
                 self.notes

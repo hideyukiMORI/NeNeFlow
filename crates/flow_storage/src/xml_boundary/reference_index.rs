@@ -807,6 +807,8 @@ impl ReferenceIndex {
             .and_then(|list| self.lanes.attach(&process, list, &mut self.model))
             .unwrap_or(process);
         let document = document
+            .with_properties(self.data_links.properties)
+            .with_data_links(data_links)
             .with_plane_order(self.plane)
             .with_subplane(self.subplane);
         if let Some(scope) = document.collaboration_scope()
@@ -814,13 +816,11 @@ impl ReferenceIndex {
         {
             self.model += scope.processes().len();
         }
-        Ok(document
-            .with_unsupported(
-                self.model,
-                self.extensions,
-                self.diagram + self.labels.len() + usize::from(self.awaiting_subplane),
-            )
-            .with_data_links(data_links))
+        Ok(document.with_unsupported(
+            self.model,
+            self.extensions,
+            self.diagram + self.labels.len() + usize::from(self.awaiting_subplane),
+        ))
     }
 }
 

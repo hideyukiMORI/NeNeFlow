@@ -9,13 +9,15 @@ mod routing;
 mod subprocess;
 
 impl Process {
-    /// 工程を含む協調図、多段の工程、内部注釈や内部境界がある図では所属と配置を固定する。
+    /// 工程を含む協調図、多段の工程、内部注釈や内部境界、データ関連がある図では所属と配置を固定する。
     pub fn names_only(&self) -> bool {
         !self.is_review_only()
             && (self
                 .collaboration_scope()
                 .is_some_and(|s| self.nodes().len() > s.processes().len())
-                || self.has_nested_content())
+                || self.has_nested_content()
+                || !self.data_links().is_empty()
+                || !self.properties.is_empty())
     }
 
     fn has_nested_content(&self) -> bool {

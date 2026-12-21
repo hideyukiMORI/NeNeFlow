@@ -9,5 +9,6 @@ pub struct DataLink {
     /// 入力なら受取先、出力なら送出元の工程内項目。省略を推測で補わない。
     pub slot: Option<ElementId>,
     pub input: bool,
+    pub shape_refs: (bool, bool),
     pub layout: EdgeLayout,
 }

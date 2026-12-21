@@ -51,7 +51,14 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
             text = expression
                 || matches!(
                     name.local_name.as_str(),
-                    "incoming" | "outgoing" | "flowNodeRef" | "documentation" | "text" | "script"
+                    "incoming"
+                        | "outgoing"
+                        | "flowNodeRef"
+                        | "documentation"
+                        | "text"
+                        | "script"
+                        | "sourceRef"
+                        | "targetRef"
                 );
         } else if input == XmlEvent::EndDocument && expected == XmlEvent::EndDocument {
             return Ok(());

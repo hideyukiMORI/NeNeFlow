@@ -16,6 +16,8 @@ pub use attachment::Attachment;
 pub use boundary_event::BoundaryEvent;
 mod data_item;
 mod data_link;
+mod data_property;
+pub use data_property::DataProperty;
 mod data_target;
 pub use data_item::DataItem;
 pub use data_link::DataLink;
