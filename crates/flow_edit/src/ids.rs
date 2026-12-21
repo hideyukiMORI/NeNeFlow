@@ -63,6 +63,7 @@ impl Ids {
         match kind {
             NodeKind::Pool => issue("Pool", &mut self.pool),
             NodeKind::SubProcess => issue("SubProcess", &mut self.sub),
+            NodeKind::Intermediate(_) => Err(EditRejection::ReadOnly),
             NodeKind::Start => issue("Start", &mut self.start),
             NodeKind::End => issue("End", &mut self.end),
             NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
@@ -79,6 +80,24 @@ impl Ids {
     pub(super) fn flow(&mut self) -> Result<ElementId, EditRejection> {
         issue("Flow", &mut self.flow)
     }
+}
+
+#[test]
+fn intermediate_event_ids_are_reserved() -> Result<(), EditRejection> {
+    let kind = NodeKind::Intermediate(flow_domain::IntermediateEvent::Catch);
+    let mut node = flow_domain::FlowNode::new(
+        ElementId::parse("e").map_err(EditRejection::InvalidId)?,
+        kind,
+        None,
+    );
+    assert!(node.define_message(Some(
+        ElementId::parse("Task_1").map_err(EditRejection::InvalidId)?
+    )));
+    let p = flow_domain::Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![node]);
+    let mut ids = Ids::resume(&p);
+    assert_eq!(ids.node(kind), Err(EditRejection::ReadOnly));
+    assert_eq!(ids.node(NodeKind::Task)?.as_str(), "Task_2");
+    Ok(())
 }
 
 fn issue(prefix: &str, serial: &mut u64) -> Result<ElementId, EditRejection> {

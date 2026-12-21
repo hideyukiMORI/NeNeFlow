@@ -82,6 +82,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "Ajustar",
     select: "Selecionar",
     start: "Evento inicial",
+    intermediate: [
+        "Evento intermediário de captura",
+        "Evento intermediário de lançamento",
+        "Receber mensagem",
+        "Enviar mensagem",
+    ],
     task: "Tarefa",
     subprocess: "Subprocesso",
     toggle_sub: "Expandir / recolher  0",

@@ -237,6 +237,31 @@ mod tests {
     }
 
     #[test]
+    fn intermediate_print_has_double_ring_and_message_direction() -> Result<(), DiagramRejection> {
+        use flow_domain::IntermediateEvent as E;
+        for (event, mark) in [
+            (E::MessageCatch, "stroke='#203e5a'"),
+            (E::MessageThrow, "stroke='white'"),
+            (E::Throw, ""),
+        ] {
+            let kind = NodeKind::Intermediate(event);
+            let n = FlowNode::placed(
+                ElementId::parse("e").map_err(|_| DiagramRejection::UnknownNode)?,
+                kind,
+                None,
+                kind.initial_bounds(0., 0.)?,
+            )?;
+            let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![n]);
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(html.matches("<ellipse ").count(), 2);
+            assert_eq!(html.contains("M-9 -6L0 1L9 -6"), event.message());
+            assert!(html.contains(mark));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn label_bounds_preview_uses_the_external_center() -> Result<(), DiagramRejection> {
         let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let start = FlowNode::placed(

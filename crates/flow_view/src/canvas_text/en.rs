@@ -82,6 +82,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "Fit",
     select: "Select / move",
     start: "Start event",
+    intermediate: [
+        "Intermediate catch",
+        "Intermediate throw",
+        "Catch message",
+        "Throw message",
+    ],
     task: "Task",
     subprocess: "Subprocess",
     toggle_sub: "Expand / collapse  0",

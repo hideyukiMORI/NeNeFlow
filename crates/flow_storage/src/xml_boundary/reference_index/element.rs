@@ -20,6 +20,12 @@ impl Element {
     }
     pub(super) fn named(local: &str) -> Self {
         match local {
+            crate::xml_boundary::CATCH => Self::Node(NodeKind::Intermediate(
+                flow_domain::IntermediateEvent::Catch,
+            )),
+            crate::xml_boundary::THROW => Self::Node(NodeKind::Intermediate(
+                flow_domain::IntermediateEvent::Throw,
+            )),
             START => Self::Node(NodeKind::Start),
             END => Self::Node(NodeKind::End),
             crate::xml_boundary::SUB_PROCESS => Self::Node(NodeKind::SubProcess),

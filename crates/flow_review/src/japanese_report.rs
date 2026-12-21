@@ -333,6 +333,15 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
     use flow_domain::NodeKind;
     let kind = match node.kind() {
         NodeKind::Start => "開始イベント",
+        NodeKind::Intermediate(event) => {
+            use flow_domain::IntermediateEvent as Event;
+            match event {
+                Event::Catch => "中間受信イベント",
+                Event::Throw => "中間送出イベント",
+                Event::MessageCatch => "中間メッセージ受信",
+                Event::MessageThrow => "中間メッセージ送出",
+            }
+        }
         NodeKind::End => "終了イベント",
         NodeKind::Pool => "外部プール",
         NodeKind::SubProcess => "サブプロセス",

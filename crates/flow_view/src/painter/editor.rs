@@ -450,7 +450,7 @@ impl Painter {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
                     Self::task_symbol(cmd, kind, bounds, &self.control);
                 }
-                NodeKind::Start | NodeKind::End => cmd.stroke(
+                NodeKind::Intermediate(_) | NodeKind::Start | NodeKind::End => cmd.stroke(
                     &mltg::rounded_rect(area, (6_f32, 6_f32)),
                     &self.control,
                     if kind == NodeKind::End { 3. } else { 1.5 },
@@ -900,16 +900,14 @@ impl Painter {
             .map(|bounds| view.area(bounds))
             .collect();
         for n in e.sheet.process.visible_nodes() {
-            if matches!(
-                n.kind(),
-                NodeKind::Start | NodeKind::End | NodeKind::Exclusive | NodeKind::Parallel
-            ) && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
+            if n.kind().external_label()
+                && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
                 && !name.is_empty()
             {
                 let text = self.node_caption(name, view.zoom)?;
                 let (x, y) = b.center();
                 let mut area = labels::centered(view.screen(x, y), &text);
-                if matches!(n.kind(), NodeKind::Start | NodeKind::End)
+                if n.kind().is_event()
                     && let Some(frame) = n.bounds()
                 {
                     area = labels::event_label(area, view.area(frame));
