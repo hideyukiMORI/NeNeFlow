@@ -222,7 +222,7 @@ impl Output {
         self.optional("id", document.lane_set_id().map(id).transpose()?)?;
         self.optional("name", document.lane_set_name())?;
         self.push(">\n")?;
-        for lane in document.lanes() {
+        for lane in document.declared_lanes() {
             self.push(&format!("      <bpmn:lane id=\"{}\"", id(lane.id())?))?;
             self.optional("name", (!lane.name().is_empty()).then_some(lane.name()))?;
             self.push(">\n")?;
