@@ -174,6 +174,8 @@ impl ReferenceIndex {
                 | USER_TASK
                 | SERVICE_TASK
                 | MANUAL_TASK
+                | super::SEND_TASK
+                | super::RECEIVE_TASK
                 | "sequenceFlow"
                 | "conditionExpression"
                 | "extensionElements",
@@ -442,6 +444,11 @@ impl ReferenceIndex {
                         id.clone(),
                         node_kind,
                         attribute(tag.attrs, "name").map(String::from),
+                    )
+                    .with_task_message(
+                        attribute(tag.attrs, "messageRef")
+                            .and_then(|raw| ElementId::parse(raw).ok()),
+                        attribute(tag.attrs, "instantiate") == Some("false"),
                     )
                     .with_direction(declarations::direction(&tag))
                     .with_task_defaults(

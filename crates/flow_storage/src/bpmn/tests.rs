@@ -733,6 +733,110 @@ fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
 }
 
 #[test]
+fn message_tasks_preserve_scope_type_and_defaults() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-tasks.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:m="urn:example:tasks" "#,
+        )
+        .replace(
+            r#"messageRef="Reply""#,
+            r#"messageRef="m:Reply" instantiate="0" isForCompensation="0""#,
+        )
+        .replace(r#" name="受領を通知""#, "");
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.nodes()[2].kind(), NodeKind::ReceiveTask);
+    assert_eq!(p.nodes()[2].message_ref(), Some(&key("Reply")?));
+    assert!(p.nodes()[2].explicit_non_start());
+    assert_eq!(p.nodes()[4].kind(), NodeKind::SendTask);
+    assert_eq!(p.nodes()[4].message_ref(), Some(&key("Receipt")?));
+    assert_eq!(p.nodes()[4].name(), None);
+    let edit = p
+        .renamed(&key("Send")?, Some("通知"))
+        .map_err(Failure::Edit)?;
+    let saved = xml(&edit)?;
+    assert!(saved.contains("instantiate=\"false\"") && !saved.contains("messageEventDefinition"));
+    assert_eq!(read_bpmn(saved.as_bytes())?, edit);
+    Ok(())
+}
+
+#[test]
+fn message_tasks_branch_connections() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-tasks.bpmn")?;
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    assert_eq!(
+        p.with_connection(key("Extra")?, &key("Start_1")?, &key("Receive")?),
+        Err(DiagramRejection::InvalidTarget)
+    );
+    assert_eq!(
+        p.reconnected(&key("Flow_3")?, &key("Gateway_1")?, &key("Send")?),
+        Err(DiagramRejection::InvalidTarget)
+    );
+    Ok(())
+}
+
+#[test]
+fn message_tasks_incompatible_branches_and_refs() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-tasks.bpmn")?;
+    let before = text
+        .split_once("<bpmn:timerEventDefinition")
+        .ok_or(Failure::ReviewOnly)?
+        .0;
+    let after = text
+        .split_once("</bpmn:timerEventDefinition>")
+        .ok_or(Failure::ReviewOnly)?
+        .1;
+    for changed in [
+        alloc::format!("{before}<bpmn:messageEventDefinition/>{after}"),
+        text.replace("receiveTask", "sendTask"),
+        text.replace(
+            "<bpmn:receiveTask ",
+            r#"<bpmn:receiveTask instantiate="true" "#,
+        ),
+        text.replace(
+            "<bpmn:sendTask ",
+            r#"<bpmn:sendTask operationRef="Service" "#,
+        ),
+        text.replace(
+            "<bpmn:sendTask ",
+            r#"<bpmn:sendTask implementation="webService" "#,
+        ),
+        text.replace(r#"messageRef="Receipt""#, r#"messageRef="Receive""#),
+        text.replace(r#"messageRef="Reply""#, r#"messageRef="Missing""#),
+        text.replace(r#"messageRef="Reply""#, r#"messageRef="""#),
+    ] {
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(
+            matches!(access, crate::DocumentAccess::ReadOnly(_)),
+            "{changed}"
+        );
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn message_tasks_pool_direction() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-events.bpmn")?
+        .replace("userTask", "receiveTask")
+        .replace("serviceTask", "sendTask")
+        .replace(r#"targetRef="Start_1""#, r#"targetRef="Task_1""#)
+        .replace(r#"sourceRef="End_1""#, r#"sourceRef="Task_2""#);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let flow = key("Flow_4")?;
+    let pool = key("Pool_2")?;
+    assert!(p.reconnected(&flow, &key("Task_1")?, &pool).is_err());
+    assert!(p.reconnected(&flow, &pool, &key("Task_2")?).is_err());
+    let edit = p
+        .reconnected(&flow, &pool, &key("Task_1")?)
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&edit)?)?, edit);
+    Ok(())
+}
+
+#[test]
 fn event_gateway_roundtrip_and_edits() -> Result<(), Failure> {
     let text = sample_file("fixtures/event-gateway.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;

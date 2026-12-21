@@ -205,6 +205,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         NodeKind::UserTask => USER_MARK,
         NodeKind::ServiceTask => SERVICE_MARK,
         NodeKind::ManualTask => MANUAL_MARK,
+        NodeKind::ReceiveTask | NodeKind::SendTask => &[],
         NodeKind::Pool
         | NodeKind::SubProcess
         | NodeKind::Task
@@ -223,7 +224,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
 
 /// 記号の左上に一辺の1/4の余白を置く。
 pub(crate) fn task_mark_size(kind: flow_domain::NodeKind, w: f64, h: f64) -> f64 {
-    if task_mark(kind).is_empty() {
+    if task_mark(kind).is_empty() && !(kind.is_task() && kind.message_direction().is_some()) {
         0.
     } else {
         20_f64.min(w / 5.).min(h / 2.5)
@@ -249,7 +250,9 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
         | NodeKind::Task
         | NodeKind::UserTask
         | NodeKind::ServiceTask
-        | NodeKind::ManualTask => &[],
+        | NodeKind::ManualTask
+        | NodeKind::SendTask
+        | NodeKind::ReceiveTask => &[],
     }
 }
 

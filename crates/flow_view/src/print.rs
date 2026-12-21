@@ -110,6 +110,8 @@ mod tests {
             ("service", NodeKind::ServiceTask, 200.),
             ("manual", NodeKind::ManualTask, 600.),
             ("plain", NodeKind::Task, 400.),
+            ("send", NodeKind::SendTask, 800.),
+            ("receive", NodeKind::ReceiveTask, 1000.),
         ] {
             nodes.push(FlowNode::placed(
                 ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode)?,
@@ -130,6 +132,11 @@ mod tests {
                     && s.contains("data-w='113' data-h='76'>user</text>")
                     && s.contains("data-w='113' data-h='76'>service</text>")
                     && s.contains("data-w='138' data-h='76'>plain</text>")
+                    && s.contains("data-w='113' data-h='76'>send</text>")
+                    && s.contains("data-w='113' data-h='76'>receive</text>")
+                    && s.matches("M-9 -6L0 1L9 -6").count() == 2
+                    && s.contains("height='12' fill='white'")
+                    && s.contains("height='12' fill='#203e5a'")
             })
         );
         Ok(())

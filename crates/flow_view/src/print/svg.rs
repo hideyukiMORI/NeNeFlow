@@ -176,6 +176,10 @@ fn task_symbol(out: &mut String, kind: NodeKind, (x, y, size): (f64, f64, f64)) 
         return;
     }
     let (left, top, scale) = (x + size / 4., y + size / 4., size / 20.);
+    if kind.message_direction().is_some() {
+        envelope(out, kind, (left + size / 2., top + size / 2., scale));
+        return;
+    }
     out.push_str(&format!("<path transform='translate({left} {top}) scale({scale})' fill='none' stroke-width='1.5' stroke-linejoin='round' d='"));
     for points in crate::projection::task_mark(kind) {
         out.push('M');
@@ -223,13 +227,16 @@ fn event_mark(out: &mut String, kind: NodeKind, (cx, cy): (f64, f64), (w, h): (f
             "<circle cx='{cx}' cy='{cy}' r='{radius}' fill='#203e5a' stroke='none'/>"
         ));
     }
+    envelope(out, kind, (cx, cy, w.min(h) / 36.));
+}
+
+fn envelope(out: &mut String, kind: NodeKind, (cx, cy, scale): (f64, f64, f64)) {
     if let Some(direction) = kind.message_direction() {
         let (body, flap) = if direction == flow_domain::MessageDirection::Receive {
             ("white", "#203e5a")
         } else {
             ("#203e5a", "white")
         };
-        let scale = w.min(h) / 36.;
         out.push_str(&format!("<g transform='translate({cx} {cy}) scale({scale})' stroke-width='1.2'><rect x='-9' y='-6' width='18' height='12' fill='{body}'/><path d='M-9 -6L0 1L9 -6' fill='none' stroke='{flap}'/></g>"));
     }
 }
@@ -316,7 +323,12 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}'/>"));
             label(out, name, (cx, cy), (w, h))?;
         }
-        NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
+        NodeKind::Task
+        | NodeKind::UserTask
+        | NodeKind::ServiceTask
+        | NodeKind::ManualTask
+        | NodeKind::SendTask
+        | NodeKind::ReceiveTask => {
             task_shape(out, node, (x, y, w, h))?;
         }
         NodeKind::Intermediate(_)

@@ -367,6 +367,8 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         NodeKind::Task => "タスク",
         NodeKind::UserTask => "ユーザータスク",
         NodeKind::ServiceTask => "サービスタスク",
+        NodeKind::SendTask => "送信タスク",
+        NodeKind::ReceiveTask => "受信タスク",
         NodeKind::ManualTask => "手作業タスク",
         NodeKind::Exclusive => "排他分岐",
         NodeKind::EventBased => "イベントベース分岐",

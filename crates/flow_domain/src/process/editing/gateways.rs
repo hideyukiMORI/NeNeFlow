@@ -3,6 +3,9 @@ use crate::{BranchRole, Condition, ElementId, Expression, FlowSource, NodeKind, 
 use alloc::{collections::BTreeMap, vec::Vec};
 use core::num::NonZeroUsize;
 
+mod wait_branches;
+use wait_branches::WaitBranches;
+
 fn rank(index: usize) -> Result<NonZeroUsize, Reject> {
     NonZeroUsize::new(index + 1).ok_or(Reject::InvalidOutgoing)
 }
@@ -51,25 +54,26 @@ impl Process {
         extra: Option<(&ElementId, &ElementId)>,
     ) -> Result<(), Reject> {
         use crate::IntermediateEvent as Event;
-        let mut gateways: BTreeMap<_, usize> = self
+        let mut gateways: BTreeMap<_, WaitBranches> = self
             .nodes()
             .iter()
             .filter(|n| n.kind() == NodeKind::EventBased)
-            .map(|n| (n.id(), 0))
+            .map(|n| (n.id(), WaitBranches::new()))
             .collect();
         if gateways.is_empty() {
             return Ok(());
         }
-        let mut targets: BTreeMap<_, (usize, bool)> = self
+        let mut targets: BTreeMap<_, (NodeKind, usize, bool)> = self
             .nodes()
             .iter()
             .filter(|n| {
                 matches!(
                     n.kind(),
-                    NodeKind::Intermediate(Event::TimerCatch | Event::MessageCatch)
+                    NodeKind::ReceiveTask
+                        | NodeKind::Intermediate(Event::TimerCatch | Event::MessageCatch)
                 )
             })
-            .map(|n| (n.id(), (0, false)))
+            .map(|n| (n.id(), (n.kind(), 0, false)))
             .collect();
         let existing = self
             .flows()
@@ -77,24 +81,23 @@ impl Process {
             .filter(|f| !f.is_message())
             .map(|f| (f.source(), f.target()));
         for (from, to) in existing.chain(extra) {
-            let gateway = gateways.get_mut(from);
-            if let Some((count, waiting)) = targets.get_mut(to) {
+            if let Some((kind, count, waiting)) = targets.get_mut(to) {
                 *count += 1;
-                *waiting |= gateway.is_some();
-            } else if gateway.is_some() {
+                if let Some(branches) = gateways.get_mut(from) {
+                    *waiting = true;
+                    branches.add(*kind)?;
+                }
+            } else if gateways.contains_key(from) {
                 return Err(Reject::InvalidTarget);
-            }
-            if let Some(count) = gateway {
-                *count += 1;
             }
         }
         if targets
             .values()
-            .any(|&(count, waiting)| waiting && count > 1)
+            .any(|&(_, count, waiting)| waiting && count > 1)
         {
             return Err(Reject::InvalidTarget);
         }
-        if gateways.values().any(|&count| count < 2) {
+        if gateways.values().any(|branches| branches.count() < 2) {
             return Err(Reject::InvalidOutgoing);
         }
         Ok(())
