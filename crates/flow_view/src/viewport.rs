@@ -116,8 +116,7 @@ impl Viewport {
         let mut bottom = f64::NEG_INFINITY;
         let local = process.local_pool();
         for b in process
-            .nodes()
-            .iter()
+            .visible_nodes()
             .filter_map(|n| n.bounds())
             .chain(process.lanes().iter().map(|l| l.bounds()))
             .chain(local.as_ref())
@@ -128,8 +127,7 @@ impl Viewport {
             bottom = bottom.max(b.origin().y() + b.height());
         }
         for point in process
-            .flows()
-            .iter()
+            .visible_flows()
             .filter_map(|f| f.layout())
             .flat_map(|l| l.points())
         {

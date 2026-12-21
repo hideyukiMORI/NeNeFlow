@@ -28,11 +28,11 @@ pub(super) fn draw(
         out.push_str("</g>");
     }
     routes(out, p, false)?;
-    for node in p.nodes() {
+    for node in p.visible_nodes() {
         shape(out, node)?;
     }
     routes(out, p, true)?;
-    for flow in p.flows() {
+    for flow in p.visible_flows() {
         if let Some((name, x, y)) = caption(flow, None, t) {
             out.push_str("<g class='route'>");
             label(out, name, (x, y), (180., 48.))?;
@@ -43,7 +43,7 @@ pub(super) fn draw(
 }
 
 fn routes(out: &mut String, p: &Process, message: bool) -> Output<()> {
-    for flow in p.flows().iter().filter(|f| f.is_message() == message) {
+    for flow in p.visible_flows().filter(|f| f.is_message() == message) {
         if flow.is_message() {
             out.push_str("<polyline stroke-dasharray='9 6' marker-start='url(#circle)' marker-end='url(#open)' points='");
         } else {
@@ -104,6 +104,17 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let name = node.name().unwrap_or("");
     out.push_str("<g class='node'>");
     match node.kind() {
+        NodeKind::SubProcess => {
+            out.push_str(&format!(
+                "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='7' fill='none'/>"
+            ));
+            if node.collapsed() {
+                out.push_str(&format!("<g transform='translate({cx} {})'><rect x='-7' y='-7' width='14' height='14'/><path d='M-4 0H4M0 -4V4'/></g>",y+h-13.));
+                label(out, name, (cx, cy), (w, h))?;
+            } else {
+                label(out, name, (cx, y + 14.), (w, 28.))?;
+            }
+        }
         NodeKind::Pool => {
             out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}'/>"));
             label(out, name, (cx, cy), (w, h))?;
@@ -142,7 +153,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             out.push_str("'/>");
         }
     }
-    if !node.kind().is_task() && node.kind() != NodeKind::Pool {
+    if !node.kind().is_task() && !matches!(node.kind(), NodeKind::Pool | NodeKind::SubProcess) {
         label(out, name, (cx, y + h + 16.), (130., 30.))?;
     }
     out.push_str("</g>");

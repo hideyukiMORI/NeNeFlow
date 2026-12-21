@@ -4,9 +4,8 @@ use winsafe::co::VK;
 impl Editor {
     pub(super) fn cycle(&mut self, tool: Tool, size: (i32, i32)) {
         let p = &self.sheet.process;
-        let ids = p.nodes().iter().map(|n| n.id()).chain(
-            p.flows()
-                .iter()
+        let ids = p.visible_nodes().map(|n| n.id()).chain(
+            p.visible_flows()
                 .filter(|_| self.tool != Tool::Connect)
                 .map(|f| f.id()),
         );
@@ -79,6 +78,9 @@ impl Editor {
             .find(|(code, _)| *code == key)
             .map(|(_, t)| t);
         }
+        Self::tool_key(key)
+    }
+    fn tool_key(key: VK) -> Option<Tool> {
         [
             (VK::CHAR_1, Tool::Place(NodeKind::Start)),
             (VK::CHAR_2, Tool::Place(NodeKind::Task)),
@@ -88,6 +90,8 @@ impl Editor {
             (VK::CHAR_6, Tool::Place(NodeKind::UserTask)),
             (VK::CHAR_7, Tool::Place(NodeKind::ServiceTask)),
             (VK::CHAR_8, Tool::Place(NodeKind::Pool)),
+            (VK::CHAR_9, Tool::Place(NodeKind::SubProcess)),
+            (VK::CHAR_0, Tool::ToggleSub),
             (VK::CHAR_C, Tool::Connect),
             (VK::CHAR_V, Tool::Select),
             (VK::CHAR_G, Tool::Grid),

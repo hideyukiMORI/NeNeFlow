@@ -294,10 +294,20 @@ fn describe_node(
             node_name(f, "旧版", old)?;
             node_name(f, "新版", new)
         }
+        NodeReview::Matched(old, new) if kind == ChangeKind::Pending => {
+            writeln!(f, "   根拠　同じ ID の工程で所属先が変わりました。")?;
+            node_name(f, "旧版", old)?;
+            node_name(f, "新版", new)
+        }
         NodeReview::Matched(old, new) if kind == ChangeKind::Layout => {
             writeln!(
                 f,
-                "   根拠　同じ ID と種別のノードの矩形を比較。内容は未確認。"
+                "   根拠　同じ ID と種別のノードの{}を比較。内容は未確認。",
+                if old.kind() == flow_domain::NodeKind::SubProcess {
+                    "矩形と展開状態"
+                } else {
+                    "矩形"
+                }
             )?;
             node_bounds(f, "旧版", old)?;
             node_bounds(f, "新版", new)
@@ -319,6 +329,7 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         NodeKind::Start => "開始イベント",
         NodeKind::End => "終了イベント",
         NodeKind::Pool => "外部プール",
+        NodeKind::SubProcess => "サブプロセス",
         NodeKind::Task => "タスク",
         NodeKind::UserTask => "ユーザータスク",
         NodeKind::ServiceTask => "サービスタスク",
@@ -326,6 +337,9 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         NodeKind::Parallel => "並列分岐・合流",
     };
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
+    if let Some(parent) = node.parent() {
+        write!(f, "親 {:?}　", parent.as_str())?;
+    }
     name_value(f, node.name())?;
     writeln!(f)
 }
@@ -339,6 +353,14 @@ fn name_value(f: &mut Formatter<'_>, name: Option<&str>) -> fmt::Result {
 
 fn node_bounds(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
     write!(f, "   {side}　ID {:?}　", node.id().as_str())?;
+    if node.kind() == flow_domain::NodeKind::SubProcess {
+        let state = if node.collapsed() {
+            "折りたたみ"
+        } else {
+            "展開"
+        };
+        write!(f, "{state}　")?;
+    }
     match node.bounds() {
         None => writeln!(f, "図形なし"),
         Some(rect) => writeln!(

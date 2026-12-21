@@ -17,6 +17,7 @@ pub(crate) const USER_TASK: &str = "userTask";
 pub(crate) const SERVICE_TASK: &str = "serviceTask";
 pub(crate) const GATEWAY: &str = "exclusiveGateway";
 pub(crate) const PARALLEL: &str = "parallelGateway";
+pub(crate) const SUB_PROCESS: &str = "subProcess";
 pub(crate) const BPMNDI: &str = "http://www.omg.org/spec/BPMN/20100524/DI";
 pub(crate) const DI: &str = "http://www.omg.org/spec/DD/20100524/DI";
 pub(crate) const DC: &str = "http://www.omg.org/spec/DD/20100524/DC";

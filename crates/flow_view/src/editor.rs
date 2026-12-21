@@ -74,15 +74,13 @@ impl Editor {
     pub(crate) fn node(&self) -> Option<&FlowNode> {
         self.sheet
             .process
-            .nodes()
-            .iter()
+            .visible_nodes()
             .find(|n| Some(n.id()) == self.selected.as_ref())
     }
     pub(crate) fn flow(&self) -> Option<&SequenceFlow> {
         self.sheet
             .process
-            .flows()
-            .iter()
+            .visible_flows()
             .find(|f| Some(f.id()) == self.selected.as_ref())
     }
     pub(crate) fn name(&self) -> &str {
@@ -134,7 +132,10 @@ impl Editor {
         if tool == Tool::Name {
             return self.selected.is_some();
         }
-        if matches!(tool, Tool::Condition | Tool::DefaultFlow | Tool::Straighten) {
+        if matches!(
+            tool,
+            Tool::Condition | Tool::DefaultFlow | Tool::Straighten | Tool::ToggleSub
+        ) {
             return self.available(tool);
         }
         true
@@ -196,6 +197,12 @@ impl Editor {
             Tool::Condition => self
                 .flow()
                 .is_some_and(|flow| self.sheet.process.check_flow_condition(flow).is_ok()),
+            Tool::ToggleSub => {
+                !self.sheet.published()
+                    && self
+                        .node()
+                        .is_some_and(|n| n.kind() == NodeKind::SubProcess)
+            }
             Tool::DefaultFlow => self
                 .flow()
                 .is_some_and(|f| matches!(f.origin(), FlowSource::Exclusive { .. })),
@@ -270,6 +277,7 @@ impl Editor {
             | Tool::Next
             | Tool::Previous
             | Tool::DefaultFlow
+            | Tool::ToggleSub
             | Tool::Fit
             | Tool::Place(_)
             | Tool::Select
@@ -491,7 +499,7 @@ impl Editor {
             }
             Tool::Fit => self.view.fit(&self.sheet.process, size),
             Tool::Next | Tool::Previous => self.cycle(tool, size),
-            Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Delete => {
+            Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Delete | Tool::ToggleSub => {
                 self.property(tool, value)
             }
             Tool::AddLane => {
@@ -544,6 +552,10 @@ impl Editor {
         let Some(id) = self.selected.clone() else {
             return;
         };
+        if tool == Tool::ToggleSub {
+            self.apply(Drawing::Edit(Edit::ToggleSubProcess(&id)));
+            return;
+        }
         if tool == Tool::Delete {
             self.apply(Drawing::Edit(Edit::Remove(&id)));
             return;
@@ -576,6 +588,9 @@ impl Editor {
     }
 
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::SubProcess) {
+            return Some((self.text().name_label, self.text().subprocess.into()));
+        }
         if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::Pool) {
             return Some((self.text().name_label, self.text().pool.into()));
         }

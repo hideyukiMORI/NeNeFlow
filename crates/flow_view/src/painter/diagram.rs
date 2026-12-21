@@ -74,7 +74,7 @@ impl Painter {
                         }
                     }
                     Glyph::Node(kind, a, b, name, _numbers) => {
-                        self.node(cmd, (map(*a), map(*b)), (*kind, name, &self.muted))?;
+                        self.node(cmd, (map(*a), map(*b)), (kind.0, kind.1, name, &self.muted))?;
                         self.badge(cmd, map(*a), (mark.label(), &brush))?;
                     }
                 }
@@ -154,17 +154,50 @@ impl Painter {
         cmd.fill(&circle, &self.paper);
         cmd.stroke(&circle, brush, 1.6, None);
     }
+    fn subprocess(
+        &self,
+        cmd: &DrawCommand,
+        ((x, y), (r, b)): ((f32, f32), (f32, f32)),
+        (collapsed, name, brush): (bool, &str, &mltg::Brush),
+    ) -> Result<()> {
+        let area = Rect::from_points((x, y), (r, b));
+        cmd.stroke(&mltg::rounded_rect(area, (7_f32, 7_f32)), brush, 1.6, None);
+        if r - x < 20. || b - y < 18. {
+            return Ok(());
+        }
+        cmd.push_clip(area);
+        let cx = (x + r) * 0.5;
+        let h = if collapsed { b - y } else { (b - y).min(27.) };
+        let text = self.task_layout(name, r - x, h)?;
+        cmd.fill(&text.position((cx - text.size().width / 2., y)), &self.ink);
+        if collapsed {
+            let cy = b - 13.;
+            cmd.stroke(
+                &Rect::new((cx - 7., cy - 7.), (14_f32, 14_f32)),
+                brush,
+                1.5,
+                None,
+            );
+            cmd.stroke(&mltg::line((cx - 4., cy), (cx + 4., cy)), brush, 1.6, None);
+            cmd.stroke(&mltg::line((cx, cy - 4.), (cx, cy + 4.)), brush, 1.6, None);
+        }
+        cmd.pop_clip();
+        Ok(())
+    }
     pub(super) fn node(
         &self,
         cmd: &DrawCommand,
         ((x, y), (r, b)): ((f32, f32), (f32, f32)),
-        (kind, name, stroke_color): (NodeKind, &str, &mltg::Brush),
+        (kind, collapsed, name, stroke_color): (NodeKind, bool, &str, &mltg::Brush),
     ) -> Result<()> {
         let area = Rect::from_points((x, y), (r, b));
         let w = r - x;
         let h = b - y;
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
         match kind {
+            NodeKind::SubProcess => {
+                self.subprocess(cmd, ((x, y), (r, b)), (collapsed, name, stroke_color))?
+            }
             NodeKind::Pool => {
                 cmd.fill(&area, &self.panel);
                 cmd.stroke(&area, stroke_color, 1.6, None);

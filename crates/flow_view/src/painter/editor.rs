@@ -314,7 +314,7 @@ impl Painter {
         let hover = s.hover == Some(a) || s.focus == a;
         if matches!(
             tool,
-            Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Straighten
+            Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Straighten | Tool::ToggleSub
         ) {
             if !e.visible(tool) {
                 return Ok(());
@@ -436,6 +436,11 @@ impl Painter {
         };
         if let Tool::Place(kind) = tool {
             match kind {
+                NodeKind::SubProcess => {
+                    cmd.stroke(&rect([x - 8, y - 6, 16, 12]), &self.control, 1.4, None);
+                    line(-3, 2, 3, 2);
+                    line(0, -1, 0, 5);
+                }
                 NodeKind::Pool => {
                     cmd.stroke(&rect([x - 8, y - 5, 16, 10]), &self.control, 1.4, None);
                     line(-4, -5, -4, 5);
@@ -444,12 +449,8 @@ impl Painter {
                     cmd.stroke(&rect([x - 8, y - 5, 16, 10]), &self.control, 1.5, None)
                 }
                 NodeKind::UserTask | NodeKind::ServiceTask => {
-                    Self::task_symbol(
-                        cmd,
-                        kind,
-                        ((x - 7) as f32, (y - 7) as f32, 14.),
-                        &self.control,
-                    );
+                    let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
+                    Self::task_symbol(cmd, kind, bounds, &self.control);
                 }
                 NodeKind::Start | NodeKind::End => cmd.stroke(
                     &mltg::rounded_rect(area, (6_f32, 6_f32)),
@@ -677,7 +678,7 @@ impl Painter {
         e: &Editor,
         view: &crate::viewport::Viewport,
     ) -> Result<()> {
-        for f in e.sheet.process.flows() {
+        for f in e.sheet.process.visible_flows() {
             let Some(layout) = f.layout() else {
                 continue;
             };
@@ -746,13 +747,13 @@ impl Painter {
         let mut used: alloc::vec::Vec<_> = e
             .sheet
             .process
-            .nodes()
-            .iter()
+            .visible_nodes()
+            .filter(|n| n.kind() != NodeKind::SubProcess || n.collapsed())
             .filter_map(|n| n.bounds())
             .map(|bounds| view.area(bounds))
             .collect();
         let nodes = used.len();
-        for flow in e.sheet.process.flows() {
+        for flow in e.sheet.process.visible_flows() {
             let Some((label, x, y)) =
                 crate::projection::caption(flow, e.route_preview(flow.id()), e.text())
             else {
@@ -786,7 +787,7 @@ impl Painter {
         (view, clip): (&crate::viewport::Viewport, [i32; 4]),
     ) -> Result<()> {
         let candidate = self.connection_line(cmd, e, view);
-        for n in e.sheet.process.nodes() {
+        for n in e.sheet.process.visible_nodes() {
             let Some(bounds) = n.bounds() else {
                 continue;
             };
@@ -807,8 +808,11 @@ impl Painter {
             } else {
                 &self.muted
             };
-            self.node(cmd, area, (n.kind(), name, stroke))?;
-            if n.kind() != NodeKind::Pool && !n.kind().is_task() && !name.is_empty() {
+            self.node(cmd, area, (n.kind(), n.collapsed(), name, stroke))?;
+            if !matches!(n.kind(), NodeKind::Pool | NodeKind::SubProcess)
+                && !n.kind().is_task()
+                && !name.is_empty()
+            {
                 self.text(cmd, (x as i32, b as i32 + 4), (name, |p| &p.ink))?;
             }
             if selected && let Some(ports) = e.connection_handles() {

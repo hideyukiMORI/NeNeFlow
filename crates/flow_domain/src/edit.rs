@@ -24,6 +24,7 @@ pub enum Edit<'a> {
         id: &'a ElementId,
         name: Option<&'a str>,
     },
+    ToggleSubProcess(&'a ElementId),
     Remove(&'a ElementId),
     Connect {
         from: &'a ElementId,

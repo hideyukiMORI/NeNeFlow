@@ -63,7 +63,7 @@ impl Diagrams {
     fn collect(&mut self, index: usize, process: &Process, labels: &Labels<'_>) -> bool {
         use crate::glyph::Glyph;
         let mut budget = 4000;
-        for flow in process.flows() {
+        for flow in process.visible_flows() {
             let Some(edge) = flow.layout() else { continue };
             if edge.points().len() > budget {
                 return false;
@@ -83,7 +83,7 @@ impl Diagrams {
                 labels.numbers(crate::element_key::ElementKey::Flow(flow.id())),
             ));
         }
-        for node in process.nodes() {
+        for node in process.visible_nodes() {
             if let Some(area) = node.bounds() {
                 if budget == 0 {
                     return false;
@@ -101,7 +101,7 @@ impl Diagrams {
                     .take(96)
                     .collect::<String>();
                 self.sides[index].push(Glyph::Node(
-                    node.kind(),
+                    (node.kind(), node.collapsed()),
                     a,
                     b,
                     name,

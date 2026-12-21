@@ -59,6 +59,9 @@ impl Process {
     }
 
     fn check_connection(&self, from: &ElementId, to: &ElementId) -> Result<bool, Reject> {
+        if self.node(from)?.parent() != self.node(to)?.parent() {
+            return Err(Reject::InvalidTarget);
+        }
         let a = self.node(from)?.kind();
         let b = self.node(to)?.kind();
         if a == crate::NodeKind::Pool || b == crate::NodeKind::Pool {
@@ -95,13 +98,16 @@ impl Process {
         let flow = SequenceFlow::new(id, FlowSource::Node(from.clone()), to.clone(), None);
         let mut next = self.clone();
         let flows = next.edit_flows();
-        let at = if message {
+        let parent = self.node(from)?.parent();
+        let at = if let Some(id) = parent {
+            self.inner_flow_end(id)
+        } else if message {
             flows.len()
         } else {
             flows.partition_point(|f| !f.is_message())
         };
         let route = if message { flow.as_message() } else { flow };
-        flows.insert(at, route.with_layout(layout));
+        flows.insert(at, route.with_parent(parent.cloned()).with_layout(layout));
         next.refresh_orders()?;
         Ok(next)
     }
@@ -114,7 +120,9 @@ impl Process {
     ) -> Result<Self, Reject> {
         let index = self.flow_index(id)?;
         let old = &self.flows[index];
-        if self.check_connection(from, to)? != old.is_message() {
+        if self.check_connection(from, to)? != old.is_message()
+            || self.node(from)?.parent() != old.parent()
+        {
             return Err(Reject::InvalidTarget);
         }
         if !self.node(from)?.kind().allows_condition()
@@ -163,14 +171,30 @@ impl Process {
         let old = self.nodes[index].bounds().ok_or(Reject::MissingBounds)?;
         let bounds = Bounds::new(x, y, old.width(), old.height())?;
         let mut next = self.clone();
-        Arc::make_mut(&mut next.nodes)[index].set_bounds(bounds);
-        if self
-            .flows
-            .iter()
-            .any(|flow| flow.source() == id || flow.target() == id)
-        {
-            next.reroute(&BTreeMap::from([(id, 0.)]), false)?;
+        let dx = x - old.origin().x();
+        let dy = y - old.origin().y();
+        let mut offsets = BTreeMap::from([(id, dy)]);
+        if self.scope_at(&self.nodes[index], &bounds)? != self.nodes[index].parent() {
+            return Err(Reject::InvalidTarget);
         }
+        Arc::make_mut(&mut next.nodes)[index].set_bounds(bounds);
+        if self.nodes[index].kind() == crate::NodeKind::SubProcess {
+            for (n, child) in Arc::make_mut(&mut next.nodes)
+                .iter_mut()
+                .zip(self.nodes())
+                .filter(|(_, c)| c.parent() == Some(id))
+            {
+                let b = child.bounds().ok_or(Reject::MissingBounds)?;
+                n.set_bounds(Bounds::new(
+                    b.origin().x() + dx,
+                    b.origin().y() + dy,
+                    b.width(),
+                    b.height(),
+                )?);
+                offsets.insert(child.id(), dy);
+            }
+        }
+        next.reroute(&offsets, offsets.len() > 1, dx)?;
         Ok(next)
     }
 
@@ -178,6 +202,7 @@ impl Process {
         &mut self,
         offsets: &BTreeMap<&ElementId, f64>,
         carry: bool,
+        dx: f64,
     ) -> Result<(), Reject> {
         let shapes: BTreeMap<_, _> = self
             .nodes
@@ -191,13 +216,13 @@ impl Process {
                 let from = shapes.get(flow.source()).ok_or(Reject::MissingBounds)?;
                 let to = shapes.get(flow.target()).ok_or(Reject::MissingBounds)?;
                 let shifted;
-                let points = if carry
+                let points = if (carry || flow.parent().is_some())
                     && source == target
                     && let Some(dy) = source
                 {
                     shifted = bends(flow)
                         .iter()
-                        .map(|p| Waypoint::new(p.x(), p.y() + dy))
+                        .map(|p| Waypoint::new(p.x() + dx, p.y() + dy))
                         .collect::<Result<Vec<_>, _>>()?;
                     &shifted[..]
                 } else {

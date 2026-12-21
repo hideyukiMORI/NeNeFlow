@@ -11,7 +11,7 @@ impl Process {
         &self.lanes
     }
     pub fn lane_of(&self, node: &FlowNode) -> Option<&Lane> {
-        if node.kind() == crate::NodeKind::Pool {
+        if node.parent().is_some() || node.kind() == crate::NodeKind::Pool {
             return None;
         }
         let b = node.bounds()?;
@@ -134,6 +134,12 @@ impl Process {
         if offsets.is_empty() {
             return Ok(());
         }
+        let mut offsets = offsets.clone();
+        for n in before.nodes() {
+            if let Some(dy) = n.parent().and_then(|id| offsets.get(id)).copied() {
+                offsets.insert(n.id(), dy);
+            }
+        }
         for (node, old) in Arc::make_mut(&mut self.nodes)
             .iter_mut()
             .zip(before.nodes.iter())
@@ -156,6 +162,6 @@ impl Process {
         {
             return Err(Reject::InvalidLane);
         }
-        self.reroute(offsets, carry)
+        self.reroute(&offsets, carry, 0.)
     }
 }

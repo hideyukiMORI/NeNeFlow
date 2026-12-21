@@ -8,6 +8,7 @@ pub enum NodeKind {
     Exclusive,
     Parallel,
     Pool,
+    SubProcess,
 }
 
 impl NodeKind {
@@ -19,12 +20,18 @@ impl NodeKind {
     pub fn is_task(self) -> bool {
         match self {
             Self::Task | Self::UserTask | Self::ServiceTask => true,
-            Self::Start | Self::End | Self::Exclusive | Self::Parallel | Self::Pool => false,
+            Self::Start
+            | Self::End
+            | Self::Exclusive
+            | Self::Parallel
+            | Self::Pool
+            | Self::SubProcess => false,
         }
     }
 
     pub fn initial_bounds(self, x: f64, y: f64) -> Result<crate::Bounds, crate::LayoutRejection> {
         match self {
+            Self::SubProcess => crate::Bounds::new(x, y, 540., 220.),
             Self::Pool => crate::Bounds::new(x, y, 320., 72.),
             Self::Start | Self::End => crate::Bounds::new(x, y, 36., 36.),
             Self::Exclusive | Self::Parallel => crate::Bounds::new(x, y, 64., 64.),
@@ -39,6 +46,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::Exclusive
             | Self::Pool
+            | Self::SubProcess
             | Self::Parallel => true,
             Self::End => false,
         }
@@ -52,6 +60,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::Exclusive
             | Self::Pool
+            | Self::SubProcess
             | Self::Parallel => true,
             Self::Start => false,
         }
@@ -59,7 +68,11 @@ impl NodeKind {
 
     pub(crate) fn allows_condition(self) -> bool {
         match self {
-            Self::Task | Self::UserTask | Self::ServiceTask | Self::Exclusive => true,
+            Self::Task
+            | Self::UserTask
+            | Self::ServiceTask
+            | Self::Exclusive
+            | Self::SubProcess => true,
             Self::Start | Self::End | Self::Parallel | Self::Pool => false,
         }
     }

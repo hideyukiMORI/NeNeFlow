@@ -15,7 +15,7 @@ fn near(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> bool {
 impl Editor {
     pub(super) fn node_at(&self, at: (i32, i32)) -> Option<&flow_domain::FlowNode> {
         let p = (at.0 as f32, at.1 as f32);
-        for n in self.sheet.process.nodes().iter().rev() {
+        for n in self.sheet.process.visible_nodes().rev() {
             let Some(bounds) = n.bounds() else {
                 continue;
             };
@@ -23,6 +23,14 @@ impl Editor {
             let u = ((2. * p.0 - x - r) / (r - x).max(1.)).abs();
             let v = ((2. * p.1 - y - b) / (b - y).max(1.)).abs();
             let inside = match n.kind() {
+                NodeKind::SubProcess => {
+                    u.max(v) <= 1.
+                        && (n.collapsed()
+                            || p.1 - y <= 24.
+                            || b - p.1 <= 10.
+                            || p.0 - x <= 7.
+                            || r - p.0 <= 7.)
+                }
                 NodeKind::Start | NodeKind::End => u * u + v * v <= 1.,
                 NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,
                 NodeKind::Pool | NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
@@ -42,8 +50,7 @@ impl Editor {
         let p = (at.0 as f32, at.1 as f32);
         self.sheet
             .process
-            .flows()
-            .iter()
+            .visible_flows()
             .rev()
             .find(|f| {
                 f.layout().is_some_and(|l| {
@@ -188,7 +195,9 @@ impl Editor {
             } else {
                 &Alignment::NONE
             };
-            let others = p.nodes().iter().filter(|n| n.id() != node.id());
+            let others = p
+                .visible_nodes()
+                .filter(|n| n.id() != node.id() && n.parent() == node.parent());
             let ((x, y), guides) = previous.shape(&raw, others, self.view.scale());
             let (x, y) = self.on_grid((x, y), &guides, (b.width() / 2., b.height() / 2.));
             let snapped = Bounds::new(x, y, b.width(), b.height()).ok()?;
@@ -276,13 +285,22 @@ impl Editor {
                 x: x - b.width() / 2.,
                 y: y - b.height() / 2.,
             };
+            let previous = self.sheet.process.clone();
             if self.apply(Drawing::Edit(edit)) {
                 self.selected = self
                     .sheet
                     .process
                     .nodes()
                     .iter()
-                    .rfind(|n| n.kind() == kind)
+                    .zip(
+                        previous
+                            .nodes()
+                            .iter()
+                            .map(Some)
+                            .chain(core::iter::once(None)),
+                    )
+                    .find(|(n, old)| old.is_none_or(|prior| prior.id() != n.id()))
+                    .map(|(n, _)| n)
                     .map(|n| n.id().clone());
             }
             return;

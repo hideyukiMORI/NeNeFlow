@@ -13,6 +13,7 @@ impl Element {
         match local {
             START => Self::Node(NodeKind::Start),
             END => Self::Node(NodeKind::End),
+            crate::xml_boundary::SUB_PROCESS => Self::Node(NodeKind::SubProcess),
             TASK => Self::Node(NodeKind::Task),
             USER_TASK => Self::Node(NodeKind::UserTask),
             SERVICE_TASK => Self::Node(NodeKind::ServiceTask),
