@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜130）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜131）を区別する。
 
 **BPMN 全体には未対応。** 1つの業務を担当別に分け、作業と判断を描ける。v1.0.0 で置ける工程は開始、終了、汎用タスク、排他の4種類。開発版では並列、ユーザータスク、サービスタスクを加え、埋め込みサブプロセスまで8種類。レーン、プールと接続線はこの数に含まない。複数の内部プロセスや例外処理などには制約がある。
 
@@ -73,6 +73,7 @@
 - [文書属性の付いた出荷図](../crates/flow_storage/fixtures/attributed-shipping.bpmn)は #128 で文書 ID・文書名・出力元・出力元の版・プロセス名を保持する。出力元は入力から引き継ぐ値。作成者や最終編集アプリを証明しない。[外部ライブラリとの相互運用の確認](quality/document-attributes-128.md)。
 - [位置を指定したラベルの例](../crates/flow_storage/fixtures/labelled-shipping.bpmn)では開始、終了、排他・並列ゲートウェイと線の名称に BPMNLabel の矩形を使用できる。矩形の中心を基準に表示する。Flow で開いた後に工程を移動するとラベルも動く。線の引き直しは指定位置を維持する。書式や独自属性を含む場合は制限がある。[検証結果](quality/label-bounds-129.md)・[画面](design/LabelBounds-129.png)。
 - [図形と経路が交互に並ぶ購買図](../crates/flow_storage/fixtures/mixed-plane.bpmn)は #130 で DI の順序と排他ゲートウェイの明示的なマーカー表示を保持。[試験記録](quality/plane-order-130.md)。
+- #131 は #129 のラベルに加えタスクの矩形、BPMNLabelStyle と dc:Font の参照・指定を往復する。任意書体の描画や導入、書式の編集は対象外。[試験記録](quality/label-styles-131.md)。
 - 旧図の保存形式を維持する。並列や新しいタスクを含む図を旧版で編集できる保証はない。サンプルの XML Schema 検証は構造の確認に限る。
 
 ## 次の実装候補

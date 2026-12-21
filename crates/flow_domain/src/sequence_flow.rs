@@ -5,6 +5,7 @@ pub struct SequenceFlow {
     id: ElementId,
     parent: Option<ElementId>,
     label: Option<crate::Bounds>,
+    style: Option<ElementId>,
     message: bool,
     source: FlowSource,
     target: ElementId,
@@ -24,6 +25,7 @@ impl SequenceFlow {
             id,
             parent: None,
             label: None,
+            style: None,
             message: false,
             source,
             target,
@@ -56,6 +58,13 @@ impl SequenceFlow {
     }
     pub fn layout(&self) -> Option<&crate::EdgeLayout> {
         self.layout.as_ref()
+    }
+    pub fn label_style(&self) -> Option<&ElementId> {
+        self.style.as_ref()
+    }
+    pub fn with_label_style(mut self, style: Option<ElementId>) -> Self {
+        self.style = style;
+        self
     }
     pub fn label_bounds(&self) -> Option<&crate::Bounds> {
         self.label.as_ref()

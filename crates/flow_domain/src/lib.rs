@@ -4,6 +4,8 @@
 extern crate alloc;
 mod plane_item;
 pub use plane_item::PlaneItem;
+mod label_style;
+pub use label_style::LabelStyle;
 mod lane;
 pub use lane::Lane;
 mod business;

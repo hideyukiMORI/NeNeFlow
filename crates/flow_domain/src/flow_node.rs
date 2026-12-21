@@ -6,6 +6,7 @@ pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
     label: Option<crate::Bounds>,
+    style: Option<ElementId>,
     collapsed: bool,
     marker: bool,
     kind: NodeKind,
@@ -19,6 +20,7 @@ impl FlowNode {
             id,
             parent: None,
             label: None,
+            style: None,
             collapsed: false,
             marker: false,
             kind,
@@ -67,6 +69,13 @@ impl FlowNode {
 
     pub fn bounds(&self) -> Option<&crate::Bounds> {
         self.bounds.as_ref()
+    }
+    pub fn label_style(&self) -> Option<&ElementId> {
+        self.style.as_ref()
+    }
+    pub fn with_label_style(mut self, style: Option<ElementId>) -> Self {
+        self.style = style;
+        self
     }
     pub fn label_bounds(&self) -> Option<&crate::Bounds> {
         self.label.as_ref()

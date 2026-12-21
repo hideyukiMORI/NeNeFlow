@@ -1,6 +1,8 @@
 mod lane_set;
 mod links;
+mod styles;
 use lane_set::LaneSet;
+pub(crate) use styles::FLAGS;
 mod connection;
 mod edge;
 mod shape;
@@ -44,6 +46,9 @@ pub(super) struct ReferenceIndex {
     shape: Option<Shape>,
     shapes: BTreeMap<ElementId, Shape>,
     plane: Vec<ElementId>,
+    style: Option<ElementId>,
+    styles: Vec<flow_domain::LabelStyle>,
+    label_styles: BTreeMap<ElementId, ElementId>,
     label: Option<(usize, ElementId)>,
     labels: BTreeMap<ElementId, flow_domain::Bounds>,
     edges: BTreeMap<ElementId, Edge>,
@@ -77,6 +82,9 @@ impl ReferenceIndex {
             shape: None,
             shapes: BTreeMap::new(),
             plane: Vec::new(),
+            style: None,
+            styles: Vec::new(),
+            label_styles: BTreeMap::new(),
             label: None,
             labels: BTreeMap::new(),
             edges: BTreeMap::new(),
@@ -147,13 +155,20 @@ impl ReferenceIndex {
             if self.labels.contains_key(id) {
                 return Err(XmlRejection::InvalidBounds);
             }
+            if let Some(value) = attribute(tag.attrs, "labelStyle") {
+                let style = ElementId::parse(value).map_err(|_| XmlRejection::InvalidId)?;
+                self.label_styles.insert(id.clone(), style);
+            }
             self.label = Some((tag.depth, id.clone()));
             return Ok(true);
         }
         Ok(false)
     }
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
-        if !self.links.start(&tag, self.open_gateway.is_some())? && !self.record_label(&tag)? {
+        if !self.links.start(&tag, self.open_gateway.is_some())?
+            && !self.record_label(&tag)?
+            && !self.record_style(&tag)?
+        {
             self.count_unsupported(&tag);
         }
         if self.condition_depth.is_some() {
@@ -361,6 +376,9 @@ impl ReferenceIndex {
         {
             self.diagram += 1;
         }
+        if depth == 3 && self.style.take().is_some() {
+            self.diagram += 1;
+        }
         self.links.close(depth)?;
         self.lanes.close(depth);
         let node_depth = 3 + usize::from(self.sub.is_some());
@@ -405,12 +423,14 @@ impl ReferenceIndex {
         let mut nodes = Vec::with_capacity(self.nodes.len());
         for node in self.nodes.drain(..) {
             check_request(cancelled, position)?;
-            let node = if matches!(
-                node.kind(),
-                NodeKind::Start | NodeKind::End | NodeKind::Exclusive | NodeKind::Parallel
-            ) {
+            let node = if node.kind().is_task()
+                || matches!(
+                    node.kind(),
+                    NodeKind::Start | NodeKind::End | NodeKind::Exclusive | NodeKind::Parallel
+                ) {
                 let label = self.labels.remove(node.id());
-                node.with_label_bounds(label)
+                let style = self.label_styles.remove(node.id());
+                node.with_label_bounds(label).with_label_style(style)
             } else {
                 node
             };
@@ -456,7 +476,8 @@ impl ReferenceIndex {
             let gateway = self.gateways.get_mut(&flow.source);
             let parsed = flow.into_flow(gateway)?;
             let label = self.labels.remove(parsed.id());
-            let parsed = parsed.with_label_bounds(label);
+            let style = self.label_styles.remove(parsed.id());
+            let parsed = parsed.with_label_bounds(label).with_label_style(style);
             flows.push(match self.edges.remove(parsed.id()) {
                 Some(edge) => parsed.with_layout(edge.layout()?),
                 None => parsed,
@@ -470,6 +491,7 @@ impl ReferenceIndex {
             gateway.finish()?;
         }
         let process = Process::new(self.process_id, self.default_language, flows)
+            .with_styles(self.styles)
             .with_document_info(self.definitions, self.process_name)
             .with_nodes(nodes);
         let process = self.links.attach(process)?;
@@ -479,7 +501,7 @@ impl ReferenceIndex {
         Ok(document.with_plane_order(self.plane).with_unsupported(
             self.model,
             self.extensions,
-            self.diagram + self.labels.len(),
+            self.diagram + self.labels.len() + self.label_styles.len(),
         ))
     }
 }
