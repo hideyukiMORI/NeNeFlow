@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜216）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜217）を区別する。
 
 初回 Store 申請の目標と残る検証は [Process Modeling 受入表](quality/process-modeling-206.md) にまとめる。
 
@@ -78,7 +78,7 @@
 | ユーザータスク、サービスタスク | 未対応 | 可 | 名称・種類・接続・配置を保持。担当候補や実装先を指定した外部図の例は読取専用 |
 | 手作業タスク | 未対応 | 可 | 手の記号で区別。新規配置は M。既存の名前省略も保持 |
 | 送信タスク・受信タスク | 未対応 | 一部 | 既存図の非起動タスク、同一文書のメッセージ参照と送受信方向を保持 |
-| 展開・折りたたみサブプロセス | 未対応 | 一部 | 編集は通常の埋め込み1段と[メッセージ開始のイベント起動](quality/event-roundtrip-215.md)の一部。[多段の図](../crates/flow_storage/fixtures/nested.bpmn)は閲覧のみ。同一平面は開閉可能。折りたたみの独立した内訳図1枚は座標と順序を保持し、直接展開は未対応 |
+| 展開・折りたたみサブプロセス | 未対応 | 一部 | 編集は通常の埋め込み1段と[4種の開始によるイベント起動](quality/event-starts-217.md)の一部。[多段の図](../crates/flow_storage/fixtures/nested.bpmn)は閲覧のみ。同一平面は開閉可能。折りたたみの独立した内訳図1枚は座標と順序を保持し、直接展開は未対応 |
 | 呼出アクティビティ | 未対応 | 一部 | [同じ文書の共通タスク・共通ユーザータスク](../crates/flow_storage/fixtures/global-calls.bpmn)への呼出工程を単一プロセスで編集・保存。[プロセス呼出](../crates/flow_storage/fixtures/calls.bpmn)は閲覧のみ。実行・呼出先の編集は未対応 |
 | 反復・複数インスタンス | 未対応 | 一部 | [標準反復、逐次・並列](../crates/flow_storage/fixtures/loops.bpmn)を画面と印刷で区別。単純な指定は保存。反復条件や件数、実行、設定変更は未対応 |
 | データオブジェクト、データストア参照 | 未対応 | 一部 | プロセス直下の単一データ定義と参照、参照先未指定または[文書内のストア](../crates/flow_storage/fixtures/store-refs.bpmn)を表示・印刷・保持。新規作図とデータ関連は未対応 |
@@ -143,7 +143,7 @@
 - #171 で外部図のゲートウェイ名と図形が縮小時に重なる問題を補正。[試験記録](quality/gateway-labels-171.md)。
 - 境界イベントを起点とする経路を読み取り専用で表示できる。[試験記録](quality/boundary-review-172.md)。
 - 通常サブプロセスの明示的な既定属性を保持。補償は保護する。[試験記録](quality/subprocess-defaults-173.md)。
-- #213〜215 はイベント起動の[比較](quality/event-trigger-213.md)、[描画](quality/event-outline-214.md)、[メッセージ開始の限定往復](quality/event-roundtrip-215.md)。[割込・非割込](quality/start-interruption-216.md)も保持する。新規配置は未対応。
+- #213〜215 はイベント起動の[比較](quality/event-trigger-213.md)、[描画](quality/event-outline-214.md)、[メッセージ開始の限定往復](quality/event-roundtrip-215.md)。[割込・非割込](quality/start-interruption-216.md)も保持する。[タイマー・条件・シグナル](quality/event-starts-217.md)の単一開始にも対応。新規配置は未対応。
 - #172 の閲覧対応のうち単一定義の境界イベントは条件付きで編集・保存できる。[試験記録](quality/boundary-edit-174.md)。
 - 境界イベントの名称を外側に配置し、画面と選択範囲を一致させる。[試験記録](quality/boundary-labels-175.md)。
 - 協調図の共通平面にある複数プロセスの対応部分を閲覧できる。[試験記録](quality/collaboration-review-176.md)。

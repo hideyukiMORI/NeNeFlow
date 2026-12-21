@@ -3790,6 +3790,39 @@ fn event_subprocess_interrupting_defaults_and_numeric_forms() -> Result<(), Fail
 }
 
 #[test]
+fn event_subprocess_preserves_timer_condition_and_signal() -> Result<(), Failure> {
+    let base = sample_file("fixtures/event-subprocess.bpmn")?
+        .replace(r#"id="Start_2""#, r#"id="Start_2" isInterrupting="false""#);
+    for (kind, def) in [
+        (
+            NodeKind::TimerStart,
+            r#"<bpmn:timerEventDefinition id="Entry"><bpmn:timeDuration>PT5M</bpmn:timeDuration></bpmn:timerEventDefinition>"#,
+        ),
+        (
+            NodeKind::ConditionalStart,
+            r#"<bpmn:conditionalEventDefinition id="Entry"><bpmn:condition id="Rule" xsi:type="bpmn:tFormalExpression" language="urn:rule">a &lt; 3</bpmn:condition></bpmn:conditionalEventDefinition>"#,
+        ),
+        (
+            NodeKind::SignalStart,
+            r#"<bpmn:signalEventDefinition id="Entry"/>"#,
+        ),
+    ] {
+        let text = base.replace(r#"<bpmn:messageEventDefinition id="Entry"/>"#, def);
+        let (p, access) = super::inspect(text.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let start = &p.nodes()[2];
+        assert_eq!(start.kind(), kind);
+        assert!(start.non_interrupting());
+        let q = p.toggled(p.nodes()[1].id()).map_err(Failure::Edit)?;
+        let bytes = write_bpmn(&q)?;
+        let reopened = read_bpmn(&bytes)?;
+        assert_eq!(q, reopened);
+        assert_eq!(comparison_report(&q, &reopened)?.changes().count(), 0);
+    }
+    Ok(())
+}
+
+#[test]
 fn event_subprocess_protects_incomplete_or_unhandled_input() -> Result<(), Failure> {
     let input = sample_file("fixtures/event-subprocess.bpmn")?;
     let start = r#"<bpmn:startEvent id="Start_2">"#;
@@ -3808,7 +3841,19 @@ fn event_subprocess_protects_incomplete_or_unhandled_input() -> Result<(), Failu
             r#"<bpmn:task id="Start_2"/>"#,
         ),
         (def, ""),
-        (def, r#"<bpmn:signalEventDefinition id="Entry"/>"#),
+        (
+            def,
+            r#"<bpmn:signalEventDefinition id="Entry" signalRef="Missing"/>"#,
+        ),
+        (def, r#"<bpmn:conditionalEventDefinition id="Entry"/>"#),
+        (
+            def,
+            r#"<bpmn:timerEventDefinition id="Entry"><bpmn:timeDate/><bpmn:timeCycle/></bpmn:timerEventDefinition>"#,
+        ),
+        (
+            def,
+            r#"<bpmn:timerEventDefinition/><bpmn:signalEventDefinition/>"#,
+        ),
         ("bpmn:userTask", "bpmn:startEvent"),
         (r#"targetRef="End_1""#, r#"targetRef="SubProcess_1""#),
         (r#"sourceRef="Start_1""#, r#"sourceRef="SubProcess_1""#),

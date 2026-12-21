@@ -149,15 +149,14 @@ impl NodeKind {
     pub fn can_start_connection(self) -> bool {
         self.can_start_flow() || self.message_to(Self::Pool)
     }
-    pub fn is_start(self) -> bool {
+    pub fn is_triggered_start(self) -> bool {
         matches!(
             self,
-            Self::Start
-                | Self::SignalStart
-                | Self::MessageStart
-                | Self::ConditionalStart
-                | Self::TimerStart
+            Self::SignalStart | Self::MessageStart | Self::ConditionalStart | Self::TimerStart
         )
+    }
+    pub fn is_start(self) -> bool {
+        self == Self::Start || self.is_triggered_start()
     }
     pub fn is_event(self) -> bool {
         self.is_start()

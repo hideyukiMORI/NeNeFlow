@@ -16,6 +16,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#217 タイマー・条件・シグナルでのイベント起動](../quality/event-starts-217.md)　ED-091。開発版で検証。未統合。
+
 - [ ] [#216 イベント起動時の割込](../quality/start-interruption-216.md)　ED-090、FR-018。開発版で検証。未統合。
 
 - [ ] [#215 メッセージ開始のイベントサブプロセスの往復](../quality/event-roundtrip-215.md)　ED-089。開発版で検証。未統合。

@@ -155,7 +155,7 @@ impl Process {
             }
             if n.event_subprocess() {
                 let start = starts.unique(n).ok_or(Reject::InvalidTarget)?;
-                if start.kind() != NodeKind::MessageStart || n.activity_loop().is_some() {
+                if !start.kind().is_triggered_start() || n.activity_loop().is_some() {
                     return Err(Reject::InvalidTarget);
                 }
                 entries.insert(start.id());

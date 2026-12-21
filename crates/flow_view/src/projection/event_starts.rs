@@ -1,10 +1,12 @@
-use flow_domain::{EventStarts, FlowNode, NodeKind};
+use flow_domain::{EventStarts, FlowNode};
 
 pub(crate) fn start_marker<'a>(starts: &EventStarts<'a>, owner: &FlowNode) -> Option<&'a FlowNode> {
     if !owner.collapsed() {
         return None;
     }
-    starts.unique(owner).filter(|n| n.kind() != NodeKind::Start)
+    starts
+        .unique(owner)
+        .filter(|n| n.kind().is_triggered_start())
 }
 
 /// 左上の開始記号と下辺の展開記号が重ならない大きさにする。
