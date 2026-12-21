@@ -9,5 +9,6 @@ pub struct Participant {
     pub id: ElementId,
     pub name: Option<String>,
     pub bounds: Bounds,
+    pub explicit_horizontal: bool,
     pub label: Option<crate::Label>,
 }

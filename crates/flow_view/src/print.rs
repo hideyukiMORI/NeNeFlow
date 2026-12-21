@@ -78,6 +78,7 @@ mod tests {
         let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let owner = flow_domain::Participant {
             id: id("desk")?,
+            explicit_horizontal: true,
             collaboration: id("office")?,
             name: Some("R&D <受付>".into()),
             bounds: flow_domain::Bounds::new(0., 0., 460., 160.)?,

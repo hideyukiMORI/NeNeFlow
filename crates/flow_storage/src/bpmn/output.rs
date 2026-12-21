@@ -32,6 +32,14 @@ fn id(value: &ElementId) -> Result<&str, Failure> {
     Ok(text)
 }
 
+fn horizontal(explicit: bool) -> &'static str {
+    if explicit {
+        " isHorizontal=\"true\""
+    } else {
+        ""
+    }
+}
+
 fn shape_id(value: &ElementId) -> Result<String, Failure> {
     Ok(format!("FlowDI_S_{}", id(value)?))
 }
@@ -480,7 +488,7 @@ impl Output {
             self.shape(
                 &local.id,
                 Some(&local.bounds),
-                (local.label.as_ref(), " isHorizontal=\"true\""),
+                (local.label.as_ref(), horizontal(local.explicit_horizontal)),
             )?;
         } else if let Some(b) = document.local_pool() {
             self.push(&format!("      <bpmndi:BPMNShape id=\"FlowDI_S_FlowDI_Local\" bpmnElement=\"FlowDI_Local\" isHorizontal=\"true\">\n        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n      </bpmndi:BPMNShape>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
@@ -491,7 +499,7 @@ impl Output {
                 PlaneItem::Lane(l) => self.shape(
                     l.id(),
                     Some(l.bounds()),
-                    (l.label(), " isHorizontal=\"true\""),
+                    (l.label(), horizontal(l.explicit_horizontal())),
                 )?,
                 PlaneItem::Node(n) => {
                     self.shape(n.id(), n.bounds(), (n.label(), Self::shape_options(n)))?
@@ -514,7 +522,7 @@ impl Output {
                 " isExpanded=\"true\""
             }
         } else if n.kind() == NodeKind::Pool {
-            " isHorizontal=\"true\""
+            horizontal(true)
         } else if n.explicit_marker() {
             " isMarkerVisible=\"true\""
         } else {

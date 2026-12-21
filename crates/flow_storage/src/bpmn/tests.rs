@@ -1637,6 +1637,49 @@ fn lane_declaration_order_after_add_and_removal() -> Result<(), Failure> {
 }
 
 #[test]
+fn orientation_omission_follows_shape_across_rename_and_reorder() -> Result<(), Failure> {
+    let input =
+        sample_file("fixtures/uneven-lanes.bpmn")?.replacen(r#" isHorizontal="true""#, "", 2);
+    let (doc, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(doc.participant().is_some_and(|p| !p.explicit_horizontal));
+    assert!(!doc.lanes()[0].explicit_horizontal());
+    assert!(doc.lanes()[1].explicit_horizontal());
+    let row = key("Row")?;
+    let changed = doc
+        .renamed(&row, Some("処理"))
+        .and_then(|p| p.shift_lane(&row, false))
+        .map_err(Failure::Edit)?;
+    let saved = xml(&changed)?;
+    assert_eq!(saved.matches("isHorizontal").count(), 1);
+    assert!(saved.contains(r#"bpmnElement="Review" isHorizontal="true""#));
+    assert_eq!(read_bpmn(saved.as_bytes())?, changed);
+    let added = changed
+        .add_lane(key("Extra")?, "完了")
+        .map_err(Failure::Edit)?;
+    assert_eq!(xml(&added)?.matches("isHorizontal").count(), 2);
+    Ok(())
+}
+
+#[test]
+fn orientation_omission_preserves_unnamed_lane_and_protects_vertical() -> Result<(), Failure> {
+    let input = sample_file("fixtures/office.bpmn")?.replace(r#" isHorizontal="true""#, "");
+    let (doc, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(!xml(&doc)?.contains("isHorizontal"));
+    for target in ["Desk", "Row"] {
+        let attr = alloc::format!("bpmnElement=\"{target}\"");
+        for value in ["false", "0", "True", ""] {
+            let changed = input.replace(&attr, &alloc::format!("{attr} isHorizontal=\"{value}\""));
+            let (p, access) = super::inspect(changed.as_bytes())?;
+            assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn uneven_lane_shift_keeps_gap_members_and_labels() -> Result<(), Failure> {
     let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
     let (doc, access) = super::inspect(sample.as_bytes())?;

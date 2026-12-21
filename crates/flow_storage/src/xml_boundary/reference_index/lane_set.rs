@@ -84,13 +84,17 @@ impl LaneSet {
         self.entries
             .iter()
             .map(|(id, name)| {
-                let b = shapes.remove(id)?.bounds?;
+                let shape = shapes.remove(id)?;
+                let b = shape.bounds?;
                 match name {
                     Some(text) => Lane::new(id.clone(), text, b),
                     None => Lane::unnamed(id.clone(), b),
                 }
                 .ok()
-                .map(|lane| lane.with_label(labels.remove(id)))
+                .map(|lane| {
+                    lane.with_horizontal(shape.explicit_horizontal)
+                        .with_label(labels.remove(id))
+                })
             })
             .collect()
     }
