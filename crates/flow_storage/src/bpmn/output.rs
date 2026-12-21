@@ -381,8 +381,9 @@ impl Output {
         self.push("        <bpmndi:BPMNLabel")?;
         self.optional("id", label.id.as_ref().map(id).transpose()?)?;
         self.optional("labelStyle", label.style.as_ref().map(id).transpose()?)?;
-        if let Some(b) = &label.bounds {
-            self.push(&format!(">\n          <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n        </bpmndi:BPMNLabel>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
+        if let Some(position) = &label.position {
+            let [x, y, w, h] = position.dimensions();
+            self.push(&format!(">\n          <dc:Bounds x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\"/>\n        </bpmndi:BPMNLabel>\n"))?;
         } else {
             self.push("/>\n")?;
         }

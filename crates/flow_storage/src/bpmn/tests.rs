@@ -475,6 +475,59 @@ fn document_attributes_protect_duplicate_ids_and_vendor_details() -> Result<(), 
 }
 
 #[test]
+fn point_label_keeps_coordinates_and_follows_the_owner() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/labelled-shipping.bpmn")?
+        .replace("width=\"94\" height=\"24\"", "width=\"0\" height=\"0\"")
+        .replace("width=\"60\" height=\"24\"", "width=\"0\" height=\"0\"");
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.nodes()[1].label_bounds(), None);
+    assert_eq!(p.flows()[1].label_bounds(), None);
+    let moved = p
+        .moved(&key("Gateway_1")?, 148., 188.)
+        .map_err(Failure::Edit)?;
+    let point = |label: &flow_domain::Label| {
+        label
+            .position
+            .as_ref()
+            .map(flow_domain::LabelPosition::dimensions)
+    };
+    assert_eq!(
+        moved.nodes()[1].label().and_then(point),
+        Some([44., 150., 0., 0.])
+    );
+    assert_eq!(
+        moved.flows()[1].label().and_then(point),
+        Some([184., 44., 0., 0.])
+    );
+    assert_eq!(read_bpmn(&write_bpmn(&moved)?)?, moved);
+    Ok(())
+}
+
+#[test]
+fn point_label_never_weakens_shape_or_dimension_checks() -> Result<(), Failure> {
+    let s = sample_file("fixtures/labelled-shipping.bpmn")?;
+    for (from, to) in [
+        ("width=\"36\" height=\"36\"", "width=\"0\" height=\"0\""),
+        ("width=\"76\" height=\"24\"", "width=\"76\" height=\"0\""),
+        ("width=\"76\" height=\"24\"", "width=\"-1\" height=\"0\""),
+        (
+            "x=\"4\" y=\"230\" width=\"76\" height=\"24\"",
+            "x=\"NaN\" y=\"230\" width=\"0\" height=\"0\"",
+        ),
+        (
+            "</bpmndi:BPMNLabel>",
+            "<dc:Bounds x=\"1\" y=\"1\" width=\"0\" height=\"0\"/></bpmndi:BPMNLabel>",
+        ),
+    ] {
+        let changed = s.replacen(from, to, 1);
+        assert_ne!(changed, s);
+        assert!(super::inspect(changed.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn label_bounds_import_move_and_save() -> Result<(), Failure> {
     let source = sample_file("fixtures/labelled-shipping.bpmn")?;
     let (p, access) = super::inspect(source.as_bytes())?;
@@ -538,7 +591,7 @@ fn participant_preserves_membership_and_style() -> Result<(), Failure> {
     assert_eq!(local.name.as_deref(), Some("受付"));
     let label = local.label.as_ref().ok_or(Failure::MissingDiagram)?;
     assert_eq!(label.style.as_ref(), Some(&key("Caption")?));
-    assert_eq!(label.bounds.as_ref().map(Bounds::center), Some((36., 90.)));
+    assert_eq!(label.bounds().map(Bounds::center), Some((36., 90.)));
     assert_eq!(p.lane_set_id(), Some(&key("Team")?));
     assert_eq!(p.lanes()[0].name(), "");
     assert_eq!(p.nodes()[0].name(), Some("注文\n確認"));
@@ -1179,7 +1232,7 @@ fn assert_swapped_rows(p: &Process, review: &ElementId, row: &ElementId) {
         assert_eq!((lane.bounds().origin().y(), lane.bounds().height()), (y, h));
         assert_eq!(
             lane.label()
-                .and_then(|l| l.bounds.as_ref())
+                .and_then(flow_domain::Label::bounds)
                 .map(|b| b.origin().y()),
             Some(ly)
         );

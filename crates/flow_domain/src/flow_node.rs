@@ -105,11 +105,11 @@ impl FlowNode {
         self.label()?.style.as_ref()
     }
     pub fn label_bounds(&self) -> Option<&crate::Bounds> {
-        self.label()?.bounds.as_ref()
+        self.label()?.bounds()
     }
     pub fn with_label_bounds(mut self, bounds: Option<crate::Bounds>) -> Self {
         if let Some(label) = &mut self.label {
-            label.bounds = bounds;
+            label.position = bounds.map(crate::LabelPosition::Area);
         } else {
             self.label = bounds.map(crate::Label::positioned);
         }
