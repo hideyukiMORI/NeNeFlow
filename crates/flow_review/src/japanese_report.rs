@@ -59,7 +59,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     let mut notes = "";
     let mut annotations = "";
     let mut execution = "";
-    let mut triggers = "";
+    let mut definitions = "";
     for row in report.rows() {
         match row {
             FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => messages |= f.is_message(),
@@ -71,8 +71,8 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
             FlowReview::Documentation { .. } => notes = "、プロセス・工程・経路の説明文",
             FlowReview::Annotation { .. } => annotations = "、図上の注釈・関連（配置を除く）",
             FlowReview::Execution { .. } => execution = "、実行指定",
-            FlowReview::Trigger { .. } => {
-                triggers = "、メッセージ・シグナル・エラー・エスカレーションの定義"
+            FlowReview::Definition { .. } => {
+                definitions = "、メッセージ・シグナル・エラー・エスカレーション・共通タスク・データストアの定義"
             }
         }
     }
@@ -84,14 +84,14 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     if let Some(c) = report.collaboration() {
         return writeln!(
             f,
-            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{triggers}。文書全体の一致は判定しません。",
+            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{definitions}。文書全体の一致は判定しません。",
             c.id().as_str(),
             c.processes().len()
         );
     }
     writeln!(
         f,
-        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{triggers}。文書全体の一致は判定しません。"
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{definitions}。文書全体の一致は判定しません。"
     )
 }
 
@@ -119,12 +119,12 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Name => "名称",
         ChangeKind::Execution => "プロセスの実行指定",
         ChangeKind::Annotation => "図上の注釈・関連",
-        ChangeKind::Trigger => "共通定義の変更",
+        ChangeKind::Definition => "共通定義の変更",
         ChangeKind::Documentation => match row {
             FlowReview::Documentation { owner, .. } => documentation_label(*owner),
             FlowReview::Names(_)
             | FlowReview::Execution { .. }
-            | FlowReview::Trigger { .. }
+            | FlowReview::Definition { .. }
             | FlowReview::Annotation { .. }
             | FlowReview::Node(_)
             | FlowReview::Matched(_)
@@ -147,7 +147,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Layout => match row {
             FlowReview::Execution { .. } => "実行指定",
             FlowReview::Names(_) => "名称",
-            FlowReview::Trigger { .. } => "共通定義",
+            FlowReview::Definition { .. } => "共通定義",
             FlowReview::Annotation { .. } => "図上の注釈・関連",
             FlowReview::Documentation { .. } => "説明文",
             FlowReview::Node(_) => "ノードの配置",
@@ -170,15 +170,15 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
             writeln!(f, "   新版　isExecutable　{}", execution_value(*new))
         }
         FlowReview::Names(names) => describe_names(f, names),
-        FlowReview::Trigger { id, old, new } => {
+        FlowReview::Definition { id, old, new } => {
             let reason = if item.kind() == ChangeKind::Pending {
                 "片側のみ、または定義の種類が異なります"
             } else {
                 "ID と定義の種類が一致"
             };
             writeln!(f, "   根拠　共通定義 ID {:?}　{reason}。", id.as_str())?;
-            trigger(f, "旧版", *old)?;
-            trigger(f, "新版", *new)
+            definition(f, "旧版", *old)?;
+            definition(f, "新版", *new)
         }
         FlowReview::Annotation { id, old, new } => {
             if item.kind() == ChangeKind::Pending {
@@ -226,19 +226,22 @@ fn execution_value(value: flow_domain::ExecutionFlag) -> &'static str {
     }
 }
 
-fn trigger(
+fn definition(
     f: &mut Formatter<'_>,
     side: &str,
-    value: Option<flow_domain::TriggerValue<'_>>,
+    value: Option<flow_domain::DefinitionValue<'_>>,
 ) -> fmt::Result {
-    use flow_domain::TriggerValue;
+    use flow_domain::DefinitionValue;
     write!(f, "   {side}　")?;
     let (kind, name, code) = match value {
         None => return writeln!(f, "定義なし"),
-        Some(TriggerValue::Message(name)) => ("メッセージ", name, None),
-        Some(TriggerValue::Signal(name)) => ("シグナル", name, None),
-        Some(TriggerValue::Error { name, code }) => ("エラー", name, Some(code)),
-        Some(TriggerValue::Escalation { name, code }) => ("エスカレーション", name, Some(code)),
+        Some(DefinitionValue::GlobalTask(name)) => ("共通タスク", name, None),
+        Some(DefinitionValue::GlobalUserTask(name)) => ("共通ユーザータスク", name, None),
+        Some(DefinitionValue::Store(name)) => ("データストア", name, None),
+        Some(DefinitionValue::Message(name)) => ("メッセージ", name, None),
+        Some(DefinitionValue::Signal(name)) => ("シグナル", name, None),
+        Some(DefinitionValue::Error { name, code }) => ("エラー", name, Some(code)),
+        Some(DefinitionValue::Escalation { name, code }) => ("エスカレーション", name, Some(code)),
     };
     write!(f, "{kind}　")?;
     name_value(f, name)?;
@@ -419,7 +422,7 @@ fn value(
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
         ChangeKind::Execution
-        | ChangeKind::Trigger
+        | ChangeKind::Definition
         | ChangeKind::Annotation
         | ChangeKind::Pending
         | ChangeKind::Lane
