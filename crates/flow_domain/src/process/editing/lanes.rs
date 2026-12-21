@@ -38,6 +38,13 @@ impl Process {
         self.refresh_plane();
         Ok(self)
     }
+    pub fn with_lane_scope(mut self, owner: Option<ElementId>) -> Self {
+        self.lane_scope = owner;
+        self
+    }
+    pub fn lane_scope(&self) -> Option<&ElementId> {
+        self.lane_scope.as_ref()
+    }
     pub fn lane_set_id(&self) -> Option<&ElementId> {
         self.lane_set.as_ref()
     }
@@ -79,7 +86,10 @@ impl Process {
     }
 
     pub fn lane_of(&self, node: &FlowNode) -> Option<&Lane> {
-        if node.parent().is_some() || node.kind() == crate::NodeKind::Pool {
+        if node.parent().is_some()
+            || node.kind() == crate::NodeKind::Pool
+            || node.process_scope() != self.lane_scope()
+        {
             return None;
         }
         let b = node.bounds()?;

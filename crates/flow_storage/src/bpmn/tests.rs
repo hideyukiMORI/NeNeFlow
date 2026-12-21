@@ -319,6 +319,63 @@ fn global_calls_reject_invalid_ids_and_mismatched_kinds() -> Result<(), Failure>
 }
 
 #[test]
+fn lane_scope_excludes_overlapping_called_process() -> Result<(), Failure> {
+    let input = sample_file("fixtures/lane-scope.bpmn")?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(p.lane_scope(), Some(&key("Main")?));
+    let lane = &p.lanes()[0];
+    assert_eq!(
+        p.lane_refs(lane.id()),
+        [key("Record")?, key("Run")?, key("Confirm")?]
+    );
+    for n in p.nodes().iter().filter(|n| n.kind() != NodeKind::Pool) {
+        assert_eq!(p.lane_of(n).is_some(), n.process_scope() == p.lane_scope());
+    }
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn lane_scope_rejects_foreign_missing_and_duplicate_members() -> Result<(), Failure> {
+    let input = sample_file("fixtures/lane-scope.bpmn")?;
+    for replacement in [
+        "",
+        "<bpmn:flowNodeRef>Ship</bpmn:flowNodeRef>",
+        "<bpmn:flowNodeRef>Record</bpmn:flowNodeRef>",
+    ] {
+        let xml = input.replace("<bpmn:flowNodeRef>Run</bpmn:flowNodeRef>", replacement);
+        let (p, _) = super::inspect(xml.as_bytes())?;
+        assert!(p.lanes().is_empty());
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn lane_scope_preserves_omitted_and_declared_boundaries() -> Result<(), Failure> {
+    let input=sample_file("fixtures/lane-scope.bpmn")?
+        .replace(r#"<bpmn:sequenceFlow id="Verify""#,r#"<bpmn:boundaryEvent id="Late" attachedToRef="Confirm"><bpmn:timerEventDefinition/></bpmn:boundaryEvent><bpmn:sequenceFlow id="Verify""#)
+        .replace("</bpmndi:BPMNPlane>",r#"<bpmndi:BPMNShape id="LateShape" bpmnElement="Late"><dc:Bounds x="140" y="173" width="36" height="36"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>"#);
+    for declared in [false, true] {
+        let xml = if declared {
+            input.replace(
+                "</bpmn:lane>",
+                "<bpmn:flowNodeRef>Late</bpmn:flowNodeRef></bpmn:lane>",
+            )
+        } else {
+            input.clone()
+        };
+        let (p, _) = super::inspect(xml.as_bytes())?;
+        assert_eq!(p.lanes().len(), 1);
+        let ids = p.lane_refs(p.lanes()[0].id());
+        assert_eq!(ids.contains(&key("Late")?), declared);
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn call_activity_kinds_and_unshown_content() -> Result<(), Failure> {
     use flow_domain::CallKind;
     let xml = sample_file("fixtures/calls.bpmn")?

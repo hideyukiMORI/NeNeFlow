@@ -52,7 +52,20 @@ impl Process {
     }
 
     pub fn with_lane_refs(mut self, refs: Order) -> Result<Self, crate::DiagramRejection> {
-        let current = Arc::unwrap_or_clone(self.members);
+        let mut current = Arc::unwrap_or_clone(self.members);
+        if self.lane_scope.is_some() {
+            let declared: BTreeSet<_> = refs.values().flatten().collect();
+            let omitted: BTreeSet<_> = self
+                .nodes
+                .iter()
+                .filter(|n| n.attachment().is_some() && !declared.contains(n.id()))
+                .map(crate::FlowNode::id)
+                .collect();
+            for members in current.values_mut() {
+                members.retain(|id| !omitted.contains(id));
+            }
+            current.retain(|_, members| !members.is_empty());
+        }
         if ordered(current, &refs) != refs {
             return Err(crate::DiagramRejection::InvalidLane);
         }
