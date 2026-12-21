@@ -124,7 +124,7 @@ impl Output {
         for node in document.nodes() {
             let mut order = orders.remove(node.id()).unwrap_or_default();
             order.sort_unstable();
-            self.node(node, defaults.get(node.id()).copied(), &order)?;
+            self.node(node, (defaults.get(node.id()).copied(), &order), document)?;
         }
         Ok(())
     }
@@ -157,8 +157,8 @@ impl Output {
     fn node(
         &mut self,
         node: &FlowNode,
-        default: Option<&str>,
-        order: &[(core::num::NonZeroUsize, &str)],
+        (default, order): (Option<&str>, &[(core::num::NonZeroUsize, &str)]),
+        document: &Process,
     ) -> Written {
         let tag = match node.kind() {
             NodeKind::Task => TASK,
@@ -172,10 +172,20 @@ impl Output {
         self.push(&format!("    <bpmn:{tag} id=\"{}\"", id(node.id())?))?;
         self.optional("name", node.name())?;
         self.optional("default", default)?;
-        if order.is_empty() {
+        let inputs = document.incoming_refs(node.id());
+        let outputs = document.outgoing_refs(node.id());
+        if order.is_empty() && inputs.is_empty() && outputs.is_empty() {
             return self.push("/>\n");
         }
         self.push(">\n")?;
+        for (name, routes) in [("incoming", inputs), ("outgoing", outputs)] {
+            for reference in routes {
+                self.push(&format!(
+                    "      <bpmn:{name}>{}</bpmn:{name}>\n",
+                    id(reference)?
+                ))?;
+            }
+        }
         for (_, route) in order {
             self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
         }

@@ -113,6 +113,8 @@ impl Process {
         if from != old.source() {
             flow.set_origin(FlowSource::Node(from.clone()));
             next.refresh_orders()?;
+        } else if to != old.target() {
+            next.refresh_refs();
         }
         Ok(next)
     }

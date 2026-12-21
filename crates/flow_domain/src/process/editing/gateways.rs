@@ -47,6 +47,7 @@ fn assign_order(flows: &mut [SequenceFlow], indices: &[usize]) -> Result<(), Rej
 impl Process {
     // 起点の付替え直後は、加わった線だけがまだ明示順を持たない。
     pub(super) fn refresh_orders(&mut self) -> Result<(), Reject> {
+        self.refresh_refs();
         let mut groups: BTreeMap<_, Vec<usize>> = self
             .nodes
             .iter()

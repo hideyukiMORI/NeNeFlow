@@ -1,4 +1,5 @@
 mod lane_set;
+mod links;
 use lane_set::LaneSet;
 mod connection;
 mod edge;
@@ -21,6 +22,7 @@ use xml::{attribute::OwnedAttribute, common::TextPosition};
 
 pub(super) struct ReferenceIndex {
     lanes: LaneSet,
+    links: links::Links,
     ids: BTreeMap<ElementId, Element>,
     process_id: Option<ElementId>,
     default_language: Option<String>,
@@ -45,6 +47,7 @@ impl ReferenceIndex {
     pub(super) fn new() -> Self {
         Self {
             lanes: LaneSet::new(),
+            links: links::Links::new(),
             ids: BTreeMap::new(),
             process_id: None,
             default_language: None,
@@ -99,7 +102,9 @@ impl ReferenceIndex {
     }
 
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
-        self.count_unsupported(&tag);
+        if !self.links.start(&tag, self.open_gateway.is_some())? {
+            self.count_unsupported(&tag);
+        }
         if self.condition_depth.is_some() {
             return Err(XmlRejection::NestedCondition);
         }
@@ -160,6 +165,7 @@ impl ReferenceIndex {
             }
             let id = id.ok_or(XmlRejection::InvalidId)?;
             if let Element::Node(node_kind) = kind {
+                self.links.enter(&id);
                 self.nodes.push(FlowNode::new(
                     id.clone(),
                     node_kind,
@@ -215,6 +221,7 @@ impl ReferenceIndex {
     }
 
     pub(super) fn text(&mut self, value: &str) {
+        self.links.append(value);
         self.lanes.text(value);
         if let Some(gateway) = self.active_gateway() {
             gateway.append(value);
@@ -226,6 +233,7 @@ impl ReferenceIndex {
         }
     }
     pub(super) fn close(&mut self, depth: usize) -> Result<(), XmlRejection> {
+        self.links.close(depth)?;
         self.lanes.close(depth);
         if depth == 4
             && let Some(gateway) = self.active_gateway()
@@ -324,6 +332,7 @@ impl ReferenceIndex {
             gateway.finish()?;
         }
         let process = Process::new(self.process_id, self.default_language, flows).with_nodes(nodes);
+        let process = self.links.attach(process)?;
         let document = lanes
             .and_then(|list| self.lanes.attach(&process, list, &mut self.model))
             .unwrap_or(process);

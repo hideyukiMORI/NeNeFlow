@@ -2,6 +2,8 @@ use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
 use alloc::{string::String, sync::Arc, vec::Vec};
 
 mod editing;
+mod references;
+use references::Order;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
@@ -10,6 +12,8 @@ pub struct Process {
     flows: Arc<Vec<SequenceFlow>>,
     nodes: Arc<Vec<FlowNode>>,
     lanes: Arc<Vec<crate::Lane>>,
+    incoming: Arc<Order>,
+    outgoing: Arc<Order>,
     review_only: bool,
     model: usize,
     extensions: usize,
@@ -28,6 +32,8 @@ impl Process {
             flows: Arc::new(flows),
             nodes: Arc::new(Vec::new()),
             lanes: Arc::new(Vec::new()),
+            incoming: Arc::new(Order::new()),
+            outgoing: Arc::new(Order::new()),
             review_only: false,
             model: 0,
             extensions: 0,

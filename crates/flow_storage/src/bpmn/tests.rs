@@ -335,6 +335,82 @@ fn sample_file(path: &str) -> Result<String, Failure> {
     Ok(text)
 }
 
+fn explicit_sample() -> Result<Process, Failure> {
+    let sample = sample_file("fixtures/explicit-shipping.bpmn")?;
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(
+        xml(&p)?,
+        sample.replace("urn:example:warehouse", "urn:neneflow:bpmn:1")
+    );
+    Ok(p)
+}
+
+#[test]
+fn explicit_links_follow_reconnections_and_removals() -> Result<(), Failure> {
+    let p = explicit_sample()?;
+    let (a, b, g) = (key("Task_1")?, key("Task_2")?, key("Gateway_1")?);
+    let (x, y) = (key("Flow_2")?, key("Flow_3")?);
+    assert_eq!(p.outgoing_refs(&g), [y.clone(), x.clone()]);
+    let next = p.reconnected(&x, &g, &b).map_err(Failure::Edit)?;
+    assert!(next.incoming_refs(&a).is_empty());
+    assert_eq!(next.incoming_refs(&b), [y.clone(), x.clone()]);
+    assert_eq!(read_bpmn(&write_bpmn(&next)?)?, next);
+    let moved = next.reconnected(&y, &a, &b).map_err(Failure::Edit)?;
+    assert_eq!(moved.outgoing_refs(&a), [key("Flow_4")?, y]);
+    let removed = moved.removed(&x).map_err(Failure::Edit)?;
+    assert!(removed.outgoing_refs(&g).is_empty());
+    let added = removed
+        .with_connection(key("new")?, &a, &b)
+        .map_err(Failure::Edit)?;
+    assert_eq!(added.incoming_refs(&b), [key("Flow_3")?, key("new")?]);
+    let deleted = added.removed(&a).map_err(Failure::Edit)?;
+    assert!(deleted.incoming_refs(&b).is_empty());
+    assert_eq!(read_bpmn(&write_bpmn(&deleted)?)?, deleted);
+    Ok(())
+}
+
+#[test]
+fn explicit_links_reject_mismatch_and_protect_metadata() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/explicit-shipping.bpmn")?;
+    for (from, to) in [
+        ("incoming>Flow_1", "incoming>Flow_2"),
+        ("outgoing>Flow_3", "outgoing>Flow_2"),
+        ("incoming>Flow_1", "incoming>missing"),
+        ("<bpmn:incoming>Flow_4</bpmn:incoming>", ""),
+        ("<bpmn:incoming>Flow_1", "<bpmn:incoming><bpmn:task/>Flow_1"),
+    ] {
+        let bad = sample.replacen(from, to, 1);
+        assert!(
+            matches!(super::inspect(bad.as_bytes()), Err(Failure::Xml(_))),
+            "{from}"
+        );
+    }
+    let extra = sample.replacen("<bpmn:incoming>", r#"<bpmn:incoming custom="keep">"#, 1);
+    assert!(matches!(
+        super::inspect(extra.as_bytes())?.1,
+        crate::DocumentAccess::ReadOnly(_)
+    ));
+    Ok(())
+}
+
+#[test]
+fn explicit_links_keep_exclusive_priority_separate() -> Result<(), Failure> {
+    let source = xml(&purchase()?)?.replacen(
+        "<bpmn:outgoing>D",
+        "<bpmn:incoming> B </bpmn:incoming><bpmn:outgoing>D",
+        1,
+    );
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.incoming_refs(&key("判定")?), [key("B")?]);
+    assert!(
+        xml(&p)?
+            .contains("<bpmn:outgoing>D</bpmn:outgoing>\n      <bpmn:outgoing>C</bpmn:outgoing>")
+    );
+    Ok(())
+}
+
 fn shipping_sample() -> Result<String, Failure> {
     sample_file("fixtures/parallel-shipping.bpmn")
 }
@@ -441,10 +517,11 @@ fn parallel_explicit_refs_are_not_silently_dropped() -> Result<(), Failure> {
         ),
         1,
     );
-    assert!(matches!(
-        super::inspect(extra.as_bytes())?.1,
-        crate::DocumentAccess::ReadOnly(_)
-    ));
+    let (p, access) = super::inspect(extra.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let saved = xml(&p)?;
+    assert!(saved.contains("<bpmn:incoming>Flow_1</bpmn:incoming>"));
+    assert_eq!(read_bpmn(saved.as_bytes())?, p);
     Ok(())
 }
 
