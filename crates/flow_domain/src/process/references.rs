@@ -70,6 +70,19 @@ impl Process {
             }
             current.retain(|_, members| !members.is_empty());
         }
+        if let Some(parent) = self.lane_parent.as_ref().filter(|p| p.lane.vertical())
+            && refs.contains_key(parent.lane.id())
+        {
+            let expected = self
+                .lanes
+                .iter()
+                .filter(|l| l.child_column())
+                .filter_map(|l| current.get(l.id()))
+                .flatten()
+                .cloned()
+                .collect();
+            current.insert(parent.lane.id().clone(), expected);
+        }
         if ordered(current, &refs) != refs {
             return Err(crate::DiagramRejection::InvalidLane);
         }
