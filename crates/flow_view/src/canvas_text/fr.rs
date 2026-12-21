@@ -103,6 +103,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     manual_task: "Tâche manuelle",
     exclusive: "Choix exclusif",
     parallel: "Passerelle parallèle",
+    event_based: "Passerelle événementielle",
     end: "Fin",
     connect: "Relier",
     previous: "Préc.",

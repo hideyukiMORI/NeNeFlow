@@ -13,6 +13,7 @@ pub enum NodeKind {
     ManualTask,
     Exclusive,
     Parallel,
+    EventBased,
     Pool,
     SubProcess,
 }
@@ -48,6 +49,7 @@ impl NodeKind {
             | Self::ManualTask
             | Self::Exclusive
             | Self::Parallel
+            | Self::EventBased
             | Self::SubProcess => None,
         }
     }
@@ -67,7 +69,7 @@ impl NodeKind {
         )
     }
     pub fn external_label(self) -> bool {
-        self.is_event() || matches!(self, Self::Exclusive | Self::Parallel)
+        self.is_event() || matches!(self, Self::Exclusive | Self::Parallel | Self::EventBased)
     }
     /// 外部参加者との接続は、送受信を担える工程または別の参加者に限る。
     pub fn message_to(self, other: Self) -> bool {
@@ -91,6 +93,7 @@ impl NodeKind {
             | Self::TerminateEnd
             | Self::Exclusive
             | Self::Parallel
+            | Self::EventBased
             | Self::Pool
             | Self::SubProcess => false,
         }
@@ -107,7 +110,9 @@ impl NodeKind {
             | Self::End
             | Self::MessageEnd
             | Self::TerminateEnd => crate::Bounds::new(x, y, 36., 36.),
-            Self::Exclusive | Self::Parallel => crate::Bounds::new(x, y, 64., 64.),
+            Self::Exclusive | Self::Parallel | Self::EventBased => {
+                crate::Bounds::new(x, y, 64., 64.)
+            }
             Self::Task | Self::UserTask | Self::ServiceTask | Self::ManualTask => {
                 crate::Bounds::new(x, y, 138., 76.)
             }
@@ -126,7 +131,8 @@ impl NodeKind {
             | Self::Exclusive
             | Self::Pool
             | Self::SubProcess
-            | Self::Parallel => true,
+            | Self::Parallel
+            | Self::EventBased => true,
             Self::End | Self::MessageEnd | Self::TerminateEnd => false,
         }
     }
@@ -144,7 +150,8 @@ impl NodeKind {
             | Self::Exclusive
             | Self::Pool
             | Self::SubProcess
-            | Self::Parallel => true,
+            | Self::Parallel
+            | Self::EventBased => true,
             Self::Start | Self::MessageStart | Self::TimerStart => false,
         }
     }
@@ -165,6 +172,7 @@ impl NodeKind {
             | Self::MessageEnd
             | Self::TerminateEnd
             | Self::Parallel
+            | Self::EventBased
             | Self::Pool => false,
         }
     }

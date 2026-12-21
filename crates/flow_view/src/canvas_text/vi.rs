@@ -103,6 +103,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     manual_task: "Tác vụ thủ công",
     exclusive: "Rẽ nhánh loại trừ",
     parallel: "Cổng song song",
+    event_based: "Cổng dựa trên sự kiện",
     end: "Kết thúc",
     connect: "Kết nối",
     previous: "Trước",

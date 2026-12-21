@@ -256,6 +256,44 @@ fn task_shape(out: &mut String, node: &FlowNode, (x, y, w, h): (f64, f64, f64, f
     Ok(())
 }
 
+fn gateway_shape(
+    out: &mut String,
+    kind: NodeKind,
+    (x, y, w, h): (f64, f64, f64, f64),
+    (cx, cy): (f64, f64),
+) {
+    out.push_str(&format!(
+        "<path d='M{cx} {y}L{} {cy}L{cx} {}L{x} {cy}Z",
+        x + w,
+        y + h
+    ));
+    let unit = w.min(h) / 14.;
+    for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
+        out.push_str(&format!(
+            " M{} {}L{} {}",
+            cx + unit * f64::from(a),
+            cy + unit * f64::from(b),
+            cx + unit * f64::from(c),
+            cy + unit * f64::from(d)
+        ));
+    }
+    out.push_str("'/>");
+    if kind == NodeKind::EventBased {
+        let scale = w.min(h) / 50.;
+        out.push_str(&format!(
+            "<g transform='translate({cx} {cy}) scale({scale})' fill='none' stroke-width='1.5'>"
+        ));
+        for r in crate::projection::WAIT_RINGS {
+            out.push_str(&format!("<circle r='{r}'/>"));
+        }
+        out.push_str("<polygon points='");
+        for [x, y] in crate::projection::WAIT_MARK {
+            out.push_str(&format!("{x},{y} "));
+        }
+        out.push_str("'/></g>");
+    }
+}
+
 fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
@@ -290,23 +328,8 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         | NodeKind::End => {
             event_shape(out, node, (cx, cy), (w, h));
         }
-        NodeKind::Exclusive | NodeKind::Parallel => {
-            out.push_str(&format!(
-                "<path d='M{cx} {y}L{} {cy}L{cx} {}L{x} {cy}Z",
-                x + w,
-                y + h
-            ));
-            let unit = w.min(h) / 14.;
-            for &[a, b, c, d] in crate::projection::gateway_mark(node.kind()) {
-                out.push_str(&format!(
-                    " M{} {}L{} {}",
-                    cx + unit * f64::from(a),
-                    cy + unit * f64::from(b),
-                    cx + unit * f64::from(c),
-                    cy + unit * f64::from(d)
-                ));
-            }
-            out.push_str("'/>");
+        NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
+            gateway_shape(out, node.kind(), (x, y, w, h), (cx, cy));
         }
     }
     if node.kind().external_label() {

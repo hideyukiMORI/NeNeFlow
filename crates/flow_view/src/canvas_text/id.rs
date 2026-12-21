@@ -103,6 +103,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     manual_task: "Tugas manual",
     exclusive: "Pilihan eksklusif",
     parallel: "Gerbang paralel",
+    event_based: "Gerbang berbasis peristiwa",
     end: "Akhir",
     connect: "Hubungkan",
     previous: "Sblm.",

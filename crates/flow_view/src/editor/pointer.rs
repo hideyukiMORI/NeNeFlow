@@ -38,7 +38,7 @@ impl Editor {
                 | NodeKind::TerminateEnd
                 | NodeKind::Start
                 | NodeKind::End => u * u + v * v <= 1.,
-                NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,
+                NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,
                 NodeKind::Pool
                 | NodeKind::Task
                 | NodeKind::UserTask

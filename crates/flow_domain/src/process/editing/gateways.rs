@@ -45,8 +45,64 @@ fn assign_order(flows: &mut [SequenceFlow], indices: &[usize]) -> Result<(), Rej
 }
 
 impl Process {
+    /// イベント待機の分岐は2本以上。待機先への別の順序フローは禁止。
+    pub(super) fn check_waits(
+        &self,
+        extra: Option<(&ElementId, &ElementId)>,
+    ) -> Result<(), Reject> {
+        use crate::IntermediateEvent as Event;
+        let mut gateways: BTreeMap<_, usize> = self
+            .nodes()
+            .iter()
+            .filter(|n| n.kind() == NodeKind::EventBased)
+            .map(|n| (n.id(), 0))
+            .collect();
+        if gateways.is_empty() {
+            return Ok(());
+        }
+        let mut targets: BTreeMap<_, (usize, bool)> = self
+            .nodes()
+            .iter()
+            .filter(|n| {
+                matches!(
+                    n.kind(),
+                    NodeKind::Intermediate(Event::TimerCatch | Event::MessageCatch)
+                )
+            })
+            .map(|n| (n.id(), (0, false)))
+            .collect();
+        let existing = self
+            .flows()
+            .iter()
+            .filter(|f| !f.is_message())
+            .map(|f| (f.source(), f.target()));
+        for (from, to) in existing.chain(extra) {
+            let gateway = gateways.get_mut(from);
+            if let Some((count, waiting)) = targets.get_mut(to) {
+                *count += 1;
+                *waiting |= gateway.is_some();
+            } else if gateway.is_some() {
+                return Err(Reject::InvalidTarget);
+            }
+            if let Some(count) = gateway {
+                *count += 1;
+            }
+        }
+        if targets
+            .values()
+            .any(|&(count, waiting)| waiting && count > 1)
+        {
+            return Err(Reject::InvalidTarget);
+        }
+        if gateways.values().any(|&count| count < 2) {
+            return Err(Reject::InvalidOutgoing);
+        }
+        Ok(())
+    }
+
     // 起点の付替え直後は、加わった線だけがまだ明示順を持たない。
     pub(super) fn refresh_orders(&mut self) -> Result<(), Reject> {
+        self.check_waits(None)?;
         self.refresh_refs();
         let mut groups: BTreeMap<_, Vec<usize>> = self
             .nodes
@@ -133,6 +189,7 @@ impl Process {
             return Err(Reject::InvalidTarget);
         }
         self.check_directions()?;
+        self.check_waits(None)?;
         let mut kinds = BTreeMap::new();
         for node in self.nodes() {
             node.check_stored_name()?;

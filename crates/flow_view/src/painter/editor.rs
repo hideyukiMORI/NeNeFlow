@@ -480,7 +480,7 @@ impl Painter {
                     if kind.is_end() { 3. } else { 1.5 },
                     None,
                 ),
-                NodeKind::Exclusive | NodeKind::Parallel => {
+                NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
                     for (x, y) in [(0, -7), (7, 0), (0, 7), (-7, 0)] {
                         line(x, y, -y, x);
                     }

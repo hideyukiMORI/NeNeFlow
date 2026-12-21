@@ -103,6 +103,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     manual_task: "Manual task",
     exclusive: "Exclusive gateway",
     parallel: "Parallel gateway",
+    event_based: "Event-based gateway",
     end: "End event",
     connect: "Connect",
     previous: "Prev",

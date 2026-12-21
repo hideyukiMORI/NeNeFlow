@@ -733,6 +733,76 @@ fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
 }
 
 #[test]
+fn event_gateway_roundtrip_and_edits() -> Result<(), Failure> {
+    let text = sample_file("fixtures/event-gateway.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.nodes()[1].kind(), NodeKind::EventBased);
+    let gateway = key("Gateway_1")?;
+    let receive = key("Receive")?;
+    let branch = key("Flow_2")?;
+    let start = key("Start_1")?;
+    let other = key("End_1")?;
+    assert_eq!(
+        p.check_flow_condition(&p.flows()[1]),
+        Err(DiagramRejection::InvalidCondition)
+    );
+    assert_eq!(p.removed(&branch), Err(DiagramRejection::InvalidOutgoing));
+    assert_eq!(p.removed(&receive), Err(DiagramRejection::InvalidOutgoing));
+    assert_eq!(
+        p.with_connection(key("Extra")?, &start, &receive),
+        Err(DiagramRejection::InvalidTarget)
+    );
+    assert_eq!(
+        p.reconnected(&branch, &gateway, &other),
+        Err(DiagramRejection::InvalidTarget)
+    );
+    assert_eq!(
+        p.reconnected(&key("Flow_5")?, &key("Deadline")?, &receive),
+        Err(DiagramRejection::InvalidTarget)
+    );
+    let changed = p
+        .renamed(&gateway, Some("返答待ち"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn event_gateway_protects_incomplete_or_unsupported_waits() -> Result<(), Failure> {
+    let text = sample_file("fixtures/event-gateway.bpmn")?;
+    let incomplete = text
+        .replace("<bpmn:outgoing>Flow_2</bpmn:outgoing>", "")
+        .replace("<bpmn:incoming>Flow_2</bpmn:incoming>", "")
+        .replace(
+            r#"<bpmn:sequenceFlow id="Flow_2" sourceRef="Gateway_1" targetRef="Receive"/>"#,
+            "",
+        );
+    let mut skip = false;
+    let one: alloc::string::String = incomplete
+        .lines()
+        .filter(|line| {
+            skip |= line.contains("FlowDI_E_Flow_2");
+            let keep = !skip;
+            skip &= !line.contains("</bpmndi:BPMNEdge>");
+            keep
+        })
+        .collect();
+    for changed in [
+        one,
+        text.replace("gatewayDirection=", "instantiate=\"true\" gatewayDirection="),
+        text.replace("gatewayDirection=", "eventGatewayType=\"Parallel\" gatewayDirection="),
+        text.replace("intermediateCatchEvent", "intermediateThrowEvent"),
+        text.replace("targetRef=\"Receive\"/>", "targetRef=\"Receive\"><bpmn:conditionExpression xsi:type=\"bpmn:tFormalExpression\">x</bpmn:conditionExpression></bpmn:sequenceFlow>"),
+    ] {
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn timer_event_duration_cycle_and_edit() -> Result<(), Failure> {
     use flow_domain::TimerKind;
     let text = sample_file("fixtures/timers.bpmn")?;
