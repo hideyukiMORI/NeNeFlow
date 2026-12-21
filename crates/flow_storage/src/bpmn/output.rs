@@ -328,10 +328,15 @@ impl Output {
         self.optional("id", document.lane_set_id().map(id).transpose()?)?;
         self.optional("name", document.lane_set_name())?;
         self.push(">\n")?;
-        for lane in document.declared_lanes() {
-            self.push(&format!("      <bpmn:lane id=\"{}\"", id(lane.id())?))?;
-            self.optional("name", (!lane.name().is_empty()).then_some(lane.name()))?;
+        if let Some(parent) = document.lane_parent() {
+            self.lane_start(&parent.lane)?;
+            self.push("        <bpmn:childLaneSet")?;
+            self.optional("id", parent.child_set.as_ref().map(id).transpose()?)?;
+            self.optional("name", parent.child_name.as_deref())?;
             self.push(">\n")?;
+        }
+        for lane in document.declared_lanes() {
+            self.lane_start(lane)?;
             for member in document.lane_refs(lane.id()) {
                 let key = id(member)?;
                 self.push(&format!(
@@ -340,7 +345,15 @@ impl Output {
             }
             self.push("      </bpmn:lane>\n")?;
         }
+        if document.lane_parent().is_some() {
+            self.push("        </bpmn:childLaneSet>\n      </bpmn:lane>\n")?;
+        }
         self.push("    </bpmn:laneSet>\n")
+    }
+    fn lane_start(&mut self, lane: &flow_domain::Lane) -> Written {
+        self.push(&format!("      <bpmn:lane id=\"{}\"", id(lane.id())?))?;
+        self.optional("name", (!lane.name().is_empty()).then_some(lane.name()))?;
+        self.push(">\n")
     }
 
     fn node(

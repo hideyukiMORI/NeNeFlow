@@ -86,15 +86,13 @@ impl Viewport {
         let (cx, cy) = ((x + r) / 2., (y + b) / 2.);
         Some([(x, cy), (r, cy), (cx, y), (cx, b)])
     }
-    pub(crate) fn lane_header(&self, lane: &flow_domain::Lane) -> ((f32, f32), (f32, f32)) {
+    pub(crate) fn lane_header(
+        &self,
+        lane: &flow_domain::Lane,
+        width: f64,
+    ) -> ((f32, f32), (f32, f32)) {
         let ((x, y), (r, b)) = self.area(lane.bounds());
-        (
-            (x, y),
-            (
-                r.min(x + (crate::projection::LANE_HEADER * self.scale()) as f32),
-                b,
-            ),
-        )
+        ((x, y), (r.min(x + (width * self.scale()) as f32), b))
     }
     pub(crate) fn pan(&mut self, delta: (i32, i32)) {
         self.origin.0 += f64::from(delta.0);
@@ -131,6 +129,7 @@ impl Viewport {
                     .into_iter()
                     .chain(d.label().and_then(flow_domain::Label::bounds))
             }))
+            .chain(process.lane_parent().map(|p| p.lane.bounds()))
             .chain(process.lanes().iter().map(|l| l.bounds()))
             .chain(local.as_ref())
         {

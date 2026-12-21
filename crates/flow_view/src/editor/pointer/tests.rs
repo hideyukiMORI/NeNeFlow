@@ -10,6 +10,40 @@ fn id(s: &str) -> TestResult<ElementId> {
 }
 
 #[test]
+fn child_lane_hit_and_permissions_keep_the_parent_frame_fixed() -> TestResult {
+    use crate::tool::Tool;
+    use flow_domain::{Bounds, Lane, LaneParent};
+    let mut e = editor()?;
+    let lane = |key, x, w| -> TestResult<Lane> {
+        let b = Bounds::new(x, 0., w, 400.).map_err(|_| "bounds")?;
+        Lane::new(id(key)?, key, b).map_err(|_| "lane")
+    };
+    let outer = LaneParent {
+        lane: lane("parent", -70., 570.)?,
+        child_set: None,
+        child_name: None,
+    };
+    e.sheet.process = e
+        .sheet
+        .process
+        .clone()
+        .with_lanes(alloc::vec![lane("child", -40., 540.)?])
+        .and_then(|doc| doc.with_lane_parent(outer))
+        .map_err(|_| "nest")?;
+    let hit = |x| {
+        let (x, y) = e.view.screen(x, 120.);
+        e.hit((x as i32, y as i32))
+    };
+    assert_eq!(hit(-60.), None);
+    assert_eq!(hit(-20.), Some(id("child")?));
+    e.selected = Some(id("child")?);
+    assert!(e.available(Tool::Name));
+    assert!(!e.available(Tool::Delete));
+    assert!(!e.available(Tool::AddLane));
+    Ok(())
+}
+
+#[test]
 fn subplane_does_not_offer_inline_expansion() -> TestResult {
     let mut e = editor()?;
     let sub = id("sub")?;

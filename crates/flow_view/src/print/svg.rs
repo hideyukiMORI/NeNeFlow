@@ -1,5 +1,5 @@
 use super::{LIMIT, escape};
-use crate::projection::{LANE_HEADER, caption};
+use crate::projection::{caption, lane_headers};
 use alloc::{format, string::String};
 use flow_domain::{Bounds, FlowNode, NodeKind, Process};
 
@@ -24,13 +24,7 @@ pub(super) fn draw(
             label(out, name, (x + width / 2., y - 14.), (width, 24.))?;
         }
     }
-    for lane in p.lanes() {
-        let (x, y, w, h) = area(lane.bounds())?;
-        let head = LANE_HEADER.min(w);
-        out.push_str(&format!("<g class='lane'><rect x='{x}' y='{y}' width='{w}' height='{h}'/><rect x='{x}' y='{y}' width='{head}' height='{h}' fill='#eaf1f8'/>"));
-        label(out, lane.name(), (x + head / 2., y + h / 2.), (head, h))?;
-        out.push_str("</g>");
-    }
+    lanes(out, p)?;
     for item in p.artifacts() {
         artifact(out, p, item)?;
     }
@@ -52,6 +46,17 @@ pub(super) fn draw(
             }
             out.push_str("</g>");
         }
+    }
+    Ok(())
+}
+
+fn lanes(out: &mut String, p: &Process) -> Output<()> {
+    for (lane, head, outer) in lane_headers(p) {
+        let (x, y, w, h) = area(lane.bounds())?;
+        let class = if outer { "parent-lane" } else { "lane" };
+        out.push_str(&format!("<g class='{class}'><rect x='{x}' y='{y}' width='{w}' height='{h}'/><rect x='{x}' y='{y}' width='{head}' height='{h}' fill='#eaf1f8'/>"));
+        label(out, lane.name(), (x + head / 2., y + h / 2.), (head, h))?;
+        out.push_str("</g>");
     }
     Ok(())
 }

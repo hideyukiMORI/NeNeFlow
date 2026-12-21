@@ -8,6 +8,9 @@ pub(super) struct LaneSet {
     name: Option<String>,
     entries: Vec<(ElementId, Option<String>)>,
     members: BTreeMap<ElementId, Vec<ElementId>>,
+    nested: bool,
+    child_set: Option<ElementId>,
+    child_name: Option<String>,
     active: bool,
     reading: bool,
     text: String,
@@ -22,6 +25,9 @@ impl LaneSet {
             name: None,
             entries: Vec::new(),
             members: BTreeMap::new(),
+            nested: false,
+            child_set: None,
+            child_name: None,
             active: false,
             reading: false,
             text: String::new(),
@@ -30,6 +36,7 @@ impl LaneSet {
         }
     }
     pub(super) fn record(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) {
+        let lane_depth = if self.nested { 6 } else { 4 };
         match (tag.name.local_name.as_str(), tag.depth) {
             ("laneSet", 3) if !self.seen => {
                 self.id = id.cloned();
@@ -37,19 +44,33 @@ impl LaneSet {
                 self.active = true;
                 self.seen = true;
             }
-            ("lane", 4) if self.active => {
-                if let Some(key) = id {
-                    self.entries
-                        .push((key.clone(), attribute(tag.attrs, "name").map(String::from)));
-                } else {
-                    self.supported = false;
-                }
+            ("childLaneSet", 5)
+                if self.active
+                    && !self.nested
+                    && self.entries.len() == 1
+                    && self.members.is_empty() =>
+            {
+                self.nested = true;
+                self.child_set = id.cloned();
+                self.child_name = attribute(tag.attrs, "name").map(String::from);
             }
-            ("flowNodeRef", 5) if self.active && !self.entries.is_empty() => {
+            ("lane", depth) if self.active && depth == lane_depth => {
+                let Some(key) = id else {
+                    self.supported = false;
+                    return;
+                };
+                self.entries
+                    .push((key.clone(), attribute(tag.attrs, "name").map(String::from)));
+            }
+            ("flowNodeRef", depth)
+                if self.active
+                    && depth == lane_depth + 1
+                    && self.entries.len() > usize::from(self.nested) =>
+            {
                 self.reading = true;
                 self.text.clear();
             }
-            ("laneSet" | "lane" | "flowNodeRef", _) => self.supported = false,
+            ("laneSet" | "childLaneSet" | "lane" | "flowNodeRef", _) => self.supported = false,
             _ => {}
         }
     }
@@ -62,7 +83,7 @@ impl LaneSet {
         if depth == 3 {
             self.active = false;
         }
-        if depth == 5 && self.reading {
+        if depth == (if self.nested { 7 } else { 5 }) && self.reading {
             self.reading = false;
             if let Some((lane, _)) = self.entries.last()
                 && let Ok(id) = ElementId::parse(self.text.trim())
@@ -101,11 +122,28 @@ impl LaneSet {
     pub(super) fn attach(
         self,
         process: &Process,
-        lanes: Vec<Lane>,
+        mut lanes: Vec<Lane>,
         unsupported: &mut usize,
     ) -> Option<Process> {
-        let document = process.clone().with_lanes(lanes).ok()?;
-        let count = 1 + self.entries.len() + self.members.values().map(Vec::len).sum::<usize>();
+        let parent = if self.nested && lanes.len() > 1 {
+            Some(flow_domain::LaneParent {
+                lane: lanes.remove(0),
+                child_set: self.child_set,
+                child_name: self.child_name,
+            })
+        } else if self.nested {
+            return None;
+        } else {
+            None
+        };
+        let mut document = process.clone().with_lanes(lanes).ok()?;
+        if let Some(parent) = parent {
+            document = document.with_lane_parent(parent).ok()?;
+        }
+        let count = 1
+            + usize::from(self.nested)
+            + self.entries.len()
+            + self.members.values().map(Vec::len).sum::<usize>();
         let document = document.with_lane_refs(self.members).ok()?;
         *unsupported -= count;
         Some(document.with_lane_set(self.id, self.name))

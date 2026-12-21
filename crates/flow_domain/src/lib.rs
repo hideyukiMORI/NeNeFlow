@@ -28,6 +28,8 @@ mod label_position;
 pub use label_position::LabelPosition;
 mod label_style;
 pub use label_style::LabelStyle;
+mod lane_parent;
+pub use lane_parent::LaneParent;
 mod lane;
 pub use lane::Lane;
 mod business;

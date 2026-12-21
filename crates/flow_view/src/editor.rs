@@ -187,13 +187,15 @@ impl Editor {
                 self.sheet.status == crate::FileStatus::Idle
             }
             Tool::Print => {
-                self.sheet.status == crate::FileStatus::Idle
-                    && (!self.sheet.process.nodes().is_empty()
-                        || !self.sheet.process.lanes().is_empty())
+                self.sheet.status == crate::FileStatus::Idle && self.sheet.process.has_drawing()
             }
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
-            Tool::Name | Tool::Delete => self.selected.is_some(),
+            Tool::Name => self.selected.is_some(),
+            Tool::Delete => {
+                self.selected.is_some()
+                    && (self.lane().is_none() || self.sheet.process.lane_parent().is_none())
+            }
             Tool::Condition => self
                 .flow()
                 .is_some_and(|flow| self.sheet.process.check_flow_condition(flow).is_ok()),
@@ -210,7 +212,7 @@ impl Editor {
             Tool::Next | Tool::Previous => {
                 !self.sheet.process.nodes().is_empty() || !self.sheet.process.lanes().is_empty()
             }
-            Tool::AddLane => true,
+            Tool::AddLane => self.sheet.process.lane_parent().is_none(),
             Tool::LaneUp => {
                 self.lane().is_some() && self.lane() != self.sheet.process.lanes().first()
             }

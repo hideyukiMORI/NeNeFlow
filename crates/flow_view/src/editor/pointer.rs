@@ -67,15 +67,15 @@ impl Editor {
             })
             .map(|f| f.id().clone())
             .or_else(|| {
-                self.sheet
-                    .process
-                    .lanes()
-                    .iter()
-                    .find(|lane| {
-                        let ((x, y), (r, b)) = self.view.lane_header(lane);
+                crate::projection::lane_headers(&self.sheet.process)
+                    .find(|(lane, width, outer)| {
+                        if *outer {
+                            return false;
+                        }
+                        let ((x, y), (r, b)) = self.view.lane_header(lane, *width);
                         p.0 >= x && p.0 < r && p.1 >= y && p.1 < b
                     })
-                    .map(|l| l.id().clone())
+                    .map(|(l, _, _)| l.id().clone())
             })
     }
     pub(crate) fn press(&mut self, point: (i32, i32)) {
