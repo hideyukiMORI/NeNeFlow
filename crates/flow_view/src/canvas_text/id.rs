@@ -180,7 +180,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "Bawaan",
     elements: "Bentuk",
     flows: "Alur",
-    shortcuts: "1–9/M Letakkan    C Hubungkan    V Pilih    Esc Batal",
+    shortcuts: "1–9/M/I Letakkan    C Hubungkan    V Pilih    Esc Batal",
     grid_title: "Jarak kisi",
     lane: "Lajur",
     unassigned: "Belum diatur",

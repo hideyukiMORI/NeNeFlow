@@ -89,6 +89,7 @@ impl Editor {
             (VK::CHAR_5, Tool::Place(NodeKind::Parallel)),
             (VK::CHAR_6, Tool::Place(NodeKind::UserTask)),
             (VK::CHAR_7, Tool::Place(NodeKind::ServiceTask)),
+            (VK::CHAR_I, Tool::Place(NodeKind::Inclusive)),
             (VK::CHAR_M, Tool::Place(NodeKind::ManualTask)),
             (VK::CHAR_8, Tool::Place(NodeKind::Pool)),
             (VK::CHAR_9, Tool::Place(NodeKind::SubProcess)),
@@ -147,4 +148,11 @@ fn manual_task_key_preserves_subprocess_keys() {
     assert!(Editor::tool_key(VK::CHAR_M) == Some(Tool::Place(NodeKind::ManualTask)));
     assert!(Editor::tool_key(VK::CHAR_9) == Some(Tool::Place(NodeKind::SubProcess)));
     assert!(Editor::tool_key(VK::CHAR_0) == Some(Tool::ToggleSub));
+}
+
+#[test]
+fn inclusive_key_preserves_other_gateway_keys() {
+    assert!(Editor::tool_key(VK::CHAR_I) == Some(Tool::Place(NodeKind::Inclusive)));
+    assert!(Editor::tool_key(VK::CHAR_3) == Some(Tool::Place(NodeKind::Exclusive)));
+    assert!(Editor::tool_key(VK::CHAR_5) == Some(Tool::Place(NodeKind::Parallel)));
 }

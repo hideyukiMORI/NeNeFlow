@@ -67,7 +67,6 @@ impl Ids {
             | NodeKind::ReceiveTask
             | NodeKind::SendTask
             | NodeKind::EventBased
-            | NodeKind::Inclusive
             | NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
             | NodeKind::SignalStart
@@ -84,7 +83,9 @@ impl Ids {
             NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
                 issue("Task", &mut self.task)
             }
-            NodeKind::Exclusive | NodeKind::Parallel => issue("Gateway", &mut self.gateway),
+            NodeKind::Exclusive | NodeKind::Parallel | NodeKind::Inclusive => {
+                issue("Gateway", &mut self.gateway)
+            }
         }
     }
 

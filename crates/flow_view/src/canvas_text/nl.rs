@@ -184,7 +184,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "Standaard",
     elements: "Vormen",
     flows: "Paden",
-    shortcuts: "1–9/M Plaatsen    C Verbinden    V Selectie    Esc Annuleren",
+    shortcuts: "1–9/M/I Plaatsen    C Verbinden    V Selectie    Esc Annuleren",
     grid_title: "Rasterafstand",
     lane: "Baan",
     unassigned: "Geen",

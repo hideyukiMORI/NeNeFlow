@@ -62,7 +62,7 @@ impl Painter {
             (w - 164, 41),
             (&format!("{}%", e.view.zoom), |p| &p.ink),
         )?;
-        let (_, select, lanes) = Tool::palette(h);
+        let (_, select, lanes, _) = Tool::palette(h);
         self.caption(cmd, (right + 12, 73), e.text().properties)?;
         if !e.sheet.published() {
             self.caption(cmd, (12, 73), e.text().tools)?;
@@ -94,7 +94,8 @@ impl Painter {
         let y = if published {
             240
         } else {
-            Tool::palette(h).2 + 76
+            let (_, _, lanes, button) = Tool::palette(h);
+            lanes + 3 * button + 4
         };
         (y + 20 <= h - 28).then_some((12, y))
     }
@@ -272,7 +273,7 @@ impl Painter {
     }
 
     fn panels(&self, cmd: &DrawCommand, (w, h): (i32, i32), (l, r): (i32, i32)) {
-        let (pitch, select, _) = Tool::palette(h);
+        let (pitch, select, _, button) = Tool::palette(h);
         for b in [[0, 0, w, 36], [0, h - 28, w, 28]] {
             cmd.fill(&rect(b), &self.band);
         }
@@ -287,7 +288,7 @@ impl Painter {
             [0, 95, l - 1, 1],
             [r + 1, 95, w - r - 1, 1],
             [8, 97 + Tool::ROWS * pitch, l - 16, 1],
-            [8, select + 26, l - 16, 1],
+            [8, select + button + 2, l - 16, 1],
             [104, 44, 1, 16],
             [260, 44, 1, 16],
         ] {
@@ -439,7 +440,17 @@ impl Painter {
         }
     }
 
-    fn gateway_symbol(kind: NodeKind, line: impl Fn(i32, i32, i32, i32)) {
+    fn gateway_symbol(&self, cmd: &DrawCommand, kind: NodeKind, (cx, cy): (i32, i32)) {
+        let line = self.symbol_line(cmd, (cx, cy));
+        if kind == NodeKind::Inclusive {
+            let mark = rect([cx - 3, cy - 3, 6, 6]);
+            cmd.stroke(
+                &mltg::rounded_rect(mark, (3., 3.)),
+                &self.control,
+                1.4,
+                None,
+            );
+        }
         for (x, y) in [(0, -7), (7, 0), (0, 7), (-7, 0)] {
             line(x, y, -y, x);
         }
@@ -448,13 +459,20 @@ impl Painter {
         }
     }
 
-    fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
-        let area = rect([x - 6, y - 6, 12, 12]);
-        let point = |a: i32, b: i32| ((x + a) as f32, (y + b) as f32);
-        let line = |a, b, c, d| {
+    fn symbol_line<'a>(
+        &'a self,
+        cmd: &'a DrawCommand,
+        (x, y): (i32, i32),
+    ) -> impl Fn(i32, i32, i32, i32) + 'a {
+        let point = move |a: i32, b: i32| ((x + a) as f32, (y + b) as f32);
+        move |a, b, c, d| {
             let segment = mltg::line(point(a, b), point(c, d));
             cmd.stroke(&segment, &self.control, 1.4, None)
-        };
+        }
+    }
+    fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
+        let area = rect([x - 6, y - 6, 12, 12]);
+        let line = self.symbol_line(cmd, (x, y));
         if let Tool::Place(kind) = tool {
             match kind {
                 NodeKind::SubProcess => {
@@ -499,9 +517,7 @@ impl Painter {
                 NodeKind::Inclusive
                 | NodeKind::EventBased
                 | NodeKind::Exclusive
-                | NodeKind::Parallel => {
-                    Self::gateway_symbol(kind, line);
-                }
+                | NodeKind::Parallel => self.gateway_symbol(cmd, kind, (x, y)),
             }
         } else {
             for [a, b, c, d] in Self::tool_lines(tool) {
@@ -674,6 +690,7 @@ impl Painter {
         self.alignment_guides(cmd, e, &view);
         self.artifacts(cmd, e, &view)?;
         self.lines(cmd, e, &view)?;
+        self.route_labels(cmd, e, (&view, area))?;
         self.data_shapes(cmd, e, &view)?;
         self.shapes(cmd, e, (&view, area))?;
         self.message_starts(cmd, e, &view);
@@ -951,15 +968,15 @@ impl Painter {
                 diagram::arrow(cmd, brush, screen(a), screen(b));
             }
         }
-        self.route_labels(cmd, e, view)
+        Ok(())
     }
     fn route_labels(
         &self,
         cmd: &DrawCommand,
         e: &Editor,
-        view: &crate::viewport::Viewport,
+        viewport: (&crate::viewport::Viewport, [i32; 4]),
     ) -> Result<()> {
-        self.visit_labels(e, view, |id, ((l, t), end), text| {
+        self.visit_labels(e, viewport, |id, ((l, t), end), text| {
             let area = Rect::from_points((l, t), end);
             let selected = e.connection_source().is_none() && e.selected.as_ref() == Some(id);
             cmd.fill(&area, if selected { &self.focus } else { &self.paper });
@@ -972,9 +989,13 @@ impl Painter {
             );
         })
     }
-    pub(crate) fn label_hit(&self, e: &Editor) -> Result<Option<flow_domain::ElementId>> {
+    pub(crate) fn label_hit(
+        &self,
+        e: &Editor,
+        clip: [i32; 4],
+    ) -> Result<Option<flow_domain::ElementId>> {
         let mut hit = None;
-        self.visit_labels(e, &e.view, |id, bounds, _| {
+        self.visit_labels(e, (&e.view, clip), |id, bounds, _| {
             if labels::contains(bounds, e.cursor) {
                 hit = Some(id.clone());
             }
@@ -1024,9 +1045,32 @@ impl Painter {
         }
         Ok(())
     }
+    fn implicit_label(
+        &self,
+        n: &flow_domain::FlowNode,
+        area: labels::Area,
+        (zoom, clip): (i32, [i32; 4]),
+    ) -> Result<Option<labels::PlacedText>> {
+        let name = n.name().unwrap_or("");
+        if !n.kind().external_label()
+            || n.attachment().is_some()
+            || n.label_bounds().is_some()
+            || name.is_empty()
+        {
+            return Ok(None);
+        }
+        let width = labels::implicit_width(area, clip);
+        let text = self.implicit_caption(
+            name,
+            zoom,
+            (width, (clip[1] + clip[3]) as f32 - area.1.1 - 4.),
+        )?;
+        let at = labels::implicit_origin(area, text.size().width, clip);
+        Ok(Some((at, text)))
+    }
     fn node_labels(
         &self,
-        (e, view): (&Editor, &crate::viewport::Viewport),
+        (e, view, clip): (&Editor, &crate::viewport::Viewport, [i32; 4]),
         used: &mut alloc::vec::Vec<labels::Area>,
         visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
     ) -> Result<()> {
@@ -1042,6 +1086,12 @@ impl Painter {
             .visible_nodes()
             .filter(|n| n.attachment().is_none())
         {
+            if let Some(bounds) = n.bounds()
+                && let Some(((x, y), text)) =
+                    self.implicit_label(n, view.area(bounds), (view.zoom, clip))?
+            {
+                used.push(((x, y), (x + text.size().width, y + text.size().height)));
+            }
             if n.kind().external_label()
                 && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
                 && !name.is_empty()
@@ -1074,7 +1124,7 @@ impl Painter {
     fn visit_labels(
         &self,
         e: &Editor,
-        view: &crate::viewport::Viewport,
+        (view, clip): (&crate::viewport::Viewport, [i32; 4]),
         mut visit: impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
     ) -> Result<()> {
         let mut used: alloc::vec::Vec<_> = e
@@ -1085,7 +1135,7 @@ impl Painter {
             .filter_map(|n| n.bounds())
             .map(|bounds| view.area(bounds))
             .collect();
-        self.node_labels((e, view), &mut used, &mut visit)?;
+        self.node_labels((e, view, clip), &mut used, &mut visit)?;
         self.boundary_labels((e, view), &mut used, &mut visit)?;
         let nodes = used.len();
         for flow in e.sheet.process.visible_flows() {
@@ -1114,6 +1164,16 @@ impl Painter {
                 let marker = labels::compact_condition(flow.origin(), e.text());
                 text = self.route_caption(&marker)?;
                 bounds = place(&text);
+                if !labels::inline(center, bounds, &used[..nodes])
+                    && let Some(number) = labels::branch_number(flow.origin())
+                {
+                    let short = self.route_caption(&format!("{number}…"))?;
+                    let area = place(&short);
+                    if labels::inline(center, area, &used[..nodes]) {
+                        text = short;
+                        bounds = area;
+                    }
+                }
             }
             used.push(bounds);
             visit(flow.id(), bounds, text);
@@ -1154,18 +1214,7 @@ impl Painter {
             symbol.insets = insets.for_node(n);
             symbol.heading_height = headings.height(n, view.scale());
             self.node(cmd, area, (symbol, name, stroke))?;
-            if n.kind().external_label()
-                && n.attachment().is_none()
-                && n.label_bounds().is_none()
-                && !name.is_empty()
-            {
-                let width = labels::implicit_width(area, clip);
-                let text = self.implicit_caption(
-                    name,
-                    view.zoom,
-                    (width, (clip[1] + clip[3]) as f32 - area.1.1 - 4.),
-                )?;
-                let at = labels::implicit_origin(area, text.size().width, clip);
+            if let Some((at, text)) = self.implicit_label(n, area, (view.zoom, clip))? {
                 cmd.fill(&text.position(at), &self.ink);
             }
             if selected && let Some(ports) = e.connection_handles() {

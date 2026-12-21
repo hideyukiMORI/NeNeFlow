@@ -40,7 +40,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 41] = [
+    pub(crate) const ACTIONS: [Action; 42] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -64,6 +64,7 @@ impl Tool {
         Action::Draw(Self::Place(NodeKind::ManualTask)),
         Action::Draw(Self::Place(NodeKind::Exclusive)),
         Action::Draw(Self::Place(NodeKind::Parallel)),
+        Action::Draw(Self::Place(NodeKind::Inclusive)),
         Action::Draw(Self::Place(NodeKind::End)),
         Action::Draw(Self::Place(NodeKind::Pool)),
         Action::Draw(Self::Place(NodeKind::SubProcess)),
@@ -111,19 +112,26 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    pub(crate) const ROWS: i32 = 12;
-    /// 作図ツールの行高、選択とレーン操作の上端。
-    pub(crate) fn palette(h: i32) -> (i32, i32, i32) {
+    pub(crate) const ROWS: i32 = 13;
+    /// 作図ツールの行高、選択とレーン操作の上端、下部の行高。
+    pub(crate) fn palette(h: i32) -> (i32, i32, i32, i32) {
         let available = h - 96 - 28;
         let pitch = ((available - 104) / Self::ROWS).clamp(16, 24);
         let bottom = 96 + pitch * Self::ROWS;
         if h - 28 - bottom >= 148 {
-            (pitch, bottom + 24, bottom + 76)
+            (pitch, bottom + 24, bottom + 76, 24)
         } else if available >= Self::ROWS * 20 + 148 {
             let pitch = (available - 148) / Self::ROWS;
-            (pitch, 120 + pitch * Self::ROWS, 172 + pitch * Self::ROWS)
+            (
+                pitch,
+                120 + pitch * Self::ROWS,
+                172 + pitch * Self::ROWS,
+                24,
+            )
         } else {
-            (pitch, bottom + 4, bottom + 32)
+            // 作図の下に区切り2本と選択・レーンの4行を確保する。
+            let button = ((h - 28 - bottom - 8) / 4).clamp(20, 24);
+            (pitch, bottom + 4, bottom + 8 + button, button)
         }
     }
     fn panel_widths(w: i32) -> (i32, i32) {
@@ -142,7 +150,6 @@ impl Tool {
             | NodeKind::ReceiveTask
             | NodeKind::SendTask
             | NodeKind::EventBased
-            | NodeKind::Inclusive
             | NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
             | NodeKind::SignalStart
@@ -160,14 +167,15 @@ impl Tool {
             NodeKind::ManualTask => row(5),
             NodeKind::Exclusive => row(6),
             NodeKind::Parallel => row(7),
-            NodeKind::End => row(8),
-            NodeKind::Pool => row(9),
-            NodeKind::SubProcess => row(10),
+            NodeKind::Inclusive => row(8),
+            NodeKind::End => row(9),
+            NodeKind::Pool => row(10),
+            NodeKind::SubProcess => row(11),
         }
     }
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         let (left, side) = Self::panel_widths(w);
-        let (pitch, select, lanes) = Self::palette(h);
+        let (pitch, select, lanes, button) = Self::palette(h);
         let row = |i| [4, 96 + pitch * i, left - 8, pitch];
         let right = w - side + 12;
         let grid = w - if Self::compact_status(w) { 142 } else { 306 };
@@ -194,13 +202,13 @@ impl Tool {
             Self::Fit => [w - 74, 40, 62, 24],
             Self::Select => row(0),
             Self::Place(kind) => Self::placement(kind, row),
-            Self::Connect => row(11),
-            Self::Previous => [8, select, left / 2 - 10, 24],
-            Self::Next => [left / 2 + 2, select, left / 2 - 10, 24],
-            Self::AddLane => [8, lanes, left - 16, 24],
-            Self::LaneUp => [8, lanes + 24, left / 2 - 10, 24],
-            Self::LaneDown => [left / 2 + 2, lanes + 24, left / 2 - 10, 24],
-            Self::Align => [8, lanes + 48, left - 16, 24],
+            Self::Connect => row(12),
+            Self::Previous => [8, select, left / 2 - 10, button],
+            Self::Next => [left / 2 + 2, select, left / 2 - 10, button],
+            Self::AddLane => [8, lanes, left - 16, button],
+            Self::LaneUp => [8, lanes + button, left / 2 - 10, button],
+            Self::LaneDown => [left / 2 + 2, lanes + button, left / 2 - 10, button],
+            Self::Align => [8, lanes + 2 * button, left - 16, button],
             Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::Name => [right, 125, side - 24, 26],
             Self::Condition => [
@@ -316,6 +324,8 @@ pub(crate) fn kind_label(
 fn parallel_tool_hits_only_its_own_row() {
     for (w, h) in [
         (680, 420),
+        (680, 435),
+        (680, 436),
         (839, 461),
         (840, 462),
         (959, 488),
@@ -332,6 +342,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::Place(NodeKind::ManualTask),
             Tool::Place(NodeKind::Exclusive),
             Tool::Place(NodeKind::Parallel),
+            Tool::Place(NodeKind::Inclusive),
             Tool::Place(NodeKind::End),
             Tool::Place(NodeKind::Pool),
             Tool::Place(NodeKind::SubProcess),

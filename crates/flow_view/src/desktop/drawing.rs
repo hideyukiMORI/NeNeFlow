@@ -223,7 +223,7 @@ impl Desktop {
         }
         false
     }
-    fn pick_label(&self, editor: &mut crate::editor::Editor) -> bool {
+    fn pick_label(&self, editor: &mut crate::editor::Editor, clip: [i32; 4]) -> bool {
         if editor.tool != Tool::Select {
             return false;
         }
@@ -231,7 +231,7 @@ impl Desktop {
         let Some(surface) = surface.as_ref() else {
             return false;
         };
-        let Ok(Some(id)) = surface.label_hit(editor) else {
+        let Ok(Some(id)) = surface.label_hit(editor, clip) else {
             return false;
         };
         editor.pick(Some(id));
@@ -240,12 +240,13 @@ impl Desktop {
     pub(super) fn canvas_up(&self, p: (i32, i32), keys: w::co::MK) -> Option<Action> {
         let mut state = self.state.borrow_mut();
         let on_canvas = state.hit(p.0, p.1) == Some(Action::Draw(Tool::Canvas));
+        let clip = Tool::Canvas.bounds(state.width, state.height);
         if let Some(editor) = state.drawing()
             && editor.drag.is_some()
         {
             editor.free_move = keys.has(w::co::MK::SHIFT);
             self.changed.set(true);
-            if on_canvas && editor.release(p) && !self.pick_label(editor) {
+            if on_canvas && editor.release(p) && !self.pick_label(editor, clip) {
                 return Some(Action::Draw(Tool::Canvas));
             }
             editor.drag = None;
