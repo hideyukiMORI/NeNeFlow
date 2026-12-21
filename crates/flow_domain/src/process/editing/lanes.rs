@@ -45,6 +45,7 @@ impl Process {
             }
         }
         self.lanes = Arc::new(lanes);
+        self.refresh_plane();
         Ok(self)
     }
 
@@ -61,6 +62,7 @@ impl Process {
         };
         let mut next = self.clone();
         Arc::make_mut(&mut next.lanes).push(Lane::new(id, name, area)?);
+        next.refresh_plane();
         Ok(next)
     }
 
@@ -95,6 +97,7 @@ impl Process {
             }
         }
         next.translate(self, &offsets, true)?;
+        next.refresh_plane();
         Ok(next)
     }
 

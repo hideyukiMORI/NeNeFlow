@@ -303,68 +303,79 @@ impl Output {
         self.push(&format!(
             "    <bpmndi:BPMNPlane id=\"FlowDI_Plane\" bpmnElement=\"{process}\">\n"
         ))?;
-        let lanes = document
-            .lanes()
-            .iter()
-            .map(|l| (l.id(), Some(l.bounds()), None, " isHorizontal=\"true\""));
         if let Some(b) = document.local_pool() {
             self.push(&format!("      <bpmndi:BPMNShape id=\"FlowDI_S_FlowDI_Local\" bpmnElement=\"FlowDI_Local\" isHorizontal=\"true\">\n        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n      </bpmndi:BPMNShape>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
         }
-        let nodes = document.nodes().iter().map(|n| {
-            (
-                n.id(),
-                n.bounds(),
-                n.label_bounds(),
-                if n.kind() == NodeKind::SubProcess {
-                    if n.collapsed() {
-                        " isExpanded=\"false\""
-                    } else {
-                        " isExpanded=\"true\""
-                    }
-                } else if n.kind() == NodeKind::Pool {
-                    " isHorizontal=\"true\""
-                } else {
-                    ""
-                },
-            )
-        });
-        for (element, bounds, label, orientation) in lanes.chain(nodes) {
-            let key = id(element)?;
-            let b = bounds.ok_or(Failure::MissingDiagram)?;
-            self.push(&format!(
-                "      <bpmndi:BPMNShape id=\"FlowDI_S_{key}\" bpmnElement=\"{key}\"{orientation}>\n"
-            ))?;
-            self.push(&format!(
-                "        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n",
-                b.origin().x(),
-                b.origin().y(),
-                b.width(),
-                b.height()
-            ))?;
-            self.label(label)?;
-            self.push("      </bpmndi:BPMNShape>\n")?;
+        use flow_domain::PlaneItem;
+        for item in document.plane() {
+            match item {
+                PlaneItem::Lane(l) => {
+                    self.shape(l.id(), Some(l.bounds()), (None, " isHorizontal=\"true\""))?
+                }
+                PlaneItem::Node(n) => self.shape(
+                    n.id(),
+                    n.bounds(),
+                    (n.label_bounds(), Self::shape_options(n)),
+                )?,
+                PlaneItem::Edge(flow) => self.edge(flow)?,
+            }
         }
-        self.edges(document)?;
         self.push("    </bpmndi:BPMNPlane>\n  </bpmndi:BPMNDiagram>\n")
     }
 
-    fn edges(&mut self, document: &Process) -> Written {
-        for flow in document.flows() {
-            let key = id(flow.id())?;
-            let edge = flow.layout().ok_or(Failure::MissingDiagram)?;
-            self.push(&format!(
-                "      <bpmndi:BPMNEdge id=\"FlowDI_E_{key}\" bpmnElement=\"{key}\">\n"
-            ))?;
-            for point in edge.points() {
-                self.push(&format!(
-                    "        <di:waypoint x=\"{}\" y=\"{}\"/>\n",
-                    point.x(),
-                    point.y()
-                ))?;
+    fn shape_options(n: &FlowNode) -> &'static str {
+        if n.kind() == NodeKind::SubProcess {
+            if n.collapsed() {
+                " isExpanded=\"false\""
+            } else {
+                " isExpanded=\"true\""
             }
-            self.label(flow.label_bounds())?;
-            self.push("      </bpmndi:BPMNEdge>\n")?;
+        } else if n.kind() == NodeKind::Pool {
+            " isHorizontal=\"true\""
+        } else if n.explicit_marker() {
+            " isMarkerVisible=\"true\""
+        } else {
+            ""
         }
+    }
+
+    fn shape(
+        &mut self,
+        element: &ElementId,
+        bounds: Option<&flow_domain::Bounds>,
+        (label, orientation): (Option<&flow_domain::Bounds>, &str),
+    ) -> Written {
+        let key = id(element)?;
+        let b = bounds.ok_or(Failure::MissingDiagram)?;
+        self.push(&format!(
+            "      <bpmndi:BPMNShape id=\"FlowDI_S_{key}\" bpmnElement=\"{key}\"{orientation}>\n"
+        ))?;
+        self.push(&format!(
+            "        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n",
+            b.origin().x(),
+            b.origin().y(),
+            b.width(),
+            b.height()
+        ))?;
+        self.label(label)?;
+        self.push("      </bpmndi:BPMNShape>\n")?;
+        Ok(())
+    }
+    fn edge(&mut self, flow: &SequenceFlow) -> Written {
+        let key = id(flow.id())?;
+        let edge = flow.layout().ok_or(Failure::MissingDiagram)?;
+        self.push(&format!(
+            "      <bpmndi:BPMNEdge id=\"FlowDI_E_{key}\" bpmnElement=\"{key}\">\n"
+        ))?;
+        for point in edge.points() {
+            self.push(&format!(
+                "        <di:waypoint x=\"{}\" y=\"{}\"/>\n",
+                point.x(),
+                point.y()
+            ))?;
+        }
+        self.label(flow.label_bounds())?;
+        self.push("      </bpmndi:BPMNEdge>\n")?;
         Ok(())
     }
 }

@@ -7,6 +7,7 @@ pub struct FlowNode {
     parent: Option<ElementId>,
     label: Option<crate::Bounds>,
     collapsed: bool,
+    marker: bool,
     kind: NodeKind,
     name: Option<String>,
     bounds: Option<crate::Bounds>,
@@ -19,10 +20,18 @@ impl FlowNode {
             parent: None,
             label: None,
             collapsed: false,
+            marker: false,
             kind,
             name,
             bounds: None,
         }
+    }
+    pub fn with_explicit_marker(mut self, marker: bool) -> Self {
+        self.marker = marker && self.kind == NodeKind::Exclusive;
+        self
+    }
+    pub fn explicit_marker(&self) -> bool {
+        self.marker
     }
     pub fn with_bounds(mut self, bounds: crate::Bounds) -> Self {
         self.set_bounds(bounds);

@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+mod plane_item;
+pub use plane_item::PlaneItem;
 mod lane;
 pub use lane::Lane;
 mod business;

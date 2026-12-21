@@ -524,6 +524,79 @@ fn label_bounds_protect_styles_duplicates_and_bad_sizes() -> Result<(), Failure>
     Ok(())
 }
 
+fn mixed_plane() -> Result<Process, Failure> {
+    let sample = sample_file("fixtures/mixed-plane.bpmn")?;
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    Ok(p)
+}
+
+#[test]
+fn plane_order_is_independent_of_gateway_priority() -> Result<(), Failure> {
+    let p = mixed_plane()?;
+    assert!(p.nodes()[1].explicit_marker());
+    assert!(p.plane().map(|element| element.id().as_str()).eq([
+        "submit", "regular", "enter", "limit", "normal", "route", "approve"
+    ]));
+    assert!(
+        p.flows()
+            .iter()
+            .map(|f| f.id().as_str())
+            .eq(["enter", "route", "regular"])
+    );
+    assert!(p.flows()[2].is_default());
+    let xml = xml(&p)?;
+    assert_eq!(xml.matches("isMarkerVisible=\"true\"").count(), 1);
+    assert_eq!(read_bpmn(xml.as_bytes())?, p);
+    Ok(())
+}
+
+#[test]
+fn plane_order_survives_cascade_and_append() -> Result<(), Failure> {
+    let p = mixed_plane()?
+        .removed(&key("normal")?)
+        .map_err(Failure::Edit)?;
+    let task = FlowNode::placed(
+        key("next")?,
+        NodeKind::Task,
+        Some("次"),
+        Bounds::new(10., 250., 138., 76.).map_err(|_| Failure::InvalidText)?,
+    )
+    .map_err(Failure::Edit)?;
+    let p = p
+        .with_added_node(task)
+        .map_err(|_| Failure::InvalidId)?
+        .with_connection(key("line")?, &key("approve")?, &key("next")?)
+        .map_err(Failure::Edit)?;
+    assert!(p.plane().map(|element| element.id().as_str()).eq([
+        "submit", "enter", "limit", "route", "approve", "next", "line"
+    ]));
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn plane_order_protects_wrong_markers_and_references() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/mixed-plane.bpmn")?;
+    for (a, b) in [
+        ("isMarkerVisible=\"true\"", "isMarkerVisible=\"false\""),
+        (
+            "bpmnElement=\"normal\"",
+            "bpmnElement=\"normal\" isMarkerVisible=\"true\"",
+        ),
+        ("bpmnElement=\"normal\"", "bpmnElement=\"submit\""),
+        ("bpmnElement=\"normal\"", "bpmnElement=\"unknown\""),
+        ("id=\"edge_route\"", "id=\"edge_enter\""),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        if let Ok((p, _)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
 fn explicit_sample() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/explicit-shipping.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;

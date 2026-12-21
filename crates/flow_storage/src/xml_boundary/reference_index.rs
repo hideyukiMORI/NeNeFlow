@@ -43,6 +43,7 @@ pub(super) struct ReferenceIndex {
     edge: Option<Edge>,
     shape: Option<Shape>,
     shapes: BTreeMap<ElementId, Shape>,
+    plane: Vec<ElementId>,
     label: Option<(usize, ElementId)>,
     labels: BTreeMap<ElementId, flow_domain::Bounds>,
     edges: BTreeMap<ElementId, Edge>,
@@ -75,6 +76,7 @@ impl ReferenceIndex {
             edge: None,
             shape: None,
             shapes: BTreeMap::new(),
+            plane: Vec::new(),
             label: None,
             labels: BTreeMap::new(),
             edges: BTreeMap::new(),
@@ -165,7 +167,9 @@ impl ReferenceIndex {
             if self.shape.is_some() || self.edge.is_some() {
                 return Err(XmlRejection::InvalidShape);
             }
-            self.shape = Some(Shape::read(&tag)?);
+            let shape = Shape::read(&tag)?;
+            self.plane.push(shape.id.clone());
+            self.shape = Some(shape);
             return Ok(());
         }
         if let Some(shape) = &mut self.shape {
@@ -175,7 +179,9 @@ impl ReferenceIndex {
             if self.edge.is_some() || self.shape.is_some() {
                 return Err(XmlRejection::InvalidEdge);
             }
-            self.edge = Some(Edge::read(&tag)?);
+            let edge = Edge::read(&tag)?;
+            self.plane.push(edge.id.clone());
+            self.edge = Some(edge);
             return Ok(());
         }
         if let Some(edge) = &mut self.edge {
@@ -409,11 +415,14 @@ impl ReferenceIndex {
                 node
             };
             nodes.push(match self.shapes.remove(node.id()) {
-                Some(shape) => node.with_collapsed(!shape.expanded).with_bounds(
-                    shape
-                        .bounds
-                        .ok_or(XmlFailure::at(XmlRejection::InvalidBounds, shape.position))?,
-                ),
+                Some(shape) => node
+                    .with_explicit_marker(shape.marker)
+                    .with_collapsed(!shape.expanded)
+                    .with_bounds(
+                        shape
+                            .bounds
+                            .ok_or(XmlFailure::at(XmlRejection::InvalidBounds, shape.position))?,
+                    ),
                 None => node,
             });
         }
@@ -467,7 +476,7 @@ impl ReferenceIndex {
         let document = lanes
             .and_then(|list| self.lanes.attach(&process, list, &mut self.model))
             .unwrap_or(process);
-        Ok(document.with_unsupported(
+        Ok(document.with_plane_order(self.plane).with_unsupported(
             self.model,
             self.extensions,
             self.diagram + self.labels.len(),
