@@ -80,6 +80,31 @@ pub(super) fn outside_label(((l, t), (r, b)): Area, ((x, y), (right, bottom)): A
     ((l + dx, t + dy), (r + dx, b + dy))
 }
 
+pub(super) fn clear_headers(area: Area, headers: &[Area], used: &[Area]) -> Area {
+    let ((l, t), (r, b)) = area;
+    if !headers
+        .iter()
+        .any(|&((a, c), (d, e))| l < d && r > a && t < e && b > c)
+    {
+        return area;
+    }
+    let (w, h) = (r - l, b - t);
+    let (x, y) = label_origin(((l + r) * 0.5, (t + b) * 0.5), (w, h), used);
+    ((x, y), (x + w, y + h))
+}
+
+#[test]
+fn lane_heading_leaves_event_name_clear() {
+    let header = ((10., 0.), (46., 210.));
+    let area = ((33., 70.), (90., 86.));
+    assert_eq!(
+        clear_headers(area, &[header], &[header]),
+        ((50., 70.), (107., 86.))
+    );
+    let free = ((33., 215.), (90., 231.));
+    assert_eq!(clear_headers(free, &[header], &[header]), free);
+}
+
 pub(super) fn boundary_label(
     center: Option<(f32, f32)>,
     (frame, host): (Area, Area),

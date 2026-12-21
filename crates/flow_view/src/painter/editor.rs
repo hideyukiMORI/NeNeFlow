@@ -671,7 +671,9 @@ impl Painter {
                 cmd.fill(&Rect::new((x, y), (3., b - y)), &self.control);
             }
             cmd.push_clip(head);
-            let text = if e.sheet.process.lane_parent().is_some() {
+            let text = if width < 38. {
+                self.narrow_lane_caption(lane.name(), ((width - 2.).max(1.), (b - y - 4.).max(1.)))?
+            } else if e.sheet.process.lane_parent().is_some() || header < 96. {
                 self.fitted_caption(
                     lane.name(),
                     ((width - 8.).max(1.), (b - y - 4.).max(1.)),
@@ -685,7 +687,7 @@ impl Painter {
                     None,
                 )?
             };
-            let left = x + ((width - text.size().width) / 2.).max(5.);
+            let left = x + ((width - text.size().width) / 2.).max(1.);
             cmd.fill(
                 &text.position((left, (y + b - text.size().height) / 2.)),
                 &self.ink,
@@ -965,6 +967,12 @@ impl Painter {
         used: &mut alloc::vec::Vec<labels::Area>,
         visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
     ) -> Result<()> {
+        let start = used.len();
+        used.extend(
+            crate::projection::lane_headers(&e.sheet.process)
+                .map(|(lane, w, _)| view.lane_header(lane, w)),
+        );
+        let headers = start..used.len();
         for n in e
             .sheet
             .process
@@ -983,7 +991,7 @@ impl Painter {
                     let frame = view.area(bounds);
                     let adjusted = labels::outside_label(area, frame);
                     if n.kind().is_event() {
-                        area = adjusted;
+                        area = labels::clear_headers(adjusted, &used[headers.clone()], used);
                     } else if adjusted != area {
                         let ((_, top), (_, bottom)) = frame;
                         if view.zoom >= 50 && text.size().height > bottom - top {

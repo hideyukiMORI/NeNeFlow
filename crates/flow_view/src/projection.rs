@@ -7,7 +7,9 @@ pub(crate) fn lane_headers(
     let parent = p
         .lane_parent()
         .map(|owner| (&owner.lane, left - owner.lane.bounds().origin().x(), true));
-    let width = if parent.is_some() {
+    let width = if p.lanes().is_empty() {
+        0.
+    } else {
         p.nodes()
             .iter()
             .filter(|n| p.lane_of(n).is_some())
@@ -15,8 +17,6 @@ pub(crate) fn lane_headers(
             .map(|b| b.origin().x() - left - 8.)
             .fold(96., f64::min)
             .max(1.)
-    } else {
-        96.
     };
     parent.into_iter().chain(
         p.lanes()
