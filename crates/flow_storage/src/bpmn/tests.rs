@@ -2692,6 +2692,61 @@ fn escalation_refs_protect_invalid_targets_and_payloads() -> Result<(), Failure>
 }
 
 #[test]
+fn boundary_defaults_compare_effective_values_but_round_trip_presence() -> Result<(), Failure> {
+    let source = sample_file("fixtures/boundary.bpmn")?;
+    let (old, _) = super::inspect(source.as_bytes())?;
+    for flags in [
+        r#"cancelActivity="true""#,
+        r#"parallelMultiple="false""#,
+        r#"cancelActivity="1" parallelMultiple="0""#,
+    ] {
+        let declared = source.replace(
+            r#"id="Deadline""#,
+            &alloc::format!(r#"id="Deadline" {flags}"#),
+        );
+        let (new, access) = super::inspect(declared.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_ne!(old, new);
+        assert_eq!(read_bpmn(&write_bpmn(&new)?)?, new);
+        assert_eq!(comparison_report(&old, &new)?.changes().count(), 0);
+        assert_eq!(comparison_report(&new, &old)?.changes().count(), 0);
+    }
+    assert_eq!(read_bpmn(&write_bpmn(&old)?)?, old);
+    Ok(())
+}
+
+#[test]
+fn boundary_defaults_do_not_hide_trigger_changes_or_invent_reasons() -> Result<(), Failure> {
+    let source = sample_file("fixtures/boundary.bpmn")?;
+    let (old, _) = super::inspect(source.as_bytes())?;
+    let changed = source.replace("P1D", "P2D").replace(
+        r#"id="Deadline""#,
+        r#"id="Deadline" cancelActivity="true" parallelMultiple="false""#,
+    );
+    let (new, _) = super::inspect(changed.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.pending_count(), 1);
+    let text = alloc::format!("{report}");
+    assert!(text.contains("P1D") && text.contains("P2D"));
+    assert!(!text.contains("境界イベントの取り付け先または指定が変わりました"));
+    for changed in [
+        source.replace(r#"cancelActivity="false""#, ""),
+        source.replace(
+            r#"id="Deadline""#,
+            r#"id="Deadline" parallelMultiple="true""#,
+        ),
+    ] {
+        let (new, _) = super::inspect(changed.as_bytes())?;
+        let report = comparison_report(&old, &new)?;
+        assert_eq!(report.pending_count(), 1);
+        assert!(
+            alloc::format!("{report}").contains("境界イベントの取り付け先または指定が変わりました")
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn boundary_event_qualified_host_and_escalation() -> Result<(), Failure> {
     let text = sample_file("fixtures/boundary.bpmn")?
         .replace(
