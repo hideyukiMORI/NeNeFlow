@@ -30,6 +30,7 @@ pub(crate) enum Tool {
     Name,
     Condition,
     DefaultFlow,
+    ToggleSub,
     AddLane,
     LaneUp,
     LaneDown,
@@ -39,7 +40,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 38] = [
+    pub(crate) const ACTIONS: [Action; 40] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -64,6 +65,7 @@ impl Tool {
         Action::Draw(Self::Place(NodeKind::Parallel)),
         Action::Draw(Self::Place(NodeKind::End)),
         Action::Draw(Self::Place(NodeKind::Pool)),
+        Action::Draw(Self::Place(NodeKind::SubProcess)),
         Action::Draw(Self::Connect),
         Action::Draw(Self::Canvas),
         Action::Draw(Self::Previous),
@@ -76,6 +78,7 @@ impl Tool {
         Action::Draw(Self::Name),
         Action::Draw(Self::Condition),
         Action::Draw(Self::DefaultFlow),
+        Action::Draw(Self::ToggleSub),
         Action::Draw(Self::Review),
         Action::Themes,
     ];
@@ -107,11 +110,11 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    pub(crate) const ROWS: i32 = 10;
+    pub(crate) const ROWS: i32 = 11;
     /// 作図ツールの行高、選択とレーン操作の上端。
     pub(crate) fn palette(h: i32) -> (i32, i32, i32) {
         let available = h - 96 - 28;
-        let pitch = ((available - 106) / Self::ROWS).clamp(18, 24);
+        let pitch = ((available - 106) / Self::ROWS).clamp(17, 24);
         let bottom = 96 + pitch * Self::ROWS;
         if h - 28 - bottom >= 148 {
             (pitch, bottom + 24, bottom + 76)
@@ -164,7 +167,8 @@ impl Tool {
             Self::Place(NodeKind::Parallel) => row(6),
             Self::Place(NodeKind::End) => row(7),
             Self::Place(NodeKind::Pool) => row(8),
-            Self::Connect => row(9),
+            Self::Place(NodeKind::SubProcess) => row(9),
+            Self::Connect => row(10),
             Self::Previous => [8, select, left / 2 - 10, 24],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, 24],
             Self::AddLane => [8, lanes, left - 16, 24],
@@ -179,7 +183,7 @@ impl Tool {
                 side - 24,
                 26 + extra + Self::CONDITION_HEADER,
             ],
-            Self::DefaultFlow => [right, 326 + extra, side - 24, 26],
+            Self::DefaultFlow | Self::ToggleSub => [right, 326 + extra, side - 24, 26],
             Self::Canvas => [left, 68, w - left - side, h - 96],
         }
     }
@@ -217,6 +221,7 @@ impl Tool {
             Self::Name => t.rename,
             Self::Condition => t.condition,
             Self::DefaultFlow => t.default_flow,
+            Self::ToggleSub => t.toggle_sub,
             Self::Canvas => t.canvas,
         }
     }
@@ -229,6 +234,7 @@ pub(crate) fn kind_label(
         NodeKind::Start => t.start,
         NodeKind::End => t.end,
         NodeKind::Pool => t.pool,
+        NodeKind::SubProcess => t.subprocess,
         NodeKind::Task => t.task,
         NodeKind::UserTask => t.user_task,
         NodeKind::ServiceTask => t.service_task,
@@ -258,6 +264,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::Place(NodeKind::Parallel),
             Tool::Place(NodeKind::End),
             Tool::Place(NodeKind::Pool),
+            Tool::Place(NodeKind::SubProcess),
             Tool::Connect,
             Tool::Previous,
             Tool::AddLane,

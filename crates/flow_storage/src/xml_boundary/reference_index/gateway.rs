@@ -30,11 +30,15 @@ impl Gateway {
         })
     }
 
-    pub(super) fn start(&mut self, tag: &super::StartTag<'_>) -> Result<(), XmlRejection> {
+    pub(super) fn start(
+        &mut self,
+        tag: &super::StartTag<'_>,
+        depth: usize,
+    ) -> Result<(), XmlRejection> {
         if self.text.is_some() {
             return Err(XmlRejection::InvalidOutgoing);
         }
-        if tag.depth == 4
+        if tag.depth == depth + 1
             && tag.name.namespace.as_deref() == Some(super::MODEL)
             && tag.name.local_name == "outgoing"
         {

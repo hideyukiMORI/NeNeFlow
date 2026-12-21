@@ -4,6 +4,8 @@ use alloc::string::String;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowNode {
     id: ElementId,
+    parent: Option<ElementId>,
+    collapsed: bool,
     kind: NodeKind,
     name: Option<String>,
     bounds: Option<crate::Bounds>,
@@ -13,6 +15,8 @@ impl FlowNode {
     pub fn new(id: ElementId, kind: NodeKind, name: Option<String>) -> Self {
         Self {
             id,
+            parent: None,
+            collapsed: false,
             kind,
             name,
             bounds: None,
@@ -52,6 +56,28 @@ impl FlowNode {
 
     pub fn bounds(&self) -> Option<&crate::Bounds> {
         self.bounds.as_ref()
+    }
+    pub fn parent(&self) -> Option<&ElementId> {
+        self.parent.as_ref()
+    }
+    pub fn with_parent(mut self, parent: Option<ElementId>) -> Self {
+        self.parent = parent;
+        self
+    }
+    pub fn collapsed(&self) -> bool {
+        self.collapsed
+    }
+    pub fn with_collapsed(mut self, collapsed: bool) -> Self {
+        self.collapsed = self.kind == NodeKind::SubProcess && collapsed;
+        self
+    }
+    pub(crate) fn contains_child(&self, b: &crate::Bounds) -> bool {
+        self.bounds().is_some_and(|a| {
+            b.origin().x() >= a.origin().x()
+                && b.origin().y() >= a.origin().y()
+                && b.origin().x() + b.width() <= a.origin().x() + a.width()
+                && b.origin().y() + b.height() <= a.origin().y() + a.height()
+        })
     }
     pub fn id(&self) -> &ElementId {
         &self.id

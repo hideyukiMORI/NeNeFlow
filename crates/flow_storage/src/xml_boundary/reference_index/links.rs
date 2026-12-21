@@ -5,6 +5,7 @@ use xml::common::TextPosition;
 
 pub(super) struct Links {
     owner: Option<ElementId>,
+    depth: usize,
     text: Option<(bool, String)>,
     incoming: BTreeMap<ElementId, Vec<ElementId>>,
     outgoing: BTreeMap<ElementId, Vec<ElementId>>,
@@ -15,13 +16,15 @@ impl Links {
     pub(super) fn new() -> Self {
         Self {
             owner: None,
+            depth: 0,
             text: None,
             incoming: BTreeMap::new(),
             outgoing: BTreeMap::new(),
             position: None,
         }
     }
-    pub(super) fn enter(&mut self, id: &ElementId) {
+    pub(super) fn enter(&mut self, id: &ElementId, depth: usize) {
+        self.depth = depth;
         self.owner = Some(id.clone());
     }
 
@@ -33,7 +36,10 @@ impl Links {
         if self.text.is_some() {
             return Err(XmlRejection::InvalidOutgoing);
         }
-        if self.owner.is_none() || tag.depth != 4 || tag.name.namespace.as_deref() != Some(MODEL) {
+        if self.owner.is_none()
+            || tag.depth != self.depth + 1
+            || tag.name.namespace.as_deref() != Some(MODEL)
+        {
             return Ok(false);
         }
         let incoming = match tag.name.local_name.as_str() {
@@ -53,10 +59,10 @@ impl Links {
     }
 
     pub(super) fn close(&mut self, depth: usize) -> Result<(), XmlRejection> {
-        if depth == 3 {
+        if depth == self.depth {
             self.owner = None;
         }
-        if depth == 4
+        if depth == self.depth + 1
             && let Some((incoming, text)) = self.text.take()
         {
             let owner = self.owner.as_ref().ok_or(XmlRejection::OutsideProcess)?;

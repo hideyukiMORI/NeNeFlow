@@ -38,6 +38,53 @@ use crate::{FlowReview, Origin, ReviewRejection, review_flows};
 use alloc::vec;
 use flow_domain::{ElementId, InvalidId, Process, SequenceFlow};
 
+#[test]
+fn subprocess_visibility_is_reported_as_layout() -> Result<(), InvalidId> {
+    let n = flow_domain::FlowNode::new(
+        ElementId::parse("sub")?,
+        flow_domain::NodeKind::SubProcess,
+        None,
+    );
+    let p = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let old = p.clone().with_nodes(vec![n.clone()]);
+    let new = p.with_nodes(vec![n.with_collapsed(true)]);
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(
+        result.is_ok_and(|r| r.count(crate::ChangeKind::Layout) == 1
+            && alloc::format!("{r}").contains("折りたたみ"))
+    );
+    Ok(())
+}
+
+#[test]
+fn subprocess_parent_change_needs_confirmation() -> Result<(), InvalidId> {
+    let sub = ElementId::parse("sub")?;
+    let node = flow_domain::FlowNode::new(
+        ElementId::parse("child")?,
+        flow_domain::NodeKind::Task,
+        None,
+    );
+    let parent = flow_domain::FlowNode::new(sub.clone(), flow_domain::NodeKind::SubProcess, None);
+    let p = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let old = p.clone().with_nodes(vec![parent.clone(), node.clone()]);
+    let new = p.with_nodes(vec![parent, node.with_parent(Some(sub))]);
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(
+        result.is_ok_and(|r| r.pending_count() == 1 && alloc::format!("{r}").contains("所属先"))
+    );
+    Ok(())
+}
+
 fn route(
     id: &str,
     target: &str,

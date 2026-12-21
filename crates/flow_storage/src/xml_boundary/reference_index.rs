@@ -25,6 +25,7 @@ pub(super) struct ReferenceIndex {
     links: links::Links,
     ids: BTreeMap<ElementId, Element>,
     process_id: Option<ElementId>,
+    sub: Option<ElementId>,
     default_language: Option<String>,
     flow_depth: Option<usize>,
     condition_depth: Option<usize>,
@@ -52,6 +53,7 @@ impl ReferenceIndex {
             links: links::Links::new(),
             ids: BTreeMap::new(),
             process_id: None,
+            sub: None,
             default_language: None,
             flow_depth: None,
             condition_depth: None,
@@ -87,6 +89,7 @@ impl ReferenceIndex {
                 | END
                 | GATEWAY
                 | PARALLEL
+                | super::SUB_PROCESS
                 | TASK
                 | USER_TASK
                 | SERVICE_TASK
@@ -115,8 +118,9 @@ impl ReferenceIndex {
         if self.condition_depth.is_some() {
             return Err(XmlRejection::NestedCondition);
         }
+        let node_depth = 3 + usize::from(self.sub.is_some());
         if let Some(gateway) = self.active_gateway() {
-            gateway.start(&tag)?;
+            gateway.start(&tag, node_depth)?;
         }
         if Shape::starts(&tag) {
             if self.shape.is_some() || self.edge.is_some() {
@@ -182,17 +186,26 @@ impl ReferenceIndex {
         id: Option<ElementId>,
     ) -> Result<(), XmlRejection> {
         if !matches!(kind, Element::Other) {
-            if self.process != Some(tag.depth - 1) {
+            if self.process.is_none()
+                || tag.depth != 3 + usize::from(self.sub.is_some())
+                || (self.sub.is_some() && matches!(kind, Element::Node(NodeKind::SubProcess)))
+            {
                 return Err(XmlRejection::OutsideProcess);
             }
             let id = id.ok_or(XmlRejection::InvalidId)?;
             if let Element::Node(node_kind) = kind {
-                self.links.enter(&id);
-                self.nodes.push(FlowNode::new(
-                    id.clone(),
-                    node_kind,
-                    attribute(tag.attrs, "name").map(String::from),
-                ));
+                self.links.enter(&id, tag.depth);
+                self.nodes.push(
+                    FlowNode::new(
+                        id.clone(),
+                        node_kind,
+                        attribute(tag.attrs, "name").map(String::from),
+                    )
+                    .with_parent(self.sub.clone()),
+                );
+                if node_kind == NodeKind::SubProcess {
+                    self.sub = Some(id.clone());
+                }
             }
             if matches!(kind, Element::Node(NodeKind::Exclusive)) {
                 self.gateways
@@ -201,8 +214,9 @@ impl ReferenceIndex {
                 return Ok(());
             }
             if matches!(kind, Element::Flow) {
-                self.pending
-                    .push(Connection::read(id, tag.attrs, tag.position)?);
+                let mut flow = Connection::read(id, tag.attrs, tag.position)?;
+                flow.parent = self.sub.clone();
+                self.pending.push(flow);
                 self.flow_depth = Some(tag.depth);
             }
         }
@@ -291,12 +305,16 @@ impl ReferenceIndex {
         }
         self.links.close(depth)?;
         self.lanes.close(depth);
-        if depth == 4
+        let node_depth = 3 + usize::from(self.sub.is_some());
+        if depth == node_depth + 1
             && let Some(gateway) = self.active_gateway()
         {
             gateway.end()?;
         }
         if depth == 3 {
+            self.sub = None;
+        }
+        if depth == node_depth {
             self.open_gateway = None;
         }
         if let Some(shape) = self.shape.take_if(|s| s.depth == depth)
@@ -330,7 +348,7 @@ impl ReferenceIndex {
         for node in self.nodes.drain(..) {
             check_request(cancelled, position)?;
             nodes.push(match self.shapes.remove(node.id()) {
-                Some(shape) => node.with_bounds(
+                Some(shape) => node.with_collapsed(!shape.expanded).with_bounds(
                     shape
                         .bounds
                         .ok_or(XmlFailure::at(XmlRejection::InvalidBounds, shape.position))?,

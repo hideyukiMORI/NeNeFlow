@@ -1,0 +1,108 @@
+use super::{Process, Reject};
+use crate::{ElementId, FlowNode, NodeKind, SequenceFlow};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+
+impl Process {
+    pub fn scoped_node(&self, node: FlowNode) -> Result<FlowNode, Reject> {
+        let b = node.bounds().ok_or(Reject::MissingBounds)?;
+        let parent = self.scope_at(&node, b)?;
+        Ok(node.with_parent(parent.cloned()))
+    }
+
+    pub(super) fn scope_at(
+        &self,
+        node: &FlowNode,
+        b: &crate::Bounds,
+    ) -> Result<Option<&ElementId>, Reject> {
+        let mut parent = None;
+        for n in self.nodes().iter().filter(|n| {
+            n.id() != node.id()
+                && n.parent().is_none()
+                && (n.kind() == NodeKind::SubProcess || node.kind() == NodeKind::SubProcess)
+        }) {
+            let Some(a) = n.bounds() else { continue };
+            if a.origin().x() + a.width() <= b.origin().x()
+                || b.origin().x() + b.width() <= a.origin().x()
+                || a.origin().y() + a.height() <= b.origin().y()
+                || b.origin().y() + b.height() <= a.origin().y()
+            {
+                continue;
+            }
+            if parent.is_some()
+                || n.collapsed()
+                || !n.contains_child(b)
+                || matches!(node.kind(), NodeKind::Pool | NodeKind::SubProcess)
+            {
+                return Err(Reject::InvalidTarget);
+            }
+            parent = Some(n.id());
+        }
+        Ok(parent)
+    }
+    pub fn toggled(&self, id: &ElementId) -> Result<Self, Reject> {
+        let mut next = self.clone();
+        let n = Arc::make_mut(&mut next.nodes)
+            .iter_mut()
+            .find(|n| n.id() == id && n.kind() == NodeKind::SubProcess)
+            .ok_or(Reject::UnknownNode)?;
+        *n = n.clone().with_collapsed(!n.collapsed());
+        Ok(next)
+    }
+    fn collapsed_ids(&self) -> BTreeSet<&ElementId> {
+        self.nodes()
+            .iter()
+            .filter(|n| n.collapsed())
+            .map(FlowNode::id)
+            .collect()
+    }
+    pub fn visible_nodes(&self) -> impl DoubleEndedIterator<Item = &FlowNode> + Clone {
+        let hidden = self.collapsed_ids();
+        self.nodes()
+            .iter()
+            .filter(move |n| n.parent().is_none_or(|p| !hidden.contains(p)))
+    }
+    pub fn visible_flows(&self) -> impl DoubleEndedIterator<Item = &SequenceFlow> + Clone {
+        let hidden = self.collapsed_ids();
+        self.flows()
+            .iter()
+            .filter(move |f| f.parent().is_none_or(|p| !hidden.contains(p)))
+    }
+    pub(super) fn inner_flow_end(&self, id: &ElementId) -> usize {
+        let earlier: BTreeSet<_> = self
+            .nodes()
+            .iter()
+            .take_while(|n| n.id() != id)
+            .filter(|n| n.kind() == NodeKind::SubProcess)
+            .map(FlowNode::id)
+            .collect();
+        self.flows()
+            .partition_point(|f| f.parent().is_some_and(|p| p == id || earlier.contains(p)))
+    }
+    pub(super) fn check_scopes(&self) -> Result<(), Reject> {
+        let mut active = None;
+        let mut parents = BTreeMap::new();
+        for node in self.nodes() {
+            if node.parent().is_none() {
+                active = (node.kind() == NodeKind::SubProcess).then_some(node.id());
+            } else if node.parent() != active
+                || matches!(node.kind(), NodeKind::SubProcess | NodeKind::Pool)
+            {
+                return Err(Reject::InvalidTarget);
+            }
+            if let Some(id) = node.parent() {
+                parents.insert(node.id(), id);
+            }
+        }
+        for f in self.flows() {
+            if parents.get(f.source()).copied() != f.parent()
+                || parents.get(f.target()).copied() != f.parent()
+            {
+                return Err(Reject::InvalidTarget);
+            }
+        }
+        Ok(())
+    }
+}

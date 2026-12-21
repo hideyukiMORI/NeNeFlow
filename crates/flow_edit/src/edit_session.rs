@@ -121,11 +121,12 @@ impl EditSession {
                         .map_err(EditRejection::InvalidLayout)?,
                 )?;
                 diagram
-                    .with_added_node(node)
+                    .with_added_node(diagram.scoped_node(node)?)
                     .map_err(EditRejection::DuplicateId)?
             }
             Edit::Move { id, x, y } => diagram.moved(id, x, y)?,
             Edit::Rename { id, name } => diagram.renamed(id, name)?,
+            Edit::ToggleSubProcess(id) => diagram.toggled(id)?,
             Edit::Remove(id) => diagram.removed(id)?,
             Edit::Connect { from, to } => diagram.with_connection(ids.flow()?, from, to)?,
             Edit::Reconnect { id, from, to } => diagram.reconnected(id, from, to)?,

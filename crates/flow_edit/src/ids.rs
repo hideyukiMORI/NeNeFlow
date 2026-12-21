@@ -9,6 +9,7 @@ pub(super) struct Ids {
     task: u64,
     gateway: u64,
     pool: u64,
+    sub: u64,
     lane: u64,
     flow: u64,
 }
@@ -21,6 +22,7 @@ impl Ids {
             task: 1,
             gateway: 1,
             pool: 1,
+            sub: 1,
             lane: 1,
             flow: 1,
         }
@@ -47,6 +49,7 @@ impl Ids {
                 "End" => &mut ids.end,
                 "Gateway" => &mut ids.gateway,
                 "Pool" => &mut ids.pool,
+                "SubProcess" => &mut ids.sub,
                 "Lane" => &mut ids.lane,
                 "Flow" => &mut ids.flow,
                 _ => continue,
@@ -58,6 +61,7 @@ impl Ids {
     pub(super) fn node(&mut self, kind: NodeKind) -> Result<ElementId, EditRejection> {
         match kind {
             NodeKind::Pool => issue("Pool", &mut self.pool),
+            NodeKind::SubProcess => issue("SubProcess", &mut self.sub),
             NodeKind::Start => issue("Start", &mut self.start),
             NodeKind::End => issue("End", &mut self.end),
             NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {

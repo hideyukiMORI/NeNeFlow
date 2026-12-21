@@ -181,6 +181,38 @@ mod tests {
     }
 
     #[test]
+    fn subprocess_preview_shows_only_visible_steps() -> Result<(), DiagramRejection> {
+        let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let parent = id("sub")?;
+        let sub = FlowNode::placed(
+            parent.clone(),
+            NodeKind::SubProcess,
+            Some("出荷"),
+            NodeKind::SubProcess.initial_bounds(0., 0.)?,
+        )?;
+        let child = FlowNode::placed(
+            id("child")?,
+            NodeKind::Task,
+            Some("検品"),
+            NodeKind::Task.initial_bounds(80., 72.)?,
+        )?
+        .with_parent(Some(parent.clone()));
+        let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![sub, child]);
+        let render = |doc| {
+            print_preview(&Sheet::new(doc, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)
+        };
+        let folded = render(p.toggled(&parent)?)?;
+        assert!(render(p)?.contains("検品"));
+        assert!(
+            folded.contains("出荷")
+                && folded.contains("M-4 0H4M0 -4V4")
+                && !folded.contains("検品")
+        );
+        Ok(())
+    }
+
+    #[test]
     fn message_preview_has_open_ends() -> Result<(), DiagramRejection> {
         let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let pool = id("p")?;

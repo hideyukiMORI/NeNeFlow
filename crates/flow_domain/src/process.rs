@@ -72,7 +72,12 @@ impl Process {
         self.check_new_id(node.id())?;
         let mut next = self.clone();
         let nodes = Arc::make_mut(&mut next.nodes);
-        let at = if node.kind() == crate::NodeKind::Pool {
+        let at = if let Some(parent) = node.parent() {
+            nodes
+                .iter()
+                .rposition(|n| n.id() == parent || n.parent() == Some(parent))
+                .map_or(nodes.len(), |i| i + 1)
+        } else if node.kind() == crate::NodeKind::Pool {
             nodes.len()
         } else {
             nodes.partition_point(|n| n.kind() != crate::NodeKind::Pool)

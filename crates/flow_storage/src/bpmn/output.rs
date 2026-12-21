@@ -50,7 +50,11 @@ impl Output {
         ))?;
         out.lanes(document)?;
         out.nodes(document)?;
-        for flow in document.flows().iter().filter(|f| !f.is_message()) {
+        for flow in document
+            .flows()
+            .iter()
+            .filter(|f| !f.is_message() && f.parent().is_none())
+        {
             out.flow(flow)?;
         }
         out.push("  </bpmn:process>\n")?;
@@ -126,16 +130,40 @@ impl Output {
                 }
             }
         }
+        let mut nested: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for f in document.flows() {
+            if let Some(id) = f.parent() {
+                nested.entry(id).or_default().push(f);
+            }
+        }
+        let mut active = None;
         for node in document
             .nodes()
             .iter()
             .filter(|n| n.kind() != NodeKind::Pool)
         {
+            if node.parent().is_none()
+                && let Some(parent) = active.take()
+            {
+                self.close_sub(nested.remove(parent).unwrap_or_default())?;
+            }
+            if node.kind() == NodeKind::SubProcess {
+                active = Some(node.id());
+            }
             let mut order = orders.remove(node.id()).unwrap_or_default();
             order.sort_unstable();
             self.node(node, (defaults.get(node.id()).copied(), &order), document)?;
         }
+        if let Some(parent) = active {
+            self.close_sub(nested.remove(parent).unwrap_or_default())?;
+        }
         Ok(())
+    }
+    fn close_sub(&mut self, flows: Vec<&SequenceFlow>) -> Written {
+        for f in flows {
+            self.flow(f)?;
+        }
+        self.push("    </bpmn:subProcess>\n")
     }
 
     fn lanes(&mut self, document: &Process) -> Written {
@@ -170,6 +198,7 @@ impl Output {
         document: &Process,
     ) -> Written {
         let tag = match node.kind() {
+            NodeKind::SubProcess => crate::xml_boundary::SUB_PROCESS,
             NodeKind::Pool => "participant",
             NodeKind::Task => TASK,
             NodeKind::UserTask => USER_TASK,
@@ -179,12 +208,19 @@ impl Output {
             NodeKind::Exclusive => GATEWAY,
             NodeKind::Parallel => PARALLEL,
         };
+        if node.parent().is_some() {
+            self.push("  ")?;
+        }
         self.push(&format!("    <bpmn:{tag} id=\"{}\"", id(node.id())?))?;
         self.optional("name", node.name())?;
         self.optional("default", default)?;
         let inputs = document.incoming_refs(node.id());
         let outputs = document.outgoing_refs(node.id());
-        if order.is_empty() && inputs.is_empty() && outputs.is_empty() {
+        if node.kind() != NodeKind::SubProcess
+            && order.is_empty()
+            && inputs.is_empty()
+            && outputs.is_empty()
+        {
             return self.push("/>\n");
         }
         self.push(">\n")?;
@@ -199,10 +235,16 @@ impl Output {
         for (_, route) in order {
             self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
         }
+        if node.kind() == NodeKind::SubProcess {
+            return Ok(());
+        }
         self.push(&format!("    </bpmn:{tag}>\n"))
     }
 
     fn flow(&mut self, flow: &SequenceFlow) -> Written {
+        if flow.parent().is_some() {
+            self.push("  ")?;
+        }
         self.push(&format!(
             "    <bpmn:sequenceFlow id=\"{}\" sourceRef=\"{}\" targetRef=\"{}\"",
             id(flow.id())?,
@@ -261,7 +303,13 @@ impl Output {
             (
                 n.id(),
                 n.bounds(),
-                if n.kind() == NodeKind::Pool {
+                if n.kind() == NodeKind::SubProcess {
+                    if n.collapsed() {
+                        " isExpanded=\"false\""
+                    } else {
+                        " isExpanded=\"true\""
+                    }
+                } else if n.kind() == NodeKind::Pool {
                     " isHorizontal=\"true\""
                 } else {
                     ""

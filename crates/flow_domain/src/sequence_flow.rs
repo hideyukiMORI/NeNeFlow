@@ -3,6 +3,7 @@ use crate::{Condition, ElementId, Expression, FlowSource};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SequenceFlow {
     id: ElementId,
+    parent: Option<ElementId>,
     message: bool,
     source: FlowSource,
     target: ElementId,
@@ -20,6 +21,7 @@ impl SequenceFlow {
     ) -> Self {
         Self {
             id,
+            parent: None,
             message: false,
             source,
             target,
@@ -52,6 +54,13 @@ impl SequenceFlow {
     }
     pub fn layout(&self) -> Option<&crate::EdgeLayout> {
         self.layout.as_ref()
+    }
+    pub fn parent(&self) -> Option<&ElementId> {
+        self.parent.as_ref()
+    }
+    pub fn with_parent(mut self, parent: Option<ElementId>) -> Self {
+        self.parent = parent;
+        self
     }
     pub fn id(&self) -> &ElementId {
         &self.id

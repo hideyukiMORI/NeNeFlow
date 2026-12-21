@@ -353,6 +353,59 @@ fn message_round_trip_and_external_protection() -> Result<(), Failure> {
     Ok(())
 }
 
+#[test]
+fn subprocess_nested_links_round_trip() -> Result<(), Failure> {
+    let text = sample_file("fixtures/subprocess.bpmn")?.replace("\r\n", "\n");
+    let p = read_bpmn(text.as_bytes())?;
+    let id = key("SubProcess_1")?;
+    let collapsed = p.toggled(&id).map_err(Failure::Edit)?;
+    assert_eq!(
+        xml(&collapsed)?,
+        text.replace("isExpanded=\"true\"", "isExpanded=\"false\"")
+    );
+    assert_eq!(
+        read_bpmn(xml(&collapsed)?.as_bytes())?
+            .toggled(&id)
+            .map_err(Failure::Edit)?,
+        p
+    );
+    let ext = text
+        .replace(
+            "name=\"出荷準備\">",
+            "name=\"出荷準備\"><bpmn:incoming>Flow_1</bpmn:incoming>",
+        )
+        .replace(
+            "id=\"Start_2\"/>",
+            "id=\"Start_2\"><bpmn:outgoing>Flow_2</bpmn:outgoing></bpmn:startEvent>",
+        );
+    let (doc, access) = super::inspect(ext.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(doc.incoming_refs(&id), &[key("Flow_1")?]);
+    assert_eq!(read_bpmn(&write_bpmn(&doc)?)?, doc);
+    Ok(())
+}
+
+#[test]
+fn subprocess_protects_other_scopes_and_event_types() -> Result<(), Failure> {
+    let text = sample_file("fixtures/subprocess.bpmn")?;
+    for (from, to) in [
+        ("sourceRef=\"Start_2\"", "sourceRef=\"Start_1\""),
+        ("targetRef=\"End_1\"", "targetRef=\"End_2\""),
+        (
+            "<bpmn:subProcess ",
+            "<bpmn:subProcess triggeredByEvent=\"true\" ",
+        ),
+        ("<bpmn:serviceTask ", "<bpmn:subProcess "),
+    ] {
+        let changed = text.replacen(from, to, 1);
+        assert_ne!(changed, text);
+        if let Ok((p, _access)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly), "{from}");
+        }
+    }
+    Ok(())
+}
+
 fn sample_file(path: &str) -> Result<String, Failure> {
     let mut text = String::new();
     File::open(path)

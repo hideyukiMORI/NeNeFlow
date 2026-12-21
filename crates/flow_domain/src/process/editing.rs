@@ -5,6 +5,7 @@ use alloc::{sync::Arc, vec::Vec};
 mod gateways;
 mod lanes;
 mod routing;
+mod subprocess;
 
 impl Process {
     fn node(&self, id: &ElementId) -> Result<&FlowNode, Reject> {
@@ -46,17 +47,12 @@ impl Process {
         let mut next = self.clone();
         if let Some(i) = self.lanes.iter().position(|l| l.id() == id) {
             Arc::make_mut(&mut next.lanes).remove(i);
-        } else if let Some(index) = self.nodes.iter().position(|node| node.id() == id) {
-            Arc::make_mut(&mut next.nodes).remove(index);
-            if self
-                .flows
-                .iter()
-                .any(|flow| flow.source() == id || flow.target() == id)
-            {
-                next.edit_flows()
-                    .retain(|flow| flow.source() != id && flow.target() != id);
-                next.refresh_orders()?;
-            }
+        } else if self.nodes.iter().any(|node| node.id() == id) {
+            Arc::make_mut(&mut next.nodes).retain(|n| n.id() != id && n.parent() != Some(id));
+            next.edit_flows().retain(|flow| {
+                flow.parent() != Some(id) && flow.source() != id && flow.target() != id
+            });
+            next.refresh_orders()?;
         } else {
             let index = self.flow_index(id)?;
             next.edit_flows().remove(index);

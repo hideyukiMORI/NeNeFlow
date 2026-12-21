@@ -9,6 +9,31 @@ fn id(s: &str) -> TestResult<ElementId> {
     ElementId::parse(s).map_err(|_| "id")
 }
 
+#[test]
+fn subprocess_hit_prefers_children_and_skips_hidden_links() -> TestResult {
+    let mut e = editor()?;
+    let sub = id("sub")?;
+    let node = |s, kind: NodeKind, x, y| -> TestResult<FlowNode> {
+        Ok(FlowNode::new(id(s)?, kind, None)
+            .with_bounds(kind.initial_bounds(x, y).map_err(|_| "bounds")?))
+    };
+    let nested = |s, x| node(s, NodeKind::Task, x, 72.).map(|n| n.with_parent(Some(sub.clone())));
+    let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![
+        node("sub", NodeKind::SubProcess, 0., 0.)?,
+        nested("a", 60.)?,
+        nested("b", 320.)?
+    ]);
+    e.sheet.process = p
+        .with_connection(id("link")?, &id("a")?, &id("b")?)
+        .map_err(|_| "link")?;
+    let (x, y) = e.view.screen(255., 110.);
+    let middle = (x as i32, y as i32);
+    assert_eq!(e.hit(middle), Some(id("link")?));
+    e.sheet.process = e.sheet.process.toggled(&sub).map_err(|_| "toggle")?;
+    assert_eq!(e.hit(middle), Some(sub));
+    Ok(())
+}
+
 fn editor() -> TestResult<Editor> {
     let task = |name: &str, x, y| -> TestResult<_> {
         let area = NodeKind::Task.initial_bounds(x, y).map_err(|_| "bounds")?;

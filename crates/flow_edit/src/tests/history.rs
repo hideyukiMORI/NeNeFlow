@@ -8,6 +8,152 @@ fn id(value: &str) -> Result<ElementId, EditRejection> {
     ElementId::parse(value).map_err(EditRejection::InvalidId)
 }
 
+fn embedded() -> Result<EditSession, EditRejection> {
+    let s = EditSession::blank()?
+        .apply(Edit::Place {
+            kind: NodeKind::SubProcess,
+            name: Some("出荷"),
+            x: 0.,
+            y: 0.,
+        })?
+        .place_task("配達", 640., 80.)?
+        .place_task("検品", 50., 70.)?
+        .place_task("梱包", 300., 70.)?;
+    s.apply(Edit::Connect {
+        from: &id("SubProcess_1")?,
+        to: &id("Task_1")?,
+    })?
+    .apply(Edit::Connect {
+        from: &id("Task_2")?,
+        to: &id("Task_3")?,
+    })
+}
+
+#[test]
+fn subprocess_move_bends_and_cascade() -> Result<(), EditRejection> {
+    let parent = id("SubProcess_1")?;
+    let bend = Waypoint::new(255., 150.).map_err(EditRejection::InvalidLayout)?;
+    let s = embedded()?.apply(Edit::SetBends {
+        id: &id("Flow_2")?,
+        bends: &[bend],
+    })?;
+    let moved = s.apply(Edit::Move {
+        id: &parent,
+        x: 20.,
+        y: 30.,
+    })?;
+    let p = moved.process();
+    assert_eq!(p.nodes()[1].bounds().map(|b| b.origin().x()), Some(70.));
+    let layout = p.flows()[0].layout().ok_or(EditRejection::EmptyName)?;
+    assert_eq!(
+        (layout.points()[1].x(), layout.points()[1].y()),
+        (275., 180.)
+    );
+    let removed = moved.apply(Edit::Remove(&parent))?;
+    assert_eq!(removed.process().nodes().len(), 1);
+    assert!(removed.process().flows().is_empty());
+    assert_eq!(removed.undo().as_ref().map(EditSession::process), Some(p));
+    Ok(())
+}
+
+#[test]
+fn subprocess_limits_crossing_and_hidden_edits() -> Result<(), EditRejection> {
+    let parent = id("SubProcess_1")?;
+    let s = embedded()?;
+    let inner = id("Task_2")?;
+    let outer = id("Task_1")?;
+    assert!(
+        s.apply(Edit::Connect {
+            from: &outer,
+            to: &inner
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::Move {
+            id: &inner,
+            x: 800.,
+            y: 10.
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::Reconnect {
+            id: &id("Flow_2")?,
+            from: &outer,
+            to: &parent
+        })
+        .is_err()
+    );
+    let folded = s.apply(Edit::ToggleSubProcess(&parent))?;
+    assert!(folded.place_task("隠れる工程", 210., 80.).is_err());
+    assert_eq!(folded.process().visible_nodes().count(), 2);
+    assert_eq!(folded.process().visible_flows().count(), 1);
+    assert_eq!(
+        folded.undo().as_ref().map(EditSession::process),
+        Some(s.process())
+    );
+    Ok(())
+}
+
+#[test]
+fn subprocess_prevents_outer_items_from_moving_inside() -> Result<(), EditRejection> {
+    let s = embedded()?;
+    let task = id("Task_1")?;
+    let sub = id("SubProcess_1")?;
+    assert!(
+        s.apply(Edit::Move {
+            id: &task,
+            x: 260.,
+            y: 95.
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::Move {
+            id: &sub,
+            x: 500.,
+            y: 5.
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::Place {
+            kind: NodeKind::SubProcess,
+            name: None,
+            x: 620.,
+            y: 10.
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::Move {
+            id: &task,
+            x: 850.,
+            y: 95.
+        })
+        .is_ok()
+    );
+    Ok(())
+}
+
+#[test]
+fn subprocess_lane_shift_keeps_children_together() -> Result<(), EditRejection> {
+    let s = embedded()?
+        .apply(Edit::AddLane("営業"))?
+        .apply(Edit::AddLane("工場"))?;
+    let moved = s.apply(Edit::ShiftLane {
+        id: &id("Lane_1")?,
+        up: false,
+    })?;
+    let p = moved.process();
+    assert_eq!(p.nodes()[1].bounds().map(|b| b.origin().y()), Some(278.));
+    assert_eq!(p.nodes()[0].bounds().map(|b| b.origin().y()), Some(208.));
+    assert!(p.lane_of(&p.nodes()[1]).is_none());
+    assert_eq!(p.lane_of(&p.nodes()[0]).map(|l| l.name()), Some("営業"));
+    Ok(())
+}
+
 fn messages() -> Result<EditSession, EditRejection> {
     purchase()?
         .apply(Edit::Place {
