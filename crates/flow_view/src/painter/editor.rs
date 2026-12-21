@@ -385,19 +385,17 @@ impl Painter {
         }
         if tool == Tool::Name {
             let content = e.name();
-            cmd.push_clip(rect([x + 6, y, w - 44, h]));
-            self.text(
-                cmd,
-                (x + 7, y + 3),
-                (
-                    if content.is_empty() {
-                        e.text().unset
-                    } else {
-                        content
-                    },
-                    |p| &p.ink,
-                ),
+            let width = w - if e.sheet.read_only() { 14 } else { 45 };
+            let text = self.property_caption(
+                if content.is_empty() {
+                    e.text().unset
+                } else {
+                    content
+                },
+                width,
             )?;
+            cmd.push_clip(rect([x + 7, y, width, h]));
+            cmd.fill(&text.position(((x + 7) as f32, (y + 3) as f32)), &self.ink);
             cmd.pop_clip();
             if e.sheet.read_only() {
                 return Ok(());
@@ -523,7 +521,7 @@ impl Painter {
                     }
                 }
             }
-            self.placement(cmd, e, x)?;
+            self.placement(cmd, e, (x, width))?;
             if e.sheet.published() && e.node().is_some() {
                 self.guide_fields(cmd, e, x)?;
             }
@@ -534,14 +532,12 @@ impl Painter {
         Ok(())
     }
 
-    fn placement(&mut self, cmd: &DrawCommand, e: &Editor, x: i32) -> Result<()> {
+    fn placement(&mut self, cmd: &DrawCommand, e: &Editor, (x, width): (i32, i32)) -> Result<()> {
         if e.node().is_some() && !e.sheet.process.lanes().is_empty() {
             self.caption(cmd, (x, 270), e.text().lane)?;
-            self.text(
-                cmd,
-                (x + 54, 268),
-                (e.owner().unwrap_or(e.text().unassigned), |p| &p.control),
-            )?;
+            let text =
+                self.property_caption(e.owner().unwrap_or(e.text().unassigned), width - 54)?;
+            cmd.fill(&text.position(((x + 54) as f32, 268_f32)), &self.control);
         }
         if let Some(b) = e
             .node()
