@@ -1,5 +1,5 @@
 use super::{Failure, MAX_BYTES};
-use crate::xml_boundary::{BPMNDI, DC, DI, END, GATEWAY, MODEL, START, TASK, VALUE};
+use crate::xml_boundary::{BPMNDI, DC, DI, END, GATEWAY, MODEL, PARALLEL, START, TASK, VALUE};
 use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use flow_domain::{
     BranchRole, Condition, ElementId, FlowNode, FlowSource, NodeKind, Process, SequenceFlow,
@@ -163,6 +163,7 @@ impl Output {
             NodeKind::Start => START,
             NodeKind::End => END,
             NodeKind::Exclusive => GATEWAY,
+            NodeKind::Parallel => PARALLEL,
         };
         self.push(&format!("    <bpmn:{tag} id=\"{}\"", id(node.id())?))?;
         self.optional("name", node.name())?;

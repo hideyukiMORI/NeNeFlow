@@ -39,7 +39,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 34] = [
+    pub(crate) const ACTIONS: [Action; 35] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -59,6 +59,7 @@ impl Tool {
         Action::Draw(Self::Place(NodeKind::Start)),
         Action::Draw(Self::Place(NodeKind::Task)),
         Action::Draw(Self::Place(NodeKind::Exclusive)),
+        Action::Draw(Self::Place(NodeKind::Parallel)),
         Action::Draw(Self::Place(NodeKind::End)),
         Action::Draw(Self::Connect),
         Action::Draw(Self::Canvas),
@@ -103,6 +104,10 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
+    /// 作図ツールの行高と、その下の選択・レーン操作の移動量。
+    pub(crate) fn palette(h: i32) -> (i32, i32) {
+        if h < 444 { (21, 0) } else { (24, 24) }
+    }
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         let (left, side) = if w < 960 {
             (124, 200)
@@ -111,7 +116,8 @@ impl Tool {
         } else {
             (166, 236)
         };
-        let row = |i| [4, 96 + 24 * i, left - 8, 24];
+        let (pitch, shift) = Self::palette(h);
+        let row = |i| [4, 96 + pitch * i, left - 8, pitch];
         let right = w - side + 12;
         let grid = w - if Self::compact_status(w) { 142 } else { 306 };
         let extra = (h - 420).clamp(0, 36);
@@ -139,14 +145,15 @@ impl Tool {
             Self::Place(NodeKind::Start) => row(1),
             Self::Place(NodeKind::Task) => row(2),
             Self::Place(NodeKind::Exclusive) => row(3),
-            Self::Place(NodeKind::End) => row(4),
-            Self::Connect => row(5),
-            Self::Previous => [8, 267, left / 2 - 10, 24],
-            Self::Next => [left / 2 + 2, 267, left / 2 - 10, 24],
-            Self::AddLane => [8, 319, left - 16, 24],
-            Self::LaneUp => [8, 343, left / 2 - 10, 24],
-            Self::LaneDown => [left / 2 + 2, 343, left / 2 - 10, 24],
-            Self::Align => [8, 367, left - 16, 24],
+            Self::Place(NodeKind::Parallel) => row(4),
+            Self::Place(NodeKind::End) => row(5),
+            Self::Connect => row(6),
+            Self::Previous => [8, 267 + shift, left / 2 - 10, 24],
+            Self::Next => [left / 2 + 2, 267 + shift, left / 2 - 10, 24],
+            Self::AddLane => [8, 319 + shift, left - 16, 24],
+            Self::LaneUp => [8, 343 + shift, left / 2 - 10, 24],
+            Self::LaneDown => [left / 2 + 2, 343 + shift, left / 2 - 10, 24],
+            Self::Align => [8, 367 + shift, left - 16, 24],
             Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::Name => [right, 125, side - 24, 26],
             Self::Condition => [
@@ -206,6 +213,35 @@ pub(crate) fn kind_label(
         NodeKind::End => t.end,
         NodeKind::Task => t.task,
         NodeKind::Exclusive => t.exclusive,
+        NodeKind::Parallel => t.parallel,
+    }
+}
+
+#[test]
+fn parallel_tool_hits_only_its_own_row() {
+    for (w, h) in [(680, 420), (839, 443), (840, 444), (960, 540), (1280, 800)] {
+        let mut bottom = 96;
+        for tool in [
+            Tool::Select,
+            Tool::Place(NodeKind::Start),
+            Tool::Place(NodeKind::Task),
+            Tool::Place(NodeKind::Exclusive),
+            Tool::Place(NodeKind::Parallel),
+            Tool::Place(NodeKind::End),
+            Tool::Connect,
+            Tool::Previous,
+            Tool::AddLane,
+            Tool::LaneUp,
+            Tool::Align,
+        ] {
+            let [x, y, width, height] = tool.bounds(w, h);
+            assert!(y >= bottom);
+            bottom = y + height;
+            for point in [(x, y), (x + width - 1, bottom - 1)] {
+                assert!(Action::find(&Tool::ACTIONS, w, h, point) == Some(Action::Draw(tool)));
+            }
+        }
+        assert!(bottom <= h - 28);
     }
 }
 

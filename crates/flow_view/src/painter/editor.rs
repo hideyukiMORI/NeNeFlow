@@ -57,13 +57,14 @@ impl Painter {
             (w - 164, 41),
             (&format!("{}%", e.view.zoom), |p| &p.ink),
         )?;
+        let (_, shift) = Tool::palette(h);
         for (x, y, title) in [
             (12, 73, e.text().tools),
-            (12, 246, e.text().selection),
-            (12, 296, e.text().lanes),
+            (12, 246 + shift, e.text().selection),
+            (12, 296 + shift, e.text().lanes),
             (right + 12, 73, e.text().properties),
         ] {
-            if !e.sheet.published() || x != 12 || y == 246 {
+            if !e.sheet.published() || x != 12 || y == 246 + shift {
                 self.caption(cmd, (x, y), title)?;
             }
         }
@@ -255,6 +256,7 @@ impl Painter {
     }
 
     fn panels(&self, cmd: &DrawCommand, (w, h): (i32, i32), (l, r): (i32, i32)) {
+        let (_, shift) = Tool::palette(h);
         for b in [[0, 0, w, 36], [0, h - 28, w, 28]] {
             cmd.fill(&rect(b), &self.band);
         }
@@ -268,8 +270,8 @@ impl Painter {
             [r, 68, 1, h - 96],
             [0, 95, l - 1, 1],
             [r + 1, 95, w - r - 1, 1],
-            [8, 244, l - 16, 1],
-            [8, 293, l - 16, 1],
+            [8, 244 + shift, l - 16, 1],
+            [8, 293 + shift, l - 16, 1],
             [104, 44, 1, 16],
             [260, 44, 1, 16],
         ] {
@@ -327,16 +329,17 @@ impl Painter {
         &mut self,
         cmd: &DrawCommand,
         (tool, e): (Tool, &Editor),
-        [x, y, w, _]: [i32; 4],
+        [x, y, w, h]: [i32; 4],
     ) -> Result<()> {
         let enabled = e.available(tool);
+        let y = y + h / 2 - 12;
         if enabled {
-            self.symbol(cmd, tool, (x + 15, y + 12));
+            self.symbol(cmd, tool, (x + 12, y + 12));
         }
-        let text = self.short_text(&e.label(tool), (w - 33) as f32)?;
+        let text = self.short_text(&e.label(tool), (w - 25) as f32)?;
         self.text(
             cmd,
-            (x + 30, y + 3),
+            (x + 24, y + 3),
             (&text, if enabled { |p| &p.ink } else { |p| &p.muted }),
         )
     }
@@ -426,11 +429,14 @@ impl Painter {
                     if kind == NodeKind::End { 3. } else { 1.5 },
                     None,
                 ),
-                NodeKind::Exclusive => {
+                NodeKind::Exclusive | NodeKind::Parallel => {
                     line(0, -7, 7, 0);
                     line(7, 0, 0, 7);
                     line(0, 7, -7, 0);
                     line(-7, 0, 0, -7);
+                    for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
+                        line(a, b, c, d);
+                    }
                 }
             }
         } else if tool == Tool::Connect {

@@ -4,27 +4,35 @@ pub enum NodeKind {
     End,
     Task,
     Exclusive,
+    Parallel,
 }
 
 impl NodeKind {
     pub fn initial_bounds(self, x: f64, y: f64) -> Result<crate::Bounds, crate::LayoutRejection> {
         match self {
             Self::Start | Self::End => crate::Bounds::new(x, y, 36., 36.),
-            Self::Exclusive => crate::Bounds::new(x, y, 64., 64.),
+            Self::Exclusive | Self::Parallel => crate::Bounds::new(x, y, 64., 64.),
             Self::Task => crate::Bounds::new(x, y, 138., 76.),
         }
     }
     pub fn can_start_flow(self) -> bool {
         match self {
-            Self::Start | Self::Task | Self::Exclusive => true,
+            Self::Start | Self::Task | Self::Exclusive | Self::Parallel => true,
             Self::End => false,
         }
     }
 
     pub fn can_end_flow(self) -> bool {
         match self {
-            Self::End | Self::Task | Self::Exclusive => true,
+            Self::End | Self::Task | Self::Exclusive | Self::Parallel => true,
             Self::Start => false,
+        }
+    }
+
+    pub(crate) fn allows_condition(self) -> bool {
+        match self {
+            Self::Task | Self::Exclusive => true,
+            Self::Start | Self::End | Self::Parallel => false,
         }
     }
 }

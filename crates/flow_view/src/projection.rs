@@ -2,6 +2,16 @@ use flow_domain::{BranchRole, Condition, FlowSource, SequenceFlow, Waypoint};
 
 pub(crate) const LANE_HEADER: f64 = 96.;
 
+/// 半径7のひし形の中心を原点とする2本の線。画面・ツール・印刷で共有する。
+pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
+    use flow_domain::NodeKind;
+    match kind {
+        NodeKind::Exclusive => &[[-2, -2, 2, 2], [-2, 2, 2, -2]],
+        NodeKind::Parallel => &[[-3, 0, 3, 0], [0, -3, 0, 3]],
+        NodeKind::Start | NodeKind::End | NodeKind::Task => &[],
+    }
+}
+
 pub(crate) fn caption<'a>(
     flow: &'a SequenceFlow,
     preview: Option<&flow_domain::EdgeLayout>,

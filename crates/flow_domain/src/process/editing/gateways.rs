@@ -17,18 +17,8 @@ fn prior_order(flow: &SequenceFlow) -> usize {
     }
 }
 
-fn is_default(flow: &SequenceFlow) -> bool {
-    matches!(
-        flow.origin(),
-        FlowSource::Exclusive {
-            role: BranchRole::Default,
-            ..
-        }
-    )
-}
-
 fn check_condition(source: NodeKind, flow: &SequenceFlow) -> Result<(), Reject> {
-    if source == NodeKind::Start || is_default(flow) {
+    if !source.allows_condition() || flow.is_default() {
         return Err(Reject::InvalidCondition);
     }
     Ok(())
@@ -39,7 +29,7 @@ fn assign_order(flows: &mut [SequenceFlow], indices: &[usize]) -> Result<(), Rej
     sorted.sort_by_key(|&(_, index)| prior_order(&flows[index]));
     for (position, (document, index)) in sorted.into_iter().enumerate() {
         let flow = &mut flows[index];
-        let role = if is_default(flow) {
+        let role = if flow.is_default() {
             BranchRole::Default
         } else {
             BranchRole::Regular
@@ -148,6 +138,10 @@ impl Process {
         Ok(())
     }
 
+    pub fn check_flow_condition(&self, flow: &SequenceFlow) -> Result<(), Reject> {
+        check_condition(self.node(flow.source())?.kind(), flow)
+    }
+
     pub fn with_condition(
         &self,
         id: &ElementId,
@@ -156,7 +150,7 @@ impl Process {
         let index = self.flow_index(id)?;
         let flow = &self.flows[index];
         if expression.is_some() {
-            check_condition(self.node(flow.source())?.kind(), flow)?;
+            self.check_flow_condition(flow)?;
         }
         let mut next = self.clone();
         next.edit_flows()[index].set_expression(expression);

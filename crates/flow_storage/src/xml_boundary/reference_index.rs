@@ -10,7 +10,7 @@ use flow_domain::{ElementId, FlowNode, NodeKind, Process};
 use gateway::Gateway;
 mod element;
 
-use super::{END, GATEWAY, MODEL, START, StartTag, TASK, XmlFailure, XmlRejection};
+use super::{END, GATEWAY, MODEL, PARALLEL, START, StartTag, TASK, XmlFailure, XmlRejection};
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use connection::Connection;
 use element::Element;
@@ -73,6 +73,7 @@ impl ReferenceIndex {
                 | START
                 | END
                 | GATEWAY
+                | PARALLEL
                 | TASK
                 | "sequenceFlow"
                 | "conditionExpression"

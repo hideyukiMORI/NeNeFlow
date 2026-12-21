@@ -506,6 +506,44 @@ fn unknown_content_survives_an_empty_flow_list() -> Result<(), crate::XmlFailure
 }
 
 #[test]
+fn parallel_is_distinct_from_exclusive_in_review() -> Result<(), crate::XmlFailure> {
+    use alloc::string::ToString;
+    use flow_review::{Origin, review_flows};
+    let old = parse(
+        [
+            ROOT,
+            r#"<process id="p"><exclusiveGateway id="g" name="判断"/></process>"#,
+            END,
+        ]
+        .concat()
+        .as_bytes(),
+    )?;
+    let new = parse(
+        [
+            ROOT,
+            r#"<process id="p"><parallelGateway id="g" name="並行"/></process>"#,
+            END,
+        ]
+        .concat()
+        .as_bytes(),
+    )?;
+    let report = review_flows(
+        &ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(report.is_ok_and(|r| {
+        let text = r.to_string();
+        r.pending_count() == 1
+            && text.contains("種別が異なるため")
+            && text.contains("並列分岐・合流")
+            && text.contains("排他分岐")
+    }));
+    Ok(())
+}
+
+#[test]
 fn node_names_require_matching_identity_and_type() -> Result<(), crate::XmlFailure> {
     use alloc::string::ToString;
     use flow_review::{ChangeKind, Origin, review_flows};

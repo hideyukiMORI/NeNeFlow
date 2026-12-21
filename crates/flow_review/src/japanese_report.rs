@@ -303,6 +303,7 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         NodeKind::End => "終了イベント",
         NodeKind::Task => "タスク",
         NodeKind::Exclusive => "排他分岐",
+        NodeKind::Parallel => "並列分岐・合流",
     };
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
     name_value(f, node.name())?;

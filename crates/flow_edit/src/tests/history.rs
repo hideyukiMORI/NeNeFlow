@@ -63,6 +63,60 @@ fn purchase() -> Result<EditSession, EditRejection> {
 }
 
 #[test]
+fn parallel_gateway_retains_history_and_rejects_exclusive_rules() -> Result<(), EditRejection> {
+    let s = purchase()?.apply(Edit::Place {
+        kind: NodeKind::Parallel,
+        name: None,
+        x: 680.,
+        y: 320.,
+    })?;
+    let gateway = id("Gateway_2")?;
+    let s = s.apply(Edit::Connect {
+        from: &gateway,
+        to: &id("Task_1")?,
+    })?;
+    let flow = id("Flow_6")?;
+    let named = s.apply(Edit::Rename {
+        id: &gateway,
+        name: Some("並行確認"),
+    })?;
+    let deleted = named.apply(Edit::Remove(&gateway))?;
+    let restored = deleted.undo().ok_or(EditRejection::EmptyName)?;
+    assert_eq!(restored.process(), named.process());
+    assert_eq!(restored.redo(), Some(deleted));
+    assert_eq!(
+        s.apply(Edit::SetCondition {
+            id: &flow,
+            expression: Some(Expression::new("x".into(), None))
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidCondition))
+    );
+    assert_eq!(
+        s.apply(Edit::Reconnect {
+            id: &id("Flow_3")?,
+            from: &gateway,
+            to: &id("Task_2")?
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidCondition))
+    );
+    assert_eq!(
+        s.apply(Edit::SetDefault {
+            gateway: &gateway,
+            flow: Some(&flow)
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidDefault))
+    );
+    assert_eq!(
+        s.apply(Edit::OrderOutgoing {
+            gateway: &gateway,
+            order: &[flow]
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidOutgoing))
+    );
+    Ok(())
+}
+
+#[test]
 fn removing_a_gateway_and_undo_restore_the_entire_diagram() -> Result<(), EditRejection> {
     let before = purchase()?;
     let deleted = before.apply(Edit::Remove(&id("Gateway_1")?))?;

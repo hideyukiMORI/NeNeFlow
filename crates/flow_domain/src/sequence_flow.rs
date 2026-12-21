@@ -95,6 +95,15 @@ impl SequenceFlow {
     pub fn origin(&self) -> &FlowSource {
         &self.source
     }
+    pub fn is_default(&self) -> bool {
+        matches!(
+            self.origin(),
+            FlowSource::Exclusive {
+                role: crate::BranchRole::Default,
+                ..
+            }
+        )
+    }
     pub fn target(&self) -> &ElementId {
         &self.target
     }
