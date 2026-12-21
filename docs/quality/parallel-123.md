@@ -87,6 +87,21 @@ foreach ($file in 'crates/flow_storage/fixtures/parallel-shipping.bpmn', "$out/�
 
 git diff --check で空白エラーなし。変更した案内・仕様・ADR・検証記録など8ファイルで、ページ内の見出しを除くローカルリンク229件の参照先を確認。D側の XSD 5点を Get-FileHash で記録と再照合した。
 
+## 外部図のタスク種別
+
+2026-12-21、9c028c6 で並列と未対応タスクを混在させた。出荷図の targetNamespace を urn:example:shipping に変えた図を基準に、下記の6ファイルで XML Schema 検証に成功。前述の XSD を使用。DocumentFile::open の前後で6件ともファイルのバイト列は不変。元の出荷図も Native で7工程7経路を確認した。
+
+| 外部図の変更 | 結果 |
+| --- | --- |
+| 名前空間のみ | Import、7工程7経路 |
+| Task_1 のタグのみ serviceTask | InvalidTarget、12行5列 |
+| Task_2 のタグのみ userTask | InvalidTarget、13行5列 |
+| 上記の両方を変更し、名称を「在庫を照会」「与信を承認」に変更 | InvalidTarget、12行5列 |
+| 混在例の userTask に potentialOwner を追加 | InvalidTarget、12行5列 |
+| 混在例の serviceTask に implementation を追加 | InvalidTarget、12行5列 |
+
+後半の2例が失敗する理由は、追加属性や担当候補を取り扱う前に接続先の型で拒否されるため。ID は存在しても XML 境界の Element::named がこの2種を工程と認識しない。対応を広げるときは、許可された表現だけを取り込み、未対応の担当候補や実装設定を捨てて保存できないことを別途検証する。入力、比較ログ、調査プログラム、配置案と調査記録は D:/NeNeFlow/outputs/task-types-design に保管。次の取込試験の前後比較まで保持する。
+
 ## 残る確認
 
 実際の読み上げ、物理キー、紙への出力、他社製品での編集往復は未確認。対象検証までで、Ready 前の pwsh -NoProfile -File ./eng/check.ps1 は未実行。PR・統合・次版公開は別途。統合前の再現用に $out = D:/NeNeFlow/outputs/123-parallel を保持。試験用描画ソース、実行ファイル、保存結果、XSD とログは統合・反映後に整理する。追加 worktree なし。
