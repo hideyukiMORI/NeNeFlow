@@ -752,6 +752,7 @@ impl ReferenceIndex {
             .with_declarations(self.declarations)
             .with_participant(participant)
             .with_collaboration_scope(self.scopes.review)
+            .with_execution_flags(self.scopes.execution)
             .with_documentation(self.notes)
             .with_roots(self.before_roots, self.after_roots)
             .with_artifacts(artifacts)

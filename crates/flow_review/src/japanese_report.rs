@@ -58,6 +58,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
         FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => f.is_message(),
         FlowReview::Matched(pair) => pair.old_flow().is_message() || pair.new_flow().is_message(),
         FlowReview::Node(_)
+        | FlowReview::Execution { .. }
         | FlowReview::Names(_)
         | FlowReview::Annotation { .. }
         | FlowReview::Documentation { .. } => false,
@@ -94,17 +95,22 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     } else {
         ""
     };
+    let execution = if report.count(ChangeKind::Execution) > 0 {
+        "、実行指定"
+    } else {
+        ""
+    };
     if let Some(c) = report.collaboration() {
         return writeln!(
             f,
-            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{notes}{annotations}。文書全体の一致は判定しません。",
+            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}。文書全体の一致は判定しません。",
             c.id().as_str(),
             c.processes().len()
         );
     }
     writeln!(
         f,
-        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{notes}{annotations}。文書全体の一致は判定しません。"
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}。文書全体の一致は判定しません。"
     )
 }
 
@@ -130,10 +136,12 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
     match kind {
         ChangeKind::Name if matches!(row, FlowReview::Matched(_)) => "経路の名称",
         ChangeKind::Name => "名称",
+        ChangeKind::Execution => "プロセスの実行指定",
         ChangeKind::Annotation => "図上の注釈・関連",
         ChangeKind::Documentation => match row {
             FlowReview::Documentation { owner, .. } => documentation_label(*owner),
             FlowReview::Names(_)
+            | FlowReview::Execution { .. }
             | FlowReview::Annotation { .. }
             | FlowReview::Node(_)
             | FlowReview::Matched(_)
@@ -153,6 +161,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::DocumentOrder => "同じ分岐内の文書順",
         ChangeKind::OutgoingOrder => "明示された分岐順",
         ChangeKind::Layout => match row {
+            FlowReview::Execution { .. } => "実行指定",
             FlowReview::Names(_) => "名称",
             FlowReview::Annotation { .. } => "図上の注釈・関連",
             FlowReview::Documentation { .. } => "説明文",
@@ -166,6 +175,15 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
 
 fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
     match item.row() {
+        FlowReview::Execution { id, old, new } => {
+            writeln!(
+                f,
+                "   根拠　プロセス ID {:?} が一致。実行可否は未検証。",
+                id.as_str()
+            )?;
+            writeln!(f, "   旧版　isExecutable　{}", execution_value(*old))?;
+            writeln!(f, "   新版　isExecutable　{}", execution_value(*new))
+        }
         FlowReview::Names(names) => describe_names(f, names),
         FlowReview::Annotation { id, old, new } => {
             if item.kind() == ChangeKind::Pending {
@@ -201,6 +219,15 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
             value(f, item.kind(), pair.new_flow(), pair.new_language())?;
             writeln!(f)
         }
+    }
+}
+
+fn execution_value(value: flow_domain::ExecutionFlag) -> &'static str {
+    use flow_domain::ExecutionFlag;
+    match value {
+        ExecutionFlag::Enabled => "true（実行指定あり）",
+        ExecutionFlag::NotEnabled => "false または指定なし",
+        ExecutionFlag::Invalid => "真偽値として解釈できない指定",
     }
 }
 
@@ -373,7 +400,8 @@ fn value(
 ) -> fmt::Result {
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
-        ChangeKind::Annotation
+        ChangeKind::Execution
+        | ChangeKind::Annotation
         | ChangeKind::Pending
         | ChangeKind::Lane
         | ChangeKind::Documentation => Err(fmt::Error),

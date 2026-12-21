@@ -26,6 +26,7 @@ pub struct Process {
     notes: Arc<Notes>,
     styles: Arc<Vec<crate::LabelStyle>>,
     declarations: alloc::collections::BTreeSet<crate::Declaration>,
+    execution_flags: Arc<alloc::collections::BTreeMap<ElementId, crate::ExecutionFlag>>,
     collaboration_scope: Option<Arc<crate::CollaborationScope>>,
     participant: Option<Arc<crate::Participant>>,
     lane_parent: Option<Arc<crate::LaneParent>>,
@@ -71,6 +72,7 @@ impl Process {
             name: None,
             styles: Arc::new(Vec::new()),
             declarations: alloc::collections::BTreeSet::new(),
+            execution_flags: Arc::new(alloc::collections::BTreeMap::new()),
             collaboration_scope: None,
             participant: None,
             lane_parent: None,
@@ -225,6 +227,21 @@ impl Process {
         self.refresh_model();
         self.refresh_plane();
         self
+    }
+
+    pub fn with_execution_flags(
+        mut self,
+        flags: alloc::collections::BTreeMap<ElementId, crate::ExecutionFlag>,
+    ) -> Self {
+        self.execution_flags = Arc::new(flags);
+        self
+    }
+
+    pub fn execution_flag(&self, id: &ElementId) -> crate::ExecutionFlag {
+        self.execution_flags
+            .get(id)
+            .copied()
+            .unwrap_or(crate::ExecutionFlag::NotEnabled)
     }
 
     pub fn with_collaboration_scope(mut self, scope: Option<crate::CollaborationScope>) -> Self {

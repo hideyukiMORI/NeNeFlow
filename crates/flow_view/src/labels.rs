@@ -23,7 +23,9 @@ impl<'a> Labels<'a> {
                 let id = match item.row() {
                     FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => ElementKey::Flow(f.id()),
                     FlowReview::Matched(pair) => ElementKey::Flow(pair.old_flow().id()),
-                    FlowReview::Names(_) | FlowReview::Annotation { .. } => continue,
+                    FlowReview::Execution { .. }
+                    | FlowReview::Names(_)
+                    | FlowReview::Annotation { .. } => continue,
                     FlowReview::Documentation { owner, .. } => match owner {
                         flow_review::DocumentationOwner::Process(_) => continue,
                         flow_review::DocumentationOwner::Node(id) => ElementKey::Node(id),

@@ -39,6 +39,7 @@ pub fn review_flows<'a>(
                 | FlowReview::NewOnly(_)
                 | FlowReview::Node(_)
                 | FlowReview::Names(_)
+                | FlowReview::Execution { .. }
                 | FlowReview::Annotation { .. }
                 | FlowReview::Documentation { .. },
             ) => {
@@ -122,6 +123,14 @@ fn with_notes<'a>(
     for id in processes {
         check_request(request)?;
         result.extend(crate::NameReview::process(id, old, new).map(FlowReview::Names));
+        let (before, after) = (old.execution_flag(id), new.execution_flag(id));
+        if before != after {
+            result.push(FlowReview::Execution {
+                id,
+                old: before,
+                new: after,
+            });
+        }
         result.extend(change(DocumentationOwner::Process(id)));
     }
     result.extend(crate::NameReview::participant(old, new).map(FlowReview::Names));
@@ -151,6 +160,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::NewOnly(_)
         | FlowReview::Node(_)
         | FlowReview::Names(_)
+        | FlowReview::Execution { .. }
         | FlowReview::Annotation { .. }
         | FlowReview::Documentation { .. } => None,
     }

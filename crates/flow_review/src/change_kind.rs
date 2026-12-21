@@ -8,6 +8,7 @@ pub enum ChangeKind {
     Condition,
     ConditionId,
     Immediate,
+    Execution,
     Language,
     Source,
     SourceType,
