@@ -19,6 +19,7 @@ impl Process {
             .into_iter()
             .chain(self.lane_set_id())
             .chain(self.artifacts().iter().map(crate::Artifact::id))
+            .chain(self.data().iter().map(crate::DataItem::id))
             .chain(self.labels().filter_map(|label| label.id.as_ref()))
             .chain(
                 self.notes

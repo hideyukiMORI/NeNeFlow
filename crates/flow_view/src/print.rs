@@ -14,7 +14,13 @@ pub fn print_preview(sheet: &Sheet, theme: Theme, language: Language) -> Output<
     if p.is_review_only() || !p.has_drawing() {
         return Err(t.printing.unavailable);
     }
-    if p.nodes().len() + p.lanes().len() + p.flows().len() + p.artifacts().len() > 10000 {
+    if p.nodes().len()
+        + p.lanes().len()
+        + p.flows().len()
+        + p.artifacts().len()
+        + p.data_shapes().count()
+        > 10000
+    {
         return Err(t.printing.large);
     }
     let mut html = page::head(t);

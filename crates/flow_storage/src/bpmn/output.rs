@@ -186,6 +186,7 @@ impl Output {
                 active = false;
             }
             match item {
+                flow_domain::ModelItem::Data(d) => self.data(d)?,
                 flow_domain::ModelItem::Node(node) => {
                     if node.kind() == NodeKind::SubProcess {
                         active = true;
@@ -203,6 +204,38 @@ impl Output {
             self.push("    </bpmn:subProcess>\n")?;
         }
         Ok(())
+    }
+
+    fn data(&mut self, d: &flow_domain::DataItem) -> Written {
+        use flow_domain::DataItem;
+        match d {
+            DataItem::Object {
+                id: key,
+                name,
+                explicit_single,
+            } => {
+                self.push("    <bpmn:dataObject")?;
+                self.optional("id", Some(id(key)?))?;
+                self.optional("name", name.as_deref())?;
+                self.optional("isCollection", explicit_single.then_some("false"))?;
+            }
+            DataItem::Reference {
+                id: key,
+                name,
+                object,
+                ..
+            } => {
+                self.push(if object.is_some() {
+                    "    <bpmn:dataObjectReference"
+                } else {
+                    "    <bpmn:dataStoreReference"
+                })?;
+                self.optional("id", Some(id(key)?))?;
+                self.optional("name", name.as_deref())?;
+                self.optional("dataObjectRef", object.as_ref().map(id).transpose()?)?;
+            }
+        }
+        self.push("/>\n")
     }
 
     fn documentation(&mut self, notes: &[flow_domain::Documentation], indent: &str) -> Written {
@@ -464,6 +497,7 @@ impl Output {
                     self.shape(n.id(), n.bounds(), (n.label(), Self::shape_options(n)))?
                 }
                 PlaneItem::Edge(flow) => self.edge(flow)?,
+                PlaneItem::Data(d) => self.shape(d.id(), d.bounds(), (d.label(), ""))?,
                 PlaneItem::Artifact(item) => self.artifact_di(item)?,
             }
         }

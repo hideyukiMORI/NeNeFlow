@@ -14,6 +14,7 @@ impl Process {
             .iter()
             .filter_map(FlowNode::label)
             .chain(self.flows().iter().filter_map(SequenceFlow::label))
+            .chain(self.data().iter().filter_map(crate::DataItem::label))
             .chain(self.lanes().iter().filter_map(crate::Lane::label))
             .chain(self.participant().and_then(|p| p.label.as_ref()))
     }

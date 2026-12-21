@@ -1,4 +1,5 @@
 mod artifact;
+mod data;
 mod declarations;
 mod lane_set;
 mod links;
@@ -31,6 +32,7 @@ pub(super) struct ReferenceIndex {
     notes: BTreeMap<ElementId, Vec<flow_domain::Documentation>>,
     note: Option<note::Note>,
     artifacts: Vec<artifact::Pending>,
+    data: Vec<data::Pending>,
     annotation: bool,
     annotation_text: bool,
     links: links::Links,
@@ -77,6 +79,7 @@ impl ReferenceIndex {
             notes: BTreeMap::new(),
             note: None,
             artifacts: Vec::new(),
+            data: Vec::new(),
             annotation: false,
             annotation_text: false,
             links: links::Links::new(),
@@ -317,6 +320,9 @@ impl ReferenceIndex {
         if local == "conditionExpression" {
             return self.begin_condition(tag);
         }
+        if self.record_data(&tag, id.as_ref()).is_some() {
+            return Ok(());
+        }
         self.process_child(tag, kind, id)
     }
 
@@ -555,6 +561,7 @@ impl ReferenceIndex {
                     .is_some_and(|edge| !edge.matches(&flow.source, &flow.target, &self.shapes))
             })
             .count();
+        let data = self.take_data(cancelled, position)?;
         let artifacts = self.take_artifacts(cancelled, position)?;
         let participant = self.take_participant();
         if participant.as_ref().is_some_and(|p| p.before_process) {
@@ -587,6 +594,7 @@ impl ReferenceIndex {
             .with_participant(participant)
             .with_documentation(self.notes)
             .with_artifacts(artifacts)
+            .with_data(data)
             .with_styles(self.styles)
             .with_document_info(self.definitions, self.process_name)
             .with_diagram_info(self.diagram_info)
