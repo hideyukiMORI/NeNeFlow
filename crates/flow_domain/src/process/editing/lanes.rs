@@ -83,10 +83,16 @@ impl Process {
     }
 
     pub fn lane_of(&self, node: &FlowNode) -> Option<&Lane> {
+        self.checked_lane(node).ok().flatten()
+    }
+
+    fn checked_lane(&self, node: &FlowNode) -> Result<Option<&Lane>, Reject> {
         if node.parent().is_some() || node.kind() == crate::NodeKind::Pool {
-            return None;
+            return Ok(None);
         }
-        let b = node.bounds()?;
+        let Some(b) = node.bounds() else {
+            return Ok(None);
+        };
         let center = if self.vertical_lanes() {
             b.origin().x() + b.width() / 2.
         } else {
@@ -96,9 +102,16 @@ impl Process {
         let end = self.lanes.partition_point(|l| {
             l.process_scope() < scope || (l.process_scope() == scope && l.start() <= center)
         });
-        self.lanes[..end]
-            .last()
-            .filter(|l| l.process_scope() == scope && l.contains(b))
+        let mut matches = self.lanes[..end]
+            .iter()
+            .rev()
+            .take(2)
+            .filter(|l| l.process_scope() == scope && l.contains(b));
+        let first = matches.next();
+        if matches.next().is_some() {
+            return Err(Reject::InvalidLane);
+        }
+        Ok(first)
     }
 
     pub fn with_lanes(mut self, lanes: Vec<Lane>) -> Result<Self, Reject> {
@@ -139,6 +152,11 @@ impl Process {
             self.lane_set_name = None;
         }
         self.lanes = Arc::new(lanes);
+        if self.lanes.iter().any(Lane::review_child) {
+            for node in self.nodes() {
+                self.checked_lane(node)?;
+            }
+        }
         self.refresh_members();
         self.refresh_plane();
         Ok(self)

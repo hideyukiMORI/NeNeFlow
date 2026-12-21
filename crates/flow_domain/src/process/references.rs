@@ -70,13 +70,13 @@ impl Process {
             }
             current.retain(|_, members| !members.is_empty());
         }
-        if let Some(parent) = self.lane_parent.as_ref().filter(|p| p.lane.vertical())
+        if let Some(parent) = self.lane_parent.as_ref()
             && refs.contains_key(parent.lane.id())
         {
             let expected = self
                 .lanes
                 .iter()
-                .filter(|l| l.child_column())
+                .filter(|l| l.review_child())
                 .filter_map(|l| current.get(l.id()))
                 .flatten()
                 .cloned()

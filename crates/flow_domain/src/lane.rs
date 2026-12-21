@@ -6,7 +6,7 @@ pub struct Lane {
     id: ElementId,
     name: String,
     bounds: Bounds,
-    child_column: bool,
+    review_child: bool,
     horizontal: Option<bool>,
     scope: Option<alloc::sync::Arc<ElementId>>,
     label: Option<crate::Label>,
@@ -43,7 +43,7 @@ impl Lane {
             id,
             name: name.into(),
             label: None,
-            child_column: false,
+            review_child: false,
             horizontal: Some(true),
             scope: None,
             bounds,
@@ -65,12 +65,12 @@ impl Lane {
         self.scope = scope;
         self
     }
-    pub fn with_child_column(mut self, child: bool) -> Self {
-        self.child_column = child && self.vertical();
+    pub fn with_review_child(mut self, child: bool) -> Self {
+        self.review_child = child;
         self
     }
-    pub fn child_column(&self) -> bool {
-        self.child_column
+    pub fn review_child(&self) -> bool {
+        self.review_child
     }
     pub fn vertical(&self) -> bool {
         self.horizontal == Some(false)
@@ -85,13 +85,28 @@ impl Lane {
             self.bounds.origin().y()
         }
     }
+    pub(crate) fn extents(&self) -> [f64; 4] {
+        let b = &self.bounds;
+        let (x, y) = (b.origin().x(), b.origin().y());
+        if self.vertical() {
+            [x, x + b.width(), y, y + b.height()]
+        } else {
+            [y, y + b.height(), x, x + b.width()]
+        }
+    }
     pub(crate) fn precedes(&self, next: &Self) -> bool {
         let a = &self.bounds;
         let b = &next.bounds;
         if self.vertical() {
-            (self.child_column != next.child_column || a.origin().y() == b.origin().y())
+            (self.review_child != next.review_child || a.origin().y() == b.origin().y())
                 && a.origin().y() + a.height() == b.origin().y() + b.height()
                 && a.origin().x() + a.width() <= b.origin().x()
+        } else if self.review_child || next.review_child {
+            (self.review_child != next.review_child || a.origin().x() == b.origin().x())
+                && a.origin().x() + a.width() == b.origin().x() + b.width()
+                && a.origin().y() < b.origin().y()
+                && a.origin().y() + a.height() <= b.origin().y() + 1.
+                && a.origin().y() + a.height() < b.origin().y() + b.height()
         } else {
             a.origin().x() == b.origin().x()
                 && a.width() == b.width()

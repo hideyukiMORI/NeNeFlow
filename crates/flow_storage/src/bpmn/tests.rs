@@ -319,18 +319,58 @@ fn global_calls_reject_invalid_ids_and_mismatched_kinds() -> Result<(), Failure>
 }
 
 #[test]
+fn sibling_lanes_show_declared_members_and_keep_original_bounds() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/sibling-lanes.bpmn")?;
+    let (p, access) = super::inspect(xml.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    let parent = p.lane_parent().ok_or(Failure::InvalidId)?;
+    assert_eq!(parent.review_header(p.lanes()), Some(70.));
+    assert_eq!(p.lane_refs(parent.lane.id()), [key("Fix")?, key("Check")?]);
+    assert_eq!(p.lanes()[1].bounds().origin().y(), 190.);
+    assert_eq!(p.lanes()[2].bounds().origin().y(), 359.);
+    let rows: Vec<_> = p
+        .nodes()
+        .iter()
+        .filter_map(|n| p.lane_of(n))
+        .map(|l| l.name())
+        .collect();
+    assert_eq!(rows, ["早番", "遅番", "完了確認"]);
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn sibling_lanes_protect_ambiguous_positions_and_wrong_assignments() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/sibling-lanes.bpmn")?;
+    for (from, to) in [
+        (r#"y="235" width="150""#, r#"y="148.5" width="150""#),
+        (r#"height="171""#, r#"height="172""#),
+        (r#"width="550" height="171""#, r#"width="548" height="171""#),
+        (">Fix</bpmn:flowNodeRef>", ">Done</bpmn:flowNodeRef>"),
+        (r#"height="340""#, r#"height="341""#),
+    ] {
+        let changed = xml.replacen(from, to, 1);
+        assert_ne!(changed, xml);
+        let (p, _) = super::inspect(changed.as_bytes())?;
+        assert!(p.lanes().is_empty(), "{from}");
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn vertical_children_keep_parent_members_separate_from_siblings() -> Result<(), Failure> {
     let xml = sample_file("fixtures/vertical-children.bpmn")?;
     let (p, access) = super::inspect(xml.as_bytes())?;
     assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
     let parent = p.lane_parent().ok_or(Failure::InvalidId)?;
-    assert_eq!(parent.column_header(p.lanes()), Some(30.));
+    assert_eq!(parent.review_header(p.lanes()), Some(30.));
     assert_eq!(p.lane_refs(parent.lane.id()), [key("Fix")?, key("Check")?]);
     let rows: Vec<_> = p
         .nodes()
         .iter()
         .filter_map(|n| p.lane_of(n))
-        .map(|l| (l.id().as_str(), l.child_column()))
+        .map(|l| (l.id().as_str(), l.review_child()))
         .collect();
     assert_eq!(
         rows,
