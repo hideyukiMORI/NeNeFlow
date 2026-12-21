@@ -5,6 +5,7 @@ use flow_domain::{ElementId, Lane, Process};
 // 未対応の構造は比較・閲覧のため残し、完全に復元できた要素だけ未対応数から引く。
 pub(super) struct LaneSet {
     id: Option<ElementId>,
+    name: Option<String>,
     entries: Vec<(ElementId, Option<String>)>,
     owners: BTreeMap<ElementId, usize>,
     active: bool,
@@ -18,6 +19,7 @@ impl LaneSet {
     pub(super) fn new() -> Self {
         Self {
             id: None,
+            name: None,
             entries: Vec::new(),
             owners: BTreeMap::new(),
             active: false,
@@ -31,6 +33,7 @@ impl LaneSet {
         match (tag.name.local_name.as_str(), tag.depth) {
             ("laneSet", 3) if !self.seen => {
                 self.id = id.cloned();
+                self.name = attribute(tag.attrs, "name").map(String::from);
                 self.active = true;
                 self.seen = true;
             }
@@ -109,6 +112,6 @@ impl LaneSet {
             return None;
         }
         *unsupported -= count;
-        Some(document.with_lane_set_id(self.id))
+        Some(document.with_lane_set(self.id, self.name))
     }
 }

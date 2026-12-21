@@ -24,8 +24,16 @@ impl Process {
     pub fn lane_set_id(&self) -> Option<&ElementId> {
         self.lane_set.as_ref()
     }
-    pub fn with_lane_set_id(mut self, id: Option<ElementId>) -> Self {
+    pub fn lane_set_name(&self) -> Option<&str> {
+        self.lane_set_name.as_deref()
+    }
+    pub fn with_lane_set(
+        mut self,
+        id: Option<ElementId>,
+        name: Option<alloc::string::String>,
+    ) -> Self {
         self.lane_set = id.filter(|_| !self.lanes.is_empty());
+        self.lane_set_name = name.filter(|_| !self.lanes.is_empty());
         self
     }
     pub fn lanes(&self) -> &[Lane] {
@@ -57,6 +65,7 @@ impl Process {
         check_rows(&lanes)?;
         if lanes.is_empty() {
             self.lane_set = None;
+            self.lane_set_name = None;
         }
         self.lanes = Arc::new(lanes);
         self.refresh_plane();

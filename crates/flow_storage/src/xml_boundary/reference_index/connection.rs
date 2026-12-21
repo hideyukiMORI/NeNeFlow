@@ -7,7 +7,7 @@ use xml::common::TextPosition;
 pub(super) struct Connection {
     pub(super) message: bool,
     pub(super) parent: Option<ElementId>,
-    id: ElementId,
+    pub(super) id: ElementId,
     pub(super) source: ElementId,
     pub(super) target: ElementId,
     pub(super) position: TextPosition,

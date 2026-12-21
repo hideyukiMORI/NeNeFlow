@@ -5,6 +5,7 @@ use xml::common::TextPosition;
 
 pub(super) struct Shape {
     pub(super) id: ElementId,
+    pub(super) diagram_id: Option<alloc::string::String>,
     pub(super) position: TextPosition,
     pub(super) depth: usize,
     pub(super) expanded: bool,
@@ -21,6 +22,7 @@ impl Shape {
         let id = attribute(tag.attrs, "bpmnElement").ok_or(XmlRejection::InvalidShape)?;
         Ok(Self {
             id: ElementId::parse(id).map_err(|_| XmlRejection::InvalidShape)?,
+            diagram_id: attribute(tag.attrs, "id").map(Into::into),
             position: tag.position,
             marker: attribute(tag.attrs, "isMarkerVisible") == Some("true"),
             depth: tag.depth,

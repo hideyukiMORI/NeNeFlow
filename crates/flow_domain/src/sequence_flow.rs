@@ -6,6 +6,8 @@ pub struct SequenceFlow {
     parent: Option<ElementId>,
     label: Option<crate::Label>,
     message: bool,
+    source_shape: bool,
+    target_shape: bool,
     source: FlowSource,
     target: ElementId,
     expression: Option<Expression>,
@@ -25,6 +27,8 @@ impl SequenceFlow {
             parent: None,
             label: None,
             message: false,
+            source_shape: false,
+            target_shape: false,
             source,
             target,
             expression,
@@ -33,6 +37,17 @@ impl SequenceFlow {
         }
     }
 
+    pub fn with_shape_refs(mut self, source: bool, target: bool) -> Self {
+        self.source_shape = source;
+        self.target_shape = target;
+        self
+    }
+    pub fn shape_refs(&self) -> (Option<&ElementId>, Option<&ElementId>) {
+        (
+            self.source_shape.then_some(self.source()),
+            self.target_shape.then_some(self.target()),
+        )
+    }
     pub fn is_message(&self) -> bool {
         self.message
     }
