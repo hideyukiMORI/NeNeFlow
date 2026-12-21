@@ -1010,7 +1010,7 @@ impl Painter {
             .sheet
             .process
             .visible_nodes()
-            .filter(|n| n.kind() != NodeKind::SubProcess || n.collapsed())
+            .filter(|n| !n.internal_pool() && (n.kind() != NodeKind::SubProcess || n.collapsed()))
             .filter_map(|n| n.bounds())
             .map(|bounds| view.area(bounds))
             .collect();

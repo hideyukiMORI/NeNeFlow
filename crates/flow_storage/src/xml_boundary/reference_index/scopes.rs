@@ -1,0 +1,188 @@
+use super::{Connection, Element, ReferenceIndex, StartTag, XmlFailure, XmlRejection, attribute};
+use alloc::{collections::BTreeMap, sync::Arc, vec::Vec};
+use flow_domain::{ElementId, FlowNode, NodeKind};
+use xml::common::TextPosition;
+
+/// 宣言順の範囲で所有プロセスを決める。参加者は前方参照できる。
+pub(super) struct Scopes {
+    starts: Vec<(usize, Option<Arc<ElementId>>)>,
+    parties: Vec<(FlowNode, Option<ElementId>)>,
+    plane: Option<ElementId>,
+    diagrams: usize,
+    planes: usize,
+    collaborations: usize,
+}
+
+impl Scopes {
+    pub(super) fn new() -> Self {
+        Self {
+            starts: Vec::new(),
+            parties: Vec::new(),
+            plane: None,
+            diagrams: 0,
+            planes: 0,
+            collaborations: 0,
+        }
+    }
+    pub(super) fn multiple(&self) -> bool {
+        self.starts.len() > 1
+    }
+    pub(super) fn record(&mut self, tag: &StartTag<'_>) {
+        match (
+            tag.name.namespace.as_deref(),
+            tag.name.local_name.as_str(),
+            tag.depth,
+        ) {
+            (Some(super::MODEL), "collaboration", 2) => self.collaborations += 1,
+            (Some(crate::xml_boundary::BPMNDI), "BPMNDiagram", 2) => self.diagrams += 1,
+            (Some(crate::xml_boundary::BPMNDI), "BPMNPlane", 3) => {
+                self.planes += 1;
+                self.plane =
+                    attribute(tag.attrs, "bpmnElement").and_then(|s| ElementId::parse(s).ok());
+            }
+            _ => {}
+        }
+    }
+
+    fn owners(
+        &self,
+        ids: &[ElementId],
+    ) -> Result<BTreeMap<ElementId, Arc<ElementId>>, XmlRejection> {
+        let mut map = BTreeMap::new();
+        for (index, (start, process)) in self.starts.iter().enumerate() {
+            let owner = process.as_ref().ok_or(XmlRejection::ProcessCount)?;
+            let end = self.starts.get(index + 1).map_or(ids.len(), |next| next.0);
+            for id in &ids[*start..end] {
+                map.insert(id.clone(), owner.clone());
+            }
+        }
+        Ok(map)
+    }
+    fn single_plane(&self, collaboration: Option<&ElementId>) -> bool {
+        self.diagrams == 1
+            && self.planes == 1
+            && self.collaborations == 1
+            && collaboration.is_some()
+            && self.plane.as_ref() == collaboration
+            && !self.parties.is_empty()
+    }
+}
+
+impl ReferenceIndex {
+    pub(super) fn begin_process(
+        &mut self,
+        tag: &StartTag<'_>,
+        id: Option<ElementId>,
+    ) -> Result<(), XmlRejection> {
+        if tag.depth != 2 {
+            return Err(XmlRejection::ProcessCount);
+        }
+        self.scopes
+            .starts
+            .push((self.declaration_order.len(), id.clone().map(Arc::new)));
+        self.seen = true;
+        self.process = Some(tag.depth);
+        if let Some(key) = &id {
+            self.owners.insert(tag.depth, key.clone());
+        }
+        self.process_id = id;
+        self.process_name = attribute(tag.attrs, "name").map(Into::into);
+        Ok(())
+    }
+
+    pub(super) fn internal_pool(&mut self, tag: &StartTag<'_>, id: ElementId) {
+        let process = attribute(tag.attrs, "processRef").and_then(|s| ElementId::parse(s).ok());
+        let name = attribute(tag.attrs, "name").map(Into::into);
+        self.scopes
+            .parties
+            .push((FlowNode::new(id, NodeKind::Pool, name), process));
+    }
+
+    pub(super) fn resolve_scopes(&mut self, position: TextPosition) -> Result<(), XmlFailure> {
+        let fail = |reason| XmlFailure::at(reason, position);
+        if !self.seen {
+            return Err(fail(XmlRejection::ProcessCount));
+        }
+        if !self.scopes.multiple() {
+            if self.scopes.parties.len() > 1 {
+                return Err(fail(XmlRejection::ProcessCount));
+            }
+            if let Some((n, _)) = self.scopes.parties.pop() {
+                self.local = Some(n.id().clone());
+                self.local_name = n.name().map(Into::into);
+            }
+            return Ok(());
+        }
+        if !self
+            .scopes
+            .single_plane(self.collaboration.as_ref().map(|c| &c.0))
+        {
+            return Err(fail(XmlRejection::ProcessCount));
+        }
+        let mut owners = self.scopes.owners(&self.declaration_order).map_err(fail)?;
+        self.attach_parties(&mut owners).map_err(fail)?;
+        for node in &mut self.nodes {
+            let owner = owners.get(node.id());
+            if let Some(a) = node.attachment()
+                && owner != owners.get(&a.activity)
+            {
+                return Err(fail(XmlRejection::InvalidTarget));
+            }
+            node.set_process_scope(owner.cloned());
+        }
+        for flow in &self.pending {
+            check_scope(flow, &owners)?;
+        }
+        self.model += self.scopes.starts.len();
+        self.process_id = None;
+        self.process_name = None;
+        Ok(())
+    }
+
+    fn attach_parties(
+        &mut self,
+        owners: &mut BTreeMap<ElementId, Arc<ElementId>>,
+    ) -> Result<(), XmlRejection> {
+        let mut available: BTreeMap<_, _> = self
+            .scopes
+            .starts
+            .iter()
+            .filter_map(|(_, id)| id.as_ref().map(|v| (v.as_ref(), v.clone())))
+            .collect();
+        let mut nodes = Vec::new();
+        for (pool, reference) in self.scopes.parties.drain(..) {
+            let process = reference
+                .and_then(|id| available.remove(&id))
+                .ok_or(XmlRejection::InvalidTarget)?;
+            owners.insert(pool.id().clone(), process);
+            self.ids
+                .insert(pool.id().clone(), Element::Node(NodeKind::Pool));
+            nodes.push(pool);
+        }
+        nodes.append(&mut self.nodes);
+        self.nodes = nodes;
+        Ok(())
+    }
+}
+
+fn check_scope(
+    flow: &Connection,
+    owners: &BTreeMap<ElementId, Arc<ElementId>>,
+) -> Result<(), XmlFailure> {
+    let from = owners.get(&flow.source);
+    let to = owners.get(&flow.target);
+    if flow.message {
+        if from.is_some() && from == to {
+            return Err(XmlFailure::at(XmlRejection::InvalidTarget, flow.position));
+        }
+    } else {
+        let owner = owners.get(&flow.id);
+        if owner.is_none() || from != owner {
+            return Err(XmlFailure::at(XmlRejection::InvalidSource, flow.position));
+        }
+        if to != owner {
+            return Err(XmlFailure::at(XmlRejection::InvalidTarget, flow.position));
+        }
+    }
+    Ok(())
+}

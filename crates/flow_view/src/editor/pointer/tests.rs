@@ -10,6 +10,24 @@ fn id(s: &str) -> TestResult<ElementId> {
 }
 
 #[test]
+fn collaboration_review_pool_border_does_not_capture_interior() -> TestResult {
+    let mut e = editor()?;
+    let area = flow_domain::Bounds::new(10., 10., 360., 200.).map_err(|_| "bounds")?;
+    let mut pool = FlowNode::new(id("Pool")?, NodeKind::Pool, None).with_bounds(area);
+    pool.set_process_scope(Some(alloc::sync::Arc::new(id("Owner")?)));
+    e.sheet.process = Process::new(None, None, alloc::vec![])
+        .with_nodes(alloc::vec![pool])
+        .into_review_only();
+    let point = |x| {
+        let (px, py) = e.view.screen(x, 100.);
+        (px as i32, py as i32)
+    };
+    assert_eq!(e.node_at(point(12.)).map(FlowNode::id), Some(&id("Pool")?));
+    assert!(e.node_at(point(120.)).is_none());
+    Ok(())
+}
+
+#[test]
 fn vertical_pool_disables_only_horizontal_lane_creation() -> TestResult {
     use crate::tool::Tool;
     let mut e = editor()?;

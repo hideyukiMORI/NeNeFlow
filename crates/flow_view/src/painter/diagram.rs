@@ -350,6 +350,15 @@ impl Painter {
                 ((x, y), (r, b)),
                 (symbol.collapsed, name, stroke_color),
             )?,
+            NodeKind::Pool if symbol.internal_pool => {
+                cmd.stroke(&area, stroke_color, 1.6, None);
+                if !name.is_empty() && w > 24. {
+                    let mut label = self.task_layout(name, w - 4., 22.)?;
+                    label.reset_size();
+                    let at = (x + 2., y - 23.);
+                    cmd.fill(&label.position(at), &self.ink);
+                }
+            }
             NodeKind::Pool => {
                 cmd.fill(&area, &self.panel);
                 cmd.stroke(&area, stroke_color, 1.6, None);

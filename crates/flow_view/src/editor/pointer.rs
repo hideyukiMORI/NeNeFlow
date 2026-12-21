@@ -43,6 +43,9 @@ impl Editor {
                 | NodeKind::EventBased
                 | NodeKind::Exclusive
                 | NodeKind::Parallel => u + v <= 1.,
+                NodeKind::Pool if n.internal_pool() => {
+                    u.max(v) <= 1. && (p.1 - y).min(b - p.1).min(p.0 - x).min(r - p.0) <= 6.
+                }
                 NodeKind::Pool
                 | NodeKind::Task
                 | NodeKind::UserTask

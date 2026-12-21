@@ -9,6 +9,101 @@ use std::fs::File;
 use std::io::Read;
 
 #[test]
+fn collaboration_review_preserves_scopes_and_protects_source() -> Result<(), Failure> {
+    let input = sample_file("fixtures/partners.bpmn")?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(
+        access,
+        crate::DocumentAccess::ReadOnly(crate::ImportLimit::Structure)
+    );
+    check_partners(&p);
+    assert!(p.is_review_only());
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    assert!(read_bpmn(input.as_bytes()).is_err());
+    Ok(())
+}
+
+fn check_partners(p: &Process) {
+    assert_eq!((p.id(), p.local_pool()), (None, None));
+    assert_eq!(p.pools().count(), 2);
+    assert_eq!(p.pools().filter(|n| n.internal_pool()).count(), 2);
+    let scopes: Vec<_> = p
+        .nodes()
+        .iter()
+        .filter_map(|n| n.process_scope().map(ElementId::as_str))
+        .collect();
+    assert_eq!(
+        scopes,
+        [
+            "Requests", "Repairs", "Requests", "Requests", "Repairs", "Repairs"
+        ]
+    );
+    assert_eq!(p.flows().len(), 3);
+    assert_eq!(p.flows().iter().filter(|f| f.is_message()).count(), 1);
+    assert!(p.flows()[2].is_message());
+}
+
+#[test]
+fn collaboration_review_rejects_invalid_ownership() -> Result<(), Failure> {
+    let input = sample_file("fixtures/partners.bpmn")?;
+    for (from, to, reason) in [
+        (
+            r#"targetRef="Send""#,
+            r#"targetRef="Check""#,
+            XmlRejection::InvalidTarget,
+        ),
+        (
+            r#"sourceRef="Start""#,
+            r#"sourceRef="Check""#,
+            XmlRejection::InvalidSource,
+        ),
+        (
+            r#"targetRef="Check""#,
+            r#"targetRef="Office""#,
+            XmlRejection::InvalidTarget,
+        ),
+        (
+            r#"processRef="Repairs""#,
+            r#"processRef="Unknown""#,
+            XmlRejection::InvalidTarget,
+        ),
+        (
+            r#"processRef="Requests""#,
+            r#"processRef="Repairs""#,
+            XmlRejection::InvalidTarget,
+        ),
+        (
+            r#"bpmnElement="Work""#,
+            r#"bpmnElement="Requests""#,
+            XmlRejection::ProcessCount,
+        ),
+        (
+            r#"id="Repairs""#,
+            r#"id="Requests""#,
+            XmlRejection::DuplicateId,
+        ),
+        (
+            "</bpmndi:BPMNDiagram>",
+            r#"<bpmndi:BPMNPlane bpmnElement="Work"/></bpmndi:BPMNDiagram>"#,
+            XmlRejection::ProcessCount,
+        ),
+        (
+            "<bpmn:endEvent ",
+            r#"<bpmn:boundaryEvent id="Extra" attachedToRef="Send"/><bpmn:endEvent "#,
+            XmlRejection::InvalidTarget,
+        ),
+    ] {
+        let changed = input.replacen(from, to, 1);
+        assert_ne!(input, changed);
+        assert!(
+            matches!(super::inspect(changed.as_bytes()),Err(Failure::Xml(e)) if e.reason()==&reason),
+            "{from}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn unsupported_external_details_only_allow_inspection() -> Result<(), Failure> {
     use crate::{DocumentAccess, ImportLimit as L};
     let text = xml(&purchase()?)?;
