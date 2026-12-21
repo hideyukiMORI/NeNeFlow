@@ -1434,7 +1434,7 @@ fn unsupported_external_details_only_allow_inspection() -> Result<(), Failure> {
         ),
         (
             "<bpmn:task ",
-            "<bpmn:scriptTask id=\"other\"/><bpmn:task ",
+            "<bpmn:complexGateway id=\"other\"/><bpmn:task ",
             L::Structure,
         ),
         ("<dc:Bounds ", "<dc:Bounds rotation=\"30\" ", L::Attribute),
@@ -2556,6 +2556,7 @@ fn activity_default_round_trip_role_and_order() -> Result<(), Failure> {
         "userTask",
         "manualTask",
         "businessRuleTask",
+        "scriptTask",
         "sendTask",
         "receiveTask",
         "subProcess",
@@ -6330,6 +6331,88 @@ fn intermediate_unsupported_definitions_are_protected() -> Result<(), Failure> {
         text.replace("targetRef=\"Send\"", "targetRef=\"Task_1\""),
     ] {
         assert!(super::inspect(changed.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn script_task_text_escapes_and_reopens() -> Result<(), Failure> {
+    for (body, expected) in [
+        ("", None),
+        ("<bpmn:script/>", Some("")),
+        ("<bpmn:script>  </bpmn:script>", Some("  ")),
+        (
+            "<bpmn:script>\n\tA &lt; B &amp; C\n</bpmn:script>",
+            Some("\n\tA < B & C\n"),
+        ),
+        (
+            "<bpmn:script><![CDATA[合計 < 100]]> &amp; <![CDATA[在庫 > 0]]></bpmn:script>",
+            Some("合計 < 100 & 在庫 > 0"),
+        ),
+    ] {
+        let p = script_sample(body)?;
+        let node = &p.nodes()[5];
+        assert_eq!(node.kind(), NodeKind::ScriptTask);
+        assert_eq!(node.script_format(), Some("text/plain"));
+        assert_eq!(node.script_body(), expected);
+        let q = p
+            .renamed(node.id(), Some("金額を計算"))
+            .map_err(Failure::Edit)?;
+        assert_eq!(read_bpmn(&write_bpmn(&q)?)?, q);
+    }
+    Ok(())
+}
+
+fn script_input(body: &str) -> Result<String, Failure> {
+    Ok(sample_file("fixtures/manual-shipping.bpmn")?.replace(r#"<bpmn:manualTask id="Task_3" name="箱に詰める"/>"#,&alloc::format!(r#"<bpmn:scriptTask id="Task_3" name="集計" scriptFormat="text/plain">{body}</bpmn:scriptTask>"#)))
+}
+
+fn script_sample(body: &str) -> Result<Process, Failure> {
+    let (p, access) = super::inspect(script_input(body)?.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import, "{body}");
+    Ok(p)
+}
+
+#[test]
+fn script_task_review_format_body_and_empty() -> Result<(), Failure> {
+    let absent = script_sample("")?;
+    let empty = script_sample("<bpmn:script/>")?;
+    let text = script_sample("<bpmn:script>A\nB</bpmn:script>")?;
+    let input = script_input("<bpmn:script>A\nB</bpmn:script>")?
+        .replace(r#" scriptFormat="text/plain""#, "");
+    let (plain, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    for (old, new, reason, value) in [
+        (&absent, &empty, "本文", "本文指定なし"),
+        (&empty, &text, "本文", "A\\nB"),
+        (&text, &plain, "形式", "形式指定なし"),
+    ] {
+        let report = comparison_report(old, new)?;
+        assert_eq!(report.pending_count(), 1);
+        let summary = alloc::format!("{}", report.without_layout());
+        assert!(summary.contains(&alloc::format!("スクリプトの{reason}が変わりました")));
+        assert!(summary.contains(value));
+    }
+    Ok(())
+}
+
+#[test]
+fn script_task_blocks_extra_content() -> Result<(), Failure> {
+    for body in [
+        "<bpmn:script/><bpmn:script/>",
+        "<bpmn:script>前<bpmn:documentation>本文</bpmn:documentation>後</bpmn:script>",
+        r#"<bpmn:script extra="yes">本文</bpmn:script>"#,
+        r#"<bpmn:script><extra xmlns="urn:other"/></bpmn:script>"#,
+        "<bpmn:script>前<!--説明-->後</bpmn:script>",
+    ] {
+        let src = script_input(body)?;
+        if let Ok((p, access)) = super::inspect(src.as_bytes()) {
+            assert!(
+                matches!(access, crate::DocumentAccess::ReadOnly(_)),
+                "{body}"
+            );
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
     }
     Ok(())
 }

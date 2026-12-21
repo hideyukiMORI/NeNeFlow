@@ -150,6 +150,7 @@ impl Tool {
             NodeKind::Start => row(1),
             NodeKind::CallActivity(_)
             | NodeKind::BusinessRuleTask
+            | NodeKind::ScriptTask
             | NodeKind::EventBased
             | NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
@@ -326,6 +327,7 @@ pub(crate) fn kind_label(
         NodeKind::ServiceTask => t.service_task,
         NodeKind::ManualTask => t.manual_task,
         NodeKind::BusinessRuleTask => t.business_rule_task,
+        NodeKind::ScriptTask => t.script_task,
         NodeKind::ReceiveTask => t.receive_task,
         NodeKind::SendTask => t.send_task,
         NodeKind::Exclusive => t.exclusive,

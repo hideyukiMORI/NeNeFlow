@@ -492,6 +492,7 @@ fn shape(
         | NodeKind::ServiceTask
         | NodeKind::ManualTask
         | NodeKind::BusinessRuleTask
+        | NodeKind::ScriptTask
         | NodeKind::SendTask
         | NodeKind::ReceiveTask => {
             task_shape(out, node, (x, y, w, h), insets)?;

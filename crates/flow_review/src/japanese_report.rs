@@ -594,6 +594,8 @@ fn pending_node(
             NodeChange::Escalation => "エスカレーションの参照先",
             NodeChange::Message => "メッセージの参照先",
             NodeChange::Implementation => "実装方式",
+            NodeChange::ScriptFormat => "スクリプトの形式",
+            NodeChange::ScriptBody => "スクリプトの本文",
         };
         writeln!(f, "   根拠　{field}が変わりました。")?;
     }
@@ -768,6 +770,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
         NodeKind::ReceiveTask => "受信タスク",
         NodeKind::ManualTask => "手作業タスク",
         NodeKind::BusinessRuleTask => "業務ルールタスク",
+        NodeKind::ScriptTask => "スクリプトタスク",
         NodeKind::Inclusive => "包含分岐・合流",
         NodeKind::Exclusive => "排他分岐",
         NodeKind::EventBased => "イベントベース分岐",
@@ -792,6 +795,9 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
     }
     if let Some(value) = node.activity_loop() {
         loop_description(f, value)?;
+    }
+    if node.kind() == flow_domain::NodeKind::ScriptTask {
+        script_details(f, node)?;
     }
     if let Some(value) = node.effective_implementation() {
         write!(f, "実装方式 {value:?}　")?;
@@ -819,6 +825,16 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
     event_details(f, node)?;
     name_value(f, node.name())?;
     writeln!(f)
+}
+
+fn script_details(f: &mut Formatter<'_>, node: &flow_domain::FlowNode) -> fmt::Result {
+    for (key, value) in [("形式", node.script_format()), ("本文", node.script_body())] {
+        match value {
+            Some(text) => write!(f, "{key} {text:?}　")?,
+            None => write!(f, "{key}指定なし　")?,
+        }
+    }
+    Ok(())
 }
 
 fn event_details(f: &mut Formatter<'_>, node: &flow_domain::FlowNode) -> fmt::Result {

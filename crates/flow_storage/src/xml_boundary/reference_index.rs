@@ -57,6 +57,7 @@ pub(super) struct ReferenceIndex {
     flow_depth: Option<usize>,
     event_depth: Option<usize>,
     event_text: Option<flow_domain::EventExpression>,
+    script_text: Option<(usize, String)>,
     condition_depth: Option<usize>,
     nodes: Vec<FlowNode>,
     pending: Vec<Connection>,
@@ -114,6 +115,7 @@ impl ReferenceIndex {
             flow_depth: None,
             event_depth: None,
             event_text: None,
+            script_text: None,
             condition_depth: None,
             nodes: Vec::new(),
             pending: Vec::new(),
@@ -188,6 +190,7 @@ impl ReferenceIndex {
                 | SERVICE_TASK
                 | MANUAL_TASK
                 | super::BUSINESS_RULE_TASK
+                | super::SCRIPT_TASK
                 | super::SEND_TASK
                 | super::RECEIVE_TASK
                 | "sequenceFlow"
@@ -416,6 +419,10 @@ impl ReferenceIndex {
             self.data_links
                 .start(tag, id, (node.id(), self.scopes.ordinal()));
         }
+        if tag.name.local_name == "script" && node.kind() == NodeKind::ScriptTask && id.is_none() {
+            self.script_text = Some((tag.depth, String::new()));
+            return;
+        }
         let recognized = match tag.name.local_name.as_str() {
             super::STANDARD_LOOP | super::MULTI_LOOP => {
                 activity_loop(tag, id).is_some_and(|value| node.define_loop(value))
@@ -493,6 +500,7 @@ impl ReferenceIndex {
                     .with_attachment(attachment(&tag)?)
                     .with_start_interrupting(self.start_interrupting(&tag)?)
                     .with_implementation(attribute(tag.attrs, "implementation"))
+                    .with_script_format(attribute(tag.attrs, "scriptFormat"))
                     .with_task_message(
                         attribute(tag.attrs, "messageRef")
                             .and_then(|raw| ElementId::parse(raw).ok()),
@@ -600,17 +608,15 @@ impl ReferenceIndex {
     }
 
     pub(super) fn text(&mut self, value: &str) {
-        if let Some(expr) = &mut self.event_text {
-            if expr.text.len() + value.len() <= super::VALUE {
-                expr.text.push_str(value);
-            } else {
-                self.model += 1;
-            }
-            return;
-        }
-        if let Some(note) = &mut self.note {
-            if note.text.len() + value.len() <= super::VALUE {
-                note.text.push_str(value);
+        if let Some(text) = self
+            .script_text
+            .as_mut()
+            .map(|(_, s)| s)
+            .or_else(|| self.event_text.as_mut().map(|expr| &mut expr.text))
+            .or_else(|| self.note.as_mut().map(|note| &mut note.text))
+        {
+            if text.len() + value.len() <= super::VALUE {
+                text.push_str(value);
             } else {
                 self.model += 1;
             }
@@ -644,6 +650,11 @@ impl ReferenceIndex {
         self.annotation_text &= depth != 4 + self.sub.len();
         self.in_category &= depth != 2;
         self.close_event_expression(depth);
+        if let Some((_, body)) = self.script_text.take_if(|(level, _)| *level == depth)
+            && self.nodes.last_mut().is_some_and(|n| n.define_script(body))
+        {
+            self.model -= 1;
+        }
         self.close_note(depth);
         self.data_links.close(depth);
         self.links.close(depth)?;

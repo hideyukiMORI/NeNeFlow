@@ -105,6 +105,7 @@ mod flow_source;
 mod intermediate_event;
 mod message_direction;
 mod node_kind;
+mod script;
 mod subprocess_trigger;
 pub use branch_role::BranchRole;
 pub use event_expression::EventExpression;
