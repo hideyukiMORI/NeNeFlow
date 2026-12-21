@@ -24,7 +24,9 @@ mod drawing;
 mod print;
 mod projection;
 pub use print::print_preview;
+mod external_notice;
 mod file_status;
+pub use external_notice::ExternalNotice;
 pub use file_status::FileStatus;
 mod alignment;
 mod canvas_text;
@@ -40,6 +42,7 @@ mod modal;
 mod sheet;
 mod tool;
 mod viewport;
+pub use canvas_text::{DrawingMessage, XmlMessage};
 pub use drawing::Drawing;
 pub use flow_domain::{BusinessId, DiagramRejection, Edition};
 pub use sheet::Sheet;
@@ -63,7 +66,7 @@ use winsafe::{self as w, co, gui, prelude::*};
 
 pub fn run(
     sheet: Sheet,
-    draw: impl Fn(Drawing<'_>) -> Result<Sheet, &'static str> + 'static,
+    draw: impl Fn(crate::Language, Drawing<'_>) -> Result<Sheet, &'static str> + 'static,
     dispatch: impl Fn(Intent) -> Option<crate::Presentation> + 'static,
 ) -> w::AnyResult<()> {
     let _apartment = w::CoInitializeEx(co::COINIT::APARTMENTTHREADED)?;

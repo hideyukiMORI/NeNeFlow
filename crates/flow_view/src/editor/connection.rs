@@ -34,7 +34,7 @@ impl Editor {
     }
     pub(super) fn drag_hint(&self) -> &'static str {
         let Some(from) = self.connection_source() else {
-            return "接続元の工程からドラッグしてください";
+            return self.text().drag_source;
         };
         if let Some(node) = self.connection_target()
             && self
@@ -43,22 +43,22 @@ impl Editor {
                 .connection_layout(from, node.id())
                 .is_err()
         {
-            return "この組み合わせでは接続できません　Esc で中止";
+            return self.text().invalid_link;
         }
-        "接続先で離す　余白または Esc で中止"
+        self.text().drop_target
     }
     pub(super) fn drop_connection(&mut self, drag: Gesture) {
         let Some(from) = drag.target else {
-            self.notice = "接続元の工程からドラッグしてください";
+            self.notice = self.text().drag_source;
             return;
         };
         let Some(node) = self.node_at(drag.last) else {
-            self.notice = "接続を中止しました";
+            self.notice = self.text().link_canceled;
             return;
         };
         let to = node.id().clone();
         if from == to {
-            self.notice = "同じ工程への接続は「接続」で工程を2回選択してください";
+            self.notice = self.text().self_loop;
             return;
         }
         self.connect_nodes(&from, &to);

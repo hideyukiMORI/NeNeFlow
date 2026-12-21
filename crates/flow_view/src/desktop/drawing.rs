@@ -35,7 +35,8 @@ impl Desktop {
             return self.open_modal(Modal::languages(previous));
         }
         if let Some(text) = question {
-            return self.open_modal(Modal::confirm(Some(tool), text, previous));
+            let t = self.state.borrow().text();
+            return self.open_modal(Modal::confirm(Some(tool), text, previous, t));
         }
         if let Some((title, initial)) = prompt {
             let mut modal = Modal::edit(tool, title, initial, previous);
@@ -166,9 +167,10 @@ impl Desktop {
         self.redraw()
     }
     fn print(&self) -> w::AnyResult<()> {
-        let notice = match crate::select::print_path(&self.window) {
-            Err(_) => "印刷プレビューの保存先を選択できません",
-            Ok(None) => "印刷プレビューをキャンセルしました",
+        let t = self.state.borrow().text();
+        let notice = match crate::select::print_path(&self.window, t) {
+            Err(_) => t.printing.pick_failed,
+            Ok(None) => t.printing.canceled,
             Ok(Some(path)) => self.open_preview(&path),
         };
         let mut state = self.state.borrow_mut();
@@ -180,15 +182,19 @@ impl Desktop {
         self.redraw()
     }
     fn open_preview(&self, path: &str) -> &'static str {
+        let t = &self.state.borrow().text().printing;
         {
             let state = self.state.borrow();
             let Some(e) = state.editor.as_ref().filter(|e| e.available(Tool::Print)) else {
-                return "印刷できる図がありません";
+                return t.unavailable;
             };
-            if let Err(reason) = (e.dispatch)(crate::Drawing::Print {
-                path,
-                theme: state.theme,
-            }) {
+            if let Err(reason) = (e.dispatch)(
+                e.language,
+                crate::Drawing::Print {
+                    path,
+                    theme: state.theme,
+                },
+            ) {
                 return reason;
             }
         }
@@ -198,9 +204,9 @@ impl Desktop {
             .ShellExecute("open", path, None, None, w::co::SW::SHOWNORMAL)
             .is_err()
         {
-            "保存した HTML をブラウザーで開いてください"
+            t.open_html
         } else {
-            "印刷プレビューを保存しました。ブラウザーで印刷または PDF 保存を選んでください"
+            t.ready
         }
     }
     pub(super) fn canvas_down(&self, p: (i32, i32)) -> bool {

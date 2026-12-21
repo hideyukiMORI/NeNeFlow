@@ -24,7 +24,7 @@ fn editor() -> TestResult<Editor> {
     let process = core::cell::RefCell::new(p);
     Ok(Editor::new(
         sheet,
-        Box::new(move |request| {
+        Box::new(move |_, request| {
             let mut p = process.borrow_mut();
             *p = if let Drawing::Edit(Edit::Move { id, x, y }) = request {
                 p.moved(id, x, y)
@@ -370,6 +370,86 @@ fn language_switch_preserves_drawing_and_selection() -> TestResult {
 }
 
 #[test]
+fn localized_delete_warning_keeps_the_name_and_flow_count() -> TestResult {
+    use crate::{Language, tool::Tool};
+    let mut e = editor()?;
+    let selected = id("a")?;
+    let name = "承認 📝".repeat(150);
+    e.sheet.process = e
+        .sheet
+        .process
+        .renamed(&selected, Some(&name))
+        .map_err(|_| "name")?;
+    e.selected = Some(selected);
+    for lang in Language::ALL {
+        e.set_language(lang);
+        let warning = e.confirm(Tool::Delete).ok_or("warning")?;
+        let (question, value) = warning.split_once('\n').ok_or("missing name")?;
+        assert!(question.starts_with(lang.text().delete_node));
+        assert!(question.ends_with(&alloc::format!("{} 1", lang.text().connected_flows)));
+        assert_eq!(value, name);
+    }
+    Ok(())
+}
+
+#[test]
+fn localized_feedback_for_import_requires_a_copy() -> TestResult {
+    use crate::{ExternalNotice, FileStatus, Language, tool::Tool};
+    let mut e = editor()?;
+    e.sheet.external_notice = Some(ExternalNotice::SaveCopy);
+    for lang in Language::ALL {
+        e.set_language(lang);
+        assert_eq!(e.hint(), lang.text().import_copy);
+        assert_eq!(e.sheet.status_for(e.text()), lang.text().external);
+        assert!(e.available(Tool::SaveAs));
+        e.sheet.status = FileStatus::Opening;
+        assert_eq!(e.sheet.status_for(e.text()), lang.text().opening);
+        e.sheet.status = FileStatus::Saving;
+        assert_eq!(e.sheet.status_for(e.text()), lang.text().saving);
+        e.sheet.status = FileStatus::Idle;
+    }
+    Ok(())
+}
+
+#[test]
+fn localized_feedback_follows_the_open_document_without_reloading() -> TestResult {
+    use crate::{ExternalNotice, FileStatus, Language, tool::Tool};
+    let mut e = editor()?;
+    e.selected = Some(id("ab")?);
+    e.sheet = e
+        .sheet
+        .with_file(Some("申請.bpmn".into()), false, FileStatus::Idle);
+    e.sheet.process = e.sheet.process.clone().into_review_only();
+    let before = e.sheet.process.clone();
+    for reason in [
+        ExternalNotice::Attribute,
+        ExternalNotice::Structure,
+        ExternalNotice::Extension,
+        ExternalNotice::Diagram,
+        ExternalNotice::Annotation,
+        ExternalNotice::Version,
+        ExternalNotice::EditRules,
+    ] {
+        e.sheet.external_notice = Some(reason);
+        for lang in Language::ALL {
+            e.set_language(lang);
+            let t = lang.text();
+            let description = e.description();
+            assert!(e.hint().starts_with(t.read_only));
+            assert!(description.contains(e.hint()) && description.contains("申請.bpmn"));
+            assert_eq!(
+                e.label(Tool::Name),
+                alloc::format!("{}　承認", t.name_label)
+            );
+            assert_eq!(e.sheet.status_for(t), t.read_only);
+            assert!(!e.available(Tool::Save) && !e.available(Tool::SaveAs));
+            assert_eq!(e.sheet.process, before);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn language_preference_errors_keep_current_view_and_allow_retry() -> TestResult {
     use crate::{
         Language, Presentation, action::Action, controls::Controls, modal::Modal, tool::Tool,
@@ -391,7 +471,7 @@ fn language_preference_errors_keep_current_view_and_allow_retry() -> TestResult 
     assert_eq!(s.text().tag, "de-DE");
     assert!(s.focus == choose && s.enabled(choose));
     assert_eq!(
-        s.modal.as_ref().ok_or("modal")?.feedback(),
+        s.modal.as_ref().ok_or("modal")?.feedback(s.text()),
         Language::En.save_error()
     );
     s.present(Presentation::Language(Ok(Language::En)));

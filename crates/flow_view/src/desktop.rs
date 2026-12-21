@@ -374,7 +374,8 @@ impl Desktop {
                 return self.draw_action(tool);
             }
             let path = if matches!(action, Action::Old | Action::New) {
-                select(&self.window)?
+                let t = self.state.borrow().text();
+                select(&self.window, t)?
             } else {
                 None
             };

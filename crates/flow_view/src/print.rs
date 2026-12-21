@@ -2,31 +2,35 @@
 mod page;
 mod svg;
 
-use crate::{Sheet, Theme};
+use crate::{Language, Sheet, Theme};
 use alloc::{format, string::String};
 
 type Output<T> = Result<T, &'static str>;
 const LIMIT: usize = 8 * 1024 * 1024;
-const LARGE: &str = "図が大きすぎます。印刷する範囲を小さくしてください";
 
-pub fn print_preview(sheet: &Sheet, theme: Theme) -> Output<String> {
+pub fn print_preview(sheet: &Sheet, theme: Theme, language: Language) -> Output<String> {
+    let t = language.text();
     let p = &sheet.process;
     if p.is_review_only() || (p.nodes().is_empty() && p.lanes().is_empty()) {
-        return Err("編集できる業務図を開いてください");
+        return Err(t.printing.unavailable);
     }
     if p.nodes().len() + p.lanes().len() + p.flows().len() > 10000 {
-        return Err(LARGE);
+        return Err(t.printing.large);
     }
-    let mut html = String::from(page::HEAD);
+    let mut html = page::head(t);
+    html.push_str(page::STYLE);
     html.push_str(&format!("<style>:root{{--paper:#{:06x};--panel:#{:06x};--ink:#{:06x};--muted:#{:06x};--accent:#{:06x};--rule:#{:06x}}}</style>",theme.paper(),theme.panel(),theme.ink(),theme.muted(),theme.control(),theme.focus()));
-    html.push_str(page::CONTROLS);
-    html.push_str(&escape(sheet.title()));
+    html.push_str(&page::controls(t));
+    html.push_str(&escape(sheet.title_for(t)));
     html.push_str("</span></header><main></main><svg id='source' width='0' height='0' aria-hidden='true'><defs><marker id='tip' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0L10 5L0 10Z' fill='#25415b'/></marker><g id='drawing'>");
-    svg::draw(&mut html, p)?;
+    svg::draw(&mut html, p, t).map_err(|error| match error {
+        svg::Failure::Missing => t.printing.missing,
+        svg::Failure::Large => t.printing.large,
+    })?;
     html.push_str("</g></defs></svg>");
     html.push_str(page::SCRIPT);
     if html.len() > LIMIT {
-        return Err(LARGE);
+        return Err(t.printing.large);
     }
     Ok(html)
 }
@@ -59,7 +63,7 @@ mod tests {
             true,
             crate::FileStatus::Idle,
         );
-        let html = print_preview(&sheet, Theme::NAVY);
+        let html = print_preview(&sheet, Theme::NAVY, Language::Ja);
         assert!(html.is_ok_and(|doc| doc.matches("<script>").count() == 1
             && !doc.contains(text)
             && doc.contains("申請者 &lt; 責任者")
@@ -68,8 +72,55 @@ mod tests {
             && doc.contains("default-src 'none'")));
         assert!(sheet.undo && sheet.redo && sheet.dirty && sheet.process == p);
         assert!(
-            print_preview(&Sheet::new(p.into_review_only(), false, false), Theme::NAVY).is_err()
+            print_preview(
+                &Sheet::new(p.into_review_only(), false, false),
+                Theme::NAVY,
+                Language::Ja
+            )
+            .is_err()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn preview_localizes_controls_and_default_flow_without_translating_user_text()
+    -> Result<(), DiagramRejection> {
+        let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let gateway = id("g")?;
+        let end = id("e")?;
+        let flow = id("f")?;
+        let shape = |key, kind: NodeKind, x, name| {
+            FlowNode::placed(key, kind, name, kind.initial_bounds(x, 0.)?)
+        };
+        let p = Process::new(None, None, alloc::vec![])
+            .with_nodes(alloc::vec![
+                shape(
+                    gateway.clone(),
+                    NodeKind::Exclusive,
+                    0.,
+                    Some("承認 <確認>")
+                )?,
+                shape(end.clone(), NodeKind::End, 240., None)?,
+            ])
+            .with_connection(flow.clone(), &gateway, &end)?
+            .with_default_flow(&gateway, Some(&flow))?;
+        let sheet = Sheet::new(p.clone(), true, true);
+        for language in Language::ALL {
+            let t = language.text();
+            let html = print_preview(&sheet, Theme::NAVY, language)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert!(html.contains(&format!("<html lang=\"{}\">", t.tag)));
+            assert!(html.contains(&format!(
+                "<title>{} ｜ NeNe Flow",
+                escape(t.printing.preview)
+            )));
+            assert!(html.contains(&format!("data-each=\"{}\"", escape(t.printing.each))));
+            assert!(html.contains(&format!(">{}</text>", escape(t.default_label))));
+            assert!(html.contains(&format!("id=\"title\">{}</span>", escape(t.blank))));
+            assert!(html.contains("承認 &lt;確認&gt;"));
+            assert!(html.ends_with(page::SCRIPT));
+        }
+        assert_eq!(sheet.process, p);
         Ok(())
     }
 
@@ -83,7 +134,9 @@ mod tests {
         );
         let missing = blank.clone().with_nodes(alloc::vec![node]);
         for p in [blank, missing] {
-            assert!(print_preview(&Sheet::new(p, false, false), Theme::NAVY).is_err());
+            assert!(
+                print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja).is_err()
+            );
         }
         Ok(())
     }

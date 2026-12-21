@@ -26,6 +26,12 @@ impl Language {
     pub fn save_error(self) -> &'static str {
         self.text().language_failed
     }
+    pub fn preview_path_error(self) -> &'static str {
+        self.text().printing.new_html
+    }
+    pub fn preview_write_error(self) -> &'static str {
+        self.text().printing.write_failed
+    }
     pub(crate) const ALL: [Self; 12] = [
         Self::Ja,
         Self::En,

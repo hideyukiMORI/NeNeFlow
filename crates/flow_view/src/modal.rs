@@ -1,4 +1,5 @@
 use crate::book_tool::BookTool as B;
+use crate::canvas_text::CanvasText;
 use crate::guide_tool::GuideTool as G;
 use crate::{action::Action, input::Input, tool::Tool};
 use alloc::string::String;
@@ -41,14 +42,12 @@ impl Modal {
     pub(crate) fn is_language(&self) -> bool {
         self.tool == Some(Tool::Language)
     }
-    pub(crate) fn accept_label(&self, t: &crate::canvas_text::CanvasText) -> &'static str {
-        if self.input.is_some() && !matches!(self.tool, Some(Tool::Book(_) | Tool::Guide(_))) {
-            t.accept
-        } else {
-            self.accept()
-        }
-    }
-    pub(crate) fn confirm(tool: Option<Tool>, message: String, previous: Action) -> Self {
+    pub(crate) fn confirm(
+        tool: Option<Tool>,
+        message: String,
+        previous: Action,
+        t: &CanvasText,
+    ) -> Self {
         let title = if tool == Some(Tool::Book(B::Backup)) {
             "台帳のバックアップ"
         } else if tool == Some(Tool::Book(B::Recover)) {
@@ -58,9 +57,9 @@ impl Modal {
         } else if tool == Some(Tool::Book(B::Restore)) {
             "旧版の復元"
         } else if tool == Some(Tool::Delete) {
-            "要素の削除"
+            t.delete_title
         } else {
-            "未保存の業務フロー"
+            t.unsaved
         };
         Self {
             result: None,
@@ -71,9 +70,9 @@ impl Modal {
             previous,
         }
     }
-    pub(crate) fn feedback(&self) -> &str {
+    pub(crate) fn feedback(&self, t: &CanvasText) -> &str {
         if self.input.as_ref().is_some_and(|i| i.overflow) {
-            "入力上限は UTF-8 で 16 KiB です。文字数を減らしてください"
+            t.input_limit
         } else {
             &self.message
         }
@@ -95,7 +94,7 @@ impl Modal {
         self.input = Some(Input::new(String::new()));
         true
     }
-    pub(crate) fn accept(&self) -> &'static str {
+    pub(crate) fn accept_label(&self, t: &CanvasText) -> &'static str {
         if self.tool == Some(Tool::Book(B::Record)) {
             if self.result.is_some() {
                 "記録する"
@@ -107,12 +106,12 @@ impl Modal {
         } else if self.tool == Some(Tool::Book(B::Recover)) {
             "復元元を選択"
         } else if self.input.is_some() {
-            "確定"
+            t.accept
         } else {
-            self.confirm_label()
+            self.confirm_label(t)
         }
     }
-    fn confirm_label(&self) -> &'static str {
+    fn confirm_label(&self, t: &CanvasText) -> &'static str {
         if self.tool == Some(Tool::Guide(G::Transfer)) {
             "引き継ぐ"
         } else if self.tool == Some(Tool::Guide(G::Dismiss)) {
@@ -122,9 +121,9 @@ impl Modal {
         } else if self.tool == Some(Tool::Book(B::Restore)) {
             "復元"
         } else if self.tool == Some(Tool::Delete) {
-            "削除"
+            t.delete
         } else {
-            "破棄"
+            t.discard
         }
     }
     pub(crate) fn frame(w: i32, h: i32) -> [i32; 4] {
@@ -135,6 +134,37 @@ impl Modal {
             480,
             156,
         ]
+    }
+}
+
+#[test]
+fn localized_modal_preserves_input_on_utf8_overflow() -> Result<(), &'static str> {
+    let mut m = Modal::edit(Tool::Name, "Name", "承認".into(), Action::Field);
+    m.input.as_mut().ok_or("input")?.set(&"字".repeat(5462));
+    for lang in crate::Language::ALL {
+        let t = lang.text();
+        assert_eq!(m.feedback(t), t.input_limit);
+        assert!(m.feedback(t).contains("16 KiB"));
+    }
+    let input = m.input.as_mut().ok_or("input")?;
+    assert_eq!(input.text, "承認");
+    input.set(&"a".repeat(16384));
+    assert!(!input.overflow && input.text.len() == 16384);
+    assert!(m.feedback(crate::Language::En.text()).is_empty());
+    Ok(())
+}
+
+#[test]
+fn localized_modal_distinguishes_discard_from_delete() {
+    for lang in crate::Language::ALL {
+        let t = lang.text();
+        let close = Modal::confirm(None, t.save_close.into(), Action::Field, t);
+        assert_eq!(close.title, t.unsaved);
+        assert_eq!(close.accept_label(t), t.discard);
+        let delete = Modal::confirm(Some(Tool::Delete), t.delete_node.into(), Action::Field, t);
+        assert_eq!(delete.title, t.delete_title);
+        assert_eq!(delete.accept_label(t), t.delete);
+        assert!(!delete.unsaved());
     }
 }
 
@@ -171,6 +201,7 @@ fn only_unsaved_prompts_offer_save_and_block_file_actions() {
             tool,
             "変更を保存しますか？".into(),
             Action::Draw(Tool::Canvas),
+            s.text(),
         ));
         assert!(s.actions() == Modal::UNSAVED);
         assert!(!s.enabled(Action::Draw(Tool::Save)));
@@ -183,6 +214,7 @@ fn only_unsaved_prompts_offer_save_and_block_file_actions() {
         Some(Tool::Delete),
         "削除しますか？".into(),
         Action::Draw(Tool::Canvas),
+        s.text(),
     ));
     assert!(!s.enabled(Action::Keep));
 }
@@ -196,5 +228,5 @@ fn maintenance_modal_requires_result_before_the_date() {
     assert!(m.advance_check());
     assert_eq!(m.result.as_deref(), Some("変更なし"));
     assert!(!m.advance_check());
-    assert_eq!(m.accept(), "記録する");
+    assert_eq!(m.accept_label(crate::Language::Ja.text()), "記録する");
 }

@@ -32,7 +32,11 @@ impl Painter {
         if m.is_language() {
             let [_, top, _, h] = Action::Dismiss.bounds(w, h);
             cmd.push_clip(rect([x + 16, top, width - 128, h]));
-            self.text(cmd, (x + 16, top + 4), (m.feedback(), |p| &p.accent))?;
+            self.text(
+                cmd,
+                (x + 16, top + 4),
+                (m.feedback(s.text()), |p| &p.accent),
+            )?;
             cmd.pop_clip();
             return self.languages(cmd, s);
         }
@@ -51,7 +55,7 @@ impl Painter {
             );
             self.input_text(cmd, input, field)?;
             cmd.push_clip(rect([x + 16, y + 92, width - 32, 24]));
-            self.text(cmd, (x + 16, y + 92), (m.feedback(), |p| &p.accent))?;
+            self.text(cmd, (x + 16, y + 92), (m.feedback(s.text()), |p| &p.accent))?;
             cmd.pop_clip();
         } else {
             let layout = self.factory.create_text_layout(
@@ -110,7 +114,7 @@ impl Painter {
     fn modal_buttons(&self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
         let (w, h) = (s.width, s.height);
         for (a, label) in [
-            (Action::Keep, "保存"),
+            (Action::Keep, s.text().save),
             (Action::Accept, m.accept_label(s.text())),
             (Action::Dismiss, s.text().cancel),
         ] {

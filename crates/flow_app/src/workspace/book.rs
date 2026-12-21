@@ -28,7 +28,7 @@ pub(super) fn reason(error: LedgerFailure) -> &'static str {
         LedgerFailure::Document => "参照できる文書を選んでください（PDF・Office・テキスト・画像）",
         LedgerFailure::Name => "業務名を1〜120文字で入力してください",
         LedgerFailure::Unavailable => "登録する工程または対象の業務を確認してください",
-        LedgerFailure::Storage(e) => file_error(e),
+        LedgerFailure::Storage(e) => file_error(flow_view::Language::Ja, e),
     }
 }
 impl Workspace {
@@ -167,25 +167,32 @@ impl Workspace {
 fn ledger_current_is_read_only_and_dirty_draft_prevents_switching() -> Done {
     use flow_view::Drawing;
     let mut w = Workspace::blank()?;
-    w.apply(Drawing::Book(BookCommand::Open(
-        "../../docs/design/営業部.flowbook",
-    )))?;
+    w.apply(
+        flow_view::Language::Ja,
+        Drawing::Book(BookCommand::Open("../../docs/design/営業部.flowbook")),
+    )?;
     let id = BusinessId::new(1).ok_or(MISSING)?;
     let rev = w.book()?.get(id).ok_or(MISSING)?.revision();
     let current = || Drawing::Book(BookCommand::Select(Edition::Current(rev)));
-    w.apply(current())?;
+    w.apply(flow_view::Language::Ja, current())?;
     let before = w.session.clone();
     let edit = || Drawing::Edit(flow_edit::Edit::AddLane("監査"));
-    assert!(w.apply(edit()).is_err());
-    assert!(w.apply(Drawing::Save(None)).is_err());
+    assert!(w.apply(flow_view::Language::Ja, edit()).is_err());
+    assert!(
+        w.apply(flow_view::Language::Ja, Drawing::Save(None))
+            .is_err()
+    );
     assert_eq!(w.session, before);
-    w.apply(Drawing::Book(BookCommand::Select(Edition::Draft(id))))?;
+    w.apply(
+        flow_view::Language::Ja,
+        Drawing::Book(BookCommand::Select(Edition::Draft(id))),
+    )?;
     assert_ne!(w.session.process(), before.process());
-    w.apply(edit())?;
-    assert!(w.apply(current()).is_err());
+    w.apply(flow_view::Language::Ja, edit())?;
+    assert!(w.apply(flow_view::Language::Ja, current()).is_err());
     assert!(w.dirty());
-    w.apply(Drawing::Undo)?;
-    w.apply(current())?;
+    w.apply(flow_view::Language::Ja, Drawing::Undo)?;
+    w.apply(flow_view::Language::Ja, current())?;
     assert_eq!(w.session, before);
     Ok(())
 }

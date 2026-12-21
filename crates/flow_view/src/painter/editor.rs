@@ -13,6 +13,29 @@ use flow_domain::{FlowSource, NodeKind};
 use labels::label_origin;
 use mltg::{DrawCommand, Rect, Result};
 
+fn hint_end(w: i32, h: i32, read_only: bool) -> i32 {
+    if read_only {
+        w - 170
+    } else if w >= 960 {
+        w - 520
+    } else {
+        Tool::Spacing.bounds(w, h)[0] - 6
+    }
+}
+
+#[test]
+fn drawing_hints_keep_room_for_recovery_instructions() {
+    for w in 680..=1280 {
+        let limit = hint_end(w, 420, false);
+        assert!(limit - 12 >= 428);
+        assert!(limit + 6 <= Tool::Spacing.bounds(w, 420)[0]);
+        assert_eq!(hint_end(w, 420, true), w - 170);
+        if w >= 960 {
+            assert!(limit < w - 509);
+        }
+    }
+}
+
 fn outside_canvas(((l, t), (r, b)): labels::Area, [x, y, w, h]: [i32; 4]) -> bool {
     r < (x - 4) as f32 || b < (y - 4) as f32 || l > (x + w + 4) as f32 || t > (y + h + 4) as f32
 }
@@ -88,7 +111,7 @@ impl Painter {
             }
         } else if w >= 1080 {
             let guide = if e.sheet.read_only() {
-                "読取専用　選択・拡大・移動ができます"
+                e.text().read_tools
             } else {
                 e.text().shortcuts
             };
@@ -174,20 +197,35 @@ impl Painter {
         Ok(prefix)
     }
     fn editor_status(&mut self, cmd: &DrawCommand, (w, h): (i32, i32), e: &Editor) -> Result<()> {
-        cmd.push_clip(rect([
-            0,
-            h - 28,
-            if e.sheet.read_only() {
-                w - 170
-            } else if w >= 960 {
-                w - 520
-            } else {
-                w - 396
-            },
-            28,
-        ]));
-        self.text(cmd, (12, h - 24), (e.hint(), |p| &p.ink))?;
+        let end = hint_end(w, h, e.sheet.read_only());
+        let hint = e.hint();
+        cmd.push_clip(rect([0, h - 28, end, 28]));
+        self.text(cmd, (12, h - 24), (hint, |p| &p.ink))?;
         cmd.pop_clip();
+        if Tool::compact_status(w) && !e.sheet.read_only() {
+            let length = self.cache.get(hint).map_or(0., |t| t.size().width);
+            if length + 12. <= (end - 170) as f32 {
+                self.element_count(cmd, (end, h), e)?;
+            }
+            return Ok(());
+        }
+        if w >= 960 && !e.sheet.read_only() {
+            self.save_shortcut(cmd, (w, h), e)?;
+        }
+        self.element_count(cmd, (w, h), e)
+    }
+    fn save_shortcut(&self, cmd: &DrawCommand, (w, h): (i32, i32), e: &Editor) -> Result<()> {
+        cmd.push_clip(rect([w - 509, h - 28, 115, 28]));
+        let label = if e.sheet.external_notice.is_some() {
+            e.text().save_as
+        } else {
+            e.text().save
+        };
+        self.caption(cmd, (w - 509, h - 23), &format!("Ctrl+S  {label}"))?;
+        cmd.pop_clip();
+        Ok(())
+    }
+    fn element_count(&self, cmd: &DrawCommand, (w, h): (i32, i32), e: &Editor) -> Result<()> {
         let count = format!(
             "{} {}　{} {}",
             e.text().elements,
@@ -195,22 +233,6 @@ impl Painter {
             e.text().flows,
             e.sheet.process.flows().len()
         );
-        if w >= 960 && !e.sheet.read_only() {
-            cmd.push_clip(rect([w - 509, h - 28, 115, 28]));
-            self.caption(
-                cmd,
-                (w - 509, h - 23),
-                &format!(
-                    "Ctrl+S  {}",
-                    if e.sheet.external_notice.is_some() {
-                        e.text().save_as
-                    } else {
-                        e.text().save
-                    }
-                ),
-            )?;
-            cmd.pop_clip();
-        }
         let label = self.factory.create_text_layout(
             &count,
             &self.heading,
@@ -696,15 +718,7 @@ impl Painter {
             if !labels::inline(center, bounds, &used[..nodes])
                 && matches!(flow.condition(), flow_domain::Condition::Expression(_))
             {
-                let marker = match flow.origin() {
-                    FlowSource::Exclusive {
-                        outgoing: Some(order),
-                        ..
-                    } => format!("分岐 {order}…"),
-                    FlowSource::Node(_) | FlowSource::Exclusive { outgoing: None, .. } => {
-                        "条件…".into()
-                    }
-                };
+                let marker = labels::compact_condition(flow.origin(), e.text());
                 text = self.route_caption(&marker)?;
                 bounds = place(&text);
             }

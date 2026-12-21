@@ -5,7 +5,7 @@ use core::cell::RefCell;
 use flow_app::{ReviewFailure, ReviewWorker};
 use flow_review::{Origin, ReviewSnapshot};
 use flow_storage::{OpenFailure, PairFailure, ReadFailure, XmlFailure};
-use flow_view::{Intent, LayoutVisibility, Presentation};
+use flow_view::{DrawingMessage, Intent, LayoutVisibility, Presentation, XmlMessage};
 use std::path::PathBuf;
 extern crate alloc;
 mod drawing;
@@ -18,7 +18,7 @@ fn main() -> Result<(), Box<dyn core::error::Error + Send + Sync>> {
     let session = RefCell::new(session);
     flow_view::run(
         sheet,
-        move |request| session.borrow_mut().apply(request),
+        move |language, request| session.borrow_mut().apply(language, request),
         move |intent| dispatch(&mut worker.borrow_mut(), intent),
     )
 }
@@ -165,7 +165,7 @@ fn parse_error(side: &str, e: &XmlFailure) -> String {
         "{side}を解析できません。{} 行 {} 列付近。{}",
         e.line(),
         e.column(),
-        xml_reason(e.reason())
+        xml_reason(flow_view::Language::Ja, e.reason())
     )
 }
 
@@ -196,49 +196,37 @@ fn comparison_reason(reason: &flow_review::ReviewRejection) -> &'static str {
     }
 }
 
-fn xml_reason(reason: &flow_storage::XmlRejection) -> &'static str {
+fn xml_reason(language: flow_view::Language, reason: &flow_storage::XmlRejection) -> &'static str {
     use flow_storage::XmlRejection;
     match reason {
-        XmlRejection::Cancelled => "解析を中止しました。",
-        XmlRejection::Syntax => "XML の構文、文字コード、値の長さを確認してください。",
-        XmlRejection::Doctype => "安全のため DOCTYPE を含むファイルは開けません。",
-        XmlRejection::WrongRoot => {
-            "ルート要素が BPMN の definitions ではありません。名前空間も確認してください。"
-        }
-        XmlRejection::Depth => "XML の入れ子が上限の128階層を超えています。",
-        XmlRejection::Elements => "XML の要素数が上限の10万件を超えています。",
-        XmlRejection::Value => "XML の値が上限の 1 MiB を超えています。",
-        XmlRejection::Namespaces => "名前空間の宣言が上限の 64 KiB を超えています。",
-        XmlRejection::DuplicateAttribute => "同じ属性が重複しています。",
-        XmlRejection::DuplicateCondition => "同じ順序フローに複数の条件式があります。",
-        XmlRejection::MisplacedCondition => {
-            "条件式の位置を確認してください。順序フロー直下の条件式に対応しています。"
-        }
-        XmlRejection::NestedCondition => {
-            "条件式の中に子要素があります。文字列の条件式に対応しています。"
-        }
-        XmlRejection::ProcessCount => "process 要素が1つの BPMN を選んでください。",
-        XmlRejection::OutsideProcess => {
-            "要素の所属を確認してください。プロセスの外に配置されています。"
-        }
-        XmlRejection::InvalidId => "要素の ID がないか、形式が不正です。",
-        XmlRejection::InvalidEdge => "BPMNEdge と参照先の順序フローを確認してください。",
-        XmlRejection::InvalidShape => "BPMNShape と参照先のノードを確認してください。",
-        XmlRejection::InvalidBounds => "図形の位置と大きさを表す Bounds を確認してください。",
-        XmlRejection::DuplicateShape => "同じ要素の図形が重複しています。",
-        XmlRejection::DuplicateEdge => "同じ順序フローの線が重複しています。",
-        XmlRejection::InvalidWaypoint => "線の折れ点の数と座標を確認してください。",
-        XmlRejection::InvalidDefault => "分岐の既定経路を指定する default 属性を確認してください。",
-        XmlRejection::InvalidOutgoing => {
-            "分岐から出る経路と outgoing の参照や順序を確認してください。"
-        }
-        XmlRejection::DuplicateId => {
-            "要素の ID が重複しています。同じ ID の要素を確認してください。"
-        }
-        XmlRejection::MissingSource => "順序フローの接続元を示す sourceRef がありません。",
-        XmlRejection::MissingTarget => "順序フローの接続先を示す targetRef がありません。",
-        XmlRejection::InvalidSource => "順序フローの sourceRef と接続元の ID を確認してください。",
-        XmlRejection::InvalidTarget => "順序フローの targetRef と接続先の ID を確認してください。",
+        XmlRejection::Cancelled => XmlMessage::Canceled.text(language),
+        XmlRejection::Syntax => XmlMessage::Syntax.text(language),
+        XmlRejection::Doctype => XmlMessage::Doctype.text(language),
+        XmlRejection::WrongRoot => XmlMessage::Root.text(language),
+        XmlRejection::Depth => XmlMessage::Depth.text(language),
+        XmlRejection::Elements => XmlMessage::Elements.text(language),
+        XmlRejection::Value => XmlMessage::Value.text(language),
+        XmlRejection::Namespaces => XmlMessage::Namespaces.text(language),
+        XmlRejection::DuplicateAttribute => XmlMessage::DuplicateAttribute.text(language),
+        XmlRejection::DuplicateCondition => XmlMessage::DuplicateCondition.text(language),
+        XmlRejection::MisplacedCondition => XmlMessage::MisplacedCondition.text(language),
+        XmlRejection::NestedCondition => XmlMessage::NestedCondition.text(language),
+        XmlRejection::ProcessCount => XmlMessage::ProcessCount.text(language),
+        XmlRejection::OutsideProcess => XmlMessage::OutsideProcess.text(language),
+        XmlRejection::InvalidId => XmlMessage::InvalidId.text(language),
+        XmlRejection::InvalidEdge => XmlMessage::InvalidEdge.text(language),
+        XmlRejection::InvalidShape => XmlMessage::InvalidShape.text(language),
+        XmlRejection::InvalidBounds => XmlMessage::InvalidBounds.text(language),
+        XmlRejection::DuplicateShape => XmlMessage::DuplicateShape.text(language),
+        XmlRejection::DuplicateEdge => XmlMessage::DuplicateEdge.text(language),
+        XmlRejection::InvalidWaypoint => XmlMessage::Waypoint.text(language),
+        XmlRejection::InvalidDefault => XmlMessage::InvalidDefault.text(language),
+        XmlRejection::InvalidOutgoing => XmlMessage::InvalidOutgoing.text(language),
+        XmlRejection::DuplicateId => DrawingMessage::DuplicateId.text(language),
+        XmlRejection::MissingSource => XmlMessage::MissingSource.text(language),
+        XmlRejection::MissingTarget => XmlMessage::MissingTarget.text(language),
+        XmlRejection::InvalidSource => XmlMessage::InvalidSource.text(language),
+        XmlRejection::InvalidTarget => XmlMessage::InvalidTarget.text(language),
     }
 }
 

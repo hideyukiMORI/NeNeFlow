@@ -1,8 +1,21 @@
-pub(super) const HEAD: &str = r##"<!doctype html>
-<html lang="ja"><head><meta charset="utf-8">
+use super::escape;
+use crate::canvas_text::CanvasText;
+use alloc::{format, string::String};
+
+pub(super) fn head(t: &CanvasText) -> String {
+    format!(
+        r##"<!doctype html>
+<html lang="{}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>印刷プレビュー ｜ NeNe Flow</title>
+<title>{} ｜ NeNe Flow</title>
+"##,
+        escape(t.tag),
+        escape(t.printing.preview)
+    )
+}
+
+pub(super) const STYLE: &str = r##"
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:14px "Yu Gothic UI",Meiryo,sans-serif}
@@ -14,7 +27,7 @@ aside{inset:44px auto 0 0;width:244px;padding:12px 16px;overflow:auto;border-rig
 label{display:block;margin:0 0 14px;color:var(--muted);font-size:13px}
 select,button{display:block;width:100%;margin-top:5px;padding:6px 8px;border:1px solid var(--rule);border-radius:2px;color:var(--ink);background:var(--paper);font-family:inherit;font-size:14px}
 select:focus-visible,button:focus-visible{outline:2px solid var(--accent)}
-button{cursor:pointer;border-color:var(--accent);color:var(--accent);font-weight:600;height:36px}
+button{cursor:pointer;border-color:var(--accent);color:var(--accent);font-weight:600;min-height:36px}
 button:hover{color:var(--paper);background:var(--accent)}
 button:disabled{opacity:.6;cursor:default}
 output{display:block;padding:12px 0;border-top:1px solid var(--rule);font-variant-numeric:tabular-nums}
@@ -40,18 +53,50 @@ article:last-child{break-after:auto}
 }
 </style><style id="paper-rule"></style>"##;
 
-pub(super) const CONTROLS: &str = r##"</head><body>
-<aside aria-label="印刷設定">
-<label>用紙<select id="paper"><option>A4</option><option>A3</option></select></label>
-<label>向き<select id="orientation"><option>横</option><option>縦</option></select></label>
-<label>倍率<select id="scale"><option value="0">用紙に合わせる</option><option value=".5">50%</option><option value=".75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label>
-<label>改ページ<select id="breaks"><option value="auto">用紙に合わせて自動</option></select></label>
-<output aria-live="polite">紙面を準備しています</output>
-<button id="print" disabled>印刷・PDF 保存</button>
-<p>印刷先でプリンターまたは「PDF に保存」を選びます。用紙と向きを合わせ、倍率は 100%、ヘッダーとフッターはオフにしてください。</p>
-<p>この図は作成時点のコピーです。編集後は Flow から作り直してください。</p>
-<noscript>プレビューには JavaScript が必要です。</noscript></aside>
-<header><b>NeNe Flow</b>印刷プレビュー<span id="title">"##;
+pub(super) fn controls(text: &CanvasText) -> String {
+    let t = &text.printing;
+    format!(
+        r##"</head><body>
+<aside aria-label="{settings}" data-each="{each}" data-before="{before}"
+ data-limit="{limit}" data-notes-limit="{notes_limit}" data-workflow="{workflow}"
+ data-section="{section}" data-row="{row}" data-column="{column}" data-appendix="{appendix}" data-pages="{pages}">
+<label>{paper}<select id="paper"><option>A4</option><option>A3</option></select></label>
+<label>{orientation}<select id="orientation"><option>{landscape}</option><option>{portrait}</option></select></label>
+<label>{scale}<select id="scale"><option value="0">{fit}</option><option value=".5">50%</option><option value=".75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label>
+<label>{breaks}<select id="breaks"><option value="auto">{automatic}</option></select></label>
+<output aria-live="polite">{preparing}</output>
+<button id="print" disabled>{action}</button>
+<p>{instructions}</p>
+<p>{snapshot}</p>
+<noscript>{no_script}</noscript></aside>
+<header><b>NeNe Flow</b>{preview}<span id="title">"##,
+        settings = escape(t.settings),
+        each = escape(t.each),
+        before = escape(t.before),
+        limit = escape(t.too_many),
+        notes_limit = escape(t.notes_limit),
+        workflow = escape(t.workflow),
+        section = escape(t.section),
+        row = escape(t.row),
+        column = escape(t.column),
+        appendix = escape(t.appendix),
+        pages = escape(t.pages),
+        paper = escape(t.paper),
+        orientation = escape(t.orientation),
+        landscape = escape(t.landscape),
+        portrait = escape(t.portrait),
+        scale = escape(t.scale),
+        fit = escape(t.fit),
+        breaks = escape(t.breaks),
+        automatic = escape(t.automatic),
+        preparing = escape(t.preparing),
+        action = escape(t.action),
+        instructions = escape(t.instructions),
+        snapshot = escape(t.snapshot),
+        no_script = escape(t.no_script),
+        preview = escape(t.preview)
+    )
+}
 
 pub(super) const SCRIPT: &str = r##"
 <script>
@@ -59,6 +104,7 @@ pub(super) const SCRIPT: &str = r##"
 const $ = id => document.getElementById(id)
 const main = document.querySelector('main')
 const summary = document.querySelector('output')
+const words = document.querySelector('aside').dataset
 const drawing = $('drawing')
 const NS = 'http://www.w3.org/2000/svg'
 const title = $('title').textContent.replace(/\.(bpmn|xml)$/i,'')
@@ -104,10 +150,10 @@ function wrap(t){
 }
 function setup(){
     if(cuts.length){
-        $('breaks').add(new Option('各レーンの前','each'))
+        $('breaks').add(new Option(words.each,'each'))
         lanes.slice(1).forEach((lane,i)=>{
             const name=lane.querySelector('text').textContent
-            $('breaks').add(new Option((i+2)+'  '+name.slice(0,32)+' の前',String(i)))
+            $('breaks').add(new Option(words.before+' '+(i+2)+'  '+Array.from(name).slice(0,32).join(''),String(i)))
         })
     }
     drawing.querySelectorAll('text').forEach(wrap)
@@ -180,16 +226,16 @@ function layout(){
     $('print').disabled=true
     const tiles=tilesFor(box,edges,scale,w,h)
     if(!tiles || !tiles.length){
-        summary.textContent='120 枚を超えます。倍率を下げてください'
+        summary.textContent=words.limit
         return
     }
     const extra=appendix(w,h)
     const room=h-tiles.at(-1).dy*scale
     const inline=extra.length===1 && extra[0].length*24+26<=room?extra.pop():[]
     const count=tiles.length+extra.length
-    if(count>120){summary.textContent='注記を含めて 120 枚を超えます';return}
+    if(count>120){summary.textContent=words.notesLimit;return}
     tiles.forEach((t,k)=>{
-        const info=tiles.length===1?'業務フロー':(boundaries.length?'区間 '+(t.i+1)+'    ':'')+'行 '+(t.row+1)+'    列 '+(t.col+1)
+        const info=tiles.length===1?words.workflow:(boundaries.length?words.section+' '+(t.i+1)+'    ':'')+words.row+' '+(t.row+1)+'    '+words.column+' '+(t.col+1)
         const page=frame(W,H,info,k+1,count)
         const space=k===tiles.length-1 && inline.length?inline.length*24+26:0
         addMap(page,t,scale,w,h-space)
@@ -200,10 +246,10 @@ function layout(){
         }
     })
     extra.forEach((rows,k)=>{
-        const page=frame(W,H,'名称・条件の全文',tiles.length+k+1,count)
+        const page=frame(W,H,words.appendix,tiles.length+k+1,count)
         addNotes(page,rows,86)
     })
-    summary.textContent=paper+'  '+$('orientation').value+'   /   '+Math.round(scale*1000)/10+'%   /   '+count+' 枚'
+    summary.textContent=paper+'  '+$('orientation').value+'   /   '+Math.round(scale*1000)/10+'%   /   '+words.pages+' '+count
     $('print').disabled=false
 }
 function appendix(w,h){
@@ -231,7 +277,7 @@ function frame(w,h,info,number,total){
     }
     svg(page,'text',{x:w-48,y:56,'font-size':13,'text-anchor':'end'},info)
     svg(page,'path',{d:'M48 72H'+(w-48)+' M48 '+(h-64)+'H'+(w-48),stroke:'#9eb3c4'})
-    svg(page,'text',{x:48,y:h-39,'font-size':13,'font-weight':600},'NeNe Flow   /   業務フロー')
+    svg(page,'text',{x:48,y:h-39,'font-size':13,'font-weight':600},'NeNe Flow   /   '+words.workflow)
     svg(page,'text',{x:w-48,y:h-39,'font-size':14,'text-anchor':'end'},number+'  /  '+total)
     return page
 }

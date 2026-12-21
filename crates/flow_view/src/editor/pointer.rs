@@ -288,7 +288,7 @@ impl Editor {
             return;
         }
         let Some(node) = self.node() else {
-            self.notice = "接続する工程を選んでください";
+            self.notice = self.text().pick_node;
             return;
         };
         let to = node.id().clone();
@@ -297,7 +297,7 @@ impl Editor {
         } else if node.kind().can_start_flow() {
             self.source = Some(to);
         } else {
-            self.notice = "終了イベントからは接続できません";
+            self.notice = self.text().end_source;
         }
     }
 }
@@ -316,7 +316,7 @@ fn read_only_canvas_allows_selection_but_never_dispatches_drag_or_nudge()
             .into_review_only();
         let mut e = Editor::new(
             crate::Sheet::new(p, false, false),
-            alloc::boxed::Box::new(|_| Err("unexpected edit")),
+            alloc::boxed::Box::new(|_, _| Err("unexpected edit")),
         );
         e.press((164, 108));
         assert!(!e.release((212, 110)));
@@ -351,7 +351,7 @@ fn read_only_canvas_allows_selection_but_never_dispatches_drag_or_nudge()
 fn canvas_drag_has_threshold_and_cancel_keeps_the_view() {
     let process = flow_domain::Process::new(None, None, alloc::vec![]);
     let sheet = crate::Sheet::new(process, false, false);
-    let mut e = Editor::new(sheet, alloc::boxed::Box::new(|_| Err("unexpected edit")));
+    let mut e = Editor::new(sheet, alloc::boxed::Box::new(|_, _| Err("unexpected edit")));
     let at = (300, 220);
     let before = e.view.document(at);
     e.press(at);

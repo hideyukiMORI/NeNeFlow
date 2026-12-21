@@ -1,11 +1,19 @@
-use super::{LARGE, LIMIT, Output, escape};
+use super::{LIMIT, escape};
 use crate::projection::{LANE_HEADER, caption};
 use alloc::{format, string::String};
 use flow_domain::{Bounds, FlowNode, NodeKind, Process};
 
-const MISSING: &str = "印刷できる図形または経路の座標がありません";
+pub(super) enum Failure {
+    Missing,
+    Large,
+}
+type Output<T> = Result<T, Failure>;
 
-pub(super) fn draw(out: &mut String, p: &Process) -> Output<()> {
+pub(super) fn draw(
+    out: &mut String,
+    p: &Process,
+    t: &'static crate::canvas_text::CanvasText,
+) -> Output<()> {
     for lane in p.lanes() {
         let (x, y, w, h) = area(lane.bounds())?;
         let head = LANE_HEADER.min(w);
@@ -15,10 +23,10 @@ pub(super) fn draw(out: &mut String, p: &Process) -> Output<()> {
     }
     for flow in p.flows() {
         out.push_str("<polyline marker-end='url(#tip)' points='");
-        for point in flow.layout().ok_or(MISSING)?.points() {
+        for point in flow.layout().ok_or(Failure::Missing)?.points() {
             let (x, y) = (point.x(), point.y());
             if out.len() > LIMIT || x.abs() > 1e6 || y.abs() > 1e6 {
-                return Err(LARGE);
+                return Err(Failure::Large);
             }
             out.push_str(&format!("{x},{y} "));
         }
@@ -28,7 +36,7 @@ pub(super) fn draw(out: &mut String, p: &Process) -> Output<()> {
         shape(out, node)?;
     }
     for flow in p.flows() {
-        if let Some((name, x, y)) = caption(flow, None, crate::language::Language::Ja.text()) {
+        if let Some((name, x, y)) = caption(flow, None, t) {
             out.push_str("<g class='route'>");
             label(out, name, (x, y), (180., 48.))?;
             out.push_str("</g>");
@@ -40,14 +48,14 @@ pub(super) fn draw(out: &mut String, p: &Process) -> Output<()> {
 fn area(b: &Bounds) -> Output<(f64, f64, f64, f64)> {
     let (x, y, w, h) = (b.origin().x(), b.origin().y(), b.width(), b.height());
     if x.abs().max(y.abs()).max(w).max(h) > 1e6 {
-        return Err(LARGE);
+        return Err(Failure::Large);
     }
     Ok((x, y, w, h))
 }
 
 fn label(out: &mut String, text: &str, (x, y): (f64, f64), (w, h): (f64, f64)) -> Output<()> {
     if out.len() + text.len() > LIMIT {
-        return Err(LARGE);
+        return Err(Failure::Large);
     }
     if !text.is_empty() {
         out.push_str(&format!(
@@ -59,7 +67,7 @@ fn label(out: &mut String, text: &str, (x, y): (f64, f64), (w, h): (f64, f64)) -
 }
 
 fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
-    let (x, y, w, h) = area(node.bounds().ok_or(MISSING)?)?;
+    let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
     let (cx, cy) = (x + rx, y + ry);
     let name = node.name().unwrap_or("");

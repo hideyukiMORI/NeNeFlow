@@ -40,10 +40,11 @@ impl Desktop {
                 || e.sheet.external_notice.is_some()
                 || tool == Tool::SaveAs
         };
+        let t = self.state.borrow().text();
         let choice = if tool == Tool::Open {
-            select(&self.window)
+            select(&self.window, t)
         } else if need_path {
-            destination(&self.window)
+            destination(&self.window, t)
         } else {
             Ok(None)
         };
@@ -58,11 +59,11 @@ impl Desktop {
             Ok(Some(path)) => Some(Drawing::Save(Some(path))),
             Ok(None) if tool != Tool::Open && !need_path => Some(Drawing::Save(None)),
             Ok(None) => {
-                e.notice = "ファイル選択をキャンセルしました";
+                e.notice = e.text().file_canceled;
                 None
             }
             Err(_) => {
-                e.notice = "ファイルを選択できませんでした";
+                e.notice = e.text().file_unavailable;
                 None
             }
         };
@@ -95,7 +96,7 @@ impl Desktop {
             return Ok(());
         }
         let mut next = AfterSave::Stay;
-        match (e.dispatch)(Drawing::Poll) {
+        match (e.dispatch)(e.language, Drawing::Poll) {
             Ok(sheet) if sheet.status != FileStatus::Idle => return Ok(()),
             Ok(sheet) => {
                 e.sheet = sheet;
@@ -104,11 +105,13 @@ impl Desktop {
                     e.selected = None;
                     e.view.fit(&e.sheet.process, size);
                     e.cursor = (218, 240);
-                    e.notice = e.sheet.external_notice.unwrap_or("開きました");
+                    if e.sheet.external_notice.is_none() {
+                        e.notice = e.text().opened;
+                    }
                 } else if e.sheet.dirty {
-                    e.notice = "保存中の編集が残っています。もう一度保存してください";
+                    e.notice = e.text().save_again;
                 } else {
-                    e.notice = "保存しました";
+                    e.notice = e.text().saved;
                     next = self.after_save.get();
                 }
             }

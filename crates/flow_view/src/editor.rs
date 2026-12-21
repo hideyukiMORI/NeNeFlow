@@ -16,7 +16,7 @@ mod maintenance;
 use crate::guide_tool::GuideTool as G;
 mod keyboard;
 mod pointer;
-type Dispatch = dyn Fn(Drawing<'_>) -> Result<Sheet, &'static str>;
+type Dispatch = dyn Fn(crate::Language, Drawing<'_>) -> Result<Sheet, &'static str>;
 
 pub(crate) struct Editor {
     pub(crate) language: crate::language::Language,
@@ -243,12 +243,16 @@ impl Editor {
             Tool::Choose(lang) => lang.text().name.into(),
             Tool::Library => self.text().library.into(),
             Tool::Book(b) => self.library.label(&self.sheet, b),
-            Tool::Select if self.sheet.read_only() => "選択".into(),
+            Tool::Select if self.sheet.read_only() => self.text().select_only.into(),
             Tool::Canvas if self.sheet.read_only() => {
-                format!("読取専用キャンバス　{}%", self.view.zoom)
+                format!("{}　{}%", self.text().read_canvas, self.view.zoom)
             }
-            Tool::Name if self.sheet.read_only() => format!("名称　{}", self.name()),
-            Tool::Condition if self.sheet.read_only() => format!("条件式　{}", self.condition()),
+            Tool::Name if self.sheet.read_only() => {
+                format!("{}　{}", self.text().name_label, self.name())
+            }
+            Tool::Condition if self.sheet.read_only() => {
+                format!("{}　{}", self.text().condition, self.condition())
+            }
             Tool::DefaultFlow if self.is_default() => self.text().unset_default.into(),
             Tool::Grid => self.grid_label().into(),
             Tool::Spacing => format!("{}　{}", self.text().grid_title, self.view.grid.spacing()),
@@ -359,7 +363,7 @@ impl Editor {
         if let Some(notice) = self.sheet.external_notice
             && self.tool == Tool::Select
         {
-            return notice;
+            return notice.message(self.text());
         }
         if self.source.is_some() {
             return self.text().choose;
@@ -373,30 +377,30 @@ impl Editor {
         self.selection_hint()
     }
     fn placement_hint(&self) -> &'static str {
-        if !self.view.grid.enabled() || self.language != crate::language::Language::Ja {
+        if !self.view.grid.enabled() {
             return self.text().place;
         }
         if self.free_move {
-            "自由に配置　Shift を離すと吸着"
+            self.text().free
         } else {
-            "中心をグリッドに配置　Shift で吸着を解除　Esc で中止"
+            self.text().grid_place
         }
     }
     fn selection_hint(&self) -> &'static str {
         if self.sheet.read_only() {
-            return "読取専用　背景ドラッグで移動　ホイールで拡大縮小";
+            return self.text().read_hint;
         }
         if self.flow().is_some() {
             return self.text().bend;
         }
         if self.lane().is_some() {
-            return "左の「上へ」「下へ」で担当ごと移動　工程をドラッグして担当を変更";
+            return self.text().lane_reorder;
         }
         if self.connection_handles().is_some() && !self.sheet.process.lanes().is_empty() {
-            return "四角からドラッグして接続　本体を別のレーンに移して担当を変更";
+            return self.text().lane_connect;
         }
         if self.node().is_some() && !self.sheet.process.lanes().is_empty() {
-            return "別のレーンにドラッグして担当を変更　F2 で名称を編集";
+            return self.text().lane_move;
         }
         if self.connection_handles().is_some() {
             return self.text().movement;
@@ -410,7 +414,7 @@ impl Editor {
         self.notice = "";
     }
     pub(crate) fn apply(&mut self, request: Drawing<'_>) -> bool {
-        match (self.dispatch)(request) {
+        match (self.dispatch)(self.language, request) {
             Err(reason) => {
                 self.notice = reason;
                 false
@@ -594,7 +598,7 @@ impl Editor {
     }
     pub(crate) fn confirm(&self, tool: Tool) -> Option<String> {
         if matches!(tool, Tool::New | Tool::Open) && self.sheet.dirty {
-            return Some("作図の変更を保存してから切り替えますか？".into());
+            return Some(self.text().save_switch.into());
         }
         if let Tool::Guide(g) = tool {
             return self.guide_confirm(g);
@@ -621,10 +625,7 @@ impl Editor {
             return None;
         }
         if let Some(lane) = self.lane() {
-            return Some(format!(
-                "「{}」を削除しますか？　工程と線は残ります。",
-                lane.name()
-            ));
+            return Some(format!("{}\n{}", self.text().delete_lane, lane.name()));
         }
         let node = self.node()?;
         let count = self
@@ -636,9 +637,11 @@ impl Editor {
             .count();
         (count > 0).then(|| {
             format!(
-                "「{}」と接続する経路 {} 本を削除しますか？",
+                "{}　{} {}\n{}",
+                self.text().delete_node,
+                self.text().connected_flows,
+                count,
                 node.name().unwrap_or(kind_label(node.kind(), self.text())),
-                count
             )
         })
     }
