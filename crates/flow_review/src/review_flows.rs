@@ -52,8 +52,8 @@ pub fn review_flows<'a>(
                     .map(FlowReview::Node),
             )
             .collect(),
-        old.limits(),
-        new.limits(),
+        old.comparison_limits(),
+        new.comparison_limits(),
     );
     check_request(request)?;
     Ok(report)

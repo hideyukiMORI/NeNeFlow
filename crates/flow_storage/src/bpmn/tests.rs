@@ -236,6 +236,109 @@ fn association_sample() -> Result<String, Failure> {
 }
 
 #[test]
+fn annotation_text_and_independent_order_round_trip() -> Result<(), Failure> {
+    use flow_domain::Artifact;
+    let input = sample_file("fixtures/annotated-shipping.bpmn")?.replace("\r\n", "\n");
+    let original = "<bpmn:text>割れ物 &amp; 要冷蔵\n伝票を同封</bpmn:text>";
+    for (element, expected) in [
+        (original, Some("割れ物 & 要冷蔵\n伝票を同封")),
+        ("", None),
+        ("<bpmn:text/>", Some("")),
+        (
+            "<bpmn:text><![CDATA[ A < B ]]></bpmn:text>",
+            Some(" A < B "),
+        ),
+        ("<bpmn:text>   </bpmn:text>", Some("   ")),
+    ] {
+        let sample = input.replace(original, element);
+        let (p, access) = super::inspect(sample.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!((p.nodes().len(), p.flows().len()), (7, 7));
+        assert!(
+            matches!(p.artifacts(),[Artifact::Association {layout,shape_refs:(true,true),..},Artifact::Annotation{text,..}] if text.as_deref()==expected && layout.points().len()==3)
+        );
+        assert_eq!(p.plane().last().map(|a| a.id().as_str()), Some("Link_1"));
+        let saved = xml(&p)?;
+        assert_eq!(read_bpmn(saved.as_bytes())?, p);
+    }
+    Ok(())
+}
+
+#[test]
+fn annotation_removed_source_keeps_text_without_stale_di() -> Result<(), Failure> {
+    let input = sample_file("fixtures/annotated-shipping.bpmn")?;
+    let (p, _) = super::inspect(input.as_bytes())?;
+    assert_eq!(p.comparison_limits().unsupported_model(), 2);
+    assert_eq!(p.limits().unsupported_model(), 0);
+    let task = ElementId::parse("Task_3").map_err(|_| Failure::InvalidId)?;
+    let removed = p.removed(&task).map_err(Failure::Edit)?;
+    let saved = xml(&removed)?;
+    assert!(saved.contains("Note_1") && !saved.contains("Link_1"));
+    assert_eq!(read_bpmn(saved.as_bytes())?, removed);
+    Ok(())
+}
+
+#[test]
+fn annotation_explicit_defaults_and_qualified_refs() -> Result<(), Failure> {
+    let text = sample_file("fixtures/annotated-shipping.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:here="urn:example:shipping" "#,
+        )
+        .replace(
+            "<bpmn:association ",
+            r#"<bpmn:association associationDirection="None" "#,
+        )
+        .replace(
+            "<bpmn:textAnnotation ",
+            r#"<bpmn:textAnnotation textFormat="text/plain" "#,
+        )
+        .replace(r#"targetRef="Note_1""#, r#"targetRef="here:Note_1""#);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let saved = xml(&p)?;
+    assert!(
+        saved.contains(r#"associationDirection="None""#)
+            && saved.contains(r#"textFormat="text/plain""#)
+    );
+    Ok(())
+}
+
+#[test]
+fn annotation_invalid_or_unsupported_content_cannot_be_saved() -> Result<(), Failure> {
+    let text = sample_file("fixtures/annotated-shipping.bpmn")?;
+    for (from, to) in [
+        (
+            "<bpmn:association ",
+            r#"<bpmn:association associationDirection="One" "#,
+        ),
+        (
+            "<bpmn:textAnnotation ",
+            r#"<bpmn:textAnnotation textFormat="text/html" "#,
+        ),
+        ("<bpmn:text>", "<bpmn:text><bpmn:text/>"),
+        ("<bpmn:text>", "<bpmn:text/><bpmn:text>"),
+        (r#"targetRef="Note_1""#, r#"targetRef="missing""#),
+        (
+            r#"sourceRef="Task_3" targetRef="Note_1""#,
+            r#"sourceRef="Gateway_X" targetRef="Note_1""#,
+        ),
+        (
+            r#"targetElement="LabelBox""#,
+            r#"targetElement="FlowDI_S_Task_3""#,
+        ),
+        (r#"targetRef="Note_1""#, r#"targetRef="Task_1""#),
+    ] {
+        let sample = text.replace(from, to);
+        assert_ne!(sample, text);
+        let (p, access) = super::inspect(sample.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn association_review_preserves_only_supported_connections() -> Result<(), Failure> {
     let input = association_sample()?;
     for kind in [

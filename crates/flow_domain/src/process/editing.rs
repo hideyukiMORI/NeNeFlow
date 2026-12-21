@@ -50,6 +50,8 @@ impl Process {
             next.remove_row(i);
         } else if self.nodes.iter().any(|node| node.id() == id) {
             Arc::make_mut(&mut next.nodes).retain(|n| n.id() != id && n.parent() != Some(id));
+            Arc::make_mut(&mut next.artifacts)
+                .retain(|a| !matches!(a, crate::Artifact::Association {source,..} if source == id));
             next.edit_flows().retain(|flow| {
                 flow.parent() != Some(id) && flow.source() != id && flow.target() != id
             });

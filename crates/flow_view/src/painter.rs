@@ -21,6 +21,7 @@ pub(super) struct Painter {
     heading: TextFormat,
     task: TextFormat,
     small_task: TextFormat,
+    association_dash: mltg::StrokeStyle,
     message_dash: mltg::StrokeStyle,
     rule: Brush,
     shade: Brush,
@@ -41,17 +42,22 @@ impl Painter {
     pub(super) fn theme(&self) -> Theme {
         self.theme
     }
+    fn dashed(factory: &Factory, pattern: &[f32]) -> Result<mltg::StrokeStyle> {
+        factory.create_stroke_style(&mltg::StrokeStyleProperties {
+            dash: Some(mltg::Dash {
+                style: mltg::DashStyle::Custom(pattern),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    }
+
     pub(super) fn new(factory: Factory, theme: Theme) -> Result<Self> {
         Ok(Self {
             theme,
             tab_title: (String::new(), String::new()),
-            message_dash: factory.create_stroke_style(&mltg::StrokeStyleProperties {
-                dash: Some(mltg::Dash {
-                    style: mltg::DashStyle::Custom(&[5., 3.]),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            })?,
+            association_dash: Self::dashed(&factory, &[1., 2.5])?,
+            message_dash: Self::dashed(&factory, &[5., 3.])?,
             font: factory.create_text_format(
                 Font::System("Yu Gothic UI"),
                 13_f32,

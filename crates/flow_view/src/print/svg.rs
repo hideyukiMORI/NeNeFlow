@@ -31,6 +31,9 @@ pub(super) fn draw(
         label(out, lane.name(), (x + head / 2., y + h / 2.), (head, h))?;
         out.push_str("</g>");
     }
+    for item in p.artifacts() {
+        artifact(out, item)?;
+    }
     routes(out, p, false)?;
     for node in p.visible_nodes() {
         shape(out, node)?;
@@ -50,6 +53,26 @@ pub(super) fn draw(
     Ok(())
 }
 
+fn artifact(out: &mut String, item: &flow_domain::Artifact) -> Output<()> {
+    use flow_domain::Artifact;
+    match item {
+        Artifact::Association { layout, .. } => {
+            out.push_str("<polyline stroke-dasharray='2 4' points='");
+            points(out, layout)?;
+        }
+        Artifact::Annotation { bounds, text, .. } => {
+            let (x, y, w, h) = area(bounds)?;
+            let end = x + w.min(10.);
+            out.push_str(&format!("<path d='M{end} {y}H{x}v{h}H{end}' stroke='#25415b' stroke-width='1.9' fill='none'/>"));
+            if let Some(body) = text {
+                let width = (w - 10.).max(1.);
+                label(out, body, (x + w - width / 2., y + h / 2.), (width, h))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn routes(out: &mut String, p: &Process, message: bool) -> Output<()> {
     for flow in p.visible_flows().filter(|f| f.is_message() == message) {
         if flow.is_message() {
@@ -57,15 +80,20 @@ fn routes(out: &mut String, p: &Process, message: bool) -> Output<()> {
         } else {
             out.push_str("<polyline marker-end='url(#tip)' points='");
         }
-        for point in flow.layout().ok_or(Failure::Missing)?.points() {
-            let (x, y) = (point.x(), point.y());
-            if out.len() > LIMIT || x.abs() > 1e6 || y.abs() > 1e6 {
-                return Err(Failure::Large);
-            }
-            out.push_str(&format!("{x},{y} "));
-        }
-        out.push_str("'/>");
+        points(out, flow.layout().ok_or(Failure::Missing)?)?;
     }
+    Ok(())
+}
+
+fn points(out: &mut String, layout: &flow_domain::EdgeLayout) -> Output<()> {
+    for point in layout.points() {
+        let (x, y) = (point.x(), point.y());
+        if out.len() > LIMIT || x.abs() > 1e6 || y.abs() > 1e6 {
+            return Err(Failure::Large);
+        }
+        out.push_str(&format!("{x},{y} "));
+    }
+    out.push_str("'/>");
     Ok(())
 }
 

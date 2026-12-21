@@ -15,6 +15,11 @@ impl ComparisonLimits {
             opaque,
         }
     }
+    pub(crate) fn excluding_artifacts(mut self, count: usize) -> Self {
+        self.model += count;
+        self.diagram += count;
+        self
+    }
     pub fn unsupported_model(&self) -> usize {
         self.model
     }

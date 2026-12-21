@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+mod artifact;
+pub use artifact::Artifact;
 mod model_item;
 pub use model_item::ModelItem;
 mod plane_item;

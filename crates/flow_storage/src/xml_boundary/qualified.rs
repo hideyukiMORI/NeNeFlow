@@ -15,7 +15,11 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
         ) | (Some(BPMNDI), "BPMNEdge", "sourceElement" | "targetElement")
             | (Some(BPMNDI), "BPMNLabel", "labelStyle")
             | (Some(MODEL), "participant", "processRef")
-            | (Some(MODEL), "messageFlow", "sourceRef" | "targetRef")
+            | (
+                Some(MODEL),
+                "messageFlow" | "association",
+                "sourceRef" | "targetRef"
+            )
     )
 }
 fn boolean(name: &OwnedName, key: &str) -> bool {

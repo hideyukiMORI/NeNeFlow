@@ -21,8 +21,8 @@ impl Diagrams {
     }
 
     fn assemble(old: &Process, new: &Process, counts: [usize; 3], labels: &Labels<'_>) -> Self {
-        let a = old.limits();
-        let b = new.limits();
+        let a = old.comparison_limits();
+        let b = new.comparison_limits();
         let [conditions, layout, pending] = counts;
         let summary = [
             alloc::format!("条件 {conditions}　配置 {layout}"),

@@ -34,7 +34,7 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<(Process, DocumentAccess), Failure
     let limit = match Output::encode(&process) {
         Ok(encoded) if encoded == bytes => return Ok((process, DocumentAccess::Native)),
         Ok(encoded) => {
-            if process.nodes().is_empty() && process.lanes().is_empty() {
+            if !process.has_drawing() {
                 return Err(Failure::MissingDiagram);
             }
             match external::verify(bytes, &encoded) {
@@ -58,7 +58,7 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<(Process, DocumentAccess), Failure
         Err(Failure::InvalidId | Failure::Edit(_)) => ImportLimit::EditRules,
         Err(other) => return Err(other),
     };
-    if process.nodes().is_empty() && process.lanes().is_empty() {
+    if !process.has_drawing() {
         return Err(Failure::UnsupportedFormat);
     }
     Ok((process.into_review_only(), DocumentAccess::ReadOnly(limit)))

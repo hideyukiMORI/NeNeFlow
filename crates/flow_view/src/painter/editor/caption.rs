@@ -43,6 +43,15 @@ impl Painter {
         )
     }
 
+    pub(super) fn annotation_caption(&self, text: &str, size: (f32, f32)) -> Result<TextLayout> {
+        let font = if size.1 < 32. {
+            &self.small_task
+        } else {
+            &self.font
+        };
+        self.fit_text(text, size, (font, TextAlignment::Leading, prefix))
+    }
+
     fn fit_text(
         &self,
         text: &str,
