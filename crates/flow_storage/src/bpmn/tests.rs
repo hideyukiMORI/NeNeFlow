@@ -958,6 +958,67 @@ fn execution_review_normalizes_boolean_and_retains_protection() -> Result<(), Fa
 }
 
 #[test]
+fn internal_pool_orientation_round_trip_and_comparison() -> Result<(), Failure> {
+    use flow_review::{ChangeKind, LayoutVisibility};
+    let src = sample_file("fixtures/pool-communication.bpmn")?;
+    let (old, _) = super::inspect(src.as_bytes())?;
+    let oriented = src
+        .replace(
+            r#"bpmnElement="Desk""#,
+            r#"bpmnElement="Desk" isHorizontal="true""#,
+        )
+        .replace(
+            r#"bpmnElement="Driver""#,
+            r#"bpmnElement="Driver" isHorizontal="false""#,
+        );
+    let (p, access) = super::inspect(oriented.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(
+        p.pools()
+            .map(FlowNode::pool_horizontal)
+            .eq([Some(true), Some(false)])
+    );
+    let numeric = oriented.replace("true", "1").replace("false", "0");
+    let (n, access) = super::inspect(numeric.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(n, p);
+    let copy = read_bpmn(&write_bpmn(&n)?)?;
+    assert_eq!(copy, p);
+    let report = comparison_report(&old, &copy)?;
+    assert_eq!(report.count(ChangeKind::Layout), 2);
+    assert_eq!(report.visible_changes(LayoutVisibility::Hidden).count(), 0);
+    let text = alloc::format!("{report}");
+    for value in ["プール向き未指定", "プール横向き", "プール縦向き"] {
+        assert!(text.contains(value));
+    }
+    Ok(())
+}
+
+#[test]
+fn internal_pool_orientation_keeps_omission_and_protects_bad_values() -> Result<(), Failure> {
+    let src = sample_file("fixtures/pool-communication.bpmn")?;
+    let example = |value: &str| {
+        src.replace(
+            r#"bpmnElement="Desk""#,
+            &alloc::format!(r#"bpmnElement="Desk" isHorizontal="{value}""#),
+        )
+    };
+    for value in ["false", "1", " true ", "0"] {
+        let (p, access) = super::inspect(example(value).as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let saved = xml(&p)?;
+        assert_eq!(saved.matches("isHorizontal=").count(), 1);
+        assert_eq!(read_bpmn(saved.as_bytes())?, p);
+    }
+    for value in ["no", "02", "False", ""] {
+        let (p, access) = super::inspect(example(value).as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert!(write_bpmn(&p).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn pool_communication_round_trip_preserves_each_process() -> Result<(), Failure> {
     let input = sample_file("fixtures/pool-communication.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;

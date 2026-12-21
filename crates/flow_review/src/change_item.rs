@@ -42,6 +42,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                             .map(|_| ChangeKind::Pending);
                         fields[1] = (old.bounds() != new.bounds()
                             || old.collapsed() != new.collapsed()
+                            || old.pool_horizontal() != new.pool_horizontal()
                             || old.marker_visible() != new.marker_visible()
                             || old.label_bounds() != new.label_bounds())
                         .then_some(ChangeKind::Layout);

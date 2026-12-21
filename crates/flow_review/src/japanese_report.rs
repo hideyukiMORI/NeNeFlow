@@ -847,6 +847,13 @@ fn label_area(f: &mut Formatter<'_>, bounds: Option<&flow_domain::Bounds>) -> fm
 fn node_bounds(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
     write!(f, "   {side}　ID {:?}　", node.id().as_str())?;
     label_area(f, node.label_bounds())?;
+    if node.internal_pool() {
+        f.write_str(match node.pool_horizontal() {
+            Some(true) => "プール横向き　",
+            Some(false) => "プール縦向き　",
+            None => "プール向き未指定　",
+        })?;
+    }
     if node.kind() == flow_domain::NodeKind::Exclusive {
         f.write_str(if node.marker_visible() {
             "×を表示　"

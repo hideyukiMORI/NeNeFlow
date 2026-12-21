@@ -17,6 +17,7 @@ pub struct FlowNode {
     collapsed: bool,
     omitted_expansion: bool,
     marker: Option<bool>,
+    pool_horizontal: Option<bool>,
     direction: Option<crate::GatewayDirection>,
     explicit_non_start: bool,
     trigger: crate::SubprocessTrigger,
@@ -45,6 +46,7 @@ impl FlowNode {
             collapsed: false,
             omitted_expansion: false,
             marker: None,
+            pool_horizontal: None,
             direction: None,
             explicit_non_start: false,
             trigger: crate::SubprocessTrigger::Implicit,
@@ -377,6 +379,15 @@ impl FlowNode {
             self.activity_defaults = values;
         }
         self
+    }
+    pub fn with_pool_horizontal(mut self, horizontal: Option<bool>) -> Self {
+        if self.internal_pool() {
+            self.pool_horizontal = horizontal;
+        }
+        self
+    }
+    pub fn pool_horizontal(&self) -> Option<bool> {
+        self.pool_horizontal
     }
     pub fn with_explicit_marker(mut self, marker: Option<bool>) -> Self {
         if self.kind == NodeKind::Exclusive {
