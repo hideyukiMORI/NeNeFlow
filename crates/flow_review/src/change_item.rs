@@ -21,6 +21,9 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
                 fields[0] = Some(ChangeKind::Pending)
             }
+            FlowReview::Annotation { old, new, .. } => {
+                fields[0] = Some(crate::AnnotationValue::kind(*old, *new))
+            }
             FlowReview::Documentation { .. } => fields[0] = Some(ChangeKind::Documentation),
             FlowReview::Node(node) => {
                 use crate::NodeReview;

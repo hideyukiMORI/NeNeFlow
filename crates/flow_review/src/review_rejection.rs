@@ -6,4 +6,5 @@ pub enum ReviewRejection {
     DifferentProcess,
     DuplicateFlowId,
     DuplicateNodeId,
+    DuplicateAnnotationId,
 }

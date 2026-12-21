@@ -57,7 +57,9 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     let messages = report.rows().iter().any(|row| match row {
         FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => f.is_message(),
         FlowReview::Matched(pair) => pair.old_flow().is_message() || pair.new_flow().is_message(),
-        FlowReview::Node(_) | FlowReview::Documentation { .. } => false,
+        FlowReview::Node(_) | FlowReview::Annotation { .. } | FlowReview::Documentation { .. } => {
+            false
+        }
     });
     let scope = if messages {
         "順序フロー・メッセージフロー"
@@ -73,9 +75,18 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     } else {
         ""
     };
+    let annotations = if report
+        .rows()
+        .iter()
+        .any(|row| matches!(row, FlowReview::Annotation { .. }))
+    {
+        "、図上の注釈・関連（配置を除く）"
+    } else {
+        ""
+    };
     writeln!(
         f,
-        "対象は同一由来・同一プロセスの{scope}と対応ノード{notes}。文書全体の一致は判定しません。"
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{notes}{annotations}。文書全体の一致は判定しません。"
     )
 }
 
@@ -94,9 +105,11 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
     match kind {
         ChangeKind::Name if matches!(row, FlowReview::Matched(_)) => "経路の名称",
         ChangeKind::Name => "名称",
+        ChangeKind::Annotation => "図上の注釈・関連",
         ChangeKind::Documentation => match row {
             FlowReview::Documentation { owner, .. } => documentation_label(*owner),
-            FlowReview::Node(_)
+            FlowReview::Annotation { .. }
+            | FlowReview::Node(_)
             | FlowReview::Matched(_)
             | FlowReview::OldOnly(_)
             | FlowReview::NewOnly(_) => "説明文",
@@ -114,6 +127,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::DocumentOrder => "同じ分岐内の文書順",
         ChangeKind::OutgoingOrder => "明示された分岐順",
         ChangeKind::Layout => match row {
+            FlowReview::Annotation { .. } => "図上の注釈・関連",
             FlowReview::Documentation { .. } => "説明文",
             FlowReview::Node(_) => "ノードの配置",
             FlowReview::Matched(_) | FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
@@ -125,6 +139,23 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
 
 fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
     match item.row() {
+        FlowReview::Annotation { id, old, new } => {
+            if item.kind() == ChangeKind::Pending {
+                writeln!(
+                    f,
+                    "   根拠　注釈・関連 ID {:?} は片側のみ、または種別・所属が異なります。",
+                    id.as_str()
+                )?;
+            } else {
+                writeln!(
+                    f,
+                    "   根拠　同じ ID {:?}、種別、所属の注釈・関連。内容は未確認。",
+                    id.as_str()
+                )?;
+            }
+            annotation(f, "旧版", *old)?;
+            annotation(f, "新版", *new)
+        }
         FlowReview::Documentation { owner, old, new } => documentation(f, *owner, old, new),
         FlowReview::Node(node) => describe_node(f, node, item.kind()),
         FlowReview::OldOnly(flow) => pending(f, "旧版", flow),
@@ -146,6 +177,53 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
             writeln!(f)
         }
     }
+}
+
+fn annotation(
+    f: &mut Formatter<'_>,
+    side: &str,
+    value: Option<crate::AnnotationValue<'_>>,
+) -> fmt::Result {
+    use crate::AnnotationValue;
+    write!(f, "   {side}　")?;
+    let parent = match value {
+        None => return writeln!(f, "該当なし"),
+        Some(AnnotationValue::Text {
+            parent,
+            text,
+            explicit_plain,
+        }) => {
+            match text {
+                Some(s) => write!(f, "注釈　{s:?}")?,
+                None => f.write_str("注釈　本文なし")?,
+            }
+            if explicit_plain {
+                f.write_str("　text/plain 明示")?;
+            }
+            parent
+        }
+        Some(AnnotationValue::Link {
+            parent,
+            source,
+            target,
+            explicit_none,
+        }) => {
+            write!(
+                f,
+                "関連　工程 {:?} と注釈 {:?}",
+                source.as_str(),
+                target.as_str()
+            )?;
+            if explicit_none {
+                f.write_str("　None 明示")?;
+            }
+            parent
+        }
+    };
+    if let Some(id) = parent {
+        write!(f, "　親 {:?}", id.as_str())?;
+    }
+    writeln!(f)
 }
 
 fn documentation_label(owner: crate::DocumentationOwner<'_>) -> &'static str {
@@ -220,7 +298,10 @@ fn value(
 ) -> fmt::Result {
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
-        ChangeKind::Pending | ChangeKind::Lane | ChangeKind::Documentation => Err(fmt::Error),
+        ChangeKind::Annotation
+        | ChangeKind::Pending
+        | ChangeKind::Lane
+        | ChangeKind::Documentation => Err(fmt::Error),
         ChangeKind::ConditionId => {
             f.write_str(flow.condition_id().map_or("指定なし", |id| id.as_str()))
         }
