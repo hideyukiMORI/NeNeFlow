@@ -219,7 +219,12 @@ impl Editor {
         (snapped, guides)
     }
     fn drag_preview(&self, drag: &Gesture) -> Option<DragPreview> {
-        if drag.connect || !drag.moved() || self.tool != Tool::Select || self.sheet.read_only() {
+        if drag.connect
+            || !drag.moved()
+            || self.tool != Tool::Select
+            || self.sheet.read_only()
+            || self.sheet.process.collaboration_names_only()
+        {
             return None;
         }
         let id = drag.target.as_ref()?;
@@ -302,7 +307,7 @@ impl Editor {
         }
     }
     pub(super) fn nudge(&mut self, delta: (i32, i32)) {
-        if self.sheet.read_only() {
+        if self.sheet.read_only() || self.sheet.process.collaboration_names_only() {
             return;
         }
         let Some(node) = self.node() else {

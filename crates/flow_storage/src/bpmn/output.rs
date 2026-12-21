@@ -142,7 +142,7 @@ impl Output {
         if before {
             self.collaboration(document, Some(process))?;
         }
-        self.process(document, key, (document.name(), true))?;
+        self.process(document, (key, document.name(), true), document.model())?;
         if document.participant().is_some() || document.pools().next().is_some() {
             if !before {
                 self.collaboration(document, Some(process))?;
@@ -161,6 +161,11 @@ impl Output {
         {
             return Err(Failure::UnsupportedFormat);
         }
+        let mut groups: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for item in p.model() {
+            let owner = scope.owner(item.id()).ok_or(Failure::InvalidId)?;
+            groups.entry(owner).or_default().push(item);
+        }
         for (i, (key, explicit)) in scope.declarations().enumerate() {
             if scope.position() == i {
                 self.collaboration(p, None)?;
@@ -170,7 +175,14 @@ impl Output {
                 .get(key)
                 .ok_or(Failure::InvalidId)?
                 .as_deref();
-            self.process(p, key, (name, explicit))?;
+            self.process(
+                p,
+                (key, name, explicit),
+                groups.remove(key).unwrap_or_default(),
+            )?;
+        }
+        if !groups.is_empty() {
+            return Err(Failure::InvalidId);
         }
         if scope.position() == scope.declarations().len() {
             self.collaboration(p, None)?;
@@ -181,8 +193,8 @@ impl Output {
     fn process(
         &mut self,
         document: &Process,
-        process_id: &ElementId,
-        (name, explicit): (Option<&str>, bool),
+        (process_id, name, explicit): (&ElementId, Option<&str>, bool),
+        items: Vec<flow_domain::ModelItem<'_>>,
     ) -> Written {
         let process = id(process_id)?;
         self.push(&format!("  <bpmn:process id=\"{process}\""))?;
@@ -199,11 +211,8 @@ impl Output {
         if document.declares(Declaration::EmptyExtensions) {
             self.push("    <bpmn:extensionElements/>\n")?;
         }
-        if document.collaboration_scope().is_some() {
-            return self.push("  </bpmn:process>\n");
-        }
         self.lanes(document)?;
-        self.model(document)?;
+        self.model(document, items)?;
         for item in document.artifacts() {
             if item.parent().is_some() {
                 return Err(Failure::UnsupportedFormat);
@@ -283,10 +292,13 @@ impl Output {
         self.push(">\n")
     }
 
-    fn model(&mut self, document: &Process) -> Written {
+    fn model(&mut self, document: &Process, items: Vec<flow_domain::ModelItem<'_>>) -> Written {
         let mut defaults = BTreeMap::new();
         let mut orders: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for flow in document.flows() {
+        for item in &items {
+            let flow_domain::ModelItem::Flow(flow) = item else {
+                continue;
+            };
             if flow.is_default() && defaults.insert(flow.source(), id(flow.id())?).is_some() {
                 return Err(Failure::Edit(flow_domain::DiagramRejection::InvalidDefault));
             }
@@ -303,7 +315,7 @@ impl Output {
             }
         }
         let mut active = false;
-        for item in document.model() {
+        for item in items {
             if active && item.parent().is_none() {
                 self.push("    </bpmn:subProcess>\n")?;
                 active = false;

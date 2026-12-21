@@ -1110,7 +1110,7 @@ fn collaboration_declarations_keep_position_order_and_presence() -> Result<(), F
     {
         let xml = alloc::format!("{}{}{}", &src[..first], middle.concat(), &src[end..]);
         let (p, access) = super::inspect(xml.as_bytes())?;
-        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(access, crate::DocumentAccess::Import);
         let scope = p.collaboration_scope().ok_or(Failure::MissingDiagram)?;
         assert_eq!(scope.position(), position);
         assert!(
@@ -1120,7 +1120,7 @@ fn collaboration_declarations_keep_position_order_and_presence() -> Result<(), F
                 .eq([("Repairs", false), ("Requests", true)])
         );
         assert_eq!(comparison_report(&old, &p)?.changes().count(), 0);
-        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
     }
     Ok(())
 }
@@ -1196,8 +1196,8 @@ fn collaboration_comparison_retains_identity_and_changed_owners() -> Result<(), 
             "<bpmn:documentation>翌日対応</bpmn:documentation><bpmn:receiveTask ",
         );
     let (new, access) = super::inspect(revised.as_bytes())?;
-    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
-    assert_eq!(write_bpmn(&new), Err(Failure::ReviewOnly));
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(read_bpmn(&write_bpmn(&new)?)?, new);
     let report = comparison_report(&old, &new)?;
     let scope = report.collaboration().ok_or(Failure::RoundTripMismatch)?;
     check_partner_owners(scope)?;
@@ -1295,17 +1295,44 @@ fn collaboration_comparison_checks_annotation_scope_and_character_reference() ->
 }
 
 #[test]
-fn collaboration_review_preserves_scopes_and_protects_source() -> Result<(), Failure> {
+fn collaboration_partner_rename_preserves_scopes_and_protects_source() -> Result<(), Failure> {
     let input = sample_file("fixtures/partners.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;
-    assert_eq!(
-        access,
-        crate::DocumentAccess::ReadOnly(crate::ImportLimit::Structure)
-    );
+    assert_eq!(access, crate::DocumentAccess::Import);
     check_partners(&p);
-    assert!(p.is_review_only());
-    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    assert!(p.collaboration_names_only());
     assert!(read_bpmn(input.as_bytes()).is_err());
+    let q = p
+        .renamed(&key("Send")?, Some("点検を依頼"))
+        .map_err(Failure::Edit)?
+        .renamed(&key("Report")?, Some("点検票"))
+        .map_err(Failure::Edit)?;
+    let copy = read_bpmn(&write_bpmn(&q)?)?;
+    check_partners(&copy);
+    assert_eq!(copy, q);
+    assert_eq!(
+        comparison_report(&p, &copy)?.count(flow_review::ChangeKind::Name),
+        2
+    );
+    Ok(())
+}
+
+#[test]
+fn collaboration_partner_unknown_and_execution_are_protected() -> Result<(), Failure> {
+    let input = sample_file("fixtures/partners.bpmn")?;
+    for sample in [
+        input.replace("false", "true"),
+        input.replace(r#"id="Send""#, r#"id="Send" extra="x""#),
+        input.replace("<bpmn:startEvent ", "<bpmn:parallelGateway "),
+        input.replace("<bpmn:startEvent ", "<bpmn:subProcess "),
+    ] {
+        assert_ne!(sample, input);
+        if let Ok((p, access)) = super::inspect(sample.as_bytes()) {
+            assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+            assert!(p.is_review_only());
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
     Ok(())
 }
 
