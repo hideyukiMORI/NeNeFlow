@@ -10,6 +10,55 @@ fn id(s: &str) -> TestResult<ElementId> {
 }
 
 #[test]
+fn boundary_order_follows_visibility_and_hit_priority() -> TestResult {
+    use flow_domain::{Attachment, BoundaryEvent, Bounds};
+    let mut e = editor()?;
+    let host = FlowNode::new(id("a")?, NodeKind::Task, None)
+        .with_bounds(Bounds::new(10., 10., 164., 90.).map_err(|_| "bounds")?);
+    let event = FlowNode::new(
+        id("alarm")?,
+        NodeKind::Boundary(BoundaryEvent::Escalation),
+        None,
+    )
+    .with_attachment(Some(Attachment {
+        activity: id("a")?,
+        cancel: Some(true),
+        parallel: None,
+    }))
+    .with_bounds(Bounds::new(70., 82., 36., 36.).map_err(|_| "bounds")?);
+    for nodes in [
+        alloc::vec![event.clone(), host.clone()],
+        alloc::vec![host.clone(), event.clone()],
+    ] {
+        e.sheet.process = Process::new(None, None, alloc::vec![]).with_nodes(nodes.clone());
+        for zoom in [40, 100, 150] {
+            e.view.zoom = zoom;
+            let at = |x, y| {
+                let (i, j) = e.view.screen(x, y);
+                e.hit((i as i32, j as i32))
+            };
+            assert_eq!(at(88., 91.), Some(id("alarm")?));
+            assert_eq!(at(88., 109.), Some(id("alarm")?));
+            assert_eq!(at(55., 85.), Some(id("a")?));
+        }
+        assert!(e.sheet.process.nodes() == nodes);
+    }
+    let parent = FlowNode::new(id("outer")?, NodeKind::SubProcess, None);
+    for folded in [false, true] {
+        let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![
+            parent.clone().with_collapsed(folded),
+            event.clone().with_parent(Some(id("outer")?)),
+            host.clone().with_parent(Some(id("outer")?)),
+        ]);
+        assert_eq!(
+            crate::projection::paint_order(&p).count(),
+            if folded { 1 } else { 3 }
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn collaboration_review_pool_border_does_not_capture_interior() -> TestResult {
     let mut e = editor()?;
     let area = flow_domain::Bounds::new(10., 10., 360., 200.).map_err(|_| "bounds")?;

@@ -83,7 +83,7 @@ impl Diagrams {
                 labels.numbers(crate::element_key::ElementKey::Flow(flow.id())),
             ));
         }
-        for node in process.visible_nodes() {
+        for node in crate::projection::paint_order(process) {
             if let Some(area) = node.bounds() {
                 if budget == 0 {
                     return false;

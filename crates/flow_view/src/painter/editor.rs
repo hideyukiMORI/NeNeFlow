@@ -1075,7 +1075,7 @@ impl Painter {
     ) -> Result<()> {
         let candidate = self.connection_line(cmd, e, view);
         let headings = crate::projection::HeadingLimits::new(&e.sheet.process);
-        for n in e.sheet.process.visible_nodes() {
+        for n in crate::projection::paint_order(&e.sheet.process) {
             let Some(bounds) = n.bounds() else {
                 continue;
             };
