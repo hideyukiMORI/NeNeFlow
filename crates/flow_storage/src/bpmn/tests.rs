@@ -236,6 +236,89 @@ fn association_sample() -> Result<String, Failure> {
 }
 
 #[test]
+fn group_values_shared_forward_refs_and_shape_order_survive_edit() -> Result<(), Failure> {
+    let text = sample_file("fixtures/grouped-shipping.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:local="urn:example:shipping" "#,
+        )
+        .replace(
+            r#"id="Group_2"/>"#,
+            r#"id="Group_2" categoryValueRef="local:Value_1"/>"#,
+        );
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.category_value(&key("Value_1")?), Some("書類 & 記録"));
+    assert_eq!(p.categories()[0].values.len(), 2);
+    assert_eq!((p.nodes().len(), p.flows().len()), (7, 7));
+    assert!(p.document_ids().any(|id| id.as_str() == "Value_2"));
+    let edited = p.removed(&key("Task_3")?).map_err(Failure::Edit)?;
+    let saved = xml(&edited)?;
+    assert_eq!(saved.matches(r#"categoryValueRef="Value_1""#).count(), 2);
+    assert_eq!(
+        edited.plane().last().map(|s| s.id().as_str()),
+        Some("Group_2")
+    );
+    assert_eq!(read_bpmn(saved.as_bytes())?, edited);
+    Ok(())
+}
+
+#[test]
+fn group_missing_values_and_unsupported_attributes_are_protected() -> Result<(), Failure> {
+    let text = sample_file("fixtures/grouped-shipping.bpmn")?;
+    for (from, to) in [
+        (
+            r#"categoryValueRef="Value_1""#,
+            r#"categoryValueRef="Cat_1""#,
+        ),
+        (
+            r#"categoryValueRef="Value_1""#,
+            r#"categoryValueRef="Unknown""#,
+        ),
+        (
+            r#"categoryValueRef="Value_1""#,
+            r#"categoryValueRef="Task_1""#,
+        ),
+        ("<bpmn:group ", r#"<bpmn:group name="分類" "#),
+        (
+            "<bpmn:categoryValue ",
+            r#"<bpmn:categoryValue custom="extra" "#,
+        ),
+        (r#"bpmnElement="Group_2""#, r#"bpmnElement="Cat_1""#),
+    ] {
+        let input = text.replace(from, to);
+        assert_ne!(input, text);
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn group_subprocess_expansion_omitted_until_toggled() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/subprocess.bpmn")?;
+    let canonical = sample
+        .replace("\r\n", "\n")
+        .replace(r#" isExpanded="true""#, "");
+    assert_eq!(
+        super::inspect(canonical.as_bytes())?.1,
+        crate::DocumentAccess::Native
+    );
+    let bare = canonical.replace("urn:neneflow:bpmn:1", "urn:example:outside");
+    let (p, access) = super::inspect(bare.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.visible_nodes().count(), 3);
+    assert!(!xml(&p)?.contains("isExpanded"));
+    let sub = key("SubProcess_1")?;
+    let opened = p.toggled(&sub).map_err(Failure::Edit)?;
+    assert!(xml(&opened)?.contains(r#"isExpanded="true""#));
+    let closed = opened.toggled(&sub).map_err(Failure::Edit)?;
+    assert!(xml(&closed)?.contains(r#"isExpanded="false""#));
+    Ok(())
+}
+
+#[test]
 fn data_references_keep_declarations_and_labels_through_edit() -> Result<(), Failure> {
     let input = sample_file("fixtures/data-shipping.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;

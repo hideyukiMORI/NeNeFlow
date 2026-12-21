@@ -7,6 +7,7 @@ pub struct FlowNode {
     parent: Option<ElementId>,
     label: Option<crate::Label>,
     collapsed: bool,
+    omitted_expansion: bool,
     marker: bool,
     direction: Option<crate::GatewayDirection>,
     task_defaults: [bool; 3],
@@ -23,6 +24,7 @@ impl FlowNode {
             parent: None,
             label: None,
             collapsed: false,
+            omitted_expansion: false,
             marker: false,
             direction: None,
             task_defaults: [false; 3],
@@ -151,7 +153,16 @@ impl FlowNode {
     pub fn collapsed(&self) -> bool {
         self.collapsed
     }
+    pub fn omitted_expansion(&self) -> bool {
+        self.omitted_expansion
+    }
+    pub fn with_expansion(mut self, expanded: Option<bool>) -> Self {
+        self = self.with_collapsed(!expanded.unwrap_or(false));
+        self.omitted_expansion = self.kind == NodeKind::SubProcess && expanded.is_none();
+        self
+    }
     pub fn with_collapsed(mut self, collapsed: bool) -> Self {
+        self.omitted_expansion = false;
         self.collapsed = self.kind == NodeKind::SubProcess && collapsed;
         self
     }

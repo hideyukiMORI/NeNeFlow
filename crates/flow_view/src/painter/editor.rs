@@ -740,6 +740,28 @@ impl Painter {
         Ok(())
     }
 
+    fn group_label(
+        &self,
+        cmd: &DrawCommand,
+        view: &crate::viewport::Viewport,
+        (item, name, (a, b)): (&flow_domain::Artifact, &str, labels::Area),
+    ) -> Result<()> {
+        let text = self.node_caption(name, view.zoom)?;
+        let center = item.label().and_then(flow_domain::Label::bounds).map_or(
+            ((a.0 + b.0) / 2., a.1 + text.size().height / 2. + 3.),
+            |l| {
+                let (x, y) = l.center();
+                view.screen(x, y)
+            },
+        );
+        let origin = (
+            center.0 - text.size().width / 2.,
+            center.1 - text.size().height / 2.,
+        );
+        cmd.fill(&text.position(origin), &self.ink);
+
+        Ok(())
+    }
     fn artifacts(
         &self,
         cmd: &DrawCommand,
@@ -750,6 +772,18 @@ impl Painter {
         let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
         for item in e.sheet.process.artifacts() {
             match item {
+                Artifact::Group { bounds, value, .. } => {
+                    let (a, b) = view.area(bounds);
+                    let frame = mltg::rounded_rect(Rect::from_points(a, b), (9_f32, 9_f32));
+                    cmd.stroke(&frame, &self.muted, 1.6, Some(&self.group_dash));
+                    if let Some(name) = value
+                        .as_ref()
+                        .and_then(|id| e.sheet.process.category_value(id))
+                        && !name.is_empty()
+                    {
+                        self.group_label(cmd, view, (item, name, (a, b)))?;
+                    }
+                }
                 Artifact::Association { layout, .. } => {
                     for pair in layout.points().windows(2) {
                         cmd.stroke(

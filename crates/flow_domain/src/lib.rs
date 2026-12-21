@@ -4,6 +4,8 @@
 extern crate alloc;
 mod data_item;
 pub use data_item::DataItem;
+mod category;
+pub use category::Category;
 mod artifact;
 pub use artifact::Artifact;
 mod model_item;

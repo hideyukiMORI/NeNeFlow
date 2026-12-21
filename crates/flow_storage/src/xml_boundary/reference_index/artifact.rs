@@ -5,16 +5,52 @@ use flow_domain::Artifact;
 use xml::common::TextPosition;
 
 pub(super) enum Pending {
+    Group(ElementId, Option<ElementId>),
     Annotation(ElementId, Option<String>, bool),
     Association(ElementId, ElementId, ElementId, bool),
 }
 
 impl ReferenceIndex {
+    pub(super) fn record_category(
+        &mut self,
+        tag: &StartTag<'_>,
+        id: Option<&ElementId>,
+    ) -> Option<()> {
+        let key = id?;
+        let text = |k| attribute(tag.attrs, k).map(String::from);
+        match (tag.depth, tag.name.local_name.as_str()) {
+            (2, "category") => {
+                self.categories.push(flow_domain::Category {
+                    id: key.clone(),
+                    name: text("name"),
+                    values: Vec::new(),
+                });
+                self.in_category = true;
+            }
+            (3, "categoryValue") if self.in_category => {
+                self.categories
+                    .last_mut()?
+                    .values
+                    .push((key.clone(), text("value")));
+            }
+            _ => return None,
+        }
+        self.model -= 1;
+        Some(())
+    }
+
     pub(super) fn record_artifact(&mut self, tag: &StartTag<'_>) -> Option<()> {
         self.process?;
         let attr = |name| attribute(tag.attrs, name);
         let key = |name| ElementId::parse(attr(name)?).ok();
         match (tag.depth, tag.name.local_name.as_str()) {
+            (3, "group") => {
+                let value = attr("categoryValueRef")
+                    .map(ElementId::parse)
+                    .transpose()
+                    .ok()?;
+                self.artifacts.push(Pending::Group(key("id")?, value));
+            }
             (3, "textAnnotation") if matches!(attr("textFormat"), None | Some("text/plain")) => {
                 self.artifacts.push(Pending::Annotation(
                     key("id")?,
@@ -66,6 +102,22 @@ impl ReferenceIndex {
             .collect()
     }
 
+    fn group(
+        shapes: &mut alloc::collections::BTreeMap<ElementId, super::Shape>,
+        labels: &mut alloc::collections::BTreeMap<ElementId, flow_domain::Label>,
+        id: ElementId,
+        value: Option<ElementId>,
+    ) -> Option<Artifact> {
+        let bounds = shapes.remove(&id)?.bounds?;
+        let label = labels.remove(&id);
+        Some(Artifact::Group {
+            id,
+            bounds,
+            value,
+            label,
+        })
+    }
+
     pub(super) fn take_artifacts(
         &mut self,
         cancelled: &dyn Fn() -> bool,
@@ -85,6 +137,12 @@ impl ReferenceIndex {
         for pending in core::mem::take(&mut self.artifacts) {
             check_request(cancelled, position)?;
             match pending {
+                Pending::Group(id, value) => {
+                    match Self::group(&mut self.shapes, &mut self.labels, id, value) {
+                        Some(g) => result.push(g),
+                        None => self.model += 1,
+                    }
+                }
                 Pending::Annotation(id, text, explicit_plain) => {
                     if let Some(bounds) = self.shapes.get(&id).and_then(|s| s.bounds.clone()) {
                         result.push(Artifact::Annotation {

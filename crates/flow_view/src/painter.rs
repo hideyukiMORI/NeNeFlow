@@ -21,6 +21,7 @@ pub(super) struct Painter {
     heading: TextFormat,
     task: TextFormat,
     small_task: TextFormat,
+    group_dash: mltg::StrokeStyle,
     association_dash: mltg::StrokeStyle,
     message_dash: mltg::StrokeStyle,
     rule: Brush,
@@ -56,6 +57,7 @@ impl Painter {
         Ok(Self {
             theme,
             tab_title: (String::new(), String::new()),
+            group_dash: Self::dashed(&factory, &[7., 2.5, 1., 2.5])?,
             association_dash: Self::dashed(&factory, &[1., 2.5])?,
             message_dash: Self::dashed(&factory, &[5., 3.])?,
             font: factory.create_text_format(

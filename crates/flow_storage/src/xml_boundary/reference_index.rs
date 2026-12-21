@@ -31,6 +31,8 @@ pub(super) struct ReferenceIndex {
     owners: BTreeMap<usize, ElementId>,
     notes: BTreeMap<ElementId, Vec<flow_domain::Documentation>>,
     note: Option<note::Note>,
+    categories: Vec<flow_domain::Category>,
+    in_category: bool,
     artifacts: Vec<artifact::Pending>,
     data: Vec<data::Pending>,
     annotation: bool,
@@ -80,6 +82,8 @@ impl ReferenceIndex {
             owners: BTreeMap::new(),
             notes: BTreeMap::new(),
             note: None,
+            categories: Vec::new(),
+            in_category: false,
             artifacts: Vec::new(),
             data: Vec::new(),
             annotation: false,
@@ -166,7 +170,7 @@ impl ReferenceIndex {
                 | "extensionElements",
             ) => {}
             (Some(MODEL), "outgoing") if self.open_gateway.is_some() => {}
-            (Some(MODEL), "association" | "textAnnotation" | "text") => {
+            (Some(MODEL), "group" | "association" | "textAnnotation" | "text") => {
                 if self.record_artifact(tag).is_none() {
                     self.model += 1;
                 }
@@ -339,7 +343,9 @@ impl ReferenceIndex {
         if local == "conditionExpression" {
             return self.begin_condition(tag);
         }
-        if self.record_data(&tag, id.as_ref()).is_some() {
+        if self.record_category(&tag, id.as_ref()).is_some()
+            || self.record_data(&tag, id.as_ref()).is_some()
+        {
             return Ok(());
         }
         self.process_child(tag, kind, id)
@@ -494,6 +500,7 @@ impl ReferenceIndex {
         }
         self.annotation &= depth != 3;
         self.annotation_text &= depth != 4;
+        self.in_category &= depth != 2;
         self.close_note(depth);
         self.links.close(depth)?;
         self.lanes.close(depth);
@@ -544,7 +551,7 @@ impl ReferenceIndex {
             nodes.push(match self.shapes.remove(node.id()) {
                 Some(shape) => node
                     .with_explicit_marker(shape.marker)
-                    .with_collapsed(!shape.expanded)
+                    .with_expansion(shape.expanded)
                     .with_bounds(
                         shape
                             .bounds
@@ -616,6 +623,7 @@ impl ReferenceIndex {
             .with_declarations(self.declarations)
             .with_participant(participant)
             .with_documentation(self.notes)
+            .with_categories(self.categories)
             .with_artifacts(artifacts)
             .with_data(data)
             .with_styles(self.styles)

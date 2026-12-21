@@ -32,7 +32,7 @@ pub(super) fn draw(
         out.push_str("</g>");
     }
     for item in p.artifacts() {
-        artifact(out, item)?;
+        artifact(out, p, item)?;
     }
     routes(out, p, false)?;
     for d in p.data_shapes() {
@@ -90,9 +90,20 @@ fn data_shape(out: &mut String, d: &flow_domain::DataItem) -> Output<()> {
     Ok(())
 }
 
-fn artifact(out: &mut String, item: &flow_domain::Artifact) -> Output<()> {
+fn artifact(out: &mut String, p: &Process, item: &flow_domain::Artifact) -> Output<()> {
     use flow_domain::Artifact;
     match item {
+        Artifact::Group { bounds, value, .. } => {
+            let (x, y, w, h) = area(bounds)?;
+            out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='9' stroke='#25415b' stroke-width='1.6' stroke-dasharray='11 4 2 4' fill='none'/>"));
+            if let Some(name) = value.as_ref().and_then(|id| p.category_value(id)) {
+                if let Some(b) = item.label().and_then(flow_domain::Label::bounds) {
+                    positioned(out, name, b)?;
+                } else {
+                    label(out, name, (x + w / 2., y + 14.), (w, 26.))?;
+                }
+            }
+        }
         Artifact::Association { layout, .. } => {
             out.push_str("<polyline stroke-dasharray='2 4' points='");
             points(out, layout)?;
