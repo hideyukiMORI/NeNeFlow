@@ -4,6 +4,7 @@ pub enum BoundaryEvent {
     Error,
     Signal,
     Message,
+    Conditional,
     Timer,
     Escalation,
 }

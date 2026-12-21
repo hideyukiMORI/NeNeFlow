@@ -36,6 +36,7 @@ impl Editor {
                 | NodeKind::Intermediate(_)
                 | NodeKind::SignalStart
                 | NodeKind::MessageStart
+                | NodeKind::ConditionalStart
                 | NodeKind::TimerStart
                 | NodeKind::SignalEnd
                 | NodeKind::MessageEnd

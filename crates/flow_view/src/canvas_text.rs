@@ -46,6 +46,7 @@ pub(crate) struct CanvasText {
     pub(crate) timer_catch: &'static str,
     pub(crate) message_start: &'static str,
     pub(crate) error_event: [&'static str; 2],
+    pub(crate) conditional: [&'static str; 3],
     pub(crate) signal: [&'static str; 5],
     pub(crate) escalation_end: &'static str,
     pub(crate) escalation_throw: &'static str,
@@ -198,9 +199,7 @@ fn every_language_has_unique_metadata_and_nonempty_drawing_text() {
         let t = language.text();
         assert!(tags.insert(t.tag) && names.insert(t.name));
         check_tools(t);
-        for label in t.signal.into_iter().chain(t.error_event) {
-            assert!(!label.trim().is_empty());
-        }
+        check_event_labels(t);
         for label in [
             t.title,
             t.intro,
@@ -250,6 +249,18 @@ fn every_language_has_unique_metadata_and_nonempty_drawing_text() {
         t.printing.check();
     }
     assert_eq!(tags.len(), 12);
+}
+
+#[cfg(test)]
+fn check_event_labels(t: &CanvasText) {
+    for label in t
+        .signal
+        .into_iter()
+        .chain(t.error_event)
+        .chain(t.conditional)
+    {
+        assert!(!label.trim().is_empty());
+    }
 }
 
 #[cfg(test)]

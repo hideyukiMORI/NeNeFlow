@@ -242,12 +242,24 @@ impl Painter {
         }
     }
 
-    fn clock(cmd: &DrawCommand, (cx, cy, u): (f32, f32, f32), color: &mltg::Brush) {
-        let r = crate::projection::CLOCK_RADIUS as f32 * u;
-        let area = Rect::from_points((cx - r, cy - r), (cx + r, cy + r));
-        cmd.stroke(&mltg::rounded_rect(area, (r, r)), color, 1.2, None);
+    fn event_lines(
+        cmd: &DrawCommand,
+        (cx, cy, u): (f32, f32, f32),
+        color: &mltg::Brush,
+        kind: NodeKind,
+    ) {
+        let lines: &[[i32; 4]] = if kind.is_timer() {
+            let r = crate::projection::CLOCK_RADIUS as f32 * u;
+            let area = Rect::from_points((cx - r, cy - r), (cx + r, cy + r));
+            cmd.stroke(&mltg::rounded_rect(area, (r, r)), color, 1.2, None);
+            &crate::projection::CLOCK_LINES
+        } else if kind.is_conditional_event() {
+            &crate::projection::CONDITION_LINES
+        } else {
+            return;
+        };
         let at = |x: i32, y: i32| (cx + x as f32 * u, cy + y as f32 * u);
-        for [x, y, a, b] in crate::projection::CLOCK_LINES {
+        for &[x, y, a, b] in lines {
             cmd.stroke(
                 &mltg::line(at(x, y), at(a, b)),
                 color,
@@ -307,9 +319,7 @@ impl Painter {
                 (color, kind.is_throwing()),
             )?;
         }
-        if kind.is_timer() {
-            Self::clock(cmd, (cx, cy, w.min(h) / 36.), color);
-        }
+        Self::event_lines(cmd, (cx, cy, w.min(h) / 36.), color, kind);
         if kind == NodeKind::TerminateEnd {
             let radius = w.min(h) * crate::projection::TERMINATE_RADIUS as f32;
             let area = Rect::from_points((cx - radius, cy - radius), (cx + radius, cy + radius));
@@ -466,6 +476,7 @@ impl Painter {
             | NodeKind::Intermediate(_)
             | NodeKind::SignalStart
             | NodeKind::MessageStart
+            | NodeKind::ConditionalStart
             | NodeKind::TimerStart
             | NodeKind::SignalEnd
             | NodeKind::MessageEnd

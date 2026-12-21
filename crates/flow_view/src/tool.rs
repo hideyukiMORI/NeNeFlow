@@ -147,6 +147,7 @@ impl Tool {
             | NodeKind::Intermediate(_)
             | NodeKind::SignalStart
             | NodeKind::MessageStart
+            | NodeKind::ConditionalStart
             | NodeKind::TimerStart
             | NodeKind::SignalEnd
             | NodeKind::MessageEnd
@@ -257,6 +258,7 @@ pub(crate) fn kind_label(
 ) -> &'static str {
     match kind {
         NodeKind::Start => t.start,
+        NodeKind::ConditionalStart => t.conditional[0],
         NodeKind::TimerStart => t.timer_start,
         NodeKind::SignalStart => t.signal[0],
         NodeKind::ErrorEnd => t.error_event[0],
@@ -270,6 +272,7 @@ pub(crate) fn kind_label(
             match event {
                 B::Unknown => t.boundary[0],
                 B::Message => t.boundary[1],
+                B::Conditional => t.conditional[1],
                 B::Timer => t.boundary[2],
                 B::Error => t.error_event[1],
                 B::Signal => t.signal[2],
@@ -281,6 +284,7 @@ pub(crate) fn kind_label(
             match event {
                 Event::Catch => t.intermediate[0],
                 Event::Throw => t.intermediate[1],
+                Event::ConditionalCatch => t.conditional[2],
                 Event::TimerCatch => t.timer_catch,
                 Event::SignalCatch => t.signal[3],
                 Event::SignalThrow => t.signal[4],

@@ -23,7 +23,11 @@ impl Process {
                     .filter_map(|n| n.activity_loop()?.id.as_ref()),
             )
             .chain(self.nodes().iter().filter_map(crate::FlowNode::event_id))
-            .chain(self.nodes().iter().filter_map(|n| n.timer()?.id.as_ref()))
+            .chain(
+                self.nodes()
+                    .iter()
+                    .filter_map(|n| n.event_expression()?.id.as_ref()),
+            )
             .chain(
                 self.flows()
                     .iter()

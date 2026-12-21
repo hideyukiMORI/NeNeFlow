@@ -2,6 +2,7 @@
 pub enum NodeKind {
     Intermediate(crate::IntermediateEvent),
     Boundary(crate::BoundaryEvent),
+    ConditionalStart,
     TimerStart,
     SignalStart,
     SignalEnd,
@@ -59,6 +60,14 @@ impl NodeKind {
     pub fn is_throwing(self) -> bool {
         self.is_end() || matches!(self,Self::Intermediate(event) if !event.catching())
     }
+    pub fn is_conditional_event(self) -> bool {
+        matches!(
+            self,
+            Self::ConditionalStart
+                | Self::Boundary(crate::BoundaryEvent::Conditional)
+                | Self::Intermediate(crate::IntermediateEvent::ConditionalCatch)
+        )
+    }
     pub fn is_timer(self) -> bool {
         matches!(
             self,
@@ -93,11 +102,13 @@ impl NodeKind {
             | Self::ErrorEnd
             | Self::EscalationEnd
             | Self::TerminateEnd
+            | Self::ConditionalStart
             | Self::TimerStart
             | Self::Boundary(
                 crate::BoundaryEvent::Error
                 | crate::BoundaryEvent::Signal
                 | crate::BoundaryEvent::Unknown
+                | crate::BoundaryEvent::Conditional
                 | crate::BoundaryEvent::Timer
                 | crate::BoundaryEvent::Escalation,
             )
@@ -107,6 +118,7 @@ impl NodeKind {
                 | Event::Throw
                 | Event::EscalationThrow
                 | Event::Catch
+                | Event::ConditionalCatch
                 | Event::TimerCatch,
             )
             | Self::Start
@@ -133,6 +145,7 @@ impl NodeKind {
             Self::Start
                 | Self::SignalStart
                 | Self::MessageStart
+                | Self::ConditionalStart
                 | Self::TimerStart
                 | Self::End
                 | Self::SignalEnd
@@ -186,6 +199,7 @@ impl NodeKind {
             | Self::Start
             | Self::SignalStart
             | Self::MessageStart
+            | Self::ConditionalStart
             | Self::TimerStart
             | Self::End
             | Self::SignalEnd
@@ -212,6 +226,7 @@ impl NodeKind {
             | Self::Start
             | Self::SignalStart
             | Self::MessageStart
+            | Self::ConditionalStart
             | Self::TimerStart
             | Self::End
             | Self::SignalEnd
@@ -237,6 +252,7 @@ impl NodeKind {
             | Self::Start
             | Self::SignalStart
             | Self::MessageStart
+            | Self::ConditionalStart
             | Self::TimerStart
             | Self::Task
             | Self::UserTask
@@ -286,6 +302,7 @@ impl NodeKind {
             | Self::Start
             | Self::SignalStart
             | Self::MessageStart
+            | Self::ConditionalStart
             | Self::TimerStart => false,
         }
     }
@@ -307,6 +324,7 @@ impl NodeKind {
             | Self::Start
             | Self::SignalStart
             | Self::MessageStart
+            | Self::ConditionalStart
             | Self::TimerStart
             | Self::End
             | Self::SignalEnd

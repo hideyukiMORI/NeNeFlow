@@ -1684,7 +1684,10 @@ fn boundary_event_hosts_types_and_protection() -> Result<(), Failure> {
     );
     assert!(message.non_interrupting() && !timer.non_interrupting());
     assert_eq!(timer.kind(), NodeKind::Boundary(B::Timer));
-    assert_eq!(timer.timer().map(|t| t.text.as_str()), Some("P1D"));
+    assert_eq!(
+        timer.event_expression().map(|t| t.text.as_str()),
+        Some("P1D")
+    );
     assert_eq!(p.flows()[2].source(), message.id());
     assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
     Ok(())
@@ -2243,18 +2246,99 @@ fn event_gateway_protects_incomplete_or_unsupported_waits() -> Result<(), Failur
 }
 
 #[test]
+fn conditional_event_read_and_rename() -> Result<(), Failure> {
+    use flow_domain::{BoundaryEvent as B, EventExpressionKind as K, IntermediateEvent as E};
+    let text = sample_file("fixtures/conditional-events.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.nodes()[0].kind(), NodeKind::ConditionalStart);
+    assert_eq!(
+        p.nodes()[1].kind(),
+        NodeKind::Intermediate(E::ConditionalCatch)
+    );
+    assert_eq!(p.nodes()[6].kind(), NodeKind::Boundary(B::Conditional));
+    assert!(p.nodes()[6].non_interrupting());
+    let start = p.nodes()[0]
+        .event_expression()
+        .ok_or(Failure::InvalidText)?;
+    assert_eq!(
+        (start.kind, start.text.as_str(), start.formal),
+        (K::Condition, "", false)
+    );
+    let changed = p
+        .renamed(&key("Receive")?, Some("数量チェック"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn conditional_event_preserves_formal_expression_and_id() -> Result<(), Failure> {
+    let text = sample_file("fixtures/conditional-events.bpmn")?;
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    let n = &p.nodes()[1];
+    let expr = n.event_expression().ok_or(Failure::InvalidText)?;
+    assert_eq!(expr.id, Some(key("Task_1")?));
+    assert_eq!(expr.language.as_deref(), Some("urn:example:expr"));
+    assert!(expr.formal);
+    assert_eq!(expr.text, "数 > 0 && 数 < 10");
+    assert!(!n.kind().message_to(NodeKind::Pool));
+    assert!(super::inspect(text.replace("Task_1", "Task_3").as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
+fn conditional_event_protects_invalid_expression_and_owner() -> Result<(), Failure> {
+    let text = sample_file("fixtures/conditional-events.bpmn")?;
+    for changed in [
+        text.replace("<bpmn:condition/>",""),
+        text.replace("<bpmn:condition/>","<bpmn:condition/><bpmn:condition/>"),
+        text.replace("<bpmn:condition/>","<bpmn:timeDate/>"),
+        text.replace("<bpmn:condition/>",r#"<bpmn:condition language="x"/>"#),
+        text.replace("<bpmn:definitions ",r#"<bpmn:definitions xmlns:m="urn:example:shipping" "#).replace("中止</bpmn:condition>","m:stopped</bpmn:condition>"),
+        text.replace("bpmn:tFormalExpression","dc:tFormalExpression"),
+        text.replace("bpmn:tFormalExpression","bpmn:tOther"),
+        text.replace("中止</bpmn:condition>","<bpmn:extensionElements/></bpmn:condition>"),
+        text.replace("</bpmn:intermediateThrowEvent>","<bpmn:conditionalEventDefinition><bpmn:condition/></bpmn:conditionalEventDefinition></bpmn:intermediateThrowEvent>"),
+        sample_file("fixtures/timers.bpmn")?.replace("timeCycle","condition"),
+    ]{
+        assert_ne!(changed,text);
+        let(p,access)=super::inspect(changed.as_bytes())?;
+        assert!(matches!(access,crate::DocumentAccess::ReadOnly(_)),"{changed}");
+        assert_eq!(write_bpmn(&p),Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn conditional_event_can_wait_beside_timer() -> Result<(), Failure> {
+    let text = sample_file("fixtures/event-gateway.bpmn")?.replace(
+        r#"<bpmn:messageEventDefinition id="Reply"/>"#,
+        "<bpmn:conditionalEventDefinition><bpmn:condition/></bpmn:conditionalEventDefinition>",
+    );
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.nodes()[2].kind().is_conditional_event());
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
 fn timer_event_duration_cycle_and_edit() -> Result<(), Failure> {
-    use flow_domain::TimerKind;
+    use flow_domain::EventExpressionKind;
     let text = sample_file("fixtures/timers.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;
     assert_eq!(access, crate::DocumentAccess::Import);
     let start = &p.nodes()[0];
     assert_eq!(start.kind(), NodeKind::TimerStart);
     assert!(!start.kind().can_end_flow());
-    assert_eq!(start.timer().map(|v| v.kind), Some(TimerKind::Cycle));
+    assert_eq!(
+        start.event_expression().map(|v| v.kind),
+        Some(EventExpressionKind::Cycle)
+    );
     let catch = &p.nodes()[1];
-    let expr = catch.timer().ok_or(Failure::InvalidText)?;
-    assert_eq!(expr.kind, TimerKind::Duration);
+    let expr = catch.event_expression().ok_or(Failure::InvalidText)?;
+    assert_eq!(expr.kind, EventExpressionKind::Duration);
     assert_eq!(expr.text, "PT30M");
     assert!(p.document_ids().any(|key| key.as_str() == "Task_1"));
     let changed = p.renamed(catch.id(), Some("待機")).map_err(Failure::Edit)?;
@@ -2270,8 +2354,10 @@ fn timer_event_date_expression_type_and_language() -> Result<(), Failure> {
         .replace("id=\"Task_1\"", "id=\"Task_1\" language=\"urn:calendar\"");
     let (p, access) = super::inspect(text.as_bytes())?;
     assert_eq!(access, crate::DocumentAccess::Import);
-    let expr = p.nodes()[1].timer().ok_or(Failure::InvalidText)?;
-    assert_eq!(expr.kind, flow_domain::TimerKind::Date);
+    let expr = p.nodes()[1]
+        .event_expression()
+        .ok_or(Failure::InvalidText)?;
+    assert_eq!(expr.kind, flow_domain::EventExpressionKind::Date);
     assert_eq!(expr.language.as_deref(), Some("urn:calendar"));
     assert!(expr.formal);
     assert_eq!(expr.text, "2027-01-02T09:00:00Z");
@@ -2298,8 +2384,8 @@ fn timer_event_empty_and_plain_are_distinct() -> Result<(), Failure> {
         assert_eq!(access, crate::DocumentAccess::Import);
         let n = &p.nodes()[1];
         assert!(n.kind().is_timer());
-        assert_eq!(n.timer().map(|v| v.text.as_str()), value);
-        assert!(!n.timer().is_some_and(|v| v.formal));
+        assert_eq!(n.event_expression().map(|v| v.text.as_str()), value);
+        assert!(!n.event_expression().is_some_and(|v| v.formal));
         assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
     }
     Ok(())

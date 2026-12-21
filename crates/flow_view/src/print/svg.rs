@@ -219,11 +219,20 @@ fn event_mark(out: &mut String, kind: NodeKind, (cx, cy): (f64, f64), (w, h): (f
         }
         out.push_str("'/>");
     }
-    if kind.is_timer() {
+    if kind.is_timer() || kind.is_conditional_event() {
         let scale = w.min(h) / 36.;
         let r = crate::projection::CLOCK_RADIUS;
-        out.push_str(&format!("<g transform='translate({cx} {cy}) scale({scale})' fill='none' stroke-width='1.3'><circle r='{r}'/><path d='"));
-        for [x, y, u, v] in crate::projection::CLOCK_LINES {
+        out.push_str(&format!(
+            "<g transform='translate({cx} {cy}) scale({scale})' fill='none' stroke-width='1.3'>"
+        ));
+        let lines: &[[i32; 4]] = if kind.is_timer() {
+            out.push_str(&format!("<circle r='{r}'/>"));
+            &crate::projection::CLOCK_LINES
+        } else {
+            &crate::projection::CONDITION_LINES
+        };
+        out.push_str("<path d='");
+        for [x, y, u, v] in lines {
             out.push_str(&format!("M{x} {y}L{u} {v}"));
         }
         out.push_str("'/></g>");
@@ -375,17 +384,21 @@ fn subprocess_label(
     Ok(())
 }
 
+fn node_group(out: &mut String, node: &FlowNode) {
+    out.push_str(if node.kind().is_call() {
+        "<g class='node' style='stroke-width:3.5'>"
+    } else {
+        "<g class='node'>"
+    });
+}
+
 fn shape(out: &mut String, node: &FlowNode, insets: [f64; 4]) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
     let (cx, cy) = (x + rx, y + ry);
     let name = node.name().unwrap_or("");
     let layout = loop_layout(node, w, h);
-    out.push_str(if node.kind().is_call() {
-        "<g class='node' style='stroke-width:3.5'>"
-    } else {
-        "<g class='node'>"
-    });
+    node_group(out, node);
     match node.kind() {
         NodeKind::CallActivity(flow_domain::CallKind::Process) | NodeKind::SubProcess => {
             out.push_str(&format!(
@@ -414,6 +427,7 @@ fn shape(out: &mut String, node: &FlowNode, insets: [f64; 4]) -> Output<()> {
         | NodeKind::Intermediate(_)
         | NodeKind::SignalStart
         | NodeKind::MessageStart
+        | NodeKind::ConditionalStart
         | NodeKind::TimerStart
         | NodeKind::SignalEnd
         | NodeKind::MessageEnd
