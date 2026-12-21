@@ -8,6 +8,7 @@ pub(super) struct Shape {
     pub(super) position: TextPosition,
     pub(super) depth: usize,
     pub(super) expanded: bool,
+    pub(super) marker: bool,
     pub(super) bounds: Option<Bounds>,
 }
 
@@ -21,6 +22,7 @@ impl Shape {
         Ok(Self {
             id: ElementId::parse(id).map_err(|_| XmlRejection::InvalidShape)?,
             position: tag.position,
+            marker: attribute(tag.attrs, "isMarkerVisible") == Some("true"),
             depth: tag.depth,
             expanded: matches!(attribute(tag.attrs, "isExpanded"), Some("true" | "1")),
             bounds: None,
