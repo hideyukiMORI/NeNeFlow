@@ -61,6 +61,9 @@ impl FlowNode {
     pub fn attachment(&self) -> Option<&crate::Attachment> {
         self.attachment.as_deref()
     }
+    pub(crate) fn attached_to(&self, id: &ElementId) -> bool {
+        self.attachment().is_some_and(|a| &a.activity == id)
+    }
     pub fn non_interrupting(&self) -> bool {
         self.attachment().is_some_and(|a| a.cancel == Some(false))
     }

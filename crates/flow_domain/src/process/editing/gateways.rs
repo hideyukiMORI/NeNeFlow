@@ -63,15 +63,21 @@ impl Process {
         if gateways.is_empty() {
             return Ok(());
         }
+        let attached: alloc::collections::BTreeSet<_> = self
+            .nodes()
+            .iter()
+            .filter_map(|n| n.attachment().map(|a| &a.activity))
+            .collect();
         let mut targets: BTreeMap<_, (NodeKind, usize, bool)> = self
             .nodes()
             .iter()
             .filter(|n| {
-                matches!(
-                    n.kind(),
-                    NodeKind::ReceiveTask
-                        | NodeKind::Intermediate(Event::TimerCatch | Event::MessageCatch)
-                )
+                !attached.contains(n.id())
+                    && matches!(
+                        n.kind(),
+                        NodeKind::ReceiveTask
+                            | NodeKind::Intermediate(Event::TimerCatch | Event::MessageCatch)
+                    )
             })
             .map(|n| (n.id(), (n.kind(), 0, false)))
             .collect();
@@ -185,6 +191,7 @@ impl Process {
     /// 参照の整合性は読取境界で検査する。ここでは編集固有の名称と条件を確認する。
     pub fn check_edit_rules(&self) -> Result<(), Reject> {
         self.check_scopes()?;
+        self.check_boundaries()?;
         if self.vertical_pool() && !self.lanes().is_empty() {
             return Err(Reject::InvalidLane);
         }
@@ -198,7 +205,7 @@ impl Process {
             node.check_stored_name()?;
             if matches!(
                 node.kind(),
-                NodeKind::Boundary(_) | NodeKind::Intermediate(crate::IntermediateEvent::Catch)
+                NodeKind::Intermediate(crate::IntermediateEvent::Catch)
             ) {
                 return Err(Reject::InvalidTarget);
             }

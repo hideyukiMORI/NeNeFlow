@@ -959,7 +959,7 @@ fn boundary_event_hosts_types_and_protection() -> Result<(), Failure> {
     use flow_domain::BoundaryEvent as B;
     let text = sample_file("fixtures/boundary.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;
-    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(access, crate::DocumentAccess::Import);
     let message = &p.nodes()[2];
     let timer = &p.nodes()[3];
     assert_eq!(message.kind(), NodeKind::Boundary(B::Message));
@@ -971,7 +971,7 @@ fn boundary_event_hosts_types_and_protection() -> Result<(), Failure> {
     assert_eq!(timer.kind(), NodeKind::Boundary(B::Timer));
     assert_eq!(timer.timer().map(|t| t.text.as_str()), Some("P1D"));
     assert_eq!(p.flows()[2].source(), message.id());
-    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
     Ok(())
 }
 
@@ -999,6 +999,122 @@ fn boundary_event_qualified_host_and_escalation() -> Result<(), Failure> {
         Some((Some(true), Some(false)))
     );
     assert!(!n.non_interrupting());
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn boundary_event_moves_with_host() -> Result<(), Failure> {
+    let text = sample_file("fixtures/boundary.bpmn")?.replace(
+        r#"x="241" y="138" width="36" height="36"/>"#,
+        r#"x="241" y="138" width="36" height="36"/><bpmndi:BPMNLabel><dc:Bounds x="180" y="100" width="72" height="20"/></bpmndi:BPMNLabel>"#,
+    );
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    let host = key("Host")?;
+    let receive = key("Receive")?;
+    assert!(!p.can_add_lane());
+    assert!(p.removed(&host).is_err());
+    assert!(p.moved(&receive, 12., 12.).is_err());
+    assert!(p.with_connection(key("Extra")?, &host, &receive).is_err());
+    let moved = p.moved(&host, 148., 176.).map_err(Failure::Edit)?;
+    assert_eq!(
+        moved.nodes()[2].bounds().map(Bounds::center),
+        Some((269., 176.))
+    );
+    assert_eq!(
+        moved.nodes()[3].bounds().map(Bounds::center),
+        Some((269., 264.))
+    );
+    assert_eq!(
+        moved.nodes()[2].label_bounds().map(Bounds::center),
+        Some((226., 130.))
+    );
+    let points = moved.flows()[2]
+        .layout()
+        .ok_or(Failure::MissingDiagram)?
+        .points();
+    assert_eq!((points[0].x(), points[0].y()), (269., 158.));
+    assert_eq!(read_bpmn(&write_bpmn(&moved)?)?, moved);
+    Ok(())
+}
+
+#[test]
+fn boundary_event_deletes_cleanly() -> Result<(), Failure> {
+    let text = sample_file("fixtures/boundary.bpmn")?;
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    let host = key("Host")?;
+    let removed = p.removed(&key("Receive")?).map_err(Failure::Edit)?;
+    assert_eq!(removed.flows().len(), 3);
+    assert!(removed.removed(&host).is_err());
+    let clean = removed
+        .removed(&key("Deadline")?)
+        .and_then(|p| p.removed(&host))
+        .map_err(Failure::Edit)?;
+    assert!(clean.flows().is_empty());
+    assert_eq!(read_bpmn(&write_bpmn(&clean)?)?, clean);
+    Ok(())
+}
+
+#[test]
+fn boundary_event_on_subprocess_stays_outside_children() -> Result<(), Failure> {
+    let input = sample_file("fixtures/boundary.bpmn")?
+        .replace(
+            r#"<bpmn:task id="Host" name="返答を確認"/>"#,
+            r#"<bpmn:subProcess id="Host" name="返答を確認"></bpmn:subProcess>"#,
+        )
+        .replace(
+            r#"bpmnElement="Host">"#,
+            r#"bpmnElement="Host" isExpanded="false">"#,
+        );
+    let (p, _access) = super::inspect(input.as_bytes())?;
+    assert!(p.nodes()[1].collapsed());
+    let host = key("Host")?;
+    let moved = p
+        .moved(&host, 145., 160.)
+        .and_then(|doc| doc.toggled(&host))
+        .map_err(Failure::Edit)?;
+    assert_eq!(
+        moved.nodes()[2].bounds().map(Bounds::center),
+        Some((266., 160.))
+    );
+    assert_eq!(moved.visible_nodes().count(), 7);
+    assert_eq!(read_bpmn(&write_bpmn(&moved)?)?, moved);
+    Ok(())
+}
+
+#[test]
+fn boundary_event_protects_other_triggers_and_detached_shapes() -> Result<(), Failure> {
+    let text = sample_file("fixtures/boundary.bpmn")?;
+    for changed in [
+        text.replace("messageEventDefinition", "signalEventDefinition"),
+        text.replace(
+            r#"id="Reply"/>"#,
+            r#"id="Reply"/><bpmn:timerEventDefinition/>"#,
+        ),
+        text.replace(r#"id="Reply"/>"#, r#"id="Reply" messageRef="Missing"/>"#),
+        text.replace(r#"cancelActivity="false""#, r#"parallelMultiple="true""#),
+        text.replace(r#"y="138""#, r#"y="60""#),
+        text.replace(r#"<bpmn:messageEventDefinition id="Reply"/>"#, ""),
+    ] {
+        assert_ne!(changed, text);
+        if let Ok((p, access)) = super::inspect(changed.as_bytes()) {
+            assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn boundary_event_disallowed_on_gateway_receiver() -> Result<(), Failure> {
+    let text=sample_file("fixtures/message-tasks.bpmn")?
+        .replace("</bpmn:receiveTask>",r#"</bpmn:receiveTask><bpmn:boundaryEvent id="Extra" attachedToRef="Receive"><bpmn:timerEventDefinition/></bpmn:boundaryEvent>"#)
+        .replacen("</bpmndi:BPMNShape>",r#"</bpmndi:BPMNShape><bpmndi:BPMNShape id="ExtraDI" bpmnElement="Extra"><dc:Bounds x="310" y="24" width="36" height="36"/></bpmndi:BPMNShape>"#,1);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(
+        access,
+        crate::DocumentAccess::ReadOnly(crate::ImportLimit::EditRules)
+    );
     assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
     Ok(())
 }
