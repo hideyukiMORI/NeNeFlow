@@ -203,17 +203,37 @@ impl Painter {
         &self,
         cmd: &DrawCommand,
         (cx, cy, w, h): (f32, f32, f32, f32),
-        (kind, color): (NodeKind, &mltg::Brush),
+        (symbol, color): (crate::node_symbol::NodeSymbol, &mltg::Brush),
     ) {
-        if matches!(kind, NodeKind::Intermediate(_)) {
+        let kind = symbol.kind;
+        let outer = Rect::from_points((cx - w * 0.5, cy - h * 0.5), (cx + w * 0.5, cy + h * 0.5));
+        let shape = mltg::rounded_rect(outer, (w / 2., h / 2.));
+        if matches!(kind, NodeKind::Boundary(_)) {
+            cmd.fill(&shape, &self.paper);
+        }
+        let dash = symbol.non_interrupting.then_some(&self.message_dash);
+        cmd.stroke(&shape, color, if kind.is_end() { 3. } else { 1.5 }, dash);
+        if matches!(kind, NodeKind::Boundary(_) | NodeKind::Intermediate(_)) {
             let inner =
                 Rect::from_points((cx - w * 0.4, cy - h * 0.4), (cx + w * 0.4, cy + h * 0.4));
             cmd.stroke(
                 &mltg::rounded_rect(inner, (w * 0.4, h * 0.4)),
                 color,
                 1.2,
-                None,
+                dash,
             );
+        }
+        if kind == NodeKind::Boundary(flow_domain::BoundaryEvent::Escalation) {
+            let u = w.min(h) / 36.;
+            let point = |[a, b]: [i32; 2]| (cx + u * a as f32, cy + u * b as f32);
+            for pair in crate::projection::ESCALATION_MARK.windows(2) {
+                cmd.stroke(
+                    &mltg::line(point(pair[0]), point(pair[1])),
+                    color,
+                    1.3,
+                    None,
+                );
+            }
         }
         if kind.is_timer() {
             Self::clock(cmd, (cx, cy, w.min(h) / 36.), color);
@@ -342,21 +362,15 @@ impl Painter {
             | NodeKind::ReceiveTask => {
                 self.draw_task(cmd, ((x, y), (r, b)), (kind, name, stroke_color))?;
             }
-            NodeKind::Intermediate(_)
+            NodeKind::Boundary(_)
+            | NodeKind::Intermediate(_)
             | NodeKind::MessageStart
             | NodeKind::TimerStart
             | NodeKind::MessageEnd
             | NodeKind::TerminateEnd
             | NodeKind::Start
             | NodeKind::End => {
-                let stroke = if kind.is_end() { 3. } else { 1.5 };
-                cmd.stroke(
-                    &mltg::rounded_rect(area, (w / 2., h / 2.)),
-                    stroke_color,
-                    stroke,
-                    None,
-                );
-                self.event_mark(cmd, (cx, cy, w, h), (kind, stroke_color));
+                self.event_mark(cmd, (cx, cy, w, h), (symbol, stroke_color));
             }
             NodeKind::Inclusive
             | NodeKind::EventBased

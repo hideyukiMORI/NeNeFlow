@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:example:boundary">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="Start_1"/>
+    <bpmn:task id="Host" name="返答を確認"/>
+    <bpmn:boundaryEvent id="Receive" name="追加の連絡" attachedToRef="Host" cancelActivity="false">
+      <bpmn:outgoing>ReplyOut</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Reply"/>
+    </bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="Deadline" name="期限" attachedToRef="Host">
+      <bpmn:outgoing>TimeoutOut</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="Timeout">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">P1D</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:endEvent id="End_1" name="完了"/>
+    <bpmn:endEvent id="End_2" name="期限切れ">
+      <bpmn:terminateEventDefinition id="Stop_1"/>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="End_3" name="通常終了"/>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="Host"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Host" targetRef="End_3"/>
+    <bpmn:sequenceFlow id="ReplyOut" sourceRef="Receive" targetRef="End_1"/>
+    <bpmn:sequenceFlow id="TimeoutOut" sourceRef="Deadline" targetRef="End_2"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="FlowDI_Diagram">
+    <bpmndi:BPMNPlane id="FlowDI_Plane" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="FlowDI_S_Start_1" bpmnElement="Start_1">
+        <dc:Bounds x="24" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Host" bpmnElement="Host">
+        <dc:Bounds x="138" y="156" width="160" height="88"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Receive" bpmnElement="Receive">
+        <dc:Bounds x="241" y="138" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Deadline" bpmnElement="Deadline">
+        <dc:Bounds x="241" y="226" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_1" bpmnElement="End_1">
+        <dc:Bounds x="490" y="62" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_2" bpmnElement="End_2">
+        <dc:Bounds x="490" y="302" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_3" bpmnElement="End_3">
+        <dc:Bounds x="490" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_1" bpmnElement="Flow_1">
+        <di:waypoint x="60" y="200"/>
+        <di:waypoint x="138" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_2" bpmnElement="Flow_2">
+        <di:waypoint x="298" y="200"/>
+        <di:waypoint x="490" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_ReplyOut" bpmnElement="ReplyOut">
+        <di:waypoint x="259" y="138"/>
+        <di:waypoint x="259" y="80"/>
+        <di:waypoint x="490" y="80"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_TimeoutOut" bpmnElement="TimeoutOut">
+        <di:waypoint x="259" y="262"/>
+        <di:waypoint x="259" y="320"/>
+        <di:waypoint x="490" y="320"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

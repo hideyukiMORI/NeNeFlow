@@ -205,12 +205,13 @@ fn outside_label(out: &mut String, node: &FlowNode, at: (f64, f64)) -> Output<()
 }
 
 fn event_mark(out: &mut String, kind: NodeKind, (cx, cy): (f64, f64), (w, h): (f64, f64)) {
-    if matches!(kind, NodeKind::Intermediate(_)) {
-        out.push_str(&format!(
-            "<ellipse cx='{cx}' cy='{cy}' rx='{}' ry='{}' stroke-width='1.2'/>",
-            w * 0.4,
-            h * 0.4
-        ));
+    if kind == NodeKind::Boundary(flow_domain::BoundaryEvent::Escalation) {
+        let scale = w.min(h) / 36.;
+        out.push_str(&format!("<polygon transform='translate({cx} {cy}) scale({scale})' fill='none' stroke-width='1.3' points='"));
+        for [x, y] in crate::projection::ESCALATION_MARK {
+            out.push_str(&format!("{x},{y} "));
+        }
+        out.push_str("'/>");
     }
     if kind.is_timer() {
         let scale = w.min(h) / 36.;
@@ -243,10 +244,25 @@ fn envelope(out: &mut String, kind: NodeKind, (cx, cy, scale): (f64, f64, f64)) 
 
 fn event_shape(out: &mut String, node: &FlowNode, (cx, cy): (f64, f64), (w, h): (f64, f64)) {
     let (rx, ry) = (w / 2., h / 2.);
+    let dash = if node.non_interrupting() {
+        " stroke-dasharray='5 3'"
+    } else {
+        ""
+    };
     let weight = if node.kind().is_end() { 4 } else { 2 };
     out.push_str(&format!(
-        "<ellipse cx='{cx}' cy='{cy}' rx='{rx}' ry='{ry}' stroke-width='{weight}'/>"
+        "<ellipse cx='{cx}' cy='{cy}' rx='{rx}' ry='{ry}' stroke-width='{weight}'{dash}/>"
     ));
+    if matches!(
+        node.kind(),
+        NodeKind::Boundary(_) | NodeKind::Intermediate(_)
+    ) {
+        out.push_str(&format!(
+            "<ellipse cx='{cx}' cy='{cy}' rx='{}' ry='{}' stroke-width='1.2'{dash}/>",
+            w * 0.4,
+            h * 0.4
+        ));
+    }
     event_mark(out, node.kind(), (cx, cy), (w, h));
 }
 
@@ -338,7 +354,8 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         | NodeKind::ReceiveTask => {
             task_shape(out, node, (x, y, w, h))?;
         }
-        NodeKind::Intermediate(_)
+        NodeKind::Boundary(_)
+        | NodeKind::Intermediate(_)
         | NodeKind::MessageStart
         | NodeKind::TimerStart
         | NodeKind::MessageEnd

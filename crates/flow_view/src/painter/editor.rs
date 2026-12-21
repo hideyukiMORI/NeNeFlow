@@ -481,7 +481,8 @@ impl Painter {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
                     self.task_symbol(cmd, bounds, (kind, &self.control));
                 }
-                NodeKind::Intermediate(_)
+                NodeKind::Boundary(_)
+                | NodeKind::Intermediate(_)
                 | NodeKind::MessageStart
                 | NodeKind::TimerStart
                 | NodeKind::MessageEnd

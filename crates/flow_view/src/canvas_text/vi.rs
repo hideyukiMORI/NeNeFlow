@@ -104,6 +104,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "Rẽ nhánh loại trừ",
     parallel: "Cổng song song",
     event_based: "Cổng dựa trên sự kiện",
+    boundary: [
+        "Sự kiện biên",
+        "Tin nhắn biên",
+        "Hẹn giờ biên",
+        "Leo thang ở biên",
+    ],
     inclusive: "Cổng bao hàm",
     send_task: "Tác vụ gửi",
     receive_task: "Tác vụ nhận",

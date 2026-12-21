@@ -107,6 +107,43 @@ fn timer_event_expression_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn boundary_event_interrupt_change_needs_confirmation() -> Result<(), InvalidId> {
+    use flow_domain::{Attachment, BoundaryEvent, FlowNode, NodeKind};
+    let n = FlowNode::new(
+        ElementId::parse("e")?,
+        NodeKind::Boundary(BoundaryEvent::Message),
+        None,
+    );
+    let host = ElementId::parse("Task")?;
+    let p = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let diagram = |cancel| {
+        p.clone()
+            .with_nodes(vec![n.clone().with_attachment(Some(Attachment {
+                activity: host.clone(),
+                cancel: Some(cancel),
+                parallel: None,
+            }))])
+    };
+    let old = diagram(true);
+    let new = diagram(false);
+    let r = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(r.is_ok_and(|report| {
+        let body = alloc::format!("{report}");
+        report.pending_count() == 1
+            && body.contains("境界メッセージ")
+            && body.contains("割込 あり")
+            && body.contains("割込 なし")
+            && body.contains("Task")
+    }));
+    Ok(())
+}
+
+#[test]
 fn message_tasks_compared() -> Result<(), InvalidId> {
     use flow_domain::{FlowNode, NodeKind};
     let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);

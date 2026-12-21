@@ -104,6 +104,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "Exclusieve keuze",
     parallel: "Parallelle gateway",
     event_based: "Gebeurtenisgestuurde gateway",
+    boundary: [
+        "Randgebeurtenis",
+        "Randbericht",
+        "Randtimer",
+        "Randescalatie",
+    ],
     inclusive: "Inclusieve gateway",
     send_task: "Verzendtaak",
     receive_task: "Ontvangsttaak",

@@ -104,6 +104,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "Pilihan eksklusif",
     parallel: "Gerbang paralel",
     event_based: "Gerbang berbasis peristiwa",
+    boundary: [
+        "Kejadian batas",
+        "Pesan batas",
+        "Pengatur waktu batas",
+        "Eskalasi batas",
+    ],
     inclusive: "Gerbang inklusif",
     send_task: "Tugas kirim",
     receive_task: "Tugas terima",

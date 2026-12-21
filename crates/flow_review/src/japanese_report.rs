@@ -287,6 +287,12 @@ fn pending_node(
     if old.parent() != new.parent() {
         writeln!(f, "   根拠　同じ ID の工程で所属先が変わりました。")?;
     }
+    if old.attachment() != new.attachment() {
+        writeln!(
+            f,
+            "   根拠　境界イベントの取り付け先または指定が変わりました。"
+        )?;
+    }
     if old.timer() != new.timer() {
         writeln!(f, "   根拠　タイマー式またはその指定が変わりました。")?;
     }
@@ -353,14 +359,23 @@ fn describe_node(
     }
 }
 
-fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
+fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
     use flow_domain::NodeKind;
-    let kind = match node.kind() {
+    match kind {
         NodeKind::Start => "開始イベント",
         NodeKind::TimerStart => "タイマー開始",
         NodeKind::MessageStart => "メッセージ開始",
         NodeKind::TerminateEnd => "強制終了イベント",
         NodeKind::MessageEnd => "メッセージ終了",
+        NodeKind::Boundary(event) => {
+            use flow_domain::BoundaryEvent as B;
+            match event {
+                B::Unknown => "境界イベント",
+                B::Message => "境界メッセージ",
+                B::Timer => "境界タイマー",
+                B::Escalation => "境界エスカレーション",
+            }
+        }
         NodeKind::Intermediate(event) => {
             use flow_domain::IntermediateEvent as Event;
             match event {
@@ -384,10 +399,28 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         NodeKind::Exclusive => "排他分岐",
         NodeKind::EventBased => "イベントベース分岐",
         NodeKind::Parallel => "並列分岐・合流",
-    };
+    }
+}
+
+fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
+    let kind = kind_name(node.kind());
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
     if let Some(parent) = node.parent() {
         write!(f, "親 {:?}　", parent.as_str())?;
+    }
+    if let Some(a) = node.attachment() {
+        let flag = |v| match v {
+            Some(true) => "あり",
+            Some(false) => "なし",
+            None => "指定なし",
+        };
+        write!(
+            f,
+            "取付先 {:?}　割込 {}　並列 {}　",
+            a.activity.as_str(),
+            flag(a.cancel),
+            flag(a.parallel)
+        )?;
     }
     if let Some(key) = node.message_ref() {
         write!(f, "メッセージ {:?}　", key.as_str())?;

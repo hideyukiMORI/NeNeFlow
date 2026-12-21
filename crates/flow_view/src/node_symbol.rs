@@ -5,6 +5,7 @@ pub(crate) struct NodeSymbol {
     pub(crate) kind: NodeKind,
     pub(crate) collapsed: bool,
     pub(crate) marker_visible: bool,
+    pub(crate) non_interrupting: bool,
 }
 impl NodeSymbol {
     pub(crate) fn plain(kind: NodeKind) -> Self {
@@ -12,6 +13,7 @@ impl NodeSymbol {
             kind,
             collapsed: false,
             marker_visible: true,
+            non_interrupting: false,
         }
     }
 }
@@ -21,6 +23,7 @@ impl From<&FlowNode> for NodeSymbol {
             kind: node.kind(),
             collapsed: node.collapsed(),
             marker_visible: node.marker_visible(),
+            non_interrupting: node.non_interrupting(),
         }
     }
 }

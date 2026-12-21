@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeKind {
     Intermediate(crate::IntermediateEvent),
+    Boundary(crate::BoundaryEvent),
     TimerStart,
     MessageStart,
     MessageEnd,
@@ -28,7 +29,9 @@ impl NodeKind {
     pub fn is_timer(self) -> bool {
         matches!(
             self,
-            Self::TimerStart | Self::Intermediate(crate::IntermediateEvent::TimerCatch)
+            Self::Boundary(crate::BoundaryEvent::Timer)
+                | Self::TimerStart
+                | Self::Intermediate(crate::IntermediateEvent::TimerCatch)
         )
     }
     pub fn is_end(self) -> bool {
@@ -37,14 +40,20 @@ impl NodeKind {
     pub fn message_direction(self) -> Option<crate::MessageDirection> {
         use crate::{IntermediateEvent as Event, MessageDirection};
         match self {
-            Self::ReceiveTask | Self::MessageStart | Self::Intermediate(Event::MessageCatch) => {
-                Some(MessageDirection::Receive)
-            }
+            Self::Boundary(crate::BoundaryEvent::Message)
+            | Self::ReceiveTask
+            | Self::MessageStart
+            | Self::Intermediate(Event::MessageCatch) => Some(MessageDirection::Receive),
             Self::SendTask | Self::MessageEnd | Self::Intermediate(Event::MessageThrow) => {
                 Some(MessageDirection::Send)
             }
             Self::TerminateEnd
             | Self::TimerStart
+            | Self::Boundary(
+                crate::BoundaryEvent::Unknown
+                | crate::BoundaryEvent::Timer
+                | crate::BoundaryEvent::Escalation,
+            )
             | Self::Intermediate(Event::Throw | Event::Catch | Event::TimerCatch)
             | Self::Start
             | Self::End
@@ -72,6 +81,7 @@ impl NodeKind {
                 | Self::End
                 | Self::MessageEnd
                 | Self::TerminateEnd
+                | Self::Boundary(_)
                 | Self::Intermediate(_)
         )
     }
@@ -100,7 +110,8 @@ impl NodeKind {
             | Self::ManualTask
             | Self::SendTask
             | Self::ReceiveTask => true,
-            Self::Intermediate(_)
+            Self::Boundary(_)
+            | Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
             | Self::TimerStart
@@ -120,7 +131,8 @@ impl NodeKind {
         match self {
             Self::SubProcess => crate::Bounds::new(x, y, 540., 220.),
             Self::Pool => crate::Bounds::new(x, y, 320., 72.),
-            Self::Intermediate(_)
+            Self::Boundary(_)
+            | Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
             | Self::TimerStart
@@ -140,7 +152,8 @@ impl NodeKind {
     }
     pub fn can_start_flow(self) -> bool {
         match self {
-            Self::Intermediate(_)
+            Self::Boundary(_)
+            | Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
             | Self::TimerStart
@@ -178,7 +191,7 @@ impl NodeKind {
             | Self::SubProcess
             | Self::Parallel
             | Self::EventBased => true,
-            Self::Start | Self::MessageStart | Self::TimerStart => false,
+            Self::Boundary(_) | Self::Start | Self::MessageStart | Self::TimerStart => false,
         }
     }
 
@@ -193,7 +206,8 @@ impl NodeKind {
             | Self::Exclusive
             | Self::Inclusive
             | Self::SubProcess => true,
-            Self::Intermediate(_)
+            Self::Boundary(_)
+            | Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
             | Self::TimerStart

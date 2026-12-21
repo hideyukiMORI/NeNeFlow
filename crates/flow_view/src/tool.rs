@@ -142,6 +142,7 @@ impl Tool {
             | NodeKind::SendTask
             | NodeKind::EventBased
             | NodeKind::Inclusive
+            | NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
             | NodeKind::MessageStart
             | NodeKind::TimerStart
@@ -255,6 +256,15 @@ pub(crate) fn kind_label(
         NodeKind::MessageStart => t.message_start,
         NodeKind::MessageEnd => t.message_end,
         NodeKind::TerminateEnd => t.terminate_end,
+        NodeKind::Boundary(event) => {
+            use flow_domain::BoundaryEvent as B;
+            match event {
+                B::Unknown => t.boundary[0],
+                B::Message => t.boundary[1],
+                B::Timer => t.boundary[2],
+                B::Escalation => t.boundary[3],
+            }
+        }
         NodeKind::Intermediate(event) => {
             use flow_domain::IntermediateEvent as Event;
             match event {

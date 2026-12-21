@@ -403,6 +403,7 @@ impl ReferenceIndex {
             return;
         }
         let recognized = match tag.name.local_name.as_str() {
+            super::ESCALATION_EVENT => node.define_escalation(id.cloned()),
             super::TIMER_EVENT => node.define_timer(id.cloned()),
             super::TERMINATE_EVENT => node.define_terminate(id.cloned()),
             super::MESSAGE_EVENT => attribute(tag.attrs, "messageRef")
@@ -446,6 +447,7 @@ impl ReferenceIndex {
                         node_kind,
                         attribute(tag.attrs, "name").map(String::from),
                     )
+                    .with_attachment(attachment(&tag)?)
                     .with_task_message(
                         attribute(tag.attrs, "messageRef")
                             .and_then(|raw| ElementId::parse(raw).ok()),
@@ -686,6 +688,7 @@ impl ReferenceIndex {
             .sort_by_key(|f| (f.message, f.parent.is_none()));
         let lanes = self.lanes.resolve(&mut self.shapes, &mut self.labels);
         let nodes = self.resolve_nodes(cancelled, position)?;
+        check_hosts(&nodes).map_err(|reason| XmlFailure::at(reason, position))?;
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
             check_request(cancelled, position)?;
@@ -741,6 +744,45 @@ fn attribute<'a>(attrs: &'a [OwnedAttribute], local: &str) -> Option<&'a str> {
 fn check_request(cancelled: &dyn Fn() -> bool, position: TextPosition) -> Result<(), XmlFailure> {
     if cancelled() {
         return Err(XmlFailure::at(XmlRejection::Cancelled, position));
+    }
+    Ok(())
+}
+
+fn attachment(tag: &StartTag<'_>) -> Result<Option<flow_domain::Attachment>, XmlRejection> {
+    if tag.name.local_name != super::BOUNDARY {
+        return Ok(None);
+    }
+    let value = |key| attribute(tag.attrs, key);
+    let activity = ElementId::parse(value("attachedToRef").ok_or(XmlRejection::MissingTarget)?)
+        .map_err(|_| XmlRejection::InvalidTarget)?;
+    let flag = |key| {
+        value(key)
+            .map(str::parse)
+            .transpose()
+            .map_err(|_| XmlRejection::InvalidTarget)
+    };
+    Ok(Some(flow_domain::Attachment {
+        activity,
+        cancel: flag("cancelActivity")?,
+        parallel: flag("parallelMultiple")?,
+    }))
+}
+
+fn check_hosts(nodes: &[FlowNode]) -> Result<(), XmlRejection> {
+    if !nodes.iter().any(|n| n.attachment().is_some()) {
+        return Ok(());
+    }
+    let owners: BTreeMap<_, _> = nodes
+        .iter()
+        .filter(|n| n.kind().is_task() || n.kind() == NodeKind::SubProcess)
+        .map(|n| (n.id(), n.parent()))
+        .collect();
+    for n in nodes {
+        if let Some(a) = n.attachment()
+            && owners.get(&a.activity) != Some(&n.parent())
+        {
+            return Err(XmlRejection::InvalidTarget);
+        }
     }
     Ok(())
 }
