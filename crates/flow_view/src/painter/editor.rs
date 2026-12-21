@@ -128,8 +128,12 @@ impl Painter {
                 cmd.pop_clip();
             }
         } else if w >= 1080 {
+            let rename;
             let guide = if e.sheet.read_only() {
                 e.text().read_tools
+            } else if e.sheet.process.collaboration_scope().is_some() {
+                rename = format!("F2  {}", e.text().rename);
+                &rename
             } else {
                 e.text().shortcuts
             };
@@ -585,7 +589,7 @@ impl Painter {
                 }
                 if e.visible(Tool::Condition) {
                     self.caption(cmd, (x, 268), e.text().condition)?;
-                    if !e.sheet.read_only() {
+                    if e.available(Tool::Condition) {
                         let text = self.factory.create_text_layout(
                             e.text().edit,
                             &self.heading,

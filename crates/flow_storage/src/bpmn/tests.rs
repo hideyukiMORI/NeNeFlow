@@ -1323,7 +1323,7 @@ fn collaboration_partner_unknown_and_execution_are_protected() -> Result<(), Fai
     for sample in [
         input.replace("false", "true"),
         input.replace(r#"id="Send""#, r#"id="Send" extra="x""#),
-        input.replace("<bpmn:startEvent ", "<bpmn:parallelGateway "),
+        input.replace("<bpmn:startEvent ", "<bpmn:eventBasedGateway "),
         input.replace("<bpmn:startEvent ", "<bpmn:subProcess "),
     ] {
         assert_ne!(sample, input);
@@ -2640,6 +2640,77 @@ fn activity_default_rejects_foreign_unknown_message_and_condition() -> Result<()
         crate::DocumentAccess::ReadOnly(crate::ImportLimit::EditRules)
     );
     assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn collaboration_gateway_round_trip_keeps_scope_and_branch_order() -> Result<(), Failure> {
+    let input = partner_gateway("fixtures/inclusive.bpmn")?;
+    let parallel = partner_gateway("fixtures/parallel-shipping.bpmn")?;
+    for src in [
+        &input,
+        &input.replace("inclusiveGateway", "exclusiveGateway"),
+        &parallel,
+    ] {
+        let (p, access) = super::inspect(src.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert!(p.collaboration_names_only());
+        let renamed = p
+            .renamed(&key("Gateway_1")?, Some("処理"))
+            .map_err(Failure::Edit)?;
+        let copy = read_bpmn(&write_bpmn(&renamed)?)?;
+        assert_eq!(copy, renamed);
+        let report = comparison_report(&p, &copy)?;
+        assert_eq!(report.changes().count(), 1);
+        assert_eq!(report.count(flow_review::ChangeKind::Name), 1);
+    }
+    Ok(())
+}
+
+fn partner_gateway(path: &str) -> Result<String, Failure> {
+    let input = sample_file(path)?;
+    Ok(input
+        .replace(
+            "  <bpmn:process ",
+            r#"  <bpmn:collaboration id="Trade">
+    <bpmn:participant id="Office" name="受付" processRef="Process_1"/>
+    <bpmn:participant id="Partner" name="取引先" processRef="Remote"/>
+    <bpmn:messageFlow id="Dispatch" name="連絡" sourceRef="Office" targetRef="Partner"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Remote" isExecutable="false"/>
+  <bpmn:process "#,
+        )
+        .replace(
+            r#"bpmnElement="Process_1">"#,
+            r#"bpmnElement="Trade">
+      <bpmndi:BPMNShape id="OfficeShape" bpmnElement="Office" isHorizontal="true">
+        <dc:Bounds x="0" y="0" width="930" height="400"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PartnerShape" bpmnElement="Partner" isHorizontal="true">
+        <dc:Bounds x="0" y="500" width="930" height="100"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="MessageEdge" bpmnElement="Dispatch">
+        <di:waypoint x="480" y="400"/>
+        <di:waypoint x="480" y="500"/>
+      </bpmndi:BPMNEdge>"#,
+        ))
+}
+
+#[test]
+fn collaboration_gateway_guards_bad_direction_default_and_order() -> Result<(), Failure> {
+    let src = partner_gateway("fixtures/inclusive.bpmn")?;
+    for sample in [
+        src.replace("Diverging", "Converging"),
+        src.replace(r#"default="Flow_6""#, r#"default="Dispatch""#),
+        src.replace(">Flow_2</bpmn:outgoing>", ">Flow_3</bpmn:outgoing>"),
+        src.replace(r#"sourceRef="Office""#, r#"sourceRef="Gateway_1""#),
+    ] {
+        assert_ne!(src, sample);
+        if let Ok((p, access)) = super::inspect(sample.as_bytes()) {
+            assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+            assert!(write_bpmn(&p).is_err());
+        }
+    }
     Ok(())
 }
 
