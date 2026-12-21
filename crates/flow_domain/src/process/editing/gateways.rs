@@ -18,7 +18,7 @@ fn prior_order(flow: &SequenceFlow) -> usize {
 }
 
 fn check_condition(source: NodeKind, flow: &SequenceFlow) -> Result<(), Reject> {
-    if !source.allows_condition() || flow.is_default() {
+    if flow.is_message() || !source.allows_condition() || flow.is_default() {
         return Err(Reject::InvalidCondition);
     }
     Ok(())

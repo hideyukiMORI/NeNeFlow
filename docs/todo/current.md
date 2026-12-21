@@ -12,6 +12,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### 次版の作図機能
 
+- [ ] [#126 外部プールとメッセージフロー](../quality/message-flows-126.md)　ED-012。開発ブランチで検証。未統合。
+
 - [ ] [#125 外部図の入出力参照を保持する](../quality/flow-references-125.md)　ED-011。開発ブランチで検証。未統合。
 
 - [ ] [#123 並列分岐・合流](https://github.com/hideyukiMORI/NeNeFlow/issues/123)　ED-009。v1.0.0 からの変更を開発ブランチで検証。[BPMNの対応範囲と出荷例](../BPMN_COVERAGE.md)・[試験記録](../quality/parallel-123.md)。統合と次版公開は未実施。

@@ -114,11 +114,13 @@ impl Viewport {
         let mut top = f64::INFINITY;
         let mut right = f64::NEG_INFINITY;
         let mut bottom = f64::NEG_INFINITY;
+        let local = process.local_pool();
         for b in process
             .nodes()
             .iter()
             .filter_map(|n| n.bounds())
             .chain(process.lanes().iter().map(|l| l.bounds()))
+            .chain(local.as_ref())
         {
             left = left.min(b.origin().x());
             top = top.min(b.origin().y());

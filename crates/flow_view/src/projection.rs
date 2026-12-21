@@ -85,7 +85,8 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
     match kind {
         NodeKind::UserTask => USER_MARK,
         NodeKind::ServiceTask => SERVICE_MARK,
-        NodeKind::Task
+        NodeKind::Pool
+        | NodeKind::Task
         | NodeKind::Start
         | NodeKind::End
         | NodeKind::Exclusive
@@ -108,7 +109,8 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
     match kind {
         NodeKind::Exclusive => &[[-2, -2, 2, 2], [-2, 2, 2, -2]],
         NodeKind::Parallel => &[[-3, 0, 3, 0], [0, -3, 0, 3]],
-        NodeKind::Start
+        NodeKind::Pool
+        | NodeKind::Start
         | NodeKind::End
         | NodeKind::Task
         | NodeKind::UserTask

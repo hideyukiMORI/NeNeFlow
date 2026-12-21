@@ -87,6 +87,7 @@ impl Editor {
             (VK::CHAR_5, Tool::Place(NodeKind::Parallel)),
             (VK::CHAR_6, Tool::Place(NodeKind::UserTask)),
             (VK::CHAR_7, Tool::Place(NodeKind::ServiceTask)),
+            (VK::CHAR_8, Tool::Place(NodeKind::Pool)),
             (VK::CHAR_C, Tool::Connect),
             (VK::CHAR_V, Tool::Select),
             (VK::CHAR_G, Tool::Grid),

@@ -39,7 +39,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 37] = [
+    pub(crate) const ACTIONS: [Action; 38] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -63,6 +63,7 @@ impl Tool {
         Action::Draw(Self::Place(NodeKind::Exclusive)),
         Action::Draw(Self::Place(NodeKind::Parallel)),
         Action::Draw(Self::Place(NodeKind::End)),
+        Action::Draw(Self::Place(NodeKind::Pool)),
         Action::Draw(Self::Connect),
         Action::Draw(Self::Canvas),
         Action::Draw(Self::Previous),
@@ -106,14 +107,19 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    /// 作図9行の行高、選択とレーン操作の上端。低い画面は見出しの余白を詰める。
+    pub(crate) const ROWS: i32 = 10;
+    /// 作図ツールの行高、選択とレーン操作の上端。
     pub(crate) fn palette(h: i32) -> (i32, i32, i32) {
-        if h < 462 {
-            (21, 289, 319)
-        } else if h < 489 {
-            (21, 309, 361)
+        let available = h - 96 - 28;
+        let pitch = ((available - 106) / Self::ROWS).clamp(18, 24);
+        let bottom = 96 + pitch * Self::ROWS;
+        if h - 28 - bottom >= 148 {
+            (pitch, bottom + 24, bottom + 76)
+        } else if available >= Self::ROWS * 20 + 148 {
+            let pitch = (available - 148) / Self::ROWS;
+            (pitch, 120 + pitch * Self::ROWS, 172 + pitch * Self::ROWS)
         } else {
-            (24, 336, 388)
+            (pitch, bottom + 4, bottom + 34)
         }
     }
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
@@ -157,7 +163,8 @@ impl Tool {
             Self::Place(NodeKind::Exclusive) => row(5),
             Self::Place(NodeKind::Parallel) => row(6),
             Self::Place(NodeKind::End) => row(7),
-            Self::Connect => row(8),
+            Self::Place(NodeKind::Pool) => row(8),
+            Self::Connect => row(9),
             Self::Previous => [8, select, left / 2 - 10, 24],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, 24],
             Self::AddLane => [8, lanes, left - 16, 24],
@@ -221,6 +228,7 @@ pub(crate) fn kind_label(
     match kind {
         NodeKind::Start => t.start,
         NodeKind::End => t.end,
+        NodeKind::Pool => t.pool,
         NodeKind::Task => t.task,
         NodeKind::UserTask => t.user_task,
         NodeKind::ServiceTask => t.service_task,
@@ -249,6 +257,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::Place(NodeKind::Exclusive),
             Tool::Place(NodeKind::Parallel),
             Tool::Place(NodeKind::End),
+            Tool::Place(NodeKind::Pool),
             Tool::Connect,
             Tool::Previous,
             Tool::AddLane,

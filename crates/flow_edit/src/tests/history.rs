@@ -8,6 +8,77 @@ fn id(value: &str) -> Result<ElementId, EditRejection> {
     ElementId::parse(value).map_err(EditRejection::InvalidId)
 }
 
+fn messages() -> Result<EditSession, EditRejection> {
+    purchase()?
+        .apply(Edit::Place {
+            kind: NodeKind::Pool,
+            name: Some("取引先"),
+            x: 80.,
+            y: -160.,
+        })?
+        .apply(Edit::Connect {
+            from: &id("Pool_1")?,
+            to: &id("Task_1")?,
+        })
+}
+
+#[test]
+fn message_history_keeps_links_and_protects_type() -> Result<(), EditRejection> {
+    let s = messages()?;
+    let pool = id("Pool_1")?;
+    let task = id("Task_2")?;
+    let link = id("Flow_6")?;
+    assert!(s.process().flows().last().is_some_and(|f| f.is_message()));
+    assert!(
+        s.apply(Edit::Reconnect {
+            id: &link,
+            from: &id("Task_1")?,
+            to: &task
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::Connect {
+            from: &pool,
+            to: &id("Gateway_1")?
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::Connect {
+            from: &pool,
+            to: &pool
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::SetCondition {
+            id: &link,
+            expression: Some(Expression::new("x".into(), None))
+        })
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn message_remove_pool_cascades_and_restores() -> Result<(), EditRejection> {
+    let s = messages()?;
+    let pool = id("Pool_1")?;
+    let doc = s.apply(Edit::Connect {
+        from: &id("Task_2")?,
+        to: &pool,
+    })?;
+    assert!(doc.process().local_pool().is_some());
+    let removed = doc.apply(Edit::Remove(&pool))?;
+    assert_eq!(removed.process(), purchase()?.process());
+    assert_eq!(
+        removed.undo().as_ref().map(EditSession::process),
+        Some(doc.process())
+    );
+    Ok(())
+}
+
 fn purchase() -> Result<EditSession, EditRejection> {
     let mut session = EditSession::blank()?
         .apply(Edit::Place {

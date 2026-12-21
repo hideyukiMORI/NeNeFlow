@@ -11,6 +11,9 @@ impl Process {
         &self.lanes
     }
     pub fn lane_of(&self, node: &FlowNode) -> Option<&Lane> {
+        if node.kind() == crate::NodeKind::Pool {
+            return None;
+        }
         let b = node.bounds()?;
         let y = b.origin().y() + b.height() / 2.;
         let end = self.lanes.partition_point(|l| l.bounds().origin().y() <= y);
@@ -104,7 +107,7 @@ impl Process {
         let mut offsets = BTreeMap::new();
         let mut spans = Vec::new();
         for node in self.nodes.iter() {
-            let Some(b) = node.bounds().filter(|b| lane.contains(b)) else {
+            let Some(b) = node.bounds().filter(|_| self.lane_of(node) == Some(lane)) else {
                 continue;
             };
             spans.push((b.origin().x(), b.origin().x() + b.width()));

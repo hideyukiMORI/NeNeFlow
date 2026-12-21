@@ -3,6 +3,7 @@ use crate::{Condition, ElementId, Expression, FlowSource};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SequenceFlow {
     id: ElementId,
+    message: bool,
     source: FlowSource,
     target: ElementId,
     expression: Option<Expression>,
@@ -19,6 +20,7 @@ impl SequenceFlow {
     ) -> Self {
         Self {
             id,
+            message: false,
             source,
             target,
             expression,
@@ -27,6 +29,13 @@ impl SequenceFlow {
         }
     }
 
+    pub fn is_message(&self) -> bool {
+        self.message
+    }
+    pub fn as_message(mut self) -> Self {
+        self.message = true;
+        self
+    }
     pub fn with_name(mut self, name: Option<alloc::string::String>) -> Self {
         self.set_name(name);
         self

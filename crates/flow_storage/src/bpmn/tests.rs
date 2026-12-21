@@ -327,6 +327,32 @@ fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
     Ok(())
 }
 
+#[test]
+fn message_round_trip_and_external_protection() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/messages.bpmn")?;
+    let p = read_bpmn(sample.as_bytes())?;
+    assert_eq!(p.pools().count(), 2);
+    assert_eq!(p.flows().iter().filter(|f| f.is_message()).count(), 2);
+    assert_eq!(xml(&p)?, sample.replace("\r\n", "\n"));
+    for (a, b) in [
+        ("processRef=\"Process_1\"", "processRef=\"other\""),
+        ("sourceRef=\"Pool_1\"", "sourceRef=\"Task_2\""),
+        ("targetRef=\"Task_2\"", "targetRef=\"Pool_2\""),
+        ("x=\"14\"", "x=\"99\""),
+        (
+            "<bpmn:messageFlow ",
+            "<bpmn:messageFlow messageRef=\"vendor\" ",
+        ),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        if let Ok((doc, _access)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&doc), Err(Failure::ReviewOnly), "{a}");
+        }
+    }
+    Ok(())
+}
+
 fn sample_file(path: &str) -> Result<String, Failure> {
     let mut text = String::new();
     File::open(path)

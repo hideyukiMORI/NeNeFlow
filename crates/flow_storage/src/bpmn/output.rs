@@ -50,11 +50,16 @@ impl Output {
         ))?;
         out.lanes(document)?;
         out.nodes(document)?;
-        for flow in document.flows() {
+        for flow in document.flows().iter().filter(|f| !f.is_message()) {
             out.flow(flow)?;
         }
         out.push("  </bpmn:process>\n")?;
-        out.diagram(document, process)?;
+        if document.pools().next().is_some() {
+            out.collaboration(document, process)?;
+            out.diagram(document, "FlowDI_Collaboration")?;
+        } else {
+            out.diagram(document, process)?;
+        }
         out.push("</bpmn:definitions>\n")?;
         Ok(out.0.into_bytes())
     }
@@ -121,7 +126,11 @@ impl Output {
                 }
             }
         }
-        for node in document.nodes() {
+        for node in document
+            .nodes()
+            .iter()
+            .filter(|n| n.kind() != NodeKind::Pool)
+        {
             let mut order = orders.remove(node.id()).unwrap_or_default();
             order.sort_unstable();
             self.node(node, (defaults.get(node.id()).copied(), &order), document)?;
@@ -161,6 +170,7 @@ impl Output {
         document: &Process,
     ) -> Written {
         let tag = match node.kind() {
+            NodeKind::Pool => "participant",
             NodeKind::Task => TASK,
             NodeKind::UserTask => USER_TASK,
             NodeKind::ServiceTask => SERVICE_TASK,
@@ -214,6 +224,27 @@ impl Output {
         }
     }
 
+    fn collaboration(&mut self, p: &Process, process: &str) -> Written {
+        self.push("  <bpmn:collaboration id=\"FlowDI_Collaboration\">\n")?;
+        self.push(&format!(
+            "    <bpmn:participant id=\"FlowDI_Local\" processRef=\"{process}\"/>\n"
+        ))?;
+        for pool in p.pools() {
+            self.node(pool, (None, &[]), p)?;
+        }
+        for f in p.flows().iter().filter(|f| f.is_message()) {
+            self.push(&format!(
+                "    <bpmn:messageFlow id=\"{}\" sourceRef=\"{}\" targetRef=\"{}\"",
+                id(f.id())?,
+                id(f.source())?,
+                id(f.target())?
+            ))?;
+            self.optional("name", f.name())?;
+            self.push("/>\n")?;
+        }
+        self.push("  </bpmn:collaboration>\n")
+    }
+
     fn diagram(&mut self, document: &Process, process: &str) -> Written {
         self.push("  <bpmndi:BPMNDiagram id=\"FlowDI_Diagram\">\n")?;
         self.push(&format!(
@@ -223,7 +254,20 @@ impl Output {
             .lanes()
             .iter()
             .map(|l| (l.id(), Some(l.bounds()), " isHorizontal=\"true\""));
-        let nodes = document.nodes().iter().map(|n| (n.id(), n.bounds(), ""));
+        if let Some(b) = document.local_pool() {
+            self.push(&format!("      <bpmndi:BPMNShape id=\"FlowDI_S_FlowDI_Local\" bpmnElement=\"FlowDI_Local\" isHorizontal=\"true\">\n        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n      </bpmndi:BPMNShape>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
+        }
+        let nodes = document.nodes().iter().map(|n| {
+            (
+                n.id(),
+                n.bounds(),
+                if n.kind() == NodeKind::Pool {
+                    " isHorizontal=\"true\""
+                } else {
+                    ""
+                },
+            )
+        });
         for (element, bounds, orientation) in lanes.chain(nodes) {
             let key = id(element)?;
             let b = bounds.ok_or(Failure::MissingDiagram)?;
