@@ -82,6 +82,8 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "Fit",
     select: "Select / move",
     start: "Start event",
+    message_start: "Message start",
+    message_end: "Message end",
     intermediate: [
         "Intermediate catch",
         "Intermediate throw",

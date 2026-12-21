@@ -184,27 +184,30 @@ impl Painter {
         cmd.pop_clip();
         Ok(())
     }
-    fn intermediate(
+    fn event_mark(
         &self,
         cmd: &DrawCommand,
         (cx, cy, w, h): (f32, f32, f32, f32),
-        (event, color): (flow_domain::IntermediateEvent, &mltg::Brush),
+        (kind, color): (NodeKind, &mltg::Brush),
     ) {
-        let inner = Rect::from_points((cx - w * 0.4, cy - h * 0.4), (cx + w * 0.4, cy + h * 0.4));
-        cmd.stroke(
-            &mltg::rounded_rect(inner, (w * 0.4, h * 0.4)),
-            color,
-            1.2,
-            None,
-        );
-        if !event.message() {
-            return;
+        if matches!(kind, NodeKind::Intermediate(_)) {
+            let inner =
+                Rect::from_points((cx - w * 0.4, cy - h * 0.4), (cx + w * 0.4, cy + h * 0.4));
+            cmd.stroke(
+                &mltg::rounded_rect(inner, (w * 0.4, h * 0.4)),
+                color,
+                1.2,
+                None,
+            );
         }
+        let Some(direction) = kind.message_direction() else {
+            return;
+        };
         let u = w.min(h) / 36.;
         let left = (cx - 9. * u, cy - 6. * u);
         let right = (cx + 9. * u, cy - 6. * u);
         let envelope = Rect::from_points(left, (right.0, cy + 6. * u));
-        let (body, flap) = if event.catching() {
+        let (body, flap) = if direction == flow_domain::MessageDirection::Receive {
             (&self.paper, color)
         } else {
             (color, &self.paper)
@@ -243,17 +246,19 @@ impl Painter {
             NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
                 self.draw_task(cmd, ((x, y), (r, b)), (kind, name, stroke_color))?;
             }
-            NodeKind::Intermediate(_) | NodeKind::Start | NodeKind::End => {
-                let stroke = if kind == NodeKind::End { 3. } else { 1.5 };
+            NodeKind::Intermediate(_)
+            | NodeKind::MessageStart
+            | NodeKind::MessageEnd
+            | NodeKind::Start
+            | NodeKind::End => {
+                let stroke = if kind.is_end() { 3. } else { 1.5 };
                 cmd.stroke(
                     &mltg::rounded_rect(area, (w / 2., h / 2.)),
                     stroke_color,
                     stroke,
                     None,
                 );
-                if let NodeKind::Intermediate(event) = kind {
-                    self.intermediate(cmd, (cx, cy, w, h), (event, stroke_color));
-                }
+                self.event_mark(cmd, (cx, cy, w, h), (kind, stroke_color));
             }
             NodeKind::Exclusive | NodeKind::Parallel => {
                 for (a, b) in [

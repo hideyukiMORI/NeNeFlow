@@ -200,19 +200,16 @@ fn outside_label(out: &mut String, node: &FlowNode, at: (f64, f64)) -> Output<()
     }
 }
 
-fn intermediate(
-    out: &mut String,
-    event: flow_domain::IntermediateEvent,
-    (cx, cy): (f64, f64),
-    (w, h): (f64, f64),
-) {
-    out.push_str(&format!(
-        "<ellipse cx='{cx}' cy='{cy}' rx='{}' ry='{}' stroke-width='1.2'/>",
-        w * 0.4,
-        h * 0.4
-    ));
-    if event.message() {
-        let (body, flap) = if event.catching() {
+fn event_mark(out: &mut String, kind: NodeKind, (cx, cy): (f64, f64), (w, h): (f64, f64)) {
+    if matches!(kind, NodeKind::Intermediate(_)) {
+        out.push_str(&format!(
+            "<ellipse cx='{cx}' cy='{cy}' rx='{}' ry='{}' stroke-width='1.2'/>",
+            w * 0.4,
+            h * 0.4
+        ));
+    }
+    if let Some(direction) = kind.message_direction() {
+        let (body, flap) = if direction == flow_domain::MessageDirection::Receive {
             ("white", "#203e5a")
         } else {
             ("#203e5a", "white")
@@ -224,13 +221,24 @@ fn intermediate(
 
 fn event_shape(out: &mut String, node: &FlowNode, (cx, cy): (f64, f64), (w, h): (f64, f64)) {
     let (rx, ry) = (w / 2., h / 2.);
-    let weight = if node.kind() == NodeKind::End { 4 } else { 2 };
+    let weight = if node.kind().is_end() { 4 } else { 2 };
     out.push_str(&format!(
         "<ellipse cx='{cx}' cy='{cy}' rx='{rx}' ry='{ry}' stroke-width='{weight}'/>"
     ));
-    if let NodeKind::Intermediate(event) = node.kind() {
-        intermediate(out, event, (cx, cy), (w, h));
-    }
+    event_mark(out, node.kind(), (cx, cy), (w, h));
+}
+
+fn task_shape(out: &mut String, node: &FlowNode, (x, y, w, h): (f64, f64, f64, f64)) -> Output<()> {
+    let (cx, cy) = (x + w / 2., y + h / 2.);
+    let name = node.name().unwrap_or("");
+    out.push_str(&format!(
+        "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='3'/>"
+    ));
+    let size = crate::projection::task_mark_size(node.kind(), w, h);
+    task_symbol(out, node.kind(), (x, y, size));
+    let inset = size * 1.25;
+    label(out, name, (cx + inset / 2., cy), (w - inset, h))?;
+    Ok(())
 }
 
 fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
@@ -256,15 +264,13 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             label(out, name, (cx, cy), (w, h))?;
         }
         NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
-            out.push_str(&format!(
-                "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='3'/>"
-            ));
-            let size = crate::projection::task_mark_size(node.kind(), w, h);
-            task_symbol(out, node.kind(), (x, y, size));
-            let inset = size * 1.25;
-            label(out, name, (cx + inset / 2., cy), (w - inset, h))?;
+            task_shape(out, node, (x, y, w, h))?;
         }
-        NodeKind::Intermediate(_) | NodeKind::Start | NodeKind::End => {
+        NodeKind::Intermediate(_)
+        | NodeKind::MessageStart
+        | NodeKind::MessageEnd
+        | NodeKind::Start
+        | NodeKind::End => {
             event_shape(out, node, (cx, cy), (w, h));
         }
         NodeKind::Exclusive | NodeKind::Parallel => {

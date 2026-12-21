@@ -105,6 +105,36 @@ fn preview_matches_the_only_committed_route() -> TestResult {
 }
 
 #[test]
+fn message_event_end_handles_allow_only_messages() -> TestResult {
+    let n = node("end", NodeKind::MessageEnd, 0.)?;
+    let pool = node("pool", NodeKind::Pool, 120.)?;
+    let task = node("task", NodeKind::Task, 500.)?;
+    let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![
+        n.clone(),
+        pool.clone(),
+        task.clone()
+    ]);
+    let mut e = Editor::new(
+        Sheet::new(p.clone(), false, false),
+        Box::new(move |_, request| {
+            let Drawing::Edit(Edit::Connect { from, to }) = request else {
+                return Err("unexpected edit");
+            };
+            let id = ElementId::parse("msg").map_err(|_| "id")?;
+            let changed = p.with_connection(id, from, to).map_err(|_| "invalid")?;
+            Ok(Sheet::new(changed, true, false))
+        }),
+    );
+    e.selected = Some(n.id().clone());
+    assert!(e.connection_handles().is_some());
+    e.connect_nodes(n.id(), task.id());
+    assert!(e.sheet.process.flows().is_empty());
+    e.connect_nodes(n.id(), pool.id());
+    assert!(e.flow().is_some_and(flow_domain::SequenceFlow::is_message));
+    Ok(())
+}
+
+#[test]
 fn handles_track_zoom_and_leave_the_shape_body_free() -> TestResult {
     let mut e = editor()?;
     e.pick(e.hit(START));

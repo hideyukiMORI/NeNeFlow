@@ -31,7 +31,11 @@ impl Editor {
                             || p.0 - x <= 7.
                             || r - p.0 <= 7.)
                 }
-                NodeKind::Intermediate(_) | NodeKind::Start | NodeKind::End => u * u + v * v <= 1.,
+                NodeKind::Intermediate(_)
+                | NodeKind::MessageStart
+                | NodeKind::MessageEnd
+                | NodeKind::Start
+                | NodeKind::End => u * u + v * v <= 1.,
                 NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,
                 NodeKind::Pool
                 | NodeKind::Task
@@ -322,7 +326,7 @@ impl Editor {
         let to = node.id().clone();
         if let Some(from) = self.source.clone() {
             self.connect_nodes(&from, &to);
-        } else if node.kind().can_start_flow() {
+        } else if node.kind().can_start_connection() {
             self.source = Some(to);
         } else {
             self.notice = self.text().end_source;

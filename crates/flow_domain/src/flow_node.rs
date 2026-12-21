@@ -52,14 +52,23 @@ impl FlowNode {
     }
     pub fn define_message(&mut self, id: Option<ElementId>, reference: Option<ElementId>) -> bool {
         use crate::IntermediateEvent as Event;
-        let NodeKind::Intermediate(event) = self.kind else {
-            return false;
+        self.kind = match self.kind {
+            NodeKind::Start => NodeKind::MessageStart,
+            NodeKind::End => NodeKind::MessageEnd,
+            NodeKind::Intermediate(Event::Catch) => NodeKind::Intermediate(Event::MessageCatch),
+            NodeKind::Intermediate(Event::Throw) => NodeKind::Intermediate(Event::MessageThrow),
+            NodeKind::Intermediate(Event::MessageCatch | Event::MessageThrow)
+            | NodeKind::MessageStart
+            | NodeKind::MessageEnd
+            | NodeKind::Pool
+            | NodeKind::Task
+            | NodeKind::UserTask
+            | NodeKind::ServiceTask
+            | NodeKind::ManualTask
+            | NodeKind::Exclusive
+            | NodeKind::Parallel
+            | NodeKind::SubProcess => return false,
         };
-        self.kind = NodeKind::Intermediate(match event {
-            Event::Catch => Event::MessageCatch,
-            Event::Throw => Event::MessageThrow,
-            Event::MessageCatch | Event::MessageThrow => return false,
-        });
         self.event_id = id;
         self.message_ref = reference;
         true

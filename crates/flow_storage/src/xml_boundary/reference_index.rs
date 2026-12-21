@@ -369,6 +369,8 @@ impl ReferenceIndex {
                 .transpose()
             && node.define_message(id.clone(), reference)
         {
+            self.ids
+                .insert(node.id().clone(), Element::Node(node.kind()));
             self.model -= 1;
         }
         if kind.is_flow_element() {

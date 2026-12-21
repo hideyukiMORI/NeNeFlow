@@ -5,7 +5,7 @@ impl Editor {
         if self.sheet.read_only() || self.tool != Tool::Select {
             return None;
         }
-        let node = self.node().filter(|n| n.kind().can_start_flow())?;
+        let node = self.node().filter(|n| n.kind().can_start_connection())?;
         self.view.handles(node.bounds()?)
     }
     pub(super) fn handle_at(&self, point: (i32, i32)) -> Option<ElementId> {

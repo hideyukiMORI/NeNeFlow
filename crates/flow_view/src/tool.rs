@@ -164,7 +164,9 @@ impl Tool {
             Self::Fit => [w - 74, 40, 62, 24],
             Self::Select => row(0),
             Self::Place(NodeKind::Start) => row(1),
-            Self::Place(NodeKind::Intermediate(_)) => [0; 4],
+            Self::Place(
+                NodeKind::Intermediate(_) | NodeKind::MessageStart | NodeKind::MessageEnd,
+            ) => [0; 4],
             Self::Place(NodeKind::Task) => row(2),
             Self::Place(NodeKind::UserTask) => row(3),
             Self::Place(NodeKind::ServiceTask) => row(4),
@@ -238,6 +240,8 @@ pub(crate) fn kind_label(
 ) -> &'static str {
     match kind {
         NodeKind::Start => t.start,
+        NodeKind::MessageStart => t.message_start,
+        NodeKind::MessageEnd => t.message_end,
         NodeKind::Intermediate(event) => {
             use flow_domain::IntermediateEvent as Event;
             match event {

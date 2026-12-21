@@ -63,7 +63,7 @@ impl Connection {
         let Some(super::Element::Node(b)) = ids.get(&self.target) else {
             return Err(XmlFailure::at(XmlRejection::InvalidTarget, self.position));
         };
-        if !a.can_start_flow() {
+        if !self.message && !a.can_start_flow() {
             return Err(XmlFailure::at(XmlRejection::InvalidSource, self.position));
         }
         let valid = if self.message {

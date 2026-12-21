@@ -13,10 +13,4 @@ impl IntermediateEvent {
             Self::Throw | Self::MessageThrow => false,
         }
     }
-    pub fn message(self) -> bool {
-        match self {
-            Self::Catch | Self::Throw => false,
-            Self::MessageCatch | Self::MessageThrow => true,
-        }
-    }
 }

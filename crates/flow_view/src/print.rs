@@ -237,6 +237,30 @@ mod tests {
     }
 
     #[test]
+    fn message_event_print_has_single_ring_and_correct_weight() -> Result<(), DiagramRejection> {
+        for (kind, weight, flap) in [
+            (NodeKind::MessageStart, 2, "#203e5a"),
+            (NodeKind::MessageEnd, 4, "white"),
+        ] {
+            let n = FlowNode::placed(
+                ElementId::parse("e").map_err(|_| DiagramRejection::UnknownNode)?,
+                kind,
+                None,
+                kind.initial_bounds(0., 0.)?,
+            )?;
+            let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![n]);
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(html.matches("<ellipse ").count(), 1);
+            assert!(html.contains(&alloc::format!("ry='18' stroke-width='{weight}'")));
+            assert!(html.contains(&alloc::format!(
+                "M-9 -6L0 1L9 -6' fill='none' stroke='{flap}'"
+            )));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn intermediate_print_has_double_ring_and_message_direction() -> Result<(), DiagramRejection> {
         use flow_domain::IntermediateEvent as E;
         for (event, mark) in [
@@ -255,7 +279,7 @@ mod tests {
             let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
                 .map_err(|_| DiagramRejection::UnknownNode)?;
             assert_eq!(html.matches("<ellipse ").count(), 2);
-            assert_eq!(html.contains("M-9 -6L0 1L9 -6"), event.message());
+            assert_eq!(html.contains("M-9 -6L0 1L9 -6"), event != E::Throw);
             assert!(html.contains(mark));
         }
         Ok(())
