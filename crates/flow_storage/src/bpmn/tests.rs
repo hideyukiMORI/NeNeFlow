@@ -255,7 +255,8 @@ fn inner_annotations_keep_text_and_parent_after_closing_child() -> Result<(), Fa
     use flow_domain::Artifact;
     let input = sample_file("fixtures/inner-annotations.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;
-    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.names_only());
     let inner = key("SubProcess_2")?;
     let outer = key("SubProcess_1")?;
     let parents: Vec<_> = p.artifacts().iter().map(Artifact::parent).collect();
@@ -276,7 +277,12 @@ fn inner_annotations_keep_text_and_parent_after_closing_child() -> Result<(), Fa
         .collect();
     assert_eq!(names, ["箱 & 数量", "倉庫で照合"]);
     assert_eq!(p.visible_artifacts().count(), 4);
-    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    let changed = p
+        .renamed(&key("Task_1")?, Some("数量を確認"))
+        .map_err(Failure::Edit)?;
+    let copy = read_bpmn(&write_bpmn(&changed)?)?;
+    assert_eq!(changed, copy);
+    assert_eq!(comparison_report(&p, &copy)?.changes().count(), 1);
     Ok(())
 }
 
@@ -296,7 +302,7 @@ fn inner_annotations_follow_folded_ancestors() -> Result<(), Failure> {
                 .collect::<Vec<_>>(),
             expected
         );
-        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
     }
     Ok(())
 }
@@ -325,10 +331,8 @@ fn inner_annotations_omit_cross_scope_links() -> Result<(), Failure> {
 fn nested_review_restores_enclosing_scope() -> Result<(), Failure> {
     let text = sample_file("fixtures/nested.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;
-    assert_eq!(
-        access,
-        crate::DocumentAccess::ReadOnly(crate::ImportLimit::Structure)
-    );
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.names_only());
     let inner = key("SubProcess_2")?;
     let outer = key("SubProcess_1")?;
     assert_eq!(p.nodes()[2].parent(), Some(&outer));
@@ -340,7 +344,7 @@ fn nested_review_restores_enclosing_scope() -> Result<(), Failure> {
         parents,
         [Some(&inner), Some(&outer), Some(&outer), None, None]
     );
-    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
     Ok(())
 }
 
@@ -1300,7 +1304,7 @@ fn collaboration_partner_rename_preserves_scopes_and_protects_source() -> Result
     let (p, access) = super::inspect(input.as_bytes())?;
     assert_eq!(access, crate::DocumentAccess::Import);
     check_partners(&p);
-    assert!(p.collaboration_names_only());
+    assert!(p.names_only());
     assert!(read_bpmn(input.as_bytes()).is_err());
     let q = p
         .renamed(&key("Send")?, Some("点検を依頼"))
@@ -2654,7 +2658,7 @@ fn collaboration_gateway_round_trip_keeps_scope_and_branch_order() -> Result<(),
     ] {
         let (p, access) = super::inspect(src.as_bytes())?;
         assert_eq!(access, crate::DocumentAccess::Import);
-        assert!(p.collaboration_names_only());
+        assert!(p.names_only());
         let renamed = p
             .renamed(&key("Gateway_1")?, Some("処理"))
             .map_err(Failure::Edit)?;
@@ -3360,7 +3364,7 @@ fn partner_waits_keep_message_timer_and_receive_task() -> Result<(), Failure> {
     for input in [src, task] {
         let (p, access) = super::inspect(input.as_bytes())?;
         assert_eq!(access, crate::DocumentAccess::Import);
-        assert!(p.collaboration_names_only());
+        assert!(p.names_only());
         let q = p
             .renamed(&key("Receive")?, Some("回答を確認"))
             .map_err(Failure::Edit)?;
@@ -4219,6 +4223,23 @@ fn event_subprocess_protects_incomplete_or_unhandled_input() -> Result<(), Failu
 }
 
 #[test]
+fn nested_empty_subprocess_retains_its_scope() -> Result<(), Failure> {
+    let src = sample_file("fixtures/subprocess.bpmn")?.replacen(
+        "<bpmn:serviceTask ",
+        "<bpmn:subProcess ",
+        1,
+    );
+    let (p, access) = super::inspect(src.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.names_only());
+    let saved = read_bpmn(&write_bpmn(&p)?)?;
+    assert_eq!(saved, p);
+    assert_eq!(saved.nodes()[4].parent(), Some(&key("SubProcess_1")?));
+    assert_eq!(saved.nodes()[4].kind(), NodeKind::SubProcess);
+    Ok(())
+}
+
+#[test]
 fn subprocess_protects_other_scopes_and_event_types() -> Result<(), Failure> {
     let text = sample_file("fixtures/subprocess.bpmn")?;
     for (from, to) in [
@@ -4241,7 +4262,10 @@ fn subprocess_protects_other_scopes_and_event_types() -> Result<(), Failure> {
             "<bpmn:serviceTask ",
             "<bpmn:serviceTask triggeredByEvent=\"false\" ",
         ),
-        ("<bpmn:serviceTask ", "<bpmn:subProcess "),
+        (
+            "<bpmn:serviceTask ",
+            r#"<bpmn:subProcess triggeredByEvent="true" "#,
+        ),
     ] {
         let changed = text.replacen(from, to, 1);
         assert_ne!(changed, text);

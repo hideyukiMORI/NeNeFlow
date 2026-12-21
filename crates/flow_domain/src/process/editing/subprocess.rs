@@ -186,18 +186,23 @@ impl Process {
         {
             return Err(Reject::InvalidTarget);
         }
-        let mut active = None;
+        if self.subplane().is_some() && self.has_nested_content() {
+            return Err(Reject::InvalidTarget);
+        }
+        let mut active = alloc::vec::Vec::new();
         let mut parents = BTreeMap::new();
         for node in self.nodes() {
-            if node.parent().is_none() {
-                active = (node.kind() == NodeKind::SubProcess).then_some(node.id());
-            } else if node.parent() != active
-                || matches!(node.kind(), NodeKind::SubProcess | NodeKind::Pool)
-            {
-                return Err(Reject::InvalidTarget);
+            while active.last().copied() != node.parent() {
+                active.pop().ok_or(Reject::InvalidTarget)?;
             }
             if let Some(id) = node.parent() {
+                if node.kind() == NodeKind::Pool {
+                    return Err(Reject::InvalidTarget);
+                }
                 parents.insert(node.id(), id);
+            }
+            if node.kind() == NodeKind::SubProcess {
+                active.push(node.id());
             }
         }
         for f in self.flows() {

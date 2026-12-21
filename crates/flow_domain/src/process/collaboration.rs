@@ -1,14 +1,6 @@
 use super::Process;
 use crate::{Bounds, FlowNode, NodeKind};
 impl Process {
-    /// 編集用の協調図で工程を含むときは所属と配置を固定する。
-    pub fn collaboration_names_only(&self) -> bool {
-        !self.is_review_only()
-            && self
-                .collaboration_scope()
-                .is_some_and(|s| self.nodes().len() > s.processes().len())
-    }
-
     /// 各内部参加者が固有の平坦なプロセスを参照し、参加者間で通信する図。
     pub fn pool_communication(&self) -> bool {
         let Some(scope) = self.collaboration_scope() else {

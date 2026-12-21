@@ -504,7 +504,6 @@ impl ReferenceIndex {
                     .with_parent(self.parent_id()),
                 );
                 if node_kind == NodeKind::SubProcess {
-                    self.model += usize::from(!self.sub.is_empty());
                     self.sub.push((
                         id.clone(),
                         self.nodes.last().is_some_and(FlowNode::event_subprocess),

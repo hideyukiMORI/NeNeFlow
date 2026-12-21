@@ -279,6 +279,29 @@ fn child_lane_hit_and_permissions_keep_the_parent_frame_fixed() -> TestResult {
 }
 
 #[test]
+fn nested_process_allows_renaming_without_structure_tools() -> TestResult {
+    use crate::tool::Tool;
+    let mut e = editor()?;
+    let outer = FlowNode::new(id("outer")?, NodeKind::SubProcess, None);
+    let inner =
+        FlowNode::new(id("inner")?, NodeKind::SubProcess, None).with_parent(Some(id("outer")?));
+    e.sheet.process = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![outer, inner]);
+    e.selected = Some(id("inner")?);
+    assert!(e.available(Tool::Name));
+    for tool in [
+        Tool::Place(NodeKind::Task),
+        Tool::Connect,
+        Tool::Delete,
+        Tool::ToggleSub,
+        Tool::AddLane,
+        Tool::Straighten,
+    ] {
+        assert!(!e.available(tool));
+    }
+    Ok(())
+}
+
+#[test]
 fn subplane_does_not_offer_inline_expansion() -> TestResult {
     let mut e = editor()?;
     let sub = id("sub")?;

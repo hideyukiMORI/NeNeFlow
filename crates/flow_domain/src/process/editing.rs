@@ -9,6 +9,22 @@ mod routing;
 mod subprocess;
 
 impl Process {
+    /// 工程を含む協調図、多段の工程、内側に注釈を持つ図では所属と配置を固定する。
+    pub fn names_only(&self) -> bool {
+        !self.is_review_only()
+            && (self
+                .collaboration_scope()
+                .is_some_and(|s| self.nodes().len() > s.processes().len())
+                || self.has_nested_content())
+    }
+
+    fn has_nested_content(&self) -> bool {
+        self.nodes()
+            .iter()
+            .any(|n| n.kind() == crate::NodeKind::SubProcess && n.parent().is_some())
+            || self.artifacts().iter().any(|a| a.parent().is_some())
+    }
+
     fn node(&self, id: &ElementId) -> Result<&FlowNode, Reject> {
         self.nodes
             .iter()

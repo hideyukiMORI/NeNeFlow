@@ -247,7 +247,6 @@ impl ReferenceIndex {
         for id in annotations.into_keys() {
             self.shapes.remove(&id);
         }
-        self.model += result.iter().filter(|a| a.parent().is_some()).count();
         Ok(result)
     }
 }
