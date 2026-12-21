@@ -138,15 +138,16 @@ impl SequenceFlow {
         self.source = source;
     }
 
-    pub(crate) fn set_role(
-        &mut self,
-        role: crate::BranchRole,
-    ) -> Result<(), crate::DiagramRejection> {
+    pub(crate) fn set_role(&mut self, role: crate::BranchRole) {
         match &mut self.source {
-            FlowSource::Node(_) => Err(crate::DiagramRejection::InvalidDefault),
+            FlowSource::Node(id) | FlowSource::ActivityDefault(id) => {
+                self.source = match role {
+                    crate::BranchRole::Regular => FlowSource::Node(id.clone()),
+                    crate::BranchRole::Default => FlowSource::ActivityDefault(id.clone()),
+                };
+            }
             FlowSource::Branch { role: previous, .. } => {
                 *previous = role;
-                Ok(())
             }
         }
     }
@@ -156,7 +157,9 @@ impl SequenceFlow {
         rank: core::num::NonZeroUsize,
     ) -> Result<(), crate::DiagramRejection> {
         match &mut self.source {
-            FlowSource::Node(_) => Err(crate::DiagramRejection::InvalidOutgoing),
+            FlowSource::Node(_) | FlowSource::ActivityDefault(_) => {
+                Err(crate::DiagramRejection::InvalidOutgoing)
+            }
             FlowSource::Branch { outgoing, .. } => {
                 *outgoing = Some(rank);
                 Ok(())
@@ -186,13 +189,7 @@ impl SequenceFlow {
         &self.source
     }
     pub fn is_default(&self) -> bool {
-        matches!(
-            self.origin(),
-            FlowSource::Branch {
-                role: crate::BranchRole::Default,
-                ..
-            }
-        )
+        self.origin().is_default()
     }
     pub fn target(&self) -> &ElementId {
         &self.target

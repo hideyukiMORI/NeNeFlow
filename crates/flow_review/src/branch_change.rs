@@ -29,6 +29,19 @@ impl BranchChange {
                 outgoing: outgoing != new_outgoing,
             });
         }
+        if old.id() == new.id()
+            && matches!(
+                (old, new),
+                (FlowSource::ActivityDefault(_), FlowSource::Node(_))
+                    | (FlowSource::Node(_), FlowSource::ActivityDefault(_))
+            )
+        {
+            return Some(Self {
+                role: true,
+                document: false,
+                outgoing: false,
+            });
+        }
         None
     }
 

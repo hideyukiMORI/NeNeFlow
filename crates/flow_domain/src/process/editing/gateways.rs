@@ -16,7 +16,9 @@ fn prior_order(flow: &SequenceFlow) -> usize {
             outgoing: Some(order),
             ..
         } => order.get(),
-        FlowSource::Node(_) | FlowSource::Branch { outgoing: None, .. } => usize::MAX,
+        FlowSource::Node(_)
+        | FlowSource::ActivityDefault(_)
+        | FlowSource::Branch { outgoing: None, .. } => usize::MAX,
     }
 }
 
@@ -163,17 +165,25 @@ impl Process {
         Ok(next)
     }
 
+    pub fn can_set_default(&self, flow: &SequenceFlow) -> bool {
+        !flow.is_message()
+            && flow.condition() == Condition::Absent
+            && self
+                .node(flow.source())
+                .is_ok_and(|node| node.kind().allows_condition())
+    }
+
     pub fn with_default_flow(
         &self,
-        gateway: &ElementId,
+        source: &ElementId,
         selected: Option<&ElementId>,
     ) -> Result<Self, Reject> {
-        if !self.node(gateway)?.kind().is_conditional_gateway() {
+        if !self.node(source)?.kind().allows_condition() {
             return Err(Reject::InvalidDefault);
         }
         if let Some(id) = selected {
             let candidate = &self.flows[self.flow_index(id)?];
-            if candidate.source() != gateway || candidate.condition() != Condition::Absent {
+            if candidate.source() != source || !self.can_set_default(candidate) {
                 return Err(Reject::InvalidDefault);
             }
         }
@@ -181,14 +191,14 @@ impl Process {
         for flow in next
             .edit_flows()
             .iter_mut()
-            .filter(|flow| flow.source() == gateway)
+            .filter(|flow| !flow.is_message() && flow.source() == source)
         {
             let role = if selected == Some(flow.id()) {
                 BranchRole::Default
             } else {
                 BranchRole::Regular
             };
-            flow.set_role(role)?;
+            flow.set_role(role);
         }
         Ok(next)
     }
@@ -225,6 +235,14 @@ impl Process {
             kinds.insert(node.id(), node.kind());
         }
         for flow in self.flows() {
+            if matches!(flow.origin(), FlowSource::ActivityDefault(_))
+                && (flow.is_message()
+                    || !kinds
+                        .get(flow.source())
+                        .is_some_and(|kind| kind.is_activity()))
+            {
+                return Err(Reject::InvalidDefault);
+            }
             if flow.condition() != Condition::Absent {
                 let source = kinds.get(flow.source()).ok_or(Reject::UnknownNode)?;
                 check_condition(*source, flow)?;

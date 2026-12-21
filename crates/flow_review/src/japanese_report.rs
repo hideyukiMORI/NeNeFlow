@@ -1,6 +1,6 @@
 use crate::{ChangeItem, ChangeKind, FlowReview, ReviewReport};
 use core::fmt::{self, Display, Formatter};
-use flow_domain::{BranchRole, ComparisonLimits, Condition, FlowSource, SequenceFlow, Waypoint};
+use flow_domain::{ComparisonLimits, Condition, FlowSource, SequenceFlow, Waypoint};
 
 impl Display for ReviewReport<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -397,23 +397,19 @@ fn value(
         ChangeKind::Source => write!(f, "{:?}", flow.source().as_str()),
         ChangeKind::Target => write!(f, "{:?}", flow.target().as_str()),
         ChangeKind::SourceType => match flow.origin() {
-            FlowSource::Node(_) => f.write_str("排他・包含分岐以外"),
+            FlowSource::Node(_) | FlowSource::ActivityDefault(_) => {
+                f.write_str("排他・包含分岐以外")
+            }
             FlowSource::Branch { .. } => f.write_str("排他・包含分岐"),
         },
-        ChangeKind::DefaultBranch => match flow.origin() {
-            FlowSource::Branch {
-                role: BranchRole::Default,
-                ..
-            } => f.write_str("既定"),
-            FlowSource::Branch {
-                role: BranchRole::Regular,
-                ..
-            } => f.write_str("既定以外"),
-            FlowSource::Node(_) => Err(fmt::Error),
-        },
+        ChangeKind::DefaultBranch => f.write_str(if flow.is_default() {
+            "既定"
+        } else {
+            "既定以外"
+        }),
         ChangeKind::DocumentOrder => match flow.origin() {
             FlowSource::Branch { document, .. } => write!(f, "{document}番目"),
-            FlowSource::Node(_) => Err(fmt::Error),
+            FlowSource::Node(_) | FlowSource::ActivityDefault(_) => Err(fmt::Error),
         },
         ChangeKind::OutgoingOrder => match flow.origin() {
             FlowSource::Branch {
@@ -421,7 +417,7 @@ fn value(
                 ..
             } => write!(f, "{order}番目"),
             FlowSource::Branch { outgoing: None, .. } => f.write_str("指定なし"),
-            FlowSource::Node(_) => Err(fmt::Error),
+            FlowSource::Node(_) | FlowSource::ActivityDefault(_) => Err(fmt::Error),
         },
         ChangeKind::Layout => coordinates(f, flow),
     }

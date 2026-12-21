@@ -14,10 +14,10 @@ mod connection;
 mod edge;
 mod shape;
 use shape::Shape;
-mod gateway;
+mod outgoing_rules;
 use edge::Edge;
 use flow_domain::{ElementId, FlowNode, NodeKind, Process};
-use gateway::Gateway;
+use outgoing_rules::OutgoingRules;
 mod element;
 
 use super::{
@@ -80,7 +80,7 @@ pub(super) struct ReferenceIndex {
     label: Option<(usize, ElementId)>,
     labels: BTreeMap<ElementId, flow_domain::Label>,
     edges: BTreeMap<ElementId, Edge>,
-    gateways: BTreeMap<ElementId, Gateway>,
+    outgoing_rules: BTreeMap<ElementId, OutgoingRules>,
     open_gateway: Option<ElementId>,
 }
 
@@ -137,7 +137,7 @@ impl ReferenceIndex {
             label: None,
             labels: BTreeMap::new(),
             edges: BTreeMap::new(),
-            gateways: BTreeMap::new(),
+            outgoing_rules: BTreeMap::new(),
             open_gateway: None,
         }
     }
@@ -495,10 +495,17 @@ impl ReferenceIndex {
                     self.sub.push(id.clone());
                 }
             }
-            if matches!(kind, Element::Node(n) if n.is_conditional_gateway()) {
-                self.gateways
-                    .insert(id.clone(), Gateway::read(tag.attrs, tag.position)?);
-                self.open_gateway = Some(id);
+            if let Element::Node(n) = kind
+                && (n.is_conditional_gateway()
+                    || (n.is_activity() && attribute(tag.attrs, "default").is_some()))
+            {
+                self.outgoing_rules.insert(
+                    id.clone(),
+                    OutgoingRules::read(tag.attrs, tag.position, n.is_activity())?,
+                );
+                if n.is_conditional_gateway() {
+                    self.open_gateway = Some(id);
+                }
                 return Ok(());
             }
             if matches!(kind, Element::Flow) {
@@ -569,8 +576,8 @@ impl ReferenceIndex {
         Ok(())
     }
 
-    fn active_gateway(&mut self) -> Option<&mut Gateway> {
-        self.gateways.get_mut(self.open_gateway.as_ref()?)
+    fn active_gateway(&mut self) -> Option<&mut OutgoingRules> {
+        self.outgoing_rules.get_mut(self.open_gateway.as_ref()?)
     }
 
     pub(super) fn text(&mut self, value: &str) {
@@ -727,8 +734,8 @@ impl ReferenceIndex {
         for flow in self.pending {
             check_request(cancelled, position)?;
             flow.validate(&self.ids, self.scopes.multiple())?;
-            let gateway = self.gateways.get_mut(&flow.source);
-            let parsed = flow.into_flow(gateway)?;
+            let rules = self.outgoing_rules.get_mut(&flow.source);
+            let parsed = flow.into_flow(rules)?;
             let label = self.labels.remove(parsed.id());
             let parsed = parsed.with_label(label);
             flows.push(match self.edges.remove(parsed.id()) {
@@ -737,9 +744,9 @@ impl ReferenceIndex {
             });
         }
         self.diagram += edge::count_associations(self.edges, &self.ids, cancelled)?;
-        for gateway in self.gateways.into_values() {
+        for rules in self.outgoing_rules.into_values() {
             check_request(cancelled, position)?;
-            gateway.finish()?;
+            rules.finish()?;
         }
         let process = Process::new(self.process_id, self.default_language, flows)
             .with_declarations(self.declarations)

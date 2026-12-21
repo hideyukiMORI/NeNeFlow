@@ -16,6 +16,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#210 活動の既定経路](../quality/activity-defaults-210.md)　ED-086、FR-015。開発版で検証。未統合。
+
 - [ ] [#208 順序フローの始点記号](../quality/sequence-markers-208.md)　ED-085。開発版で検証。未統合。
 
 - [ ] [#207 包含ゲートウェイの新規作図](../quality/inclusive-authoring-207.md)　ED-084。開発版で検証。未統合。

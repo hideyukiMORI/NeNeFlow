@@ -1,4 +1,4 @@
-use super::{Gateway, XmlFailure, XmlRejection, attribute};
+use super::{OutgoingRules, XmlFailure, XmlRejection, attribute};
 use alloc::string::String;
 use flow_domain::{ElementId, Expression, FlowSource, SequenceFlow};
 use xml::attribute::OwnedAttribute;
@@ -90,9 +90,9 @@ impl Connection {
 
     pub(super) fn into_flow(
         self,
-        gateway: Option<&mut Gateway>,
+        rules: Option<&mut OutgoingRules>,
     ) -> Result<SequenceFlow, XmlFailure> {
-        let source = match gateway {
+        let source = match rules.filter(|_| !self.message) {
             Some(branch) => branch.resolve(self.source, &self.id)?,
             None => FlowSource::Node(self.source),
         };
