@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜191）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜192）を区別する。
 
 **BPMN 全体には未対応。** 1つの業務を担当別に分け、作業と判断を描ける。v1.0.0 で置ける工程は開始、終了、汎用タスク、排他の4種類。開発版では並列、ユーザータスク、サービスタスク、手作業タスクを加え、埋め込みサブプロセスまで9種類。レーン、プールと接続線はこの数に含まない。複数の内部プロセスや例外処理などには制約がある。
 
@@ -147,6 +147,7 @@
 - 境界イベントから同一文書の escalation を参照し、名前・コード・定義の前後関係を維持。[試験記録](quality/escalation-refs-189.md)。
 - 中間送出と終了で escalationEventDefinition と文書内参照を維持。境界での受信と矢じりの塗りを区別。[試験記録](quality/escalation-throw-190.md)。
 - シグナルの開始・中間受信／送出・境界・終了と文書内の signalRef を編集後も保持。[試験記録](quality/signal-events-191.md)。
+- タスクに付く境界イベントと名前の重なりを避け、縮小時は既存の省略表示を適用。[試験記録](quality/boundary-insets-192.md)。
 - 旧図の保存形式を維持する。並列や新しいタスクを含む図を旧版で編集できる保証はない。サンプルの XML Schema 検証は構造の確認に限る。
 
 ## 次の実装候補

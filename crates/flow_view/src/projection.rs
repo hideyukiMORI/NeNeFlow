@@ -1,3 +1,5 @@
+mod task_insets;
+pub(crate) use task_insets::{TaskInsets, side_edge, task_text_rect};
 mod loop_layout;
 pub(crate) use loop_layout::LoopLayout;
 mod heading_limits;

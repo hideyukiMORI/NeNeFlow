@@ -32,8 +32,9 @@ pub(super) fn draw(
     for d in p.data_shapes() {
         data_shape(out, d)?;
     }
+    let insets = crate::projection::TaskInsets::new(p);
     for node in crate::projection::paint_order(p) {
-        shape(out, node)?;
+        shape(out, node, insets.for_node(node))?;
     }
     routes(out, p, true)?;
     for flow in p.visible_flows() {
@@ -271,8 +272,12 @@ fn event_shape(out: &mut String, node: &FlowNode, (cx, cy): (f64, f64), (w, h): 
     event_mark(out, node.kind(), (cx, cy), (w, h));
 }
 
-fn task_shape(out: &mut String, node: &FlowNode, (x, y, w, h): (f64, f64, f64, f64)) -> Output<()> {
-    let (cx, cy) = (x + w / 2., y + h / 2.);
+fn task_shape(
+    out: &mut String,
+    node: &FlowNode,
+    (x, y, w, h): (f64, f64, f64, f64),
+    insets: [f64; 4],
+) -> Output<()> {
     let name = node.name().unwrap_or("");
     out.push_str(&format!(
         "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='3'/>"
@@ -281,12 +286,10 @@ fn task_shape(out: &mut String, node: &FlowNode, (x, y, w, h): (f64, f64, f64, f
     task_symbol(out, node.kind(), (x, y, size));
     let inset = size * 1.25;
     let bottom = loop_layout(node, w, h).map_or(0., |l| l.height());
-    label(
-        out,
-        name,
-        (cx + inset / 2., cy - bottom / 2.),
-        (w - inset, h - bottom),
-    )?;
+    let [u, v, tw, th] = crate::projection::task_text_rect(insets, (w, h), (inset, bottom));
+    if tw > 0. && th > 0. {
+        label(out, name, (x + u + tw / 2., y + v + th / 2.), (tw, th))?;
+    }
     Ok(())
 }
 
@@ -372,7 +375,7 @@ fn subprocess_label(
     Ok(())
 }
 
-fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
+fn shape(out: &mut String, node: &FlowNode, insets: [f64; 4]) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
     let (cx, cy) = (x + rx, y + ry);
@@ -405,7 +408,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         | NodeKind::ManualTask
         | NodeKind::SendTask
         | NodeKind::ReceiveTask => {
-            task_shape(out, node, (x, y, w, h))?;
+            task_shape(out, node, (x, y, w, h), insets)?;
         }
         NodeKind::Boundary(_)
         | NodeKind::Intermediate(_)

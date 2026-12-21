@@ -83,6 +83,7 @@ impl Diagrams {
                 labels.numbers(crate::element_key::ElementKey::Flow(flow.id())),
             ));
         }
+        let insets = crate::projection::TaskInsets::new(process);
         for node in crate::projection::paint_order(process) {
             if let Some(area) = node.bounds() {
                 if budget == 0 {
@@ -100,8 +101,10 @@ impl Diagrams {
                     .chars()
                     .take(96)
                     .collect::<String>();
+                let mut symbol = crate::node_symbol::NodeSymbol::from(node);
+                symbol.insets = insets.for_node(node);
                 self.sides[index].push(Glyph::Node(
-                    node.into(),
+                    symbol,
                     a,
                     b,
                     name,
@@ -133,6 +136,37 @@ fn empty_and_unsupported_coordinates_never_create_shapes() {
     assert!(!view.has_content());
     assert!(!view.include([1e110, 2.]));
     assert!(view.sides.iter().all(Vec::is_empty));
+}
+
+#[test]
+fn boundary_insets_compare_each_side_independently() -> Result<(), flow_domain::DiagramRejection> {
+    use flow_domain::{
+        Attachment, BoundaryEvent, Bounds, DiagramRejection, ElementId, FlowNode, NodeKind,
+    };
+    let key = |id| ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode);
+    let host = FlowNode::new(key("Host")?, NodeKind::Task, None)
+        .with_bounds(Bounds::new(10., 20., 160., 80.)?);
+    let event = FlowNode::new(
+        key("Alert")?,
+        NodeKind::Boundary(BoundaryEvent::Signal),
+        None,
+    )
+    .with_attachment(Some(Attachment {
+        activity: key("Host")?,
+        cancel: None,
+        parallel: None,
+    }))
+    .with_bounds(Bounds::new(74., 84., 32., 32.)?);
+    let old = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![host.clone()]);
+    let new = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![event, host]);
+    let view = Diagrams::assemble(&old, &new, [0; 3], &Labels::empty());
+    for (side, bottom) in view.sides.iter().zip([0., 0.2]) {
+        let Some(crate::glyph::Glyph::Node(symbol, ..)) = side.first() else {
+            return Err(DiagramRejection::UnknownNode);
+        };
+        assert_eq!(symbol.insets, [0., 0., 0., bottom]);
+    }
+    Ok(())
 }
 
 #[test]

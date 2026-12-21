@@ -127,8 +127,10 @@ fn boundary_center(
     let ((left, top), (right, bottom)) = host;
     let (cx, cy) = ((l + r) * 0.5, (t + b) * 0.5);
     let (x, y) = center.unwrap_or((cx, cy));
-    let horizontal =
-        (cx - left).abs().min((cx - right).abs()) < (cy - top).abs().min((cy - bottom).abs());
+    let horizontal = crate::projection::side_edge(
+        (cx.into(), cy.into()),
+        [left, top, right, bottom].map(f64::from),
+    );
     if horizontal {
         let x = if cx < (left + right) * 0.5 {
             x.min(l - GAP - w * 0.5)

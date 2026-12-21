@@ -275,6 +275,38 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn boundary_insets_print_uses_each_edge_once() -> Result<(), DiagramRejection> {
+        use flow_domain::{Attachment, BoundaryEvent, Bounds};
+        let key = |id| ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode);
+        let task = FlowNode::new(key("Host")?, NodeKind::Task, Some("手配".into()))
+            .with_bounds(Bounds::new(10., 20., 160., 80.)?);
+        let mut nodes = alloc::vec![task];
+        for (id, cx, cy, r) in [
+            ("left", 10., 60., 16.),
+            ("top", 50., 20., 16.),
+            ("bottom", 70., 100., 16.),
+            ("other", 125., 100., 12.),
+            ("right", 170., 60., 16.),
+        ] {
+            let node = FlowNode::new(key(id)?, NodeKind::Boundary(BoundaryEvent::Signal), None)
+                .with_attachment(Some(Attachment {
+                    activity: key("Host")?,
+                    cancel: None,
+                    parallel: None,
+                }))
+                .with_bounds(Bounds::new(cx - r, cy - r, r * 2., r * 2.)?);
+            nodes.push(node);
+        }
+        let p = Process::new(None, None, alloc::vec![]).with_nodes(nodes);
+        let insets = crate::projection::TaskInsets::new(&p).for_node(&p.nodes()[0]);
+        assert_eq!(insets, [0.1, 0.2, 0.1, 0.2]);
+        let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::UnknownNode)?;
+        assert!(html.contains("x='90' y='60' data-w='126' data-h='46'>手配</text>"));
+        Ok(())
+    }
+
+    #[test]
     fn boundary_event_dashed_and_solid_rings() -> Result<(), DiagramRejection> {
         use flow_domain::{Attachment, BoundaryEvent};
         let key = |id| ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode);
