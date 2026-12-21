@@ -2,6 +2,7 @@
 pub enum ChangeKind {
     Pending,
     Name,
+    Lane,
     Condition,
     ConditionId,
     Immediate,

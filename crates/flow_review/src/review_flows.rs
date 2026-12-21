@@ -75,7 +75,7 @@ fn nodes<'a>(
         check_request(request)?;
         let row = match rows.remove(node.id()) {
             Some(NodeReview::OldOnly(previous)) if previous.kind() == node.kind() => {
-                NodeReview::Matched(previous, node)
+                NodeReview::Matched(previous, node, old.lane_of(previous), new.lane_of(node))
             }
             Some(NodeReview::OldOnly(previous)) => NodeReview::TypeConflict(previous, node),
             None => NodeReview::NewOnly(node),
