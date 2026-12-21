@@ -626,7 +626,7 @@ fn rejected_cancelled_and_unchanged_edits_preserve_redo() -> Result<(), EditReje
 }
 
 fn assert_branch(origin: &FlowSource, role: BranchRole, doc: usize, order: usize) {
-    assert!(matches!(origin, FlowSource::Exclusive {
+    assert!(matches!(origin, FlowSource::Branch {
         role: actual, document, outgoing: Some(rank), ..
     } if actual == &role && document.get() == doc && rank.get() == order));
 }

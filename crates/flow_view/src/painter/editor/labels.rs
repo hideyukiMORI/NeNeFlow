@@ -111,11 +111,11 @@ pub(super) fn compact_condition(
 ) -> alloc::string::String {
     use flow_domain::FlowSource;
     match origin {
-        FlowSource::Exclusive {
+        FlowSource::Branch {
             outgoing: Some(order),
             ..
         } => alloc::format!("{} {order}…", text.branch),
-        FlowSource::Node(_) | FlowSource::Exclusive { outgoing: None, .. } => {
+        FlowSource::Node(_) | FlowSource::Branch { outgoing: None, .. } => {
             alloc::format!("{}…", text.condition)
         }
     }
@@ -127,7 +127,7 @@ fn compact_condition_keeps_branch_number_in_the_drawing_language() -> Result<(),
     use core::num::NonZeroUsize;
     use flow_domain::{BranchRole, ElementId, FlowSource};
     let id = ElementId::parse("choice").map_err(|_| "id")?;
-    let source = FlowSource::Exclusive {
+    let source = FlowSource::Branch {
         id: id.clone(),
         role: BranchRole::Regular,
         document: NonZeroUsize::MIN,

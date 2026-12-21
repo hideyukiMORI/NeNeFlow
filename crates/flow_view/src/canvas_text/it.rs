@@ -104,6 +104,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "Scelta esclusiva",
     parallel: "Gateway parallelo",
     event_based: "Gateway basato su eventi",
+    inclusive: "Gateway inclusivo",
     send_task: "Attività di invio",
     receive_task: "Attività di ricezione",
     end: "Evento finale",

@@ -45,8 +45,8 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                 fields[1] = (pair.explicit_language_changed() || pair.effective_language_changed())
                     .then_some(ChangeKind::Language);
                 fields[2] = pair.source_changed().then_some(ChangeKind::Source);
-                fields[3] = (exclusive(pair.old_flow().origin())
-                    != exclusive(pair.new_flow().origin()))
+                fields[3] = (conditional_gateway(pair.old_flow().origin())
+                    != conditional_gateway(pair.new_flow().origin()))
                 .then_some(ChangeKind::SourceType);
                 fields[4] = pair.target_changed().then_some(ChangeKind::Target);
                 if let Some(branch) = pair.branch_change() {
@@ -77,9 +77,9 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
     }
 }
 
-fn exclusive(source: &FlowSource) -> bool {
+fn conditional_gateway(source: &FlowSource) -> bool {
     match source {
         FlowSource::Node(_) => false,
-        FlowSource::Exclusive { .. } => true,
+        FlowSource::Branch { .. } => true,
     }
 }

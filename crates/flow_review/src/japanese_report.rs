@@ -160,30 +160,30 @@ fn value(
         ChangeKind::Source => write!(f, "{:?}", flow.source().as_str()),
         ChangeKind::Target => write!(f, "{:?}", flow.target().as_str()),
         ChangeKind::SourceType => match flow.origin() {
-            FlowSource::Node(_) => f.write_str("排他分岐以外"),
-            FlowSource::Exclusive { .. } => f.write_str("排他分岐"),
+            FlowSource::Node(_) => f.write_str("排他・包含分岐以外"),
+            FlowSource::Branch { .. } => f.write_str("排他・包含分岐"),
         },
         ChangeKind::DefaultBranch => match flow.origin() {
-            FlowSource::Exclusive {
+            FlowSource::Branch {
                 role: BranchRole::Default,
                 ..
             } => f.write_str("既定"),
-            FlowSource::Exclusive {
+            FlowSource::Branch {
                 role: BranchRole::Regular,
                 ..
             } => f.write_str("既定以外"),
             FlowSource::Node(_) => Err(fmt::Error),
         },
         ChangeKind::DocumentOrder => match flow.origin() {
-            FlowSource::Exclusive { document, .. } => write!(f, "{document}番目"),
+            FlowSource::Branch { document, .. } => write!(f, "{document}番目"),
             FlowSource::Node(_) => Err(fmt::Error),
         },
         ChangeKind::OutgoingOrder => match flow.origin() {
-            FlowSource::Exclusive {
+            FlowSource::Branch {
                 outgoing: Some(order),
                 ..
             } => write!(f, "{order}番目"),
-            FlowSource::Exclusive { outgoing: None, .. } => f.write_str("指定なし"),
+            FlowSource::Branch { outgoing: None, .. } => f.write_str("指定なし"),
             FlowSource::Node(_) => Err(fmt::Error),
         },
         ChangeKind::Layout => coordinates(f, flow),
@@ -370,6 +370,7 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         NodeKind::SendTask => "送信タスク",
         NodeKind::ReceiveTask => "受信タスク",
         NodeKind::ManualTask => "手作業タスク",
+        NodeKind::Inclusive => "包含分岐・合流",
         NodeKind::Exclusive => "排他分岐",
         NodeKind::EventBased => "イベントベース分岐",
         NodeKind::Parallel => "並列分岐・合流",

@@ -9,13 +9,13 @@ pub struct BranchChange {
 
 impl BranchChange {
     pub(crate) fn compare(old: &FlowSource, new: &FlowSource) -> Option<Self> {
-        if let FlowSource::Exclusive {
+        if let FlowSource::Branch {
             id,
             role,
             document,
             outgoing,
         } = old
-            && let FlowSource::Exclusive {
+            && let FlowSource::Branch {
                 id: other,
                 role: new_role,
                 document: new_document,

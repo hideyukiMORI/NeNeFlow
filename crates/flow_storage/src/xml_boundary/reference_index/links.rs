@@ -31,7 +31,7 @@ impl Links {
     pub(super) fn start(
         &mut self,
         tag: &StartTag<'_>,
-        exclusive: bool,
+        conditional_gateway: bool,
     ) -> Result<bool, XmlRejection> {
         if self.text.is_some() {
             return Err(XmlRejection::InvalidOutgoing);
@@ -44,7 +44,7 @@ impl Links {
         }
         let incoming = match tag.name.local_name.as_str() {
             "incoming" => true,
-            "outgoing" if !exclusive => false,
+            "outgoing" if !conditional_gateway => false,
             _ => return Ok(false),
         };
         self.text = Some((incoming, String::new()));

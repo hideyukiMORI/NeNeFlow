@@ -104,6 +104,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "排他分岐",
     parallel: "並列分岐・合流",
     event_based: "イベントベース分岐",
+    inclusive: "包含分岐・合流",
     send_task: "送信タスク",
     receive_task: "受信タスク",
     end: "終了イベント",

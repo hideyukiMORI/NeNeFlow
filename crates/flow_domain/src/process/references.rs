@@ -95,7 +95,7 @@ impl Process {
             || self
                 .nodes()
                 .iter()
-                .any(|n| n.kind() == crate::NodeKind::Exclusive && outgoing.contains_key(n.id()))
+                .any(|n| n.kind().is_conditional_gateway() && outgoing.contains_key(n.id()))
         {
             return Err(crate::DiagramRejection::InvalidSource);
         }

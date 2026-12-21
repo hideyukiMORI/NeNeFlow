@@ -167,6 +167,7 @@ impl ReferenceIndex {
                 | START
                 | END
                 | GATEWAY
+                | super::INCLUSIVE
                 | PARALLEL
                 | super::EVENT_GATEWAY
                 | super::SUB_PROCESS
@@ -460,7 +461,7 @@ impl ReferenceIndex {
                     self.sub = Some(id.clone());
                 }
             }
-            if matches!(kind, Element::Node(NodeKind::Exclusive)) {
+            if matches!(kind, Element::Node(n) if n.is_conditional_gateway()) {
                 self.gateways
                     .insert(id.clone(), Gateway::read(tag.attrs, tag.position)?);
                 self.open_gateway = Some(id);

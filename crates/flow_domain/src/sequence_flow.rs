@@ -119,7 +119,7 @@ impl SequenceFlow {
     ) -> Result<(), crate::DiagramRejection> {
         match &mut self.source {
             FlowSource::Node(_) => Err(crate::DiagramRejection::InvalidDefault),
-            FlowSource::Exclusive { role: previous, .. } => {
+            FlowSource::Branch { role: previous, .. } => {
                 *previous = role;
                 Ok(())
             }
@@ -132,7 +132,7 @@ impl SequenceFlow {
     ) -> Result<(), crate::DiagramRejection> {
         match &mut self.source {
             FlowSource::Node(_) => Err(crate::DiagramRejection::InvalidOutgoing),
-            FlowSource::Exclusive { outgoing, .. } => {
+            FlowSource::Branch { outgoing, .. } => {
                 *outgoing = Some(rank);
                 Ok(())
             }
@@ -160,7 +160,7 @@ impl SequenceFlow {
     pub fn is_default(&self) -> bool {
         matches!(
             self.origin(),
-            FlowSource::Exclusive {
+            FlowSource::Branch {
                 role: crate::BranchRole::Default,
                 ..
             }

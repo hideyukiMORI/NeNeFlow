@@ -141,6 +141,7 @@ impl Tool {
             NodeKind::ReceiveTask
             | NodeKind::SendTask
             | NodeKind::EventBased
+            | NodeKind::Inclusive
             | NodeKind::Intermediate(_)
             | NodeKind::MessageStart
             | NodeKind::TimerStart
@@ -275,6 +276,7 @@ pub(crate) fn kind_label(
         NodeKind::SendTask => t.send_task,
         NodeKind::Exclusive => t.exclusive,
         NodeKind::EventBased => t.event_based,
+        NodeKind::Inclusive => t.inclusive,
         NodeKind::Parallel => t.parallel,
     }
 }

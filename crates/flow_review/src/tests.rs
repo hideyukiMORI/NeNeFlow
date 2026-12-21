@@ -135,6 +135,32 @@ fn message_tasks_compared() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn inclusive_gateway_compared() -> Result<(), InvalidId> {
+    use flow_domain::{FlowNode, NodeKind};
+    let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let id = ElementId::parse("e")?;
+    let diagram = |kind| {
+        process
+            .clone()
+            .with_nodes(vec![FlowNode::new(id.clone(), kind, None)])
+    };
+    let new = diagram(NodeKind::Inclusive);
+    for kind in [NodeKind::Exclusive, NodeKind::Parallel] {
+        let old = diagram(kind);
+        let result = review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &old,
+            &new,
+            Origin::ConfirmedSame,
+        );
+        assert!(result.is_ok_and(
+            |r| r.pending_count() == 1 && alloc::format!("{r}").contains("包含分岐・合流")
+        ));
+    }
+    Ok(())
+}
+
+#[test]
 fn event_gateway_compared() -> Result<(), InvalidId> {
     use flow_domain::{FlowNode, NodeKind};
     let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);
@@ -462,7 +488,7 @@ fn isolate_branch_changes() -> Result<(), InvalidId> {
     let source = |role, outgoing| -> Result<SequenceFlow, InvalidId> {
         Ok(SequenceFlow::new(
             ElementId::parse("f")?,
-            FlowSource::Exclusive {
+            FlowSource::Branch {
                 id: ElementId::parse("g")?,
                 role,
                 document: NonZeroUsize::MIN,

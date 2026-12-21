@@ -66,6 +66,7 @@ fn node_tag(kind: NodeKind) -> &'static str {
         NodeKind::Start | NodeKind::MessageStart | NodeKind::TimerStart => START,
         NodeKind::End | NodeKind::MessageEnd | NodeKind::TerminateEnd => END,
         NodeKind::Exclusive => GATEWAY,
+        NodeKind::Inclusive => crate::xml_boundary::INCLUSIVE,
         NodeKind::EventBased => crate::xml_boundary::EVENT_GATEWAY,
         NodeKind::Parallel => PARALLEL,
     }
@@ -211,7 +212,7 @@ impl Output {
         let mut defaults = BTreeMap::new();
         let mut orders: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for flow in document.flows() {
-            if let FlowSource::Exclusive {
+            if let FlowSource::Branch {
                 id: source,
                 role,
                 outgoing,

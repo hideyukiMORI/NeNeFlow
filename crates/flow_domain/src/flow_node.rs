@@ -111,6 +111,7 @@ impl FlowNode {
             | NodeKind::Exclusive
             | NodeKind::Parallel
             | NodeKind::EventBased
+            | NodeKind::Inclusive
             | NodeKind::SubProcess => return false,
         };
         self.event_id = id;
@@ -127,7 +128,7 @@ impl FlowNode {
     pub(crate) fn set_direction(&mut self, value: Option<crate::GatewayDirection>) {
         if matches!(
             self.kind,
-            NodeKind::Exclusive | NodeKind::Parallel | NodeKind::EventBased
+            NodeKind::Exclusive | NodeKind::Parallel | NodeKind::EventBased | NodeKind::Inclusive
         ) {
             self.direction = value;
         }

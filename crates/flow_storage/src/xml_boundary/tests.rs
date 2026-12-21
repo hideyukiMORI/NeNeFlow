@@ -294,7 +294,7 @@ fn gateway_roles_and_order() -> Result<(), crate::XmlFailure> {
     let process = gateway_doc("a", "<outgoing>b</outgoing><outgoing> a </outgoing>")?;
     assert!(
         matches!(process.flows().first().map(flow_domain::SequenceFlow::origin),
-        Some(FlowSource::Exclusive {role:BranchRole::Default,document,outgoing:Some(rank),..})
+        Some(FlowSource::Branch {role:BranchRole::Default,document,outgoing:Some(rank),..})
         if document.get() == 1 && rank.get() == 2)
     );
     let implicit = gateway_doc("b", "")?;
@@ -303,7 +303,7 @@ fn gateway_roles_and_order() -> Result<(), crate::XmlFailure> {
             .flows()
             .first()
             .map(flow_domain::SequenceFlow::origin),
-        Some(FlowSource::Exclusive {
+        Some(FlowSource::Branch {
             role: BranchRole::Regular,
             outgoing: None,
             ..
