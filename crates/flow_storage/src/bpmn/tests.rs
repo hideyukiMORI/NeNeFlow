@@ -5881,6 +5881,118 @@ fn shipping_sample() -> Result<String, Failure> {
 }
 
 #[test]
+fn message_flow_ref_round_trip_and_compare() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/partner-waits.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:m="urn:example:wait" "#,
+        )
+        .replace(
+            "<bpmn:collaboration ",
+            r#"<bpmn:message id="Alternative"/><bpmn:collaboration "#,
+        );
+    let text = sample.replace(
+        "<bpmn:messageFlow ",
+        r#"<bpmn:messageFlow messageRef="m:Answer" "#,
+    );
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let answer = key("Answer")?;
+    let flow = p
+        .flows()
+        .iter()
+        .find(|f| f.is_message())
+        .ok_or(Failure::InvalidId)?;
+    assert_eq!(flow.message_ref(), Some(&answer));
+    let q = p
+        .renamed(&key("Dispatch")?, Some("回答通知"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&q)?)?, q);
+    assert_eq!(xml(&q)?.matches(r#"messageRef="Answer""#).count(), 2);
+    for (input, value) in [
+        (sample, "指定なし"),
+        (text.replace("m:Answer", "Alternative"), "Alternative"),
+    ] {
+        let (r, access) = super::inspect(input.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(read_bpmn(&write_bpmn(&r)?)?, r);
+        check_message_flow_diff(&p, &r, value)?;
+    }
+    Ok(())
+}
+
+fn check_message_flow_diff(p: &Process, r: &Process, value: &str) -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    for report in [comparison_report(p, r)?, comparison_report(r, p)?] {
+        assert_eq!(report.count(ChangeKind::MessageRef), 1);
+        assert_eq!(report.changes().count(), 1);
+        let summary = alloc::format!("{}", report.without_layout());
+        for s in ["メッセージフローの参照先", "Dispatch", "Answer", value] {
+            assert!(summary.contains(s), "{s}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn message_flow_ref_reconnect_keeps_reference() -> Result<(), Failure> {
+    let text = sample_file("fixtures/messages.bpmn")?
+        .replace(
+            "<bpmn:process ",
+            r#"<bpmn:message id="Order"/><bpmn:process "#,
+        )
+        .replacen(
+            "<bpmn:messageFlow ",
+            r#"<bpmn:messageFlow messageRef="Order" "#,
+            1,
+        );
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let q = p
+        .reconnected(&key("Flow_1")?, &key("Pool_1")?, &key("Task_2")?)
+        .map_err(Failure::Edit)?;
+    let saved = read_bpmn(&write_bpmn(&q)?)?;
+    assert_eq!(saved, q);
+    assert_eq!(
+        saved
+            .flows()
+            .iter()
+            .filter_map(SequenceFlow::message_ref)
+            .collect::<Vec<_>>(),
+        [&key("Order")?]
+    );
+    Ok(())
+}
+
+#[test]
+fn message_flow_ref_protects_bad_bindings() -> Result<(), Failure> {
+    let src = sample_file("fixtures/partner-waits.bpmn")?.replace(
+        "<bpmn:definitions ",
+        r#"<bpmn:definitions xmlns:m="urn:other" "#,
+    );
+    for (tag, reference) in [
+        ("messageFlow", "m:Answer"),
+        ("messageFlow", "Deadline"),
+        ("messageFlow", "Missing"),
+        ("messageFlow", ""),
+        ("sequenceFlow", "Answer"),
+    ] {
+        let input = src.replacen(
+            &alloc::format!("<bpmn:{tag} "),
+            &alloc::format!(r#"<bpmn:{tag} messageRef="{reference}" "#),
+            1,
+        );
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert!(
+            matches!(access, crate::DocumentAccess::ReadOnly(_)),
+            "{tag} {reference}"
+        );
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn message_refs_share_local_definition_after_edit() -> Result<(), Failure> {
     let text = sample_file("fixtures/message-refs.bpmn")?
         .replace(

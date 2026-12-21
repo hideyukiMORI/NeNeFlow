@@ -716,6 +716,7 @@ impl Output {
                 id(f.target())?
             ))?;
             self.optional("name", f.name())?;
+            self.optional("messageRef", f.message_ref().map(id).transpose()?)?;
             self.push("/>\n")?;
         }
         self.push("  </bpmn:collaboration>\n")

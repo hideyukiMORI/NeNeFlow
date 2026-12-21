@@ -6,6 +6,7 @@ use xml::common::TextPosition;
 
 pub(super) struct Connection {
     pub(super) message: bool,
+    pub(super) message_ref: Option<ElementId>,
     pub(super) parent: Option<ElementId>,
     pub(super) id: ElementId,
     pub(super) source: ElementId,
@@ -28,6 +29,7 @@ impl Connection {
         let target = attribute(attrs, "targetRef").ok_or(XmlRejection::MissingTarget)?;
         Ok(Self {
             message: false,
+            message_ref: None,
             parent: None,
             id,
             source: ElementId::parse(source).map_err(|_| XmlRejection::InvalidSource)?,
@@ -101,7 +103,7 @@ impl Connection {
             .with_name(self.name)
             .with_parent(self.parent);
         Ok(if self.message {
-            flow.as_message()
+            flow.as_message(self.message_ref)
         } else {
             flow.with_sequence_attributes(self.immediate, self.condition_id)
         })

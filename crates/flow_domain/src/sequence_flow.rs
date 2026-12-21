@@ -6,6 +6,7 @@ pub struct SequenceFlow {
     parent: Option<ElementId>,
     label: Option<crate::Label>,
     message: bool,
+    message_ref: Option<ElementId>,
     immediate: Option<bool>,
     condition_id: Option<ElementId>,
     source_shape: bool,
@@ -29,6 +30,7 @@ impl SequenceFlow {
             parent: None,
             label: None,
             message: false,
+            message_ref: None,
             immediate: None,
             condition_id: None,
             source_shape: false,
@@ -74,8 +76,12 @@ impl SequenceFlow {
     pub fn is_message(&self) -> bool {
         self.message
     }
-    pub fn as_message(mut self) -> Self {
+    pub fn message_ref(&self) -> Option<&ElementId> {
+        self.message_ref.as_ref()
+    }
+    pub fn as_message(mut self, reference: Option<ElementId>) -> Self {
         self.message = true;
+        self.message_ref = reference;
         self.immediate = None;
         self.condition_id = None;
         self

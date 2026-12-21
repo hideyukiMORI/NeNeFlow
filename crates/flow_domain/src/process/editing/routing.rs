@@ -152,7 +152,7 @@ impl Process {
         } else {
             flows.partition_point(|f| !f.is_message())
         };
-        let route = if message { flow.as_message() } else { flow };
+        let route = if message { flow.as_message(None) } else { flow };
         flows.insert(at, route.with_parent(parent.cloned()).with_layout(layout));
         next.refresh_model();
         next.refresh_plane();

@@ -544,6 +544,8 @@ impl ReferenceIndex {
                 .ok_or(XmlRejection::InvalidId)?;
             let mut link = Connection::read(id, tag.attrs, tag.position)?;
             link.message = true;
+            link.message_ref =
+                attribute(tag.attrs, "messageRef").and_then(|raw| ElementId::parse(raw).ok());
             self.pending.push(link);
         } else if attribute(tag.attrs, "processRef").is_some() {
             let id = self

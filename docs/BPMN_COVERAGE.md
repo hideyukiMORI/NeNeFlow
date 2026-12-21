@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜228）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜229）を区別する。
 
 初回 Store 申請の目標と残る検証は [Process Modeling 受入表](quality/process-modeling-206.md) にまとめる。
 
@@ -71,7 +71,7 @@
 | レーン | 一部 | 一部 | 左端と幅が揃った横レーン。高さは個別。担当名・所属・並べ替えに対応。単一の親と子の2階層は保持。階層の新規作成・増減は未対応。[単層の縦レーン](../crates/flow_storage/fixtures/vertical-lanes.bpmn)・[横の親子と独立行](../crates/flow_storage/fixtures/sibling-lanes.bpmn)・[縦の親子と独立列](../crates/flow_storage/fixtures/vertical-children.bpmn)は閲覧のみ |
 | 順序フロー | 可 | 可 | ID、名称、始点・終点、折れ点。単一プロセス内。開発版では[既定の斜線と活動の条件記号](quality/sequence-markers-208.md)を表示し、[活動からの既定経路](quality/activity-defaults-210.md)も設定・解除できる |
 | 複数プロセス | 未対応 | 一部 | [受付と現場の図](../crates/flow_storage/fixtures/partners.bpmn)。単一の協調図で各工程と[内部プールの名前・所属](quality/pool-labels-221.md)を区別。[横レーン集合1組](../crates/flow_storage/fixtures/lane-scope.bpmn)を所有プロセスごとに照合。単層の縦レーンは複数集合も閲覧可。同一由来、同じ協調図 ID・プロセス集合・共通要素の所属を確認して読取専用で比較。[変更表の例](quality/collaboration-comparison-203.md)。[空プロセス間の通信図](quality/pool-roundtrip-220.md)は改名・移動・経路変更・別名保存が可能。[各内部プールの縦横指定](quality/pool-orientation-222.md)を個別に保持。開始・終了・タスクと順序線を含む対応図は[名称変更・別名保存](quality/partner-tasks-223.md)が可能。[排他・包含・並列も保持](quality/partner-gateways-224.md) |
-| メッセージフロー | 未対応 | 一部 | 外部プールとタスク間、異なる外部プール間。複数プロセス間は担当の異なる送受信タスク間などの通信を改名・別名保存できる例がある。通信は実行しない |
+| メッセージフロー | 未対応 | 一部 | 外部プールとタスク間、異なる外部プール間。複数プロセス間は担当の異なる送受信タスク間などの通信を改名・別名保存できる例がある。[通信線の messageRef](quality/message-flow-ref-229.md) を保持し参照先を比較。通信は実行しない |
 | 排他ゲートウェイ | 可 | 可 | ×。外部図の明示的な非表示も保持。条件、既定経路、送出順を扱う |
 | [包含ゲートウェイ](quality/inclusive-authoring-207.md) | 未対応 | 可 | I キーで円印を配置。複数の条件と既定経路を設定し、取込時の送出順と方向を保持 |
 | 並列ゲートウェイ | 未対応 | 可 | ＋。ID、名称、接続と配置を保持 |

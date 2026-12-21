@@ -153,6 +153,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Condition => "条件式",
         ChangeKind::ConditionId => "条件式ID",
         ChangeKind::Immediate => "即時指定",
+        ChangeKind::MessageRef => "メッセージフローの参照先",
         ChangeKind::Language => "式言語",
         ChangeKind::Source => "接続元",
         ChangeKind::SourceType => "接続元の種別",
@@ -407,6 +408,9 @@ fn value(
         | ChangeKind::Documentation => Err(fmt::Error),
         ChangeKind::ConditionId => {
             f.write_str(flow.condition_id().map_or("指定なし", |id| id.as_str()))
+        }
+        ChangeKind::MessageRef => {
+            f.write_str(flow.message_ref().map_or("指定なし", |id| id.as_str()))
         }
         ChangeKind::Immediate => f.write_str(match flow.immediate() {
             Some(true) => "true",

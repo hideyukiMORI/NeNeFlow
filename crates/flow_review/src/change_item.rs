@@ -16,7 +16,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
     }
 
     pub(crate) fn project(row: &'row FlowReview<'data>) -> impl Iterator<Item = Self> {
-        let mut fields = [None; 12];
+        let mut fields = [None; 13];
         match row {
             FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
                 fields[0] = Some(ChangeKind::Pending)
@@ -66,7 +66,7 @@ fn conditional_gateway(source: &FlowSource) -> bool {
     }
 }
 
-fn matched_fields(pair: &crate::MatchedFlow<'_>, fields: &mut [Option<ChangeKind>; 12]) {
+fn matched_fields(pair: &crate::MatchedFlow<'_>, fields: &mut [Option<ChangeKind>; 13]) {
     fields[0] = pair.condition_changed().then_some(ChangeKind::Condition);
     fields[1] = (pair.explicit_language_changed() || pair.effective_language_changed())
         .then_some(ChangeKind::Language);
@@ -91,6 +91,8 @@ fn matched_fields(pair: &crate::MatchedFlow<'_>, fields: &mut [Option<ChangeKind
         .then_some(ChangeKind::Immediate);
     fields[11] = (pair.old_flow().condition_id() != pair.new_flow().condition_id())
         .then_some(ChangeKind::ConditionId);
+    fields[12] = (pair.old_flow().message_ref() != pair.new_flow().message_ref())
+        .then_some(ChangeKind::MessageRef);
     fields[9] = match pair.changes() {
         ChangeSet::Unchanged | ChangeSet::ConditionOnly => None,
         ChangeSet::LayoutOnly | ChangeSet::ConditionAndLayout => Some(ChangeKind::Layout),
