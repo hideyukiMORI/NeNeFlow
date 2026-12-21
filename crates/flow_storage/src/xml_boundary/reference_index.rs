@@ -16,8 +16,8 @@ use gateway::Gateway;
 mod element;
 
 use super::{
-    END, GATEWAY, MODEL, PARALLEL, SERVICE_TASK, START, StartTag, TASK, USER_TASK, XmlFailure,
-    XmlRejection,
+    END, GATEWAY, MANUAL_TASK, MODEL, PARALLEL, SERVICE_TASK, START, StartTag, TASK, USER_TASK,
+    XmlFailure, XmlRejection,
 };
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use connection::Connection;
@@ -125,6 +125,7 @@ impl ReferenceIndex {
                 | TASK
                 | USER_TASK
                 | SERVICE_TASK
+                | MANUAL_TASK
                 | "sequenceFlow"
                 | "conditionExpression"
                 | "extensionElements",

@@ -65,7 +65,7 @@ impl Ids {
             NodeKind::SubProcess => issue("SubProcess", &mut self.sub),
             NodeKind::Start => issue("Start", &mut self.start),
             NodeKind::End => issue("End", &mut self.end),
-            NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
+            NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
                 issue("Task", &mut self.task)
             }
             NodeKind::Exclusive | NodeKind::Parallel => issue("Gateway", &mut self.gateway),

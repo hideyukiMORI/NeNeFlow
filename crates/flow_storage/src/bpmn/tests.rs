@@ -22,7 +22,7 @@ fn unsupported_external_details_only_allow_inspection() -> Result<(), Failure> {
         ),
         (
             "<bpmn:task ",
-            "<bpmn:manualTask id=\"other\"/><bpmn:task ",
+            "<bpmn:scriptTask id=\"other\"/><bpmn:task ",
             L::Structure,
         ),
         ("<dc:Bounds ", "<dc:Bounds rotation=\"30\" ", L::Attribute),
@@ -1553,6 +1553,41 @@ fn explicit_links_keep_exclusive_priority_separate() -> Result<(), Failure> {
 
 fn shipping_sample() -> Result<String, Failure> {
     sample_file("fixtures/parallel-shipping.bpmn")
+}
+
+#[test]
+fn manual_task_keeps_type_with_or_without_name() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/manual-shipping.bpmn")?;
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.nodes()[5].kind(), NodeKind::ManualTask);
+    let packed = p
+        .renamed(&key("Task_3")?, Some("梱包する"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&packed)?)?, packed);
+    let bare = sample.replace(" name=\"箱に詰める\"", "");
+    let (unnamed, access) = super::inspect(bare.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(unnamed.nodes()[5].name(), None);
+    assert_eq!(read_bpmn(&write_bpmn(&unnamed)?)?, unnamed);
+    Ok(())
+}
+
+#[test]
+fn manual_task_protects_unknown_content() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/manual-shipping.bpmn")?;
+    for changed in [
+        sample.replace("<bpmn:manualTask ", "<bpmn:manualTask extra=\"1\" "),
+        sample.replace(
+            "箱に詰める\"/>",
+            "箱に詰める\"><bpmn:performer id=\"Who\"/></bpmn:manualTask>",
+        ),
+    ] {
+        let (doc, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&doc), Err(Failure::ReviewOnly));
+    }
+    Ok(())
 }
 
 #[test]

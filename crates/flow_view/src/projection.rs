@@ -79,12 +79,40 @@ const SERVICE_MARK: &[&[(u8, u8)]] = &[
     ],
 ];
 
-/// 20×20の座標で人と歯車の輪郭を定義し、画面・ツール・印刷で共有する。
+const MANUAL_MARK: &[&[(u8, u8)]] = &[
+    &[
+        (1, 7),
+        (5, 7),
+        (9, 2),
+        (11, 2),
+        (12, 3),
+        (10, 6),
+        (18, 6),
+        (19, 7),
+        (19, 9),
+        (17, 10),
+        (18, 12),
+        (17, 14),
+        (16, 14),
+        (16, 16),
+        (15, 17),
+        (7, 17),
+        (5, 15),
+        (1, 15),
+        (1, 7),
+    ],
+    &[(5, 7), (5, 15)],
+    &[(12, 10), (17, 10)],
+    &[(12, 14), (16, 14)],
+];
+
+/// 20×20の座標で人・歯車・手の輪郭を定義し、画面・ツール・印刷で共有する。
 pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8, u8)]] {
     use flow_domain::NodeKind;
     match kind {
         NodeKind::UserTask => USER_MARK,
         NodeKind::ServiceTask => SERVICE_MARK,
+        NodeKind::ManualTask => MANUAL_MARK,
         NodeKind::Pool
         | NodeKind::SubProcess
         | NodeKind::Task
@@ -116,7 +144,8 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
         | NodeKind::End
         | NodeKind::Task
         | NodeKind::UserTask
-        | NodeKind::ServiceTask => &[],
+        | NodeKind::ServiceTask
+        | NodeKind::ManualTask => &[],
     }
 }
 

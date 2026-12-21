@@ -83,6 +83,7 @@ mod tests {
         for (id, kind, x) in [
             ("user", NodeKind::UserTask, 0.),
             ("service", NodeKind::ServiceTask, 200.),
+            ("manual", NodeKind::ManualTask, 600.),
             ("plain", NodeKind::Task, 400.),
         ] {
             nodes.push(FlowNode::placed(
@@ -96,7 +97,9 @@ mod tests {
         let sheet = Sheet::new(p, false, false);
         assert!(
             print_preview(&sheet, Theme::NAVY, Language::Ja).is_ok_and(|s| {
-                s.matches("stroke-linejoin='round' d='M").count() == 2
+                s.matches("stroke-linejoin='round' d='M").count() == 3
+                    && s.contains("d='M1 7 5 7")
+                    && s.contains("data-w='113' data-h='76'>manual</text>")
                     && s.contains("d='M6 5 7 2")
                     && s.contains("d='M8 0 12 0")
                     && s.contains("data-w='113' data-h='76'>user</text>")

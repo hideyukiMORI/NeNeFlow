@@ -18,6 +18,7 @@ pub(crate) const END: &str = "endEvent";
 pub(crate) const TASK: &str = "task";
 pub(crate) const USER_TASK: &str = "userTask";
 pub(crate) const SERVICE_TASK: &str = "serviceTask";
+pub(crate) const MANUAL_TASK: &str = "manualTask";
 pub(crate) const GATEWAY: &str = "exclusiveGateway";
 pub(crate) const PARALLEL: &str = "parallelGateway";
 pub(crate) const SUB_PROCESS: &str = "subProcess";
