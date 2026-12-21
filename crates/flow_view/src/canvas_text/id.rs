@@ -95,6 +95,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     ],
     error_event: ["Akhir kesalahan", "Kesalahan batas"],
     conditional: ["Awal bersyarat", "Kondisi batas", "Penerimaan kondisi"],
+    link_event: ["Penerimaan tautan", "Pengiriman tautan"],
     terminate_end: "Akhir terminasi",
     message_start: "Awal pesan",
     message_end: "Akhir pesan",

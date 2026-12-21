@@ -47,6 +47,7 @@ pub(crate) struct CanvasText {
     pub(crate) message_start: &'static str,
     pub(crate) error_event: [&'static str; 2],
     pub(crate) conditional: [&'static str; 3],
+    pub(crate) link_event: [&'static str; 2],
     pub(crate) signal: [&'static str; 5],
     pub(crate) escalation_end: &'static str,
     pub(crate) escalation_throw: &'static str,
@@ -258,6 +259,7 @@ fn check_event_labels(t: &CanvasText) {
         .into_iter()
         .chain(t.error_event)
         .chain(t.conditional)
+        .chain(t.link_event)
     {
         assert!(!label.trim().is_empty());
     }

@@ -95,6 +95,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     ],
     error_event: ["오류 종료", "경계 오류"],
     conditional: ["조건 시작", "경계 조건", "중간 조건 수신"],
+    link_event: ["중간 링크 수신", "중간 링크 송신"],
     terminate_end: "강제 종료 이벤트",
     message_start: "메시지 시작",
     message_end: "메시지 종료",

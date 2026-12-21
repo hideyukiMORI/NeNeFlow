@@ -116,7 +116,7 @@ impl Process {
 
     // 起点の付替え直後は、加わった線だけがまだ明示順を持たない。
     pub(super) fn refresh_orders(&mut self) -> Result<(), Reject> {
-        self.check_waits(None)?;
+        self.check_event_connections(None)?;
         self.refresh_refs();
         let mut groups: BTreeMap<_, Vec<usize>> = self
             .nodes
@@ -209,7 +209,7 @@ impl Process {
             return Err(Reject::InvalidTarget);
         }
         self.check_directions()?;
-        self.check_waits(None)?;
+        self.check_event_connections(None)?;
         let mut kinds = BTreeMap::new();
         for node in self.nodes() {
             node.check_stored_name()?;

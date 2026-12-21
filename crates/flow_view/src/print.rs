@@ -373,6 +373,28 @@ mod tests {
     }
 
     #[test]
+    fn link_event_marker_fill_and_rings() -> Result<(), DiagramRejection> {
+        use flow_domain::IntermediateEvent as E;
+        for (kind, rings, fill) in [
+            (NodeKind::Intermediate(E::LinkThrow), 2, "#203e5a"),
+            (NodeKind::Intermediate(E::LinkCatch), 2, "none"),
+        ] {
+            let n = FlowNode::placed(
+                ElementId::parse("notice").map_err(|_| DiagramRejection::UnknownNode)?,
+                kind,
+                None,
+                kind.initial_bounds(0., 0.)?,
+            )?;
+            let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![n]);
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(html.matches("<ellipse ").count(), rings);
+            assert!(html.contains(&alloc::format!("fill='{fill}' stroke-width='1.3' points='-10,-4 2,-4 2,-8 11,0 2,8 2,4 -10,4 -10,-4 ")));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn conditional_event_marker_has_ruled_sheet() -> Result<(), DiagramRejection> {
         use flow_domain::{BoundaryEvent, IntermediateEvent};
         for (kind, rings) in [

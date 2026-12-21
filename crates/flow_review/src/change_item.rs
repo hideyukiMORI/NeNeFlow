@@ -33,6 +33,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                             || old.called_element() != new.called_element()
                             || old.attachment() != new.attachment()
                             || old.error_ref() != new.error_ref()
+                            || old.link_name() != new.link_name()
                             || old.signal_ref() != new.signal_ref()
                             || old.escalation_ref() != new.escalation_ref()
                             || old.message_ref() != new.message_ref()

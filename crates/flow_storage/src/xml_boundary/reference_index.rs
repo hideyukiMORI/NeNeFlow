@@ -423,6 +423,9 @@ impl ReferenceIndex {
                 .map(ElementId::parse)
                 .transpose()
                 .is_ok_and(|reference| node.define_escalation(id.cloned(), reference)),
+            super::LINK_EVENT => {
+                attribute(tag.attrs, "name").is_some_and(|name| node.define_link(id.cloned(), name))
+            }
             super::CONDITIONAL_EVENT => node.define_conditional(id.cloned()),
             super::TIMER_EVENT => node.define_timer(id.cloned()),
             super::TERMINATE_EVENT => node.define_terminate(id.cloned()),

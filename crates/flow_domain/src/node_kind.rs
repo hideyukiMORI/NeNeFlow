@@ -60,6 +60,14 @@ impl NodeKind {
     pub fn is_throwing(self) -> bool {
         self.is_end() || matches!(self,Self::Intermediate(event) if !event.catching())
     }
+    pub fn is_link(self) -> bool {
+        matches!(
+            self,
+            Self::Intermediate(
+                crate::IntermediateEvent::LinkCatch | crate::IntermediateEvent::LinkThrow
+            )
+        )
+    }
     pub fn is_conditional_event(self) -> bool {
         matches!(
             self,
@@ -118,6 +126,8 @@ impl NodeKind {
                 | Event::Throw
                 | Event::EscalationThrow
                 | Event::Catch
+                | Event::LinkCatch
+                | Event::LinkThrow
                 | Event::ConditionalCatch
                 | Event::TimerCatch,
             )
@@ -247,8 +257,8 @@ impl NodeKind {
     }
     pub fn can_start_flow(self) -> bool {
         match self {
+            Self::Intermediate(event) => event != crate::IntermediateEvent::LinkThrow,
             Self::Boundary(_)
-            | Self::Intermediate(_)
             | Self::Start
             | Self::SignalStart
             | Self::MessageStart
@@ -278,8 +288,8 @@ impl NodeKind {
 
     pub fn can_end_flow(self) -> bool {
         match self {
-            Self::Intermediate(_)
-            | Self::End
+            Self::Intermediate(event) => event != crate::IntermediateEvent::LinkCatch,
+            Self::End
             | Self::SignalEnd
             | Self::MessageEnd
             | Self::ErrorEnd

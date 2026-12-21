@@ -7,6 +7,7 @@ pub struct FlowNode {
     parent: Option<ElementId>,
     called_element: Option<ElementId>,
     process_scope: Option<alloc::sync::Arc<ElementId>>,
+    link_name: Option<alloc::boxed::Box<str>>,
     event_id: Option<ElementId>,
     attachment: Option<alloc::boxed::Box<crate::Attachment>>,
     activity_loop: Option<alloc::boxed::Box<crate::ActivityLoop>>,
@@ -34,6 +35,7 @@ impl FlowNode {
             called_element: None,
             process_scope: None,
             label: None,
+            link_name: None,
             event_id: None,
             attachment: None,
             activity_loop: None,
@@ -162,6 +164,25 @@ impl FlowNode {
             .as_ref()
             .filter(|_| self.kind.message_direction().is_some())
     }
+    pub fn link_name(&self) -> Option<&str> {
+        self.link_name.as_deref()
+    }
+    pub fn define_link(&mut self, id: Option<ElementId>, name: &str) -> bool {
+        use crate::IntermediateEvent as E;
+        if name.trim().is_empty() {
+            return false;
+        }
+        if self.kind == NodeKind::Intermediate(E::Catch) {
+            self.kind = NodeKind::Intermediate(E::LinkCatch);
+        } else if self.kind == NodeKind::Intermediate(E::Throw) {
+            self.kind = NodeKind::Intermediate(E::LinkThrow);
+        } else {
+            return false;
+        }
+        self.link_name = Some(name.into());
+        self.event_id = id;
+        true
+    }
     pub fn define_conditional(&mut self, id: Option<ElementId>) -> bool {
         use crate::IntermediateEvent as Event;
         if self.kind == NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
@@ -232,6 +253,8 @@ impl FlowNode {
                 | Event::MessageCatch
                 | Event::MessageThrow
                 | Event::EscalationThrow
+                | Event::LinkCatch
+                | Event::LinkThrow
                 | Event::ConditionalCatch
                 | Event::TimerCatch,
             )
