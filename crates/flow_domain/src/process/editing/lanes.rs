@@ -7,6 +7,13 @@ use alloc::{
 };
 
 impl Process {
+    pub fn lane_set_id(&self) -> Option<&ElementId> {
+        self.lane_set.as_ref()
+    }
+    pub fn with_lane_set_id(mut self, id: Option<ElementId>) -> Self {
+        self.lane_set = id.filter(|_| !self.lanes.is_empty());
+        self
+    }
     pub fn lanes(&self) -> &[Lane] {
         &self.lanes
     }
@@ -24,8 +31,7 @@ impl Process {
         let mut seen: BTreeSet<_> = self
             .id()
             .into_iter()
-            .chain(self.definitions().id())
-            .chain(self.styles().iter().map(|s| s.id()))
+            .chain(self.document_ids())
             .chain(self.nodes.iter().map(|n| n.id()))
             .chain(self.flows.iter().map(|f| f.id()))
             .collect();
@@ -44,6 +50,9 @@ impl Process {
             {
                 return Err(Reject::InvalidLane);
             }
+        }
+        if lanes.is_empty() {
+            self.lane_set = None;
         }
         self.lanes = Arc::new(lanes);
         self.refresh_plane();
@@ -83,8 +92,8 @@ impl Process {
         let dy = b.bounds().origin().y() - a.bounds().origin().y();
         let mut next = self.clone();
         let lanes = Arc::make_mut(&mut next.lanes);
-        lanes[i] = Lane::new(b.id().clone(), b.name(), a.bounds().clone())?;
-        lanes[j] = Lane::new(a.id().clone(), a.name(), b.bounds().clone())?;
+        lanes[i] = b.at(a.bounds())?;
+        lanes[j] = a.at(b.bounds())?;
         let mut offsets = BTreeMap::new();
         for node in self.nodes.iter() {
             match self.lane_of(node) {

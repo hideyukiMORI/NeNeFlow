@@ -19,6 +19,10 @@ pub(super) fn draw(
         out.push_str(&format!(
             "<rect x='{x}' y='{y}' width='{w}' height='{h}' fill='none' stroke='#203e5a'/>"
         ));
+        if let Some(name) = p.participant().and_then(|p| p.name.as_deref()) {
+            let width = w.min(240.);
+            label(out, name, (x + width / 2., y - 14.), (width, 24.))?;
+        }
     }
     for lane in p.lanes() {
         let (x, y, w, h) = area(lane.bounds())?;

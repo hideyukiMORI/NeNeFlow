@@ -4,7 +4,8 @@ use flow_domain::{ElementId, Lane, Process};
 
 // 未対応の構造は比較・閲覧のため残し、完全に復元できた要素だけ未対応数から引く。
 pub(super) struct LaneSet {
-    entries: Vec<(ElementId, String)>,
+    id: Option<ElementId>,
+    entries: Vec<(ElementId, Option<String>)>,
     owners: BTreeMap<ElementId, usize>,
     active: bool,
     reading: bool,
@@ -16,6 +17,7 @@ pub(super) struct LaneSet {
 impl LaneSet {
     pub(super) fn new() -> Self {
         Self {
+            id: None,
             entries: Vec::new(),
             owners: BTreeMap::new(),
             active: false,
@@ -28,12 +30,14 @@ impl LaneSet {
     pub(super) fn record(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) {
         match (tag.name.local_name.as_str(), tag.depth) {
             ("laneSet", 3) if !self.seen => {
+                self.id = id.cloned();
                 self.active = true;
                 self.seen = true;
             }
             ("lane", 4) if self.active => {
-                if let (Some(key), Some(name)) = (id, attribute(tag.attrs, "name")) {
-                    self.entries.push((key.clone(), name.into()));
+                if let Some(key) = id {
+                    self.entries
+                        .push((key.clone(), attribute(tag.attrs, "name").map(String::from)));
                 } else {
                     self.supported = false;
                 }
@@ -74,7 +78,11 @@ impl LaneSet {
             .iter()
             .map(|(id, name)| {
                 let b = shapes.remove(id)?.bounds?;
-                Lane::new(id.clone(), name, b).ok()
+                match name {
+                    Some(text) => Lane::new(id.clone(), text, b),
+                    None => Lane::unnamed(id.clone(), b),
+                }
+                .ok()
             })
             .collect()
     }
@@ -96,6 +104,6 @@ impl LaneSet {
             return None;
         }
         *unsupported -= count;
-        Some(document)
+        Some(document.with_lane_set_id(self.id))
     }
 }

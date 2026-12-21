@@ -524,6 +524,111 @@ fn label_bounds_protect_styles_duplicates_and_bad_sizes() -> Result<(), Failure>
     Ok(())
 }
 
+fn office() -> Result<Process, Failure> {
+    let sample = sample_file("fixtures/office.bpmn")?;
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    Ok(p)
+}
+
+#[test]
+fn participant_preserves_membership_and_style() -> Result<(), Failure> {
+    let p = office()?;
+    let local = p.participant().ok_or(Failure::MissingDiagram)?;
+    assert_eq!(local.name.as_deref(), Some("受付"));
+    assert_eq!(local.style.as_ref(), Some(&key("Caption")?));
+    assert_eq!(local.label.as_ref().map(Bounds::center), Some((36., 90.)));
+    assert_eq!(p.lane_set_id(), Some(&key("Team")?));
+    assert_eq!(p.lanes()[0].name(), "");
+    assert_eq!(p.nodes()[0].name(), Some("注文\n確認"));
+    let changed = p
+        .renamed(&key("Check")?, Some("受付済み"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn participant_edit_lane_and_reserve_ids() -> Result<(), Failure> {
+    let p = office()?;
+    for id in ["Team", "Desk", "Office", "Caption"] {
+        assert!(p.add_lane(key(id)?, "追加").is_err());
+    }
+    let more = p.add_lane(key("New")?, "次").map_err(Failure::Edit)?;
+    let moved = more
+        .shift_lane(&key("Row")?, false)
+        .map_err(Failure::Edit)?;
+    assert_eq!(moved.lanes()[1].name(), "");
+    assert_eq!(read_bpmn(&write_bpmn(&moved)?)?, moved);
+    let removed = p.removed(&key("Row")?).map_err(Failure::Edit)?;
+    assert_eq!(removed.lane_set_id(), None);
+    assert_eq!(read_bpmn(&write_bpmn(&removed)?)?, removed);
+    Ok(())
+}
+
+#[test]
+fn participant_supports_new_messages_before_process() -> Result<(), Failure> {
+    let p = office()?;
+    let pool = FlowNode::placed(
+        key("Supplier")?,
+        NodeKind::Pool,
+        Some("仕入先"),
+        NodeKind::Pool
+            .initial_bounds(150., 350.)
+            .map_err(|_| Failure::InvalidText)?,
+    )
+    .map_err(Failure::Edit)?;
+    let other = FlowNode::placed(
+        key("Receive")?,
+        NodeKind::Task,
+        Some("受取"),
+        NodeKind::Task
+            .initial_bounds(350., 115.)
+            .map_err(|_| Failure::InvalidText)?,
+    )
+    .map_err(Failure::Edit)?;
+    let changed = p
+        .with_added_node(pool)
+        .and_then(|d| d.with_added_node(other))
+        .map_err(|_| Failure::InvalidId)?
+        .with_connection(key("News")?, &key("Supplier")?, &key("Receive")?)
+        .map_err(Failure::Edit)?
+        .with_connection(key("Line")?, &key("Check")?, &key("Receive")?)
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn participant_protects_unsupported_external_data() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/office.bpmn")?;
+    for (a, b) in [
+        ("processRef=\"Order\"", "processRef=\"Wrong\""),
+        ("bpmnElement=\"Office\"", "bpmnElement=\"Order\""),
+        ("labelStyle=\"Caption\"", "labelStyle=\"Unknown\""),
+        ("BPMN20.xsd", "Unknown.xsd"),
+        ("targetNamespace=\"\"", "targetNamespace=\" \""),
+        (
+            "targetNamespace=\"\"",
+            "targetNamespace=\"urn:neneflow:bpmn:2\"",
+        ),
+        ("isClosed=\"false\"", "isClosed=\"true\""),
+        ("processType=\"None\"", "processType=\"Private\""),
+        (
+            "<extensionElements/>",
+            "<extensionElements><data xmlns=\"urn:other\"/></extensionElements>",
+        ),
+        ("<flowNodeRef>Check", "<flowNodeRef>Unknown"),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        if let Ok((p, _)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
 fn check_shared_style(p: &Process) {
     let style = &p.styles()[0];
     assert_eq!(style.name(), Some("Arial"));

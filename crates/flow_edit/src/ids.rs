@@ -33,8 +33,7 @@ impl Ids {
         for id in p
             .id()
             .into_iter()
-            .chain(p.definitions().id())
-            .chain(p.styles().iter().map(|s| s.id()))
+            .chain(p.document_ids())
             .chain(p.lanes().iter().map(|l| l.id()))
             .chain(p.nodes().iter().map(|n| n.id()))
             .chain(p.flows().iter().map(|f| f.id()))

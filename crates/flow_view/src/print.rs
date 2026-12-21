@@ -50,6 +50,35 @@ mod tests {
     use flow_domain::{DiagramRejection, ElementId, FlowNode, NodeKind, Process};
 
     #[test]
+    fn participant_prints_name_once_escaped() -> Result<(), DiagramRejection> {
+        let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let owner = flow_domain::Participant {
+            id: id("desk")?,
+            collaboration: id("office")?,
+            name: Some("R&D <受付>".into()),
+            bounds: flow_domain::Bounds::new(0., 0., 460., 160.)?,
+            before_process: true,
+            label: None,
+            style: None,
+        };
+        let node = FlowNode::placed(
+            id("check")?,
+            NodeKind::Task,
+            Some("確認"),
+            NodeKind::Task.initial_bounds(200., 80.)?,
+        )?;
+        let p = Process::new(None, None, alloc::vec![])
+            .with_nodes(alloc::vec![node])
+            .with_participant(Some(owner));
+        let sheet = Sheet::new(p, false, false);
+        assert!(
+            print_preview(&sheet, Theme::NAVY, Language::Ja)
+                .is_ok_and(|s| s.matches("R&amp;D &lt;受付&gt;").count() == 1)
+        );
+        Ok(())
+    }
+
+    #[test]
     fn typed_tasks_print_distinct_marks_and_reserve_space() -> Result<(), DiagramRejection> {
         let mut nodes = alloc::vec![];
         for (id, kind, x) in [
