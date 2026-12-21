@@ -374,6 +374,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
         NodeKind::Start => "開始イベント",
         NodeKind::TimerStart => "タイマー開始",
         NodeKind::MessageStart => "メッセージ開始",
+        NodeKind::EscalationEnd => "エスカレーション終了",
         NodeKind::TerminateEnd => "強制終了イベント",
         NodeKind::MessageEnd => "メッセージ終了",
         NodeKind::Boundary(event) => {
@@ -392,6 +393,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
                 Event::Throw => "中間送出イベント",
                 Event::TimerCatch => "中間タイマー",
                 Event::MessageCatch => "中間メッセージ受信",
+                Event::EscalationThrow => "中間エスカレーション送出",
                 Event::MessageThrow => "中間メッセージ送出",
             }
         }

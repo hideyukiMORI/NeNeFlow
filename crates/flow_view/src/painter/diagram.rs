@@ -257,12 +257,30 @@ impl Painter {
         }
     }
 
+    fn event_polygon(
+        &self,
+        cmd: &DrawCommand,
+        points: &[(f32, f32)],
+        (color, filled): (&mltg::Brush, bool),
+    ) -> Result<()> {
+        let mut figure = self.factory.create_filled_path()?.begin(points[0]);
+        for &point in &points[1..] {
+            figure = figure.line_to(point);
+        }
+        let path = figure.end(mltg::FigureEnd::Closed)?.close()?;
+        if filled {
+            cmd.fill(&path, color);
+        }
+        cmd.stroke(&path, color, 1.3, None);
+        Ok(())
+    }
+
     fn event_mark(
         &self,
         cmd: &DrawCommand,
         (cx, cy, w, h): (f32, f32, f32, f32),
         (symbol, color): (crate::node_symbol::NodeSymbol, &mltg::Brush),
-    ) {
+    ) -> Result<()> {
         let kind = symbol.kind;
         let outer = Rect::from_points((cx - w * 0.5, cy - h * 0.5), (cx + w * 0.5, cy + h * 0.5));
         let shape = mltg::rounded_rect(outer, (w / 2., h / 2.));
@@ -281,17 +299,14 @@ impl Painter {
                 dash,
             );
         }
-        if kind == NodeKind::Boundary(flow_domain::BoundaryEvent::Escalation) {
+        if kind.is_escalation() {
             let u = w.min(h) / 36.;
             let point = |[a, b]: [i32; 2]| (cx + u * a as f32, cy + u * b as f32);
-            for pair in crate::projection::ESCALATION_MARK.windows(2) {
-                cmd.stroke(
-                    &mltg::line(point(pair[0]), point(pair[1])),
-                    color,
-                    1.3,
-                    None,
-                );
-            }
+            self.event_polygon(
+                cmd,
+                &crate::projection::ESCALATION_MARK.map(point),
+                (color, kind.is_throwing()),
+            )?;
         }
         if kind.is_timer() {
             Self::clock(cmd, (cx, cy, w.min(h) / 36.), color);
@@ -302,6 +317,7 @@ impl Painter {
             cmd.fill(&mltg::rounded_rect(area, (radius, radius)), color);
         }
         self.envelope(cmd, (cx, cy, w.min(h) / 36.), (kind, color));
+        Ok(())
     }
 
     fn envelope(
@@ -385,6 +401,36 @@ impl Painter {
             );
         }
     }
+    fn pool(
+        &self,
+        cmd: &DrawCommand,
+        ((x, y), (r, b)): ((f32, f32), (f32, f32)),
+        (internal, name, stroke_color): (bool, &str, &mltg::Brush),
+    ) -> Result<()> {
+        let area = Rect::from_points((x, y), (r, b));
+        let (w, h) = (r - x, b - y);
+        let cx = (r + x) / 2.;
+        if internal {
+            cmd.stroke(&area, stroke_color, 1.6, None);
+            if !name.is_empty() && w > 24. {
+                let mut label = self.task_layout(name, w - 4., 22.)?;
+                label.reset_size();
+                let at = (x + 2., y - 23.);
+                cmd.fill(&label.position(at), &self.ink);
+            }
+        } else {
+            cmd.fill(&area, &self.panel);
+            cmd.stroke(&area, stroke_color, 1.6, None);
+            if w > 16. && h > 14. {
+                let text = self.task_layout(name, w, h)?;
+                cmd.push_clip(area);
+                cmd.fill(&text.position((cx - text.size().width / 2., y)), &self.ink);
+                cmd.pop_clip();
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn node(
         &self,
         cmd: &DrawCommand,
@@ -392,7 +438,6 @@ impl Painter {
         (symbol, name, stroke_color): (crate::node_symbol::NodeSymbol, &str, &mltg::Brush),
     ) -> Result<()> {
         let kind = symbol.kind;
-        let area = Rect::from_points((x, y), (r, b));
         let w = r - x;
         let h = b - y;
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
@@ -400,25 +445,11 @@ impl Painter {
             NodeKind::CallActivity(flow_domain::CallKind::Process) | NodeKind::SubProcess => {
                 self.subprocess(cmd, ((x, y), (r, b)), (symbol, name, stroke_color))?
             }
-            NodeKind::Pool if symbol.internal_pool => {
-                cmd.stroke(&area, stroke_color, 1.6, None);
-                if !name.is_empty() && w > 24. {
-                    let mut label = self.task_layout(name, w - 4., 22.)?;
-                    label.reset_size();
-                    let at = (x + 2., y - 23.);
-                    cmd.fill(&label.position(at), &self.ink);
-                }
-            }
-            NodeKind::Pool => {
-                cmd.fill(&area, &self.panel);
-                cmd.stroke(&area, stroke_color, 1.6, None);
-                if w > 16. && h > 14. {
-                    let text = self.task_layout(name, w, h)?;
-                    cmd.push_clip(area);
-                    cmd.fill(&text.position((cx - text.size().width / 2., y)), &self.ink);
-                    cmd.pop_clip();
-                }
-            }
+            NodeKind::Pool => self.pool(
+                cmd,
+                ((x, y), (r, b)),
+                (symbol.internal_pool, name, stroke_color),
+            )?,
             NodeKind::CallActivity(
                 flow_domain::CallKind::Task
                 | flow_domain::CallKind::UserTask
@@ -437,10 +468,11 @@ impl Painter {
             | NodeKind::MessageStart
             | NodeKind::TimerStart
             | NodeKind::MessageEnd
+            | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd
             | NodeKind::Start
             | NodeKind::End => {
-                self.event_mark(cmd, (cx, cy, w, h), (symbol, stroke_color));
+                self.event_mark(cmd, (cx, cy, w, h), (symbol, stroke_color))?;
             }
             NodeKind::Inclusive
             | NodeKind::EventBased

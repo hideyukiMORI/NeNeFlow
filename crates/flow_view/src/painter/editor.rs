@@ -487,6 +487,7 @@ impl Painter {
                 | NodeKind::MessageStart
                 | NodeKind::TimerStart
                 | NodeKind::MessageEnd
+                | NodeKind::EscalationEnd
                 | NodeKind::TerminateEnd
                 | NodeKind::Start
                 | NodeKind::End => cmd.stroke(
@@ -508,6 +509,42 @@ impl Painter {
             }
         }
     }
+    fn property_kind(
+        &mut self,
+        cmd: &DrawCommand,
+        e: &Editor,
+        (x, width): (i32, i32),
+    ) -> Result<()> {
+        let value = e.selected_kind();
+        let label = e.text().kind;
+        let detail = self.factory.create_text_layout(
+            value,
+            &self.font,
+            mltg::TextAlignment::Leading,
+            None,
+        )?;
+        let heading = self.factory.create_text_layout(
+            label,
+            &self.heading,
+            mltg::TextAlignment::Leading,
+            None,
+        )?;
+        let offset = (heading.size().width.ceil() as i32 + 8).max(54);
+        if detail.size().width <= (width - offset) as f32 {
+            cmd.fill(&heading.position((x as f32, 164.)), &self.muted);
+            cmd.fill(&detail.position(((x + offset) as f32, 162.)), &self.ink);
+        } else {
+            cmd.fill(&heading.position((x as f32, 151.)), &self.muted);
+            if detail.size().width <= width as f32 {
+                cmd.fill(&detail.position((x as f32, 166.)), &self.ink);
+            } else {
+                let fitted = self.short_text(value, width as f32)?;
+                self.text(cmd, (x, 166), (&fitted, |p| &p.ink))?;
+            }
+        }
+        Ok(())
+    }
+
     fn properties(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {
         let [l, _, w, _] = Tool::Canvas.bounds(s.width, s.height);
         let x = l + w + 12;
@@ -515,9 +552,7 @@ impl Painter {
         cmd.push_clip(rect([x, 96, width, s.height - 126]));
         if let Some(id) = e.selected.as_ref() {
             self.caption(cmd, (x, 103), e.text().name_label)?;
-            let detail = e.selected_kind();
-            self.caption(cmd, (x, 164), e.text().kind)?;
-            self.text(cmd, (x + 54, 162), (detail, |p| &p.ink))?;
+            self.property_kind(cmd, e, (x, width))?;
             self.caption(cmd, (x, 188), "ID")?;
             self.text(cmd, (x + 54, 186), (id.as_str(), |p| &p.muted))?;
             cmd.fill(&rect([x, 214, width, 1]), &self.rule);

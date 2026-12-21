@@ -5,13 +5,14 @@ pub enum IntermediateEvent {
     TimerCatch,
     MessageCatch,
     MessageThrow,
+    EscalationThrow,
 }
 
 impl IntermediateEvent {
     pub fn catching(self) -> bool {
         match self {
             Self::Catch | Self::TimerCatch | Self::MessageCatch => true,
-            Self::Throw | Self::MessageThrow => false,
+            Self::Throw | Self::EscalationThrow | Self::MessageThrow => false,
         }
     }
 }

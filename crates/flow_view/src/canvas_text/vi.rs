@@ -84,6 +84,8 @@ pub(super) const TEXT: CanvasText = CanvasText {
     start: "Bắt đầu",
     timer_start: "Bắt đầu theo giờ",
     timer_catch: "Hẹn giờ trung gian",
+    escalation_end: "Kết thúc leo thang",
+    escalation_throw: "Phát leo thang trung gian",
     terminate_end: "Kết thúc bắt buộc",
     message_start: "Bắt đầu bằng tin nhắn",
     message_end: "Kết thúc bằng tin nhắn",

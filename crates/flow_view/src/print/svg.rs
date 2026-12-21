@@ -205,9 +205,14 @@ fn outside_label(out: &mut String, node: &FlowNode, at: (f64, f64)) -> Output<()
 }
 
 fn event_mark(out: &mut String, kind: NodeKind, (cx, cy): (f64, f64), (w, h): (f64, f64)) {
-    if kind == NodeKind::Boundary(flow_domain::BoundaryEvent::Escalation) {
+    if kind.is_escalation() {
         let scale = w.min(h) / 36.;
-        out.push_str(&format!("<polygon transform='translate({cx} {cy}) scale({scale})' fill='none' stroke-width='1.3' points='"));
+        let fill = if kind.is_throwing() {
+            "#203e5a"
+        } else {
+            "none"
+        };
+        out.push_str(&format!("<polygon transform='translate({cx} {cy}) scale({scale})' fill='{fill}' stroke-width='1.3' points='"));
         for [x, y] in crate::projection::ESCALATION_MARK {
             out.push_str(&format!("{x},{y} "));
         }
@@ -407,6 +412,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         | NodeKind::MessageStart
         | NodeKind::TimerStart
         | NodeKind::MessageEnd
+        | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd
         | NodeKind::Start
         | NodeKind::End => {

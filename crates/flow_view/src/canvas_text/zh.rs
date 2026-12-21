@@ -84,6 +84,8 @@ pub(super) const TEXT: CanvasText = CanvasText {
     start: "开始事件",
     timer_start: "定时开始",
     timer_catch: "中间定时器",
+    escalation_end: "升级结束事件",
+    escalation_throw: "中间升级抛出事件",
     terminate_end: "终止结束事件",
     message_start: "消息开始",
     message_end: "消息结束",

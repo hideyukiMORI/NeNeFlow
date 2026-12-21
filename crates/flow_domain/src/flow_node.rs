@@ -98,10 +98,16 @@ impl FlowNode {
         id: Option<ElementId>,
         reference: Option<ElementId>,
     ) -> bool {
-        if self.kind != NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
+        use crate::IntermediateEvent as Event;
+        if self.kind == NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
+            self.kind = NodeKind::Boundary(crate::BoundaryEvent::Escalation);
+        } else if self.kind == NodeKind::Intermediate(Event::Throw) {
+            self.kind = NodeKind::Intermediate(Event::EscalationThrow);
+        } else if self.kind == NodeKind::End {
+            self.kind = NodeKind::EscalationEnd;
+        } else {
             return false;
         }
-        self.kind = NodeKind::Boundary(crate::BoundaryEvent::Escalation);
         self.event_id = id;
         self.escalation_ref = reference;
         true
@@ -161,7 +167,10 @@ impl FlowNode {
             NodeKind::Intermediate(Event::Catch) => NodeKind::Intermediate(Event::MessageCatch),
             NodeKind::Intermediate(Event::Throw) => NodeKind::Intermediate(Event::MessageThrow),
             NodeKind::Intermediate(
-                Event::MessageCatch | Event::MessageThrow | Event::TimerCatch,
+                Event::MessageCatch
+                | Event::MessageThrow
+                | Event::EscalationThrow
+                | Event::TimerCatch,
             )
             | NodeKind::Boundary(
                 crate::BoundaryEvent::Timer
@@ -171,6 +180,7 @@ impl FlowNode {
             | NodeKind::MessageStart
             | NodeKind::TimerStart
             | NodeKind::MessageEnd
+            | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd
             | NodeKind::Pool
             | NodeKind::Task

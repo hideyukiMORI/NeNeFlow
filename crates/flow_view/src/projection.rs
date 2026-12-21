@@ -256,6 +256,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         | NodeKind::MessageStart
         | NodeKind::TimerStart
         | NodeKind::MessageEnd
+        | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd
         | NodeKind::End
         | NodeKind::Exclusive
@@ -291,6 +292,7 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind, visible: bool) -> &'stat
         | NodeKind::MessageStart
         | NodeKind::TimerStart
         | NodeKind::MessageEnd
+        | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd
         | NodeKind::End
         | NodeKind::Task

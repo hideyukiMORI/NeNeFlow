@@ -317,6 +317,35 @@ mod tests {
     }
 
     #[test]
+    fn escalation_throw_uses_filled_marker_and_correct_rings() -> Result<(), DiagramRejection> {
+        use flow_domain::{BoundaryEvent, IntermediateEvent};
+        for (kind, rings, fill) in [
+            (NodeKind::EscalationEnd, 1, "#203e5a"),
+            (
+                NodeKind::Intermediate(IntermediateEvent::EscalationThrow),
+                2,
+                "#203e5a",
+            ),
+            (NodeKind::Boundary(BoundaryEvent::Escalation), 2, "none"),
+        ] {
+            let n = FlowNode::placed(
+                ElementId::parse("alert").map_err(|_| DiagramRejection::UnknownNode)?,
+                kind,
+                None,
+                kind.initial_bounds(0., 0.)?,
+            )?;
+            let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![n]);
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(html.matches("<ellipse ").count(), rings);
+            assert!(html.contains(&alloc::format!(
+                "fill='{fill}' stroke-width='1.3' points='0,-9 8,8 0,3 -8,8 0,-9 "
+            )));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn terminate_end_print_has_solid_disk() -> Result<(), DiagramRejection> {
         let kind = NodeKind::TerminateEnd;
         let n = FlowNode::placed(

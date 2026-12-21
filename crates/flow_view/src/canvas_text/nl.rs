@@ -84,6 +84,8 @@ pub(super) const TEXT: CanvasText = CanvasText {
     start: "Startgebeurtenis",
     timer_start: "Timerstart",
     timer_catch: "Tussentimer",
+    escalation_end: "Escalatie-einde",
+    escalation_throw: "Escalatie veroorzaken",
     terminate_end: "Beëindigend einde",
     message_start: "Berichtstart",
     message_end: "Berichteinde",
