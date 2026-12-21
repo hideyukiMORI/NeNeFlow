@@ -25,6 +25,7 @@ impl<'a> Labels<'a> {
                     FlowReview::Matched(pair) => ElementKey::Flow(pair.old_flow().id()),
                     FlowReview::Execution { .. }
                     | FlowReview::Names(_)
+                    | FlowReview::Trigger { .. }
                     | FlowReview::Annotation { .. } => continue,
                     FlowReview::Documentation { owner, .. } => match owner {
                         flow_review::DocumentationOwner::Process(_) => continue,

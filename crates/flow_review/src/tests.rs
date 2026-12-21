@@ -66,7 +66,10 @@ fn error_refs_change_needs_confirmation() -> Result<(), InvalidId> {
     );
     assert!(result.is_ok_and(|r| {
         let text = alloc::format!("{r}");
-        r.pending_count() == 1
+        r.pending_count() == 3
+            && text.matches("共通定義 ID").count() == 2
+            && text.contains("旧版　定義なし")
+            && text.contains("新版　定義なし")
             && text.contains("エラーの参照先")
             && text.contains("Order")
             && text.contains("Notice")
@@ -131,7 +134,10 @@ fn signal_refs_change_needs_confirmation() -> Result<(), InvalidId> {
     );
     assert!(result.is_ok_and(|r| {
         let text = alloc::format!("{r}");
-        r.pending_count() == 1
+        r.pending_count() == 3
+            && text.matches("共通定義 ID").count() == 2
+            && text.contains("旧版　定義なし")
+            && text.contains("新版　定義なし")
             && text.contains("シグナルの参照先")
             && text.contains("Order")
             && text.contains("Notice")
@@ -165,7 +171,10 @@ fn message_refs_change_needs_confirmation() -> Result<(), InvalidId> {
     );
     assert!(result.is_ok_and(|r| {
         let text = alloc::format!("{r}");
-        r.pending_count() == 1
+        r.pending_count() == 3
+            && text.matches("共通定義 ID").count() == 2
+            && text.contains("旧版　定義なし")
+            && text.contains("新版　定義なし")
             && text.contains("参照先")
             && text.contains("Order")
             && text.contains("Notice")
@@ -206,7 +215,10 @@ fn escalation_refs_change_needs_confirmation() -> Result<(), InvalidId> {
     );
     assert!(result.is_ok_and(|r| {
         let text = alloc::format!("{r}");
-        r.pending_count() == 1
+        r.pending_count() == 3
+            && text.matches("共通定義 ID").count() == 2
+            && text.contains("旧版　定義なし")
+            && text.contains("新版　定義なし")
             && text.contains("エスカレーションの参照先")
             && text.contains("Order")
             && text.contains("Notice")

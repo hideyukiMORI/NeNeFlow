@@ -4,7 +4,7 @@ use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
 use alloc::collections::BTreeMap;
 use flow_domain::{ElementId, Process};
 
-/// 経路、対応ノード、説明文、注釈と関連の比較。未対応要素の一致を示さない。
+/// 経路、対応ノード、説明文、注釈・関連、起動に使う共通定義の比較。
 pub fn review_flows<'a>(
     request: &crate::ReviewRequest,
     old: &'a Process,
@@ -40,6 +40,7 @@ pub fn review_flows<'a>(
                 | FlowReview::Node(_)
                 | FlowReview::Names(_)
                 | FlowReview::Execution { .. }
+                | FlowReview::Trigger { .. }
                 | FlowReview::Annotation { .. }
                 | FlowReview::Documentation { .. },
             ) => {
@@ -141,6 +142,19 @@ fn with_notes<'a>(
         result.extend(note);
     }
     crate::AnnotationValue::append_changes(request, old, new, &mut result)?;
+    let definitions = [old, new].map(|process| {
+        let (before, after) = process.root_definitions();
+        before
+            .iter()
+            .chain(after)
+            .map(flow_domain::TriggerValue::project)
+    });
+    changed_pairs(
+        request,
+        definitions,
+        ReviewRejection::DuplicateTriggerId,
+        |id, old, new| result.push(FlowReview::Trigger { id, old, new }),
+    )?;
     Ok(result.into_boxed_slice())
 }
 
@@ -161,6 +175,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::Node(_)
         | FlowReview::Names(_)
         | FlowReview::Execution { .. }
+        | FlowReview::Trigger { .. }
         | FlowReview::Annotation { .. }
         | FlowReview::Documentation { .. } => None,
     }
@@ -195,6 +210,35 @@ fn nodes<'a>(
         rows.insert(node.id(), row);
     }
     Ok(rows)
+}
+
+/// 各側の ID を一度だけ登録し、宣言順に依存せず相違だけを渡す。
+pub(crate) fn changed_pairs<'a, T: Copy + PartialEq>(
+    request: &crate::ReviewRequest,
+    sides: [impl Iterator<Item = Option<(&'a ElementId, T)>>; 2],
+    duplicate: ReviewRejection,
+    mut emit: impl FnMut(&'a ElementId, Option<T>, Option<T>),
+) -> Result<(), ReviewRejection> {
+    let mut index = BTreeMap::new();
+    for (side, items) in sides.into_iter().enumerate() {
+        for item in items {
+            check_request(request)?;
+            if let Some((id, value)) = item
+                && index.entry(id).or_insert([None, None])[side]
+                    .replace(value)
+                    .is_some()
+            {
+                return Err(duplicate);
+            }
+        }
+    }
+    for (id, [old, new]) in index {
+        check_request(request)?;
+        if old != new {
+            emit(id, old, new);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn check_request(request: &crate::ReviewRequest) -> Result<(), ReviewRejection> {
