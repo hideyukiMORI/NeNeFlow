@@ -53,8 +53,11 @@ impl Process {
         id: Option<ElementId>,
         name: Option<alloc::string::String>,
     ) -> Self {
-        self.lane_set = id.filter(|_| !self.lanes.is_empty());
-        self.lane_set_name = name.filter(|_| !self.lanes.is_empty());
+        if self.lanes.is_empty() {
+            self.declarations.insert(crate::Declaration::EmptyLaneSet);
+        }
+        self.lane_set = id;
+        self.lane_set_name = name;
         self
     }
     pub fn lanes(&self) -> &[Lane] {
@@ -147,6 +150,7 @@ impl Process {
             return Err(Reject::InvalidLane);
         }
         self.lane_order = Arc::new(order);
+        self.declarations.remove(&crate::Declaration::EmptyLaneSet);
         if lanes.is_empty() {
             self.lane_set = None;
             self.lane_set_name = None;
@@ -184,6 +188,7 @@ impl Process {
             None => Bounds::new(-96., 0., 960., 208.)?,
         };
         let mut next = self.clone();
+        next.declarations.remove(&crate::Declaration::EmptyLaneSet);
         Arc::make_mut(&mut next.lanes).push(Lane::new(id, name, area)?);
         Arc::make_mut(&mut next.lane_order).push(self.lanes.len());
         next.refresh_members();

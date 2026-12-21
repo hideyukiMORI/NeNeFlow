@@ -3260,6 +3260,84 @@ fn boundary_event_deletes_cleanly() -> Result<(), Failure> {
 }
 
 #[test]
+fn nested_boundary_keeps_local_host_and_scope() -> Result<(), Failure> {
+    let input = sample_file("fixtures/subprocess.bpmn")?
+        .replace("<bpmn:serviceTask ", r#"<bpmn:boundaryEvent id="Due" attachedToRef="Task_1"><bpmn:timerEventDefinition/></bpmn:boundaryEvent><bpmn:serviceTask "#)
+        .replace("</bpmndi:BPMNPlane>", r#"<bpmndi:BPMNShape id="ShapeDue" bpmnElement="Due"><dc:Bounds x="276" y="190" width="36" height="36"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>"#);
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.names_only());
+    let q = p
+        .renamed(&key("Task_1")?, Some("検品"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&q)?)?, q);
+    for bad in [
+        input.replace(
+            r#"attachedToRef="Task_1""#,
+            r#"attachedToRef="SubProcess_1""#,
+        ),
+        input.replace(r#"x="276" y="190""#, r#"x="276" y="155""#),
+        input.replace(r#"id="Due""#, r#"id="Due" parallelMultiple="true""#),
+    ] {
+        if let Ok((r, _)) = super::inspect(bad.as_bytes()) {
+            assert_eq!(write_bpmn(&r), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn empty_lane_set_keeps_identity_and_yields_to_first_row() -> Result<(), Failure> {
+    use flow_domain::Declaration;
+    let sample = sample_file("fixtures/subprocess.bpmn")?;
+    for attrs in ["", r#" id="Department" name="検品部""#] {
+        let input = sample.replace(
+            "<bpmn:startEvent id=\"Start_1\"",
+            &alloc::format!("<bpmn:laneSet{attrs}/><bpmn:startEvent id=\"Start_1\""),
+        );
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert!(p.lanes().is_empty());
+        assert!(p.declares(Declaration::EmptyLaneSet));
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+        check_first_lane(&p)?;
+    }
+    Ok(())
+}
+
+fn check_first_lane(p: &Process) -> Result<(), Failure> {
+    use flow_domain::Declaration;
+    let q = p
+        .add_lane(key("FirstRow")?, "担当")
+        .map_err(Failure::Edit)?;
+    assert!(!q.declares(Declaration::EmptyLaneSet));
+    assert_eq!(q.lane_set_id(), p.lane_set_id());
+    assert_eq!(q.lane_set_name(), p.lane_set_name());
+    assert_eq!(xml(&q)?.matches("<bpmn:laneSet").count(), 1);
+    assert_eq!(read_bpmn(&write_bpmn(&q)?)?, q);
+    Ok(())
+}
+
+#[test]
+fn empty_lane_set_protects_repeated_and_unsupported_input() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/subprocess.bpmn")?;
+    for fragment in [
+        "<bpmn:laneSet/><bpmn:laneSet/>",
+        r#"<bpmn:laneSet unsupported="true"/>"#,
+        "<bpmn:laneSet><bpmn:lane/></bpmn:laneSet>",
+    ] {
+        let input = sample.replacen(
+            "<bpmn:startEvent ",
+            &alloc::format!("{fragment}<bpmn:startEvent "),
+            1,
+        );
+        let (p, _) = super::inspect(input.as_bytes())?;
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn boundary_event_on_subprocess_stays_outside_children() -> Result<(), Failure> {
     let input = sample_file("fixtures/boundary.bpmn")?
         .replace(

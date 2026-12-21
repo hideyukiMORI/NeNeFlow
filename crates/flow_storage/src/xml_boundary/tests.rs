@@ -489,7 +489,7 @@ fn missing_and_invalid_diagrams() -> Result<(), crate::XmlFailure> {
 fn unknown_content_survives_an_empty_flow_list() -> Result<(), crate::XmlFailure> {
     use flow_review::{Origin, review_flows};
     let old = parse([ROOT, r#"<process id="p"/>"#, END].concat().as_bytes())?;
-    let new = parse([ROOT, r#"<process id="p"><extensionElements><x:data xmlns:x="urn:other"/></extensionElements><laneSet/></process>
+    let new = parse([ROOT, r#"<process id="p"><extensionElements><x:data xmlns:x="urn:other"/></extensionElements><auditing/></process>
     <d:BPMNDiagram xmlns:d="http://www.omg.org/spec/BPMN/20100524/DI"><d:BPMNPlane><d:BPMNLabel/></d:BPMNPlane></d:BPMNDiagram>"#, END].concat().as_bytes())?;
     let result = review_flows(
         &ReviewSession::<(), ()>::empty().begin(),

@@ -8,4 +8,5 @@ pub enum Declaration {
     ProcessTypeNone,
     OpenProcess,
     EmptyExtensions,
+    EmptyLaneSet,
 }
