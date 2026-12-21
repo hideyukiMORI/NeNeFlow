@@ -7,7 +7,7 @@ pub(super) struct LaneSet {
     id: Option<ElementId>,
     name: Option<String>,
     entries: Vec<(ElementId, Option<String>)>,
-    owners: BTreeMap<ElementId, usize>,
+    members: BTreeMap<ElementId, Vec<ElementId>>,
     active: bool,
     reading: bool,
     text: String,
@@ -21,7 +21,7 @@ impl LaneSet {
             id: None,
             name: None,
             entries: Vec::new(),
-            owners: BTreeMap::new(),
+            members: BTreeMap::new(),
             active: false,
             reading: false,
             text: String::new(),
@@ -64,10 +64,10 @@ impl LaneSet {
         }
         if depth == 5 && self.reading {
             self.reading = false;
-            if let Ok(id) = ElementId::parse(self.text.trim()) {
-                if self.owners.insert(id, self.entries.len() - 1).is_some() {
-                    self.supported = false;
-                }
+            if let Some((lane, _)) = self.entries.last()
+                && let Ok(id) = ElementId::parse(self.text.trim())
+            {
+                self.members.entry(lane.clone()).or_default().push(id);
             } else {
                 self.supported = false;
             }
@@ -95,22 +95,14 @@ impl LaneSet {
             .collect()
     }
     pub(super) fn attach(
-        mut self,
+        self,
         process: &Process,
         lanes: Vec<Lane>,
         unsupported: &mut usize,
     ) -> Option<Process> {
         let document = process.clone().with_lanes(lanes).ok()?;
-        let count = 1 + self.entries.len() + self.owners.len();
-        for n in document.nodes() {
-            let declared = self.owners.remove(n.id()).map(|i| &self.entries[i].0);
-            if document.lane_of(n).map(Lane::id) != declared {
-                return None;
-            }
-        }
-        if !self.owners.is_empty() {
-            return None;
-        }
+        let count = 1 + self.entries.len() + self.members.values().map(Vec::len).sum::<usize>();
+        let document = document.with_lane_refs(self.members).ok()?;
         *unsupported -= count;
         Some(document.with_lane_set(self.id, self.name))
     }

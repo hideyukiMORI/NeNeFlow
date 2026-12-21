@@ -68,6 +68,7 @@ impl Process {
             self.lane_set_name = None;
         }
         self.lanes = Arc::new(lanes);
+        self.refresh_members();
         self.refresh_plane();
         Ok(self)
     }
@@ -85,6 +86,7 @@ impl Process {
         };
         let mut next = self.clone();
         Arc::make_mut(&mut next.lanes).push(Lane::new(id, name, area)?);
+        next.refresh_members();
         next.refresh_plane();
         Ok(next)
     }

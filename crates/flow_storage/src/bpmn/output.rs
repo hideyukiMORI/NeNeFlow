@@ -217,12 +217,6 @@ impl Output {
         if document.lanes().is_empty() {
             return Ok(());
         }
-        let mut members: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for node in document.nodes() {
-            if let Some(lane) = document.lane_of(node) {
-                members.entry(lane.id()).or_default().push(id(node.id())?);
-            }
-        }
         self.push("    <bpmn:laneSet")?;
         self.optional("id", document.lane_set_id().map(id).transpose()?)?;
         self.optional("name", document.lane_set_name())?;
@@ -231,7 +225,8 @@ impl Output {
             self.push(&format!("      <bpmn:lane id=\"{}\"", id(lane.id())?))?;
             self.optional("name", (!lane.name().is_empty()).then_some(lane.name()))?;
             self.push(">\n")?;
-            for key in members.remove(lane.id()).unwrap_or_default() {
+            for member in document.lane_refs(lane.id()) {
+                let key = id(member)?;
                 self.push(&format!(
                     "        <bpmn:flowNodeRef>{key}</bpmn:flowNodeRef>\n"
                 ))?;

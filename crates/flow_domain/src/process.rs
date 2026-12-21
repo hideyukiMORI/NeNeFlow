@@ -29,6 +29,7 @@ pub struct Process {
     model_order: Option<Arc<Vec<ElementId>>>,
     plane_order: Option<Arc<Vec<ElementId>>>,
     lanes: Arc<Vec<crate::Lane>>,
+    members: Arc<Order>,
     incoming: Arc<Order>,
     outgoing: Arc<Order>,
     review_only: bool,
@@ -59,6 +60,7 @@ impl Process {
             model_order: None,
             plane_order: None,
             lanes: Arc::new(Vec::new()),
+            members: Arc::new(Order::new()),
             incoming: Arc::new(Order::new()),
             outgoing: Arc::new(Order::new()),
             review_only: false,
@@ -117,6 +119,7 @@ impl Process {
 
     pub fn with_nodes(mut self, nodes: Vec<FlowNode>) -> Self {
         self.nodes = Arc::new(nodes);
+        self.refresh_members();
         self.refresh_model();
         self.refresh_plane();
         self
@@ -138,6 +141,7 @@ impl Process {
             nodes.partition_point(|n| n.kind() != crate::NodeKind::Pool)
         };
         nodes.insert(at, node);
+        next.refresh_members();
         next.refresh_model();
         next.refresh_plane();
         Ok(next)

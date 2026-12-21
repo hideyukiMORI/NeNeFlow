@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜141）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜142）を区別する。
 
 **BPMN 全体には未対応。** 1つの業務を担当別に分け、作業と判断を描ける。v1.0.0 で置ける工程は開始、終了、汎用タスク、排他の4種類。開発版では並列、ユーザータスク、サービスタスクを加え、埋め込みサブプロセスまで8種類。レーン、プールと接続線はこの数に含まない。複数の内部プロセスや例外処理などには制約がある。
 
@@ -85,6 +85,7 @@
 - #139 は [非実行の受付図](../crates/flow_storage/fixtures/modeler-office.bpmn) のように Camunda Modeler の実行先名・版を保持する。実行可能文書は編集しない。[試験記録](quality/modeler-attributes-139.md)。
 - 高さの違う横レーンを取り込み、各高さと間隔を保って入れ替える。[試験記録](quality/uneven-lanes-140.md)。
 - #141 で旧Camunda Modelerの図形参照、レーン集合名、標準型を明示した折れ点に対応。[試験記録](quality/edge-references-141.md)。
+- #142 はレーン内の flowNodeRef の順と工程の宣言順を分けて保持する。[試験記録](quality/lane-member-order-142.md)。
 - 旧図の保存形式を維持する。並列や新しいタスクを含む図を旧版で編集できる保証はない。サンプルの XML Schema 検証は構造の確認に限る。
 
 ## 次の実装候補
