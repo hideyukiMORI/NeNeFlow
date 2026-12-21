@@ -585,8 +585,8 @@ impl ReferenceIndex {
         if depth == 3 && self.style.take().is_some() {
             self.diagram += 1;
         }
-        self.annotation &= depth != 3;
-        self.annotation_text &= depth != 4;
+        self.annotation &= depth != 3 + self.sub.len();
+        self.annotation_text &= depth != 4 + self.sub.len();
         self.in_category &= depth != 2;
         self.close_timer(depth);
         self.close_note(depth);

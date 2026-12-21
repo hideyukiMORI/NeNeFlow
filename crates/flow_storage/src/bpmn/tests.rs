@@ -9,6 +9,77 @@ use std::fs::File;
 use std::io::Read;
 
 #[test]
+fn inner_annotations_keep_text_and_parent_after_closing_child() -> Result<(), Failure> {
+    use flow_domain::Artifact;
+    let input = sample_file("fixtures/inner-annotations.bpmn")?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    let inner = key("SubProcess_2")?;
+    let outer = key("SubProcess_1")?;
+    let parents: Vec<_> = p.artifacts().iter().map(Artifact::parent).collect();
+    assert_eq!(
+        parents,
+        [Some(&inner), Some(&inner), Some(&outer), Some(&outer)]
+    );
+    let names: Vec<_> = p
+        .artifacts()
+        .iter()
+        .filter_map(|item| {
+            if let Artifact::Annotation { text, .. } = item {
+                text.as_deref()
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(names, ["箱 & 数量", "倉庫で照合"]);
+    assert_eq!(p.visible_artifacts().count(), 4);
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn inner_annotations_follow_folded_ancestors() -> Result<(), Failure> {
+    let input = sample_file("fixtures/inner-annotations.bpmn")?;
+    for (level, expected) in [(1, vec![]), (2, vec!["Outside", "Guide"])] {
+        let changed = input.replace(
+            &alloc::format!(r#"bpmnElement="SubProcess_{level}" isExpanded="true""#),
+            &alloc::format!(r#"bpmnElement="SubProcess_{level}" isExpanded="false""#),
+        );
+        let (p, _) = super::inspect(changed.as_bytes())?;
+        assert_eq!(p.artifacts().len(), 4);
+        assert_eq!(
+            p.visible_artifacts()
+                .map(|a| a.id().as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn inner_annotations_omit_cross_scope_links() -> Result<(), Failure> {
+    let input = sample_file("fixtures/inner-annotations.bpmn")?;
+    for (from, to) in [
+        (
+            r#"id="Guide" sourceRef="SubProcess_2""#,
+            r#"id="Guide" sourceRef="Task_1""#,
+        ),
+        (r#"targetRef="Outside""#, r#"targetRef="Details""#),
+    ] {
+        let changed = input.replace(from, to);
+        assert_ne!(changed, input);
+        let (p, _) = super::inspect(changed.as_bytes())?;
+        assert_eq!(p.visible_artifacts().count(), 3);
+        assert!(!p.visible_artifacts().any(|a| a.id().as_str() == "Guide"));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn nested_review_restores_enclosing_scope() -> Result<(), Failure> {
     let text = sample_file("fixtures/nested.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;

@@ -25,7 +25,7 @@ pub(super) fn draw(
         }
     }
     lanes(out, p)?;
-    for item in p.artifacts() {
+    for item in p.visible_artifacts() {
         artifact(out, p, item)?;
     }
     routes(out, p, false)?;

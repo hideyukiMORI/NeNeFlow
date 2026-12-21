@@ -808,7 +808,7 @@ impl Painter {
     ) -> Result<()> {
         use flow_domain::Artifact;
         let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
-        for item in e.sheet.process.artifacts() {
+        for item in e.sheet.process.visible_artifacts() {
             match item {
                 Artifact::Group { bounds, value, .. } => {
                     let (a, b) = view.area(bounds);
@@ -843,9 +843,14 @@ impl Painter {
                         && r - x > 10.
                         && b - y > 4.
                     {
-                        let layout = self.annotation_caption(body, (r - x - 9., b - y - 4.))?;
+                        let pad = ((b - y - 14.) / 2.).clamp(-1., 2.);
+                        let inset = if pad < 0. { 12. } else { 8. };
+                        let layout = self.annotation_caption(
+                            body,
+                            ((r - x - inset - 1.).max(1.), b - y - 2. * pad),
+                        )?;
                         cmd.push_clip(Rect::from_points((x, y), (r, b)));
-                        cmd.fill(&layout.position((x + 8., y + 2.)), &self.ink);
+                        cmd.fill(&layout.position((x + inset, y + pad)), &self.ink);
                         cmd.pop_clip();
                     }
                 }
