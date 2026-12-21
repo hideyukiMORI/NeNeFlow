@@ -5,6 +5,7 @@ use alloc::string::String;
 pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
+    label: Option<crate::Bounds>,
     collapsed: bool,
     kind: NodeKind,
     name: Option<String>,
@@ -16,6 +17,7 @@ impl FlowNode {
         Self {
             id,
             parent: None,
+            label: None,
             collapsed: false,
             kind,
             name,
@@ -56,6 +58,23 @@ impl FlowNode {
 
     pub fn bounds(&self) -> Option<&crate::Bounds> {
         self.bounds.as_ref()
+    }
+    pub fn label_bounds(&self) -> Option<&crate::Bounds> {
+        self.label.as_ref()
+    }
+    pub fn with_label_bounds(mut self, label: Option<crate::Bounds>) -> Self {
+        self.label = label;
+        self
+    }
+    pub(crate) fn move_to(&mut self, b: crate::Bounds) -> Result<(), crate::LayoutRejection> {
+        if let (Some(old), Some(label)) = (&self.bounds, &self.label) {
+            self.label = Some(label.shifted(
+                b.origin().x() - old.origin().x(),
+                b.origin().y() - old.origin().y(),
+            )?);
+        }
+        self.set_bounds(b);
+        Ok(())
     }
     pub fn parent(&self) -> Option<&ElementId> {
         self.parent.as_ref()

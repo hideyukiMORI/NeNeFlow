@@ -3,11 +3,8 @@ use crate::{Bounds, EdgeLayout, ElementId, FlowSource, SequenceFlow, Waypoint};
 use alloc::{collections::BTreeMap, sync::Arc, vec::Vec};
 
 fn center(bounds: &Bounds) -> Result<Waypoint, Reject> {
-    let origin = bounds.origin();
-    Ok(Waypoint::new(
-        origin.x() + bounds.width() / 2.0,
-        origin.y() + bounds.height() / 2.0,
-    )?)
+    let (x, y) = bounds.center();
+    Ok(Waypoint::new(x, y)?)
 }
 
 // 円、菱形、矩形に共通の上下左右の接点を使う。
@@ -177,7 +174,7 @@ impl Process {
         if self.scope_at(&self.nodes[index], &bounds)? != self.nodes[index].parent() {
             return Err(Reject::InvalidTarget);
         }
-        Arc::make_mut(&mut next.nodes)[index].set_bounds(bounds);
+        Arc::make_mut(&mut next.nodes)[index].move_to(bounds)?;
         if self.nodes[index].kind() == crate::NodeKind::SubProcess {
             for (n, child) in Arc::make_mut(&mut next.nodes)
                 .iter_mut()
@@ -185,12 +182,12 @@ impl Process {
                 .filter(|(_, c)| c.parent() == Some(id))
             {
                 let b = child.bounds().ok_or(Reject::MissingBounds)?;
-                n.set_bounds(Bounds::new(
+                n.move_to(Bounds::new(
                     b.origin().x() + dx,
                     b.origin().y() + dy,
                     b.width(),
                     b.height(),
-                )?);
+                )?)?;
                 offsets.insert(child.id(), dy);
             }
         }
@@ -220,6 +217,7 @@ impl Process {
                     && source == target
                     && let Some(dy) = source
                 {
+                    flow.shift_label(dx, *dy)?;
                     shifted = bends(flow)
                         .iter()
                         .map(|p| Waypoint::new(p.x() + dx, p.y() + dy))

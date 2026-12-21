@@ -35,7 +35,11 @@ pub(super) fn draw(
     for flow in p.visible_flows() {
         if let Some((name, x, y)) = caption(flow, None, t) {
             out.push_str("<g class='route'>");
-            label(out, name, (x, y), (180., 48.))?;
+            if let Some(b) = flow.label_bounds() {
+                positioned(out, name, b)?;
+            } else {
+                label(out, name, (x, y), (180., 48.))?;
+            }
             out.push_str("</g>");
         }
     }
@@ -97,6 +101,20 @@ fn task_symbol(out: &mut String, kind: NodeKind, (x, y, size): (f64, f64, f64)) 
     out.push_str("'/>");
 }
 
+fn positioned(out: &mut String, name: &str, b: &Bounds) -> Output<()> {
+    let (_, _, w, h) = area(b)?;
+    label(out, name, b.center(), (w, h))
+}
+
+fn outside_label(out: &mut String, node: &FlowNode, at: (f64, f64)) -> Output<()> {
+    let name = node.name().unwrap_or("");
+    if let Some(b) = node.label_bounds() {
+        positioned(out, name, b)
+    } else {
+        label(out, name, at, (130., 30.))
+    }
+}
+
 fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
@@ -154,7 +172,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         }
     }
     if !node.kind().is_task() && !matches!(node.kind(), NodeKind::Pool | NodeKind::SubProcess) {
-        label(out, name, (cx, y + h + 16.), (130., 30.))?;
+        outside_label(out, node, (cx, y + h + 16.))?;
     }
     out.push_str("</g>");
     Ok(())

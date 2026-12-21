@@ -1,6 +1,11 @@
 pub(super) type Area = ((f32, f32), (f32, f32));
 const GAP: f32 = 4.;
 
+pub(super) fn centered((x, y): (f32, f32), text: &mltg::TextLayout) -> Area {
+    let (w, h) = (text.size().width * 0.5 + 6., text.size().height * 0.5 + 2.);
+    ((x - w, y - h), (x + w, y + h))
+}
+
 pub(super) fn compact_condition(
     origin: &flow_domain::FlowSource,
     text: &crate::canvas_text::CanvasText,

@@ -4,6 +4,7 @@ use crate::{Condition, ElementId, Expression, FlowSource};
 pub struct SequenceFlow {
     id: ElementId,
     parent: Option<ElementId>,
+    label: Option<crate::Bounds>,
     message: bool,
     source: FlowSource,
     target: ElementId,
@@ -22,6 +23,7 @@ impl SequenceFlow {
         Self {
             id,
             parent: None,
+            label: None,
             message: false,
             source,
             target,
@@ -54,6 +56,19 @@ impl SequenceFlow {
     }
     pub fn layout(&self) -> Option<&crate::EdgeLayout> {
         self.layout.as_ref()
+    }
+    pub fn label_bounds(&self) -> Option<&crate::Bounds> {
+        self.label.as_ref()
+    }
+    pub fn with_label_bounds(mut self, label: Option<crate::Bounds>) -> Self {
+        self.label = label;
+        self
+    }
+    pub(crate) fn shift_label(&mut self, dx: f64, dy: f64) -> Result<(), crate::LayoutRejection> {
+        if let Some(label) = &self.label {
+            self.label = Some(label.shifted(dx, dy)?);
+        }
+        Ok(())
     }
     pub fn parent(&self) -> Option<&ElementId> {
         self.parent.as_ref()

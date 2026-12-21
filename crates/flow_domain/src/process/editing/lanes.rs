@@ -147,12 +147,12 @@ impl Process {
         {
             if let Some(dy) = offsets.get(node.id()) {
                 let b = old.bounds().ok_or(Reject::MissingBounds)?;
-                node.set_bounds(Bounds::new(
+                node.move_to(Bounds::new(
                     b.origin().x(),
                     b.origin().y() + dy,
                     b.width(),
                     b.height(),
-                )?);
+                )?)?;
             }
         }
         if self

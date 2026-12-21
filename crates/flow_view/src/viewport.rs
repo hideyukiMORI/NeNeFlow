@@ -117,7 +117,8 @@ impl Viewport {
         let local = process.local_pool();
         for b in process
             .visible_nodes()
-            .filter_map(|n| n.bounds())
+            .flat_map(|n| n.bounds().into_iter().chain(n.label_bounds()))
+            .chain(process.visible_flows().filter_map(|f| f.label_bounds()))
             .chain(process.lanes().iter().map(|l| l.bounds()))
             .chain(local.as_ref())
         {

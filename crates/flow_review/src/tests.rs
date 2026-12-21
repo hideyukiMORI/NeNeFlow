@@ -85,6 +85,34 @@ fn subprocess_parent_change_needs_confirmation() -> Result<(), InvalidId> {
     Ok(())
 }
 
+#[test]
+fn label_bounds_only_are_layout_changes() -> Result<(), flow_domain::DiagramRejection> {
+    let id = |s| ElementId::parse(s).map_err(|_| flow_domain::DiagramRejection::UnknownNode);
+    let n = flow_domain::FlowNode::new(
+        id("start")?,
+        flow_domain::NodeKind::Start,
+        Some("受注".into()),
+    );
+    let f = route("f", "e", None, None).map_err(|_| flow_domain::DiagramRejection::UnknownNode)?;
+    let old = Process::new(Some(id("p")?), None, vec![f.clone()]).with_nodes(vec![n.clone()]);
+    let b = flow_domain::Bounds::new(4., 230., 76., 24.)?;
+    let new = Process::new(
+        Some(id("p")?),
+        None,
+        vec![f.with_label_bounds(Some(b.clone()))],
+    )
+    .with_nodes(vec![n.with_label_bounds(Some(b))]);
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(result.is_ok_and(|r| r.count(crate::ChangeKind::Layout) == 2
+        && alloc::format!("{r}").matches("ラベル (4, 230)").count() == 2));
+    Ok(())
+}
+
 fn route(
     id: &str,
     target: &str,

@@ -21,8 +21,8 @@ impl<'a> MatchedFlow<'a> {
             changes: ChangeSet::compare(
                 old.condition(),
                 new.condition(),
-                &old.layout(),
-                &new.layout(),
+                &(old.layout(), old.label_bounds()),
+                &(new.layout(), new.label_bounds()),
             ),
             old,
             new,
