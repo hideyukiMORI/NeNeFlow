@@ -10,6 +10,25 @@ fn id(s: &str) -> TestResult<ElementId> {
 }
 
 #[test]
+fn subplane_does_not_offer_inline_expansion() -> TestResult {
+    let mut e = editor()?;
+    let sub = id("sub")?;
+    let node = FlowNode::new(sub.clone(), NodeKind::SubProcess, None)
+        .with_bounds(
+            NodeKind::SubProcess
+                .initial_bounds(0., 0.)
+                .map_err(|_| "bounds")?,
+        )
+        .with_collapsed(true);
+    e.sheet.process = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![node]);
+    e.selected = Some(sub.clone());
+    assert!(e.available(crate::tool::Tool::ToggleSub));
+    e.sheet.process = e.sheet.process.clone().with_subplane(Some(sub));
+    assert!(!e.available(crate::tool::Tool::ToggleSub));
+    Ok(())
+}
+
+#[test]
 fn subprocess_hit_prefers_children_and_skips_hidden_links() -> TestResult {
     let mut e = editor()?;
     let sub = id("sub")?;

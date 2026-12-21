@@ -9,6 +9,14 @@ pub enum PlaneItem<'a> {
 }
 
 impl<'a> PlaneItem<'a> {
+    pub fn on_subplane(&self, owner: &ElementId) -> bool {
+        match self {
+            Self::Node(n) => n.parent() == Some(owner),
+            Self::Edge(f) => f.parent() == Some(owner),
+            Self::Data(_) | Self::Artifact(_) | Self::Lane(_) => false,
+        }
+    }
+
     pub fn id(&self) -> &'a ElementId {
         match self {
             Self::Data(d) => d.id(),

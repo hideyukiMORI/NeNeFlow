@@ -493,8 +493,30 @@ impl Output {
         } else if let Some(b) = document.local_pool() {
             self.push(&format!("      <bpmndi:BPMNShape id=\"FlowDI_S_FlowDI_Local\" bpmnElement=\"FlowDI_Local\" isHorizontal=\"true\">\n        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n      </bpmndi:BPMNShape>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
         }
+        self.plane_items(document, false)?;
+        self.styles(document)?;
+        self.push("  </bpmndi:BPMNDiagram>\n")?;
+        if let Some(owner) = document.subplane() {
+            self.push("  <bpmndi:BPMNDiagram id=\"FlowDI_SubDiagram\">\n")?;
+            self.push(&format!(
+                "    <bpmndi:BPMNPlane id=\"FlowDI_SubPlane\" bpmnElement=\"{}\">\n",
+                id(owner)?
+            ))?;
+            self.plane_items(document, true)?;
+            self.push("  </bpmndi:BPMNDiagram>\n")?;
+        }
+        Ok(())
+    }
+    fn plane_items(&mut self, document: &Process, child: bool) -> Written {
         use flow_domain::PlaneItem;
         for item in document.plane() {
+            if document
+                .subplane()
+                .is_some_and(|owner| item.on_subplane(owner))
+                != child
+            {
+                continue;
+            }
             match item {
                 PlaneItem::Lane(l) => self.shape(
                     l.id(),
@@ -509,9 +531,7 @@ impl Output {
                 PlaneItem::Artifact(item) => self.artifact_di(item)?,
             }
         }
-        self.push("    </bpmndi:BPMNPlane>\n")?;
-        self.styles(document)?;
-        self.push("  </bpmndi:BPMNDiagram>\n")
+        self.push("    </bpmndi:BPMNPlane>\n")
     }
 
     fn shape_options(n: &FlowNode) -> &'static str {

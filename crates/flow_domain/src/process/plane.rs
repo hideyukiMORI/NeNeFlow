@@ -32,6 +32,19 @@ impl Process {
             .chain(sorted.into_iter().flatten())
     }
 
+    pub fn subplane(&self) -> Option<&ElementId> {
+        self.subplane.as_ref()
+    }
+
+    pub fn with_subplane(mut self, owner: Option<ElementId>) -> Self {
+        if self.subplane == owner {
+            return self;
+        }
+        self.subplane = owner;
+        self.refresh_plane();
+        self
+    }
+
     pub fn with_plane_order(mut self, order: Vec<ElementId>) -> Self {
         self.plane_order = Some(Arc::new(order));
         self.refresh_plane();
@@ -39,10 +52,12 @@ impl Process {
     }
 
     pub(super) fn refresh_plane(&mut self) {
-        let Some(order) = self.plane_order.take() else {
+        let order = self.plane_order.take();
+        if order.is_none() && self.subplane.is_none() {
             return;
-        };
-        if self.natural_plane().map(|e| e.id()).eq(order.iter()) {
+        }
+        let order = order.as_deref().map_or(&[][..], Vec::as_slice);
+        if self.subplane.is_none() && self.natural_plane().map(|e| e.id()).eq(order.iter()) {
             return;
         }
         let mut live: BTreeSet<_> = self.natural_plane().map(|e| e.id()).collect();
@@ -56,6 +71,14 @@ impl Process {
                 .filter(|e| live.contains(e.id()))
                 .map(|e| e.id().clone()),
         );
+        if let Some(owner) = self.subplane() {
+            let children: BTreeSet<_> = self
+                .natural_plane()
+                .filter(|e| e.on_subplane(owner))
+                .map(|e| e.id())
+                .collect();
+            sequence.sort_by_key(|id| children.contains(id));
+        }
         if !self.natural_plane().map(|e| e.id()).eq(sequence.iter()) {
             self.plane_order = Some(Arc::new(sequence));
         }

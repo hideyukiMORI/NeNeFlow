@@ -177,7 +177,7 @@ impl Process {
             return Err(Reject::InvalidTarget);
         }
         Arc::make_mut(&mut next.nodes)[index].move_to(bounds)?;
-        if self.nodes[index].kind() == crate::NodeKind::SubProcess {
+        if self.nodes[index].kind() == crate::NodeKind::SubProcess && self.subplane() != Some(id) {
             for (n, child) in Arc::make_mut(&mut next.nodes)
                 .iter_mut()
                 .zip(self.nodes())

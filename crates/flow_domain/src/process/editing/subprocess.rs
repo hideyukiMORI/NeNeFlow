@@ -43,6 +43,9 @@ impl Process {
         Ok(parent)
     }
     pub fn toggled(&self, id: &ElementId) -> Result<Self, Reject> {
+        if self.subplane() == Some(id) {
+            return Err(Reject::InvalidTarget);
+        }
         let mut next = self.clone();
         let n = Arc::make_mut(&mut next.nodes)
             .iter_mut()
@@ -82,6 +85,14 @@ impl Process {
             .partition_point(|f| f.parent().is_some_and(|p| p == id || earlier.contains(p)))
     }
     pub(super) fn check_scopes(&self) -> Result<(), Reject> {
+        if let Some(owner) = self.subplane()
+            && !self
+                .nodes()
+                .iter()
+                .any(|n| n.id() == owner && n.kind() == NodeKind::SubProcess && n.collapsed())
+        {
+            return Err(Reject::InvalidTarget);
+        }
         let mut active = None;
         let mut parents = BTreeMap::new();
         for node in self.nodes() {

@@ -207,7 +207,9 @@ impl Process {
         }
         let mut offsets = offsets.clone();
         for n in before.nodes() {
-            if let Some(dy) = n.parent().and_then(|id| offsets.get(id)).copied() {
+            if n.parent() != before.subplane()
+                && let Some(dy) = n.parent().and_then(|id| offsets.get(id)).copied()
+            {
                 offsets.insert(n.id(), dy);
             }
         }
