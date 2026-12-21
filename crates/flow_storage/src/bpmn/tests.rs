@@ -958,6 +958,39 @@ fn execution_review_normalizes_boolean_and_retains_protection() -> Result<(), Fa
 }
 
 #[test]
+fn collaboration_declarations_keep_position_order_and_presence() -> Result<(), Failure> {
+    let src = sample_file("fixtures/partners.bpmn")?;
+    let (old, _) = super::inspect(src.as_bytes())?;
+    let at = |s| src.find(s).ok_or(Failure::MissingDiagram);
+    let first = at("<bpmn:collaboration ")?;
+    let second = at("<bpmn:process ")?;
+    let third = at(r#"<bpmn:process id="Repairs""#)?;
+    let end = at("<bpmndi:BPMNDiagram")?;
+    let c = &src[first..second];
+    let req = &src[second..third];
+    let rep = src[third..end].replace(r#"isExecutable="false""#, "");
+    for (position, middle) in [[c, &rep, req], [&rep, c, req], [&rep, req, c]]
+        .into_iter()
+        .enumerate()
+    {
+        let xml = alloc::format!("{}{}{}", &src[..first], middle.concat(), &src[end..]);
+        let (p, access) = super::inspect(xml.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        let scope = p.collaboration_scope().ok_or(Failure::MissingDiagram)?;
+        assert_eq!(scope.position(), position);
+        assert!(
+            scope
+                .declarations()
+                .map(|(id, flag)| (id.as_str(), flag))
+                .eq([("Repairs", false), ("Requests", true)])
+        );
+        assert_eq!(comparison_report(&old, &p)?.changes().count(), 0);
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn execution_review_matches_reordered_collaboration_by_process_id() -> Result<(), Failure> {
     let src = sample_file("fixtures/partners.bpmn")?;
     let (old, _) = super::inspect(src.as_bytes())?;
