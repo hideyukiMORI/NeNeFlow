@@ -677,6 +677,92 @@ fn label_style_protect_invalid_refs_and_fonts() -> Result<(), Failure> {
     Ok(())
 }
 
+#[test]
+fn model_order_restores_both_scopes_and_forward_references() -> Result<(), Failure> {
+    let source = sample_file("fixtures/mixed-model.bpmn")?.replace("\r\n", "\n");
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(
+        xml(&p)?,
+        source.replace("urn:example:fulfilment", "urn:neneflow:bpmn:1")
+    );
+    let changed = p
+        .renamed(&key("Task_1")?, Some("照合"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(xml(&changed)?, xml(&p)?.replace("商品を検品", "照合"));
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn model_order_cascade_and_append() -> Result<(), Failure> {
+    let source = sample_file("fixtures/mixed-model.bpmn")?;
+    let (p, _) = super::inspect(source.as_bytes())?;
+    let removed = p.removed(&key("Task_1")?).map_err(Failure::Edit)?;
+    let connected = removed
+        .with_connection(key("Direct")?, &key("Start_2")?, &key("Task_2")?)
+        .map_err(Failure::Edit)?;
+    assert!(connected.model().iter().map(|m| m.id().as_str()).eq([
+        "Start_1",
+        "Flow_1",
+        "SubProcess_1",
+        "Start_2",
+        "Task_2",
+        "Flow_4",
+        "End_2",
+        "Direct",
+        "Flow_5",
+        "End_1"
+    ]));
+    assert_eq!(read_bpmn(&write_bpmn(&connected)?)?, connected);
+    let deleted = connected
+        .removed(&key("SubProcess_1")?)
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&deleted)?)?, deleted);
+    Ok(())
+}
+
+#[test]
+fn model_order_preserves_xor_and_plane_independently() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/mixed-plane.bpmn")?;
+    let line = "    <sequenceFlow id=\"enter\" sourceRef=\"submit\" targetRef=\"limit\"/>";
+    let source = sample.replace(line, "").replace(
+        "    <exclusiveGateway",
+        &alloc::format!("{line}\n    <exclusiveGateway"),
+    );
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let changed = p
+        .with_outgoing(&key("limit")?, &[key("regular")?, key("route")?])
+        .map_err(Failure::Edit)?;
+    assert!(changed.model().iter().map(|i| i.id().as_str()).eq([
+        "submit", "enter", "limit", "approve", "normal", "route", "regular"
+    ]));
+    assert!(changed.plane().map(|i| i.id().as_str()).eq([
+        "submit", "regular", "enter", "limit", "normal", "route", "approve"
+    ]));
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn model_order_protects_unrecognized_schema_and_model_data() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/mixed-model.bpmn")?;
+    for (a, b) in [
+        ("BPMN20.xsd", "../BPMN20.xsd"),
+        ("BPMN20.xsd", "file:///BPMN20.xsd"),
+        ("id=\"Flow_1\"", "id=\"Flow_1\" other=\"42\""),
+        ("targetRef=\"Task_1\"", "targetRef=\"End_1\""),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        if let Ok((p, _)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
 fn mixed_plane() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/mixed-plane.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;

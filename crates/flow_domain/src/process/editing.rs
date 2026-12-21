@@ -61,6 +61,7 @@ impl Process {
             next.edit_flows().remove(index);
             next.refresh_orders()?;
         }
+        next.refresh_model();
         next.refresh_plane();
         Ok(next)
     }

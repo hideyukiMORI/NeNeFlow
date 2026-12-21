@@ -3,6 +3,7 @@ use alloc::{string::String, sync::Arc, vec::Vec};
 
 mod collaboration;
 mod editing;
+mod model;
 mod plane;
 mod references;
 mod styles;
@@ -20,6 +21,7 @@ pub struct Process {
     expression_language: Option<String>,
     flows: Arc<Vec<SequenceFlow>>,
     nodes: Arc<Vec<FlowNode>>,
+    model_order: Option<Arc<Vec<ElementId>>>,
     plane_order: Option<Arc<Vec<ElementId>>>,
     lanes: Arc<Vec<crate::Lane>>,
     incoming: Arc<Order>,
@@ -47,6 +49,7 @@ impl Process {
             lane_set: None,
             flows: Arc::new(flows),
             nodes: Arc::new(Vec::new()),
+            model_order: None,
             plane_order: None,
             lanes: Arc::new(Vec::new()),
             incoming: Arc::new(Order::new()),
@@ -107,6 +110,7 @@ impl Process {
 
     pub fn with_nodes(mut self, nodes: Vec<FlowNode>) -> Self {
         self.nodes = Arc::new(nodes);
+        self.refresh_model();
         self.refresh_plane();
         self
     }
@@ -127,6 +131,7 @@ impl Process {
             nodes.partition_point(|n| n.kind() != crate::NodeKind::Pool)
         };
         nodes.insert(at, node);
+        next.refresh_model();
         next.refresh_plane();
         Ok(next)
     }

@@ -105,6 +105,7 @@ impl Process {
         };
         let route = if message { flow.as_message() } else { flow };
         flows.insert(at, route.with_parent(parent.cloned()).with_layout(layout));
+        next.refresh_model();
         next.refresh_plane();
         next.refresh_orders()?;
         Ok(next)

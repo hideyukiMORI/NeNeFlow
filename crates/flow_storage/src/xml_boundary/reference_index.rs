@@ -49,6 +49,7 @@ pub(super) struct ReferenceIndex {
     edge: Option<Edge>,
     shape: Option<Shape>,
     shapes: BTreeMap<ElementId, Shape>,
+    declaration_order: Vec<ElementId>,
     plane: Vec<ElementId>,
     style: Option<ElementId>,
     styles: Vec<flow_domain::LabelStyle>,
@@ -88,6 +89,7 @@ impl ReferenceIndex {
             edge: None,
             shape: None,
             shapes: BTreeMap::new(),
+            declaration_order: Vec::new(),
             plane: Vec::new(),
             style: None,
             styles: Vec::new(),
@@ -270,6 +272,7 @@ impl ReferenceIndex {
                 return Err(XmlRejection::OutsideProcess);
             }
             let id = id.ok_or(XmlRejection::InvalidId)?;
+            self.declaration_order.push(id.clone());
             if let Element::Node(node_kind) = kind {
                 self.links.enter(&id, tag.depth);
                 self.nodes.push(
@@ -477,8 +480,9 @@ impl ReferenceIndex {
         let participant = self.take_participant();
         if participant.as_ref().is_some_and(|p| p.before_process) {
             self.nodes.sort_by_key(|n| n.kind() == NodeKind::Pool);
-            self.pending.sort_by_key(|f| f.message);
         }
+        self.pending
+            .sort_by_key(|f| (f.message, f.parent.is_none()));
         let lanes = self.lanes.resolve(&mut self.shapes);
         let nodes = self.resolve_nodes(cancelled, position)?;
         let mut flows = Vec::with_capacity(self.pending.len());
@@ -507,7 +511,8 @@ impl ReferenceIndex {
             .with_participant(participant)
             .with_styles(self.styles)
             .with_document_info(self.definitions, self.process_name)
-            .with_nodes(nodes);
+            .with_nodes(nodes)
+            .with_model_order(self.declaration_order);
         let process = self.links.attach(process)?;
         let document = lanes
             .and_then(|list| self.lanes.attach(&process, list, &mut self.model))

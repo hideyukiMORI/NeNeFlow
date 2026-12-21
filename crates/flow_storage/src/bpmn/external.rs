@@ -12,7 +12,7 @@ use xml::{
     reader::{EventReader, XmlEvent},
 };
 
-use crate::xml_boundary::{SCHEMA, XSI};
+use crate::xml_boundary::XSI;
 type Check = Result<(), Limit>;
 
 pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
@@ -145,7 +145,7 @@ fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target:
                 return Err(Limit::Version);
             }
         }
-        (Some(MODEL), "definitions", "schemaLocation") if value == SCHEMA && target == SCHEMA => {}
+        (Some(MODEL), "definitions", "schemaLocation") if value == target => {}
         (Some(BPMNDI), _, "id") => {}
         (Some(MODEL), "conditionExpression", "type") => {
             let (prefix, kind) = value.split_once(':').unwrap_or(("", value));

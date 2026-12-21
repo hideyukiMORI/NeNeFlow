@@ -64,14 +64,7 @@ impl Output {
             out.push("    <bpmn:extensionElements/>\n")?;
         }
         out.lanes(document)?;
-        out.nodes(document)?;
-        for flow in document
-            .flows()
-            .iter()
-            .filter(|f| !f.is_message() && f.parent().is_none())
-        {
-            out.flow(flow)?;
-        }
+        out.model(document)?;
         out.push("  </bpmn:process>\n")?;
         if document.participant().is_some() || document.pools().next().is_some() {
             if !before {
@@ -120,9 +113,16 @@ impl Output {
     fn header(&mut self, p: &Process) -> Written {
         self.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")?;
         self.push(&format!(r#"<bpmn:definitions xmlns:bpmn="{MODEL}" xmlns:bpmndi="{BPMNDI}" xmlns:dc="{DC}" xmlns:di="{DI}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="{VERSION}""#))?;
-        if p.declares(Declaration::StandardSchema) {
-            self.optional("xsi:schemaLocation", Some(crate::xml_boundary::SCHEMA))?;
-        }
+        let schema = match (
+            p.declares(Declaration::StandardSchema),
+            p.declares(Declaration::RelativeSchema),
+        ) {
+            (true, true) => return Err(Failure::UnsupportedFormat),
+            (true, false) => Some(crate::xml_boundary::SCHEMA),
+            (false, true) => Some(crate::xml_boundary::RELATIVE_SCHEMA),
+            (false, false) => None,
+        };
+        self.optional("xsi:schemaLocation", schema)?;
         self.optional("expressionLanguage", p.expression_language())?;
         let document = p.definitions();
         self.optional("id", document.id().map(id).transpose()?)?;
@@ -132,7 +132,7 @@ impl Output {
         self.push(">\n")
     }
 
-    fn nodes(&mut self, document: &Process) -> Written {
+    fn model(&mut self, document: &Process) -> Written {
         let mut defaults = BTreeMap::new();
         let mut orders: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for flow in document.flows() {
@@ -155,40 +155,28 @@ impl Output {
                 }
             }
         }
-        let mut nested: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for f in document.flows() {
-            if let Some(id) = f.parent() {
-                nested.entry(id).or_default().push(f);
+        let mut active = false;
+        for item in document.model() {
+            if active && item.parent().is_none() {
+                self.push("    </bpmn:subProcess>\n")?;
+                active = false;
+            }
+            match item {
+                flow_domain::ModelItem::Node(node) => {
+                    if node.kind() == NodeKind::SubProcess {
+                        active = true;
+                    }
+                    let mut order = orders.remove(node.id()).unwrap_or_default();
+                    order.sort_unstable();
+                    self.node(node, (defaults.get(node.id()).copied(), &order), document)?;
+                }
+                flow_domain::ModelItem::Flow(flow) => self.flow(flow)?,
             }
         }
-        let mut active = None;
-        for node in document
-            .nodes()
-            .iter()
-            .filter(|n| n.kind() != NodeKind::Pool)
-        {
-            if node.parent().is_none()
-                && let Some(parent) = active.take()
-            {
-                self.close_sub(nested.remove(parent).unwrap_or_default())?;
-            }
-            if node.kind() == NodeKind::SubProcess {
-                active = Some(node.id());
-            }
-            let mut order = orders.remove(node.id()).unwrap_or_default();
-            order.sort_unstable();
-            self.node(node, (defaults.get(node.id()).copied(), &order), document)?;
-        }
-        if let Some(parent) = active {
-            self.close_sub(nested.remove(parent).unwrap_or_default())?;
+        if active {
+            self.push("    </bpmn:subProcess>\n")?;
         }
         Ok(())
-    }
-    fn close_sub(&mut self, flows: Vec<&SequenceFlow>) -> Written {
-        for f in flows {
-            self.flow(f)?;
-        }
-        self.push("    </bpmn:subProcess>\n")
     }
 
     fn lanes(&mut self, document: &Process) -> Written {
