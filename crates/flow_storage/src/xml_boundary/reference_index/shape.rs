@@ -10,7 +10,7 @@ pub(super) struct Shape {
     pub(super) depth: usize,
     pub(super) horizontal: Option<bool>,
     pub(super) expanded: Option<bool>,
-    pub(super) marker: bool,
+    pub(super) marker: Option<bool>,
     pub(super) bounds: Option<Bounds>,
 }
 
@@ -25,7 +25,7 @@ impl Shape {
             id: ElementId::parse(id).map_err(|_| XmlRejection::InvalidShape)?,
             diagram_id: attribute(tag.attrs, "id").map(Into::into),
             position: tag.position,
-            marker: attribute(tag.attrs, "isMarkerVisible") == Some("true"),
+            marker: attribute(tag.attrs, "isMarkerVisible").and_then(|v| v.parse().ok()),
             depth: tag.depth,
             horizontal: attribute(tag.attrs, "isHorizontal").map(|value| value == "true"),
             expanded: attribute(tag.attrs, "isExpanded").map(|v| v == "true"),

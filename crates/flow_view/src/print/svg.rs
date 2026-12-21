@@ -265,7 +265,7 @@ fn task_shape(out: &mut String, node: &FlowNode, (x, y, w, h): (f64, f64, f64, f
 
 fn gateway_shape(
     out: &mut String,
-    kind: NodeKind,
+    node: &FlowNode,
     (x, y, w, h): (f64, f64, f64, f64),
     (cx, cy): (f64, f64),
 ) {
@@ -275,7 +275,8 @@ fn gateway_shape(
         y + h
     ));
     let unit = w.min(h) / 14.;
-    for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
+    let kind = node.kind();
+    for &[a, b, c, d] in crate::projection::gateway_mark(kind, node.marker_visible()) {
         out.push_str(&format!(
             " M{} {}L{} {}",
             cx + unit * f64::from(a),
@@ -347,7 +348,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             event_shape(out, node, (cx, cy), (w, h));
         }
         NodeKind::Inclusive | NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
-            gateway_shape(out, node.kind(), (x, y, w, h), (cx, cy));
+            gateway_shape(out, node, (x, y, w, h), (cx, cy));
         }
     }
     if node.kind().external_label() {

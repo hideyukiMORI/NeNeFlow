@@ -11,7 +11,7 @@ pub struct FlowNode {
     label: Option<crate::Label>,
     collapsed: bool,
     omitted_expansion: bool,
-    marker: bool,
+    marker: Option<bool>,
     direction: Option<crate::GatewayDirection>,
     explicit_non_start: bool,
     task_defaults: [bool; 3],
@@ -32,7 +32,7 @@ impl FlowNode {
             message_ref: None,
             collapsed: false,
             omitted_expansion: false,
-            marker: false,
+            marker: None,
             direction: None,
             explicit_non_start: false,
             task_defaults: [false; 3],
@@ -157,12 +157,17 @@ impl FlowNode {
         }
         self
     }
-    pub fn with_explicit_marker(mut self, marker: bool) -> Self {
-        self.marker = marker && self.kind == NodeKind::Exclusive;
+    pub fn with_explicit_marker(mut self, marker: Option<bool>) -> Self {
+        if self.kind == NodeKind::Exclusive {
+            self.marker = marker;
+        }
         self
     }
-    pub fn explicit_marker(&self) -> bool {
+    pub fn explicit_marker(&self) -> Option<bool> {
         self.marker
+    }
+    pub fn marker_visible(&self) -> bool {
+        self.marker.unwrap_or(true)
     }
     pub fn with_bounds(mut self, bounds: crate::Bounds) -> Self {
         self.set_bounds(bounds);

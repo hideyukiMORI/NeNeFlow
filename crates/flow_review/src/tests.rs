@@ -265,6 +265,29 @@ fn intermediate_direction_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn exclusive_marker_is_reported_as_layout() -> Result<(), InvalidId> {
+    let n = flow_domain::FlowNode::new(
+        ElementId::parse("sub")?,
+        flow_domain::NodeKind::Exclusive,
+        None,
+    );
+    let p = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let old = p.clone().with_nodes(vec![n.clone()]);
+    let new = p.with_nodes(vec![n.with_explicit_marker(Some(false))]);
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(
+        result.is_ok_and(|r| r.count(crate::ChangeKind::Layout) == 1
+            && alloc::format!("{r}").contains("×を非表示"))
+    );
+    Ok(())
+}
+
+#[test]
 fn subprocess_visibility_is_reported_as_layout() -> Result<(), InvalidId> {
     let n = flow_domain::FlowNode::new(
         ElementId::parse("sub")?,

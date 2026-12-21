@@ -233,9 +233,10 @@ pub(crate) fn task_mark_size(kind: flow_domain::NodeKind, w: f64, h: f64) -> f64
 }
 
 /// 半径7のひし形の中心を原点とする2本の線。画面・ツール・印刷で共有する。
-pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
+pub(crate) fn gateway_mark(kind: flow_domain::NodeKind, visible: bool) -> &'static [[i32; 4]] {
     use flow_domain::NodeKind;
     match kind {
+        NodeKind::Exclusive if !visible => &[],
         NodeKind::Exclusive => &[[-2, -2, 2, 2], [-2, 2, 2, -2]],
         NodeKind::EventBased | NodeKind::Inclusive => &[],
         NodeKind::Parallel => &[[-3, 0, 3, 0], [0, -3, 0, 3]],

@@ -431,6 +431,13 @@ fn label_area(f: &mut Formatter<'_>, bounds: Option<&flow_domain::Bounds>) -> fm
 fn node_bounds(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
     write!(f, "   {side}　ID {:?}　", node.id().as_str())?;
     label_area(f, node.label_bounds())?;
+    if node.kind() == flow_domain::NodeKind::Exclusive {
+        f.write_str(if node.marker_visible() {
+            "×を表示　"
+        } else {
+            "×を非表示　"
+        })?;
+    }
     if node.kind() == flow_domain::NodeKind::SubProcess {
         let state = if node.collapsed() {
             "折りたたみ"
