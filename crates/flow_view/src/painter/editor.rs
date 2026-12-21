@@ -980,7 +980,6 @@ impl Painter {
             if n.kind().is_task() && outside_canvas(area, clip) {
                 continue;
             }
-            let ((x, _), (_, b)) = area;
             let name = n.name().unwrap_or("");
             let selected = e.connection_source().or(e.selected.as_ref()) == Some(n.id());
             let stroke = if let Some((id, valid)) = candidate
@@ -993,12 +992,15 @@ impl Painter {
                 &self.muted
             };
             self.node(cmd, area, (n.kind(), n.collapsed(), name, stroke))?;
-            if !matches!(n.kind(), NodeKind::Pool | NodeKind::SubProcess)
-                && !n.kind().is_task()
-                && n.label_bounds().is_none()
-                && !name.is_empty()
-            {
-                self.text(cmd, (x as i32, b as i32 + 4), (name, |p| &p.ink))?;
+            if n.kind().external_label() && n.label_bounds().is_none() && !name.is_empty() {
+                let width = labels::implicit_width(area, clip);
+                let text = self.implicit_caption(
+                    name,
+                    view.zoom,
+                    (width, (clip[1] + clip[3]) as f32 - area.1.1 - 4.),
+                )?;
+                let at = labels::implicit_origin(area, text.size().width, clip);
+                cmd.fill(&text.position(at), &self.ink);
             }
             if selected && let Some(ports) = e.connection_handles() {
                 for (a, d) in ports {

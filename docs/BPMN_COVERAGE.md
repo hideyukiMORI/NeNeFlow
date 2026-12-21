@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜160）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜161）を区別する。
 
 **BPMN 全体には未対応。** 1つの業務を担当別に分け、作業と判断を描ける。v1.0.0 で置ける工程は開始、終了、汎用タスク、排他の4種類。開発版では並列、ユーザータスク、サービスタスク、手作業タスクを加え、埋め込みサブプロセスまで9種類。レーン、プールと接続線はこの数に含まない。複数の内部プロセスや例外処理などには制約がある。
 
@@ -110,6 +110,7 @@
 - #158 は中間イベントの messageRef と分類・メッセージの宣言順を保持。[試験記録](quality/message-refs-158.md)。
 - #159 はメッセージ開始と終了を区別し、外部の参加者と方向に沿って接続。[画面](design/MessageEvents-159.png)・[試験記録](quality/message-events-159.md)。
 - #160 は強制終了と通常終了を取り込んで識別。[画面](design/Terminate-160.png)・[試験記録](quality/terminate-event-160.md)。
+- #161 は位置省略時の名称が側面パネルで切れる問題を修正。[小画面](design/Implicit-161.png)・[試験記録](quality/implicit-labels-161.md)。
 - 旧図の保存形式を維持する。並列や新しいタスクを含む図を旧版で編集できる保証はない。サンプルの XML Schema 検証は構造の確認に限る。
 
 ## 次の実装候補

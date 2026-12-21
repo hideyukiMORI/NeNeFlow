@@ -4,6 +4,27 @@ use alloc::{format, string::String};
 use mltg::{Result, TextAlignment, TextLayout};
 
 impl Painter {
+    pub(super) fn implicit_caption(
+        &self,
+        name: &str,
+        zoom: i32,
+        (width, space): (f32, f32),
+    ) -> Result<Rc<TextLayout>> {
+        let original = self.node_caption(name, zoom)?;
+        let fits = original.size().width <= width;
+        if fits && original.size().height <= space {
+            return Ok(original);
+        }
+        if space < 30. {
+            return self.property_caption(name, width as i32).map(Rc::new);
+        }
+        if zoom < 50 {
+            return self.small_caption(name, (width, 30.)).map(Rc::new);
+        }
+        self.fitted_caption(name, (width, space.min(38.)), TextAlignment::Center)
+            .map(Rc::new)
+    }
+
     pub(super) fn node_caption(&self, label: &str, zoom: i32) -> Result<Rc<TextLayout>> {
         if zoom >= 50 {
             return self.route_caption(label);
