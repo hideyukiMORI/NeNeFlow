@@ -18,7 +18,7 @@ fn updated(
     if old.is_empty() {
         return grouped;
     }
-    for flow in flows {
+    for flow in flows.iter().filter(|f| !f.is_message()) {
         let key = endpoint(flow);
         if old.contains_key(key) {
             grouped

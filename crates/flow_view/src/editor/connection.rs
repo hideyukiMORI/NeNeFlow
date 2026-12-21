@@ -65,7 +65,13 @@ impl Editor {
     }
     pub(super) fn connect_nodes(&mut self, from: &ElementId, to: &ElementId) {
         if self.apply(Drawing::Edit(Edit::Connect { from, to })) {
-            self.selected = self.sheet.process.flows().last().map(|f| f.id().clone());
+            self.selected = self
+                .sheet
+                .process
+                .flows()
+                .iter()
+                .rfind(|f| f.source() == from && f.target() == to)
+                .map(|f| f.id().clone());
         }
     }
 }

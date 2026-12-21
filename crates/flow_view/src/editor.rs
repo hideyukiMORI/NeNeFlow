@@ -288,6 +288,24 @@ impl Editor {
             self.text().snap_off
         }
     }
+    pub(crate) fn selected_kind(&self) -> &'static str {
+        let text = self.text();
+        if let Some(node) = self.node() {
+            return kind_label(node.kind(), text);
+        }
+        if let Some(flow) = self.flow() {
+            return if flow.is_message() {
+                text.message_flow
+            } else {
+                text.sequence
+            };
+        }
+        if self.lane().is_some() {
+            return text.lanes;
+        }
+        ""
+    }
+
     pub(crate) fn description(&self) -> String {
         if self.guides.open {
             return format!(
@@ -318,7 +336,7 @@ impl Editor {
             p.flows().len(),
             self.selected.as_ref().map_or("", ElementId::as_str),
             self.name(),
-            self.node().map_or("", |n| kind_label(n.kind(), t)),
+            self.selected_kind(),
             self.owner().unwrap_or(""),
             self.condition(),
             self.hint(),
@@ -558,6 +576,9 @@ impl Editor {
     }
 
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::Pool) {
+            return Some((self.text().name_label, self.text().pool.into()));
+        }
         if tool == Tool::Spacing {
             return Some((
                 self.text().grid_prompt,

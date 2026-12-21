@@ -32,6 +32,8 @@ pub(super) struct ReferenceIndex {
     pending: Vec<Connection>,
     process: Option<usize>,
     seen: bool,
+    collaborating: bool,
+    local: Option<ElementId>,
     model: usize,
     extensions: usize,
     diagram: usize,
@@ -57,6 +59,8 @@ impl ReferenceIndex {
             pending: Vec::new(),
             process: None,
             seen: false,
+            collaborating: false,
+            local: None,
             model: 0,
             extensions: 0,
             diagram: 0,
@@ -76,6 +80,9 @@ impl ReferenceIndex {
                 Some(MODEL),
                 "definitions"
                 | "process"
+                | "collaboration"
+                | "participant"
+                | "messageFlow"
                 | START
                 | END
                 | GATEWAY
@@ -139,6 +146,12 @@ impl ReferenceIndex {
 
     fn model_element(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
         let local = tag.name.local_name.as_str();
+        if local == "collaboration" && tag.depth == 2 {
+            self.collaborating = true;
+        }
+        if matches!(local, "messageFlow" | "participant") {
+            return self.participant(&tag);
+        }
         let kind = Element::named(local);
         let id = self.register(tag.attrs, kind)?;
         if self.process.is_some() {
@@ -159,6 +172,15 @@ impl ReferenceIndex {
         if local == "conditionExpression" {
             return self.begin_condition(tag);
         }
+        self.process_child(tag, kind, id)
+    }
+
+    fn process_child(
+        &mut self,
+        tag: StartTag<'_>,
+        kind: Element,
+        id: Option<ElementId>,
+    ) -> Result<(), XmlRejection> {
         if !matches!(kind, Element::Other) {
             if self.process != Some(tag.depth - 1) {
                 return Err(XmlRejection::OutsideProcess);
@@ -183,6 +205,37 @@ impl ReferenceIndex {
                     .push(Connection::read(id, tag.attrs, tag.position)?);
                 self.flow_depth = Some(tag.depth);
             }
+        }
+        Ok(())
+    }
+
+    fn participant(&mut self, tag: &StartTag<'_>) -> Result<(), XmlRejection> {
+        if !self.collaborating || tag.depth != 3 {
+            return Err(XmlRejection::OutsideProcess);
+        }
+        if tag.name.local_name == "messageFlow" {
+            let id = self
+                .register(tag.attrs, Element::Flow)?
+                .ok_or(XmlRejection::InvalidId)?;
+            let mut link = Connection::read(id, tag.attrs, tag.position)?;
+            link.message = true;
+            self.pending.push(link);
+        } else if attribute(tag.attrs, "processRef").is_some() {
+            let id = self
+                .register(tag.attrs, Element::Other)?
+                .ok_or(XmlRejection::InvalidId)?;
+            if self.local.replace(id).is_some() {
+                return Err(XmlRejection::ProcessCount);
+            }
+        } else {
+            let id = self
+                .register(tag.attrs, Element::Node(NodeKind::Pool))?
+                .ok_or(XmlRejection::InvalidId)?;
+            self.nodes.push(FlowNode::new(
+                id,
+                NodeKind::Pool,
+                attribute(tag.attrs, "name").map(String::from),
+            ));
         }
         Ok(())
     }
@@ -233,6 +286,9 @@ impl ReferenceIndex {
         }
     }
     pub(super) fn close(&mut self, depth: usize) -> Result<(), XmlRejection> {
+        if depth == 2 {
+            self.collaborating = false;
+        }
         self.links.close(depth)?;
         self.lanes.close(depth);
         if depth == 4
@@ -300,23 +356,15 @@ impl ReferenceIndex {
         if !self.seen {
             return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
         }
+        if let Some(local) = &self.local {
+            self.shapes.remove(local);
+        }
         let lanes = self.lanes.resolve(&mut self.shapes);
         let nodes = self.resolve_nodes(cancelled, position)?;
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
             check_request(cancelled, position)?;
-            if !matches!(
-                self.ids.get(&flow.source),
-                Some(Element::Node(kind)) if kind.can_start_flow()
-            ) {
-                return Err(XmlFailure::at(XmlRejection::InvalidSource, flow.position));
-            }
-            if !matches!(
-                self.ids.get(&flow.target),
-                Some(Element::Node(kind)) if kind.can_end_flow()
-            ) {
-                return Err(XmlFailure::at(XmlRejection::InvalidTarget, flow.position));
-            }
+            flow.validate(&self.ids)?;
             let gateway = self.gateways.get_mut(&flow.source);
             let parsed = flow.into_flow(gateway)?;
             flows.push(match self.edges.remove(parsed.id()) {

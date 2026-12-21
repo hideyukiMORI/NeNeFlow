@@ -21,6 +21,7 @@ pub(super) struct Painter {
     heading: TextFormat,
     task: TextFormat,
     small_task: TextFormat,
+    message_dash: mltg::StrokeStyle,
     rule: Brush,
     shade: Brush,
     cache: BTreeMap<String, TextLayout>,
@@ -44,6 +45,13 @@ impl Painter {
         Ok(Self {
             theme,
             tab_title: (String::new(), String::new()),
+            message_dash: factory.create_stroke_style(&mltg::StrokeStyleProperties {
+                dash: Some(mltg::Dash {
+                    style: mltg::DashStyle::Custom(&[5., 3.]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })?,
             font: factory.create_text_format(
                 Font::System("Yu Gothic UI"),
                 13_f32,

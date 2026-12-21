@@ -22,7 +22,7 @@ pub fn print_preview(sheet: &Sheet, theme: Theme, language: Language) -> Output<
     html.push_str(&format!("<style>:root{{--paper:#{:06x};--panel:#{:06x};--ink:#{:06x};--muted:#{:06x};--accent:#{:06x};--rule:#{:06x}}}</style>",theme.paper(),theme.panel(),theme.ink(),theme.muted(),theme.control(),theme.focus()));
     html.push_str(&page::controls(t));
     html.push_str(&escape(sheet.title_for(t)));
-    html.push_str("</span></header><main></main><svg id='source' width='0' height='0' aria-hidden='true'><defs><marker id='tip' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0L10 5L0 10Z' fill='#25415b'/></marker><g id='drawing'>");
+    html.push_str("</span></header><main></main><svg id='source' width='0' height='0' aria-hidden='true'><defs><marker id='circle' viewBox='0 0 10 10' refX='5' refY='5' markerWidth='6' markerHeight='6'><circle cx='5' cy='5' r='4' fill='white' stroke='#25415b' stroke-width='1.5'/></marker><marker id='open' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M1 1L9 5L1 9' stroke='#25415b' fill='none' stroke-width='1.5'/></marker><marker id='tip' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0L10 5L0 10Z' fill='#25415b'/></marker><g id='drawing'>");
     svg::draw(&mut html, p, t).map_err(|error| match error {
         svg::Failure::Missing => t.printing.missing,
         svg::Failure::Large => t.printing.large,
@@ -177,6 +177,36 @@ mod tests {
             assert!(html.ends_with(page::SCRIPT));
         }
         assert_eq!(sheet.process, p);
+        Ok(())
+    }
+
+    #[test]
+    fn message_preview_has_open_ends() -> Result<(), DiagramRejection> {
+        let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let pool = id("p")?;
+        let task = id("t")?;
+        let p = Process::new(None, None, alloc::vec![])
+            .with_nodes(alloc::vec![
+                FlowNode::placed(
+                    task.clone(),
+                    NodeKind::Task,
+                    Some("受付"),
+                    NodeKind::Task.initial_bounds(0., 0.)?
+                )?,
+                FlowNode::placed(
+                    pool.clone(),
+                    NodeKind::Pool,
+                    Some("取引先"),
+                    NodeKind::Pool.initial_bounds(0., 240.)?
+                )?,
+            ])
+            .with_connection(id("m")?, &pool, &task)?;
+        let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::UnknownNode)?;
+        assert!(html.contains(
+            "stroke-dasharray='9 6' marker-start='url(#circle)' marker-end='url(#open)'"
+        ));
+        assert!(html.contains("取引先"));
         Ok(())
     }
 

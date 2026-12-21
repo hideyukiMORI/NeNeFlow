@@ -58,14 +58,21 @@ impl Process {
         self.node(id)?.bounds().ok_or(Reject::MissingBounds)
     }
 
-    fn check_connection(&self, from: &ElementId, to: &ElementId) -> Result<(), Reject> {
+    fn check_connection(&self, from: &ElementId, to: &ElementId) -> Result<bool, Reject> {
+        let a = self.node(from)?.kind();
+        let b = self.node(to)?.kind();
+        if a == crate::NodeKind::Pool || b == crate::NodeKind::Pool {
+            return (a.message_to(b) && from != to)
+                .then_some(true)
+                .ok_or(Reject::InvalidTarget);
+        }
         if !self.node(from)?.kind().can_start_flow() {
             return Err(Reject::InvalidSource);
         }
         if !self.node(to)?.kind().can_end_flow() {
             return Err(Reject::InvalidTarget);
         }
-        Ok(())
+        Ok(false)
     }
 
     pub fn connection_layout(
@@ -83,10 +90,18 @@ impl Process {
         to: &ElementId,
     ) -> Result<Self, Reject> {
         self.check_new_id(&id).map_err(Reject::DuplicateId)?;
-        let layout = self.connection_layout(from, to)?;
+        let message = self.check_connection(from, to)?;
+        let layout = route(self.shape(from)?, self.shape(to)?, &[])?;
         let flow = SequenceFlow::new(id, FlowSource::Node(from.clone()), to.clone(), None);
         let mut next = self.clone();
-        next.edit_flows().push(flow.with_layout(layout));
+        let flows = next.edit_flows();
+        let at = if message {
+            flows.len()
+        } else {
+            flows.partition_point(|f| !f.is_message())
+        };
+        let route = if message { flow.as_message() } else { flow };
+        flows.insert(at, route.with_layout(layout));
         next.refresh_orders()?;
         Ok(next)
     }
@@ -98,8 +113,10 @@ impl Process {
         to: &ElementId,
     ) -> Result<Self, Reject> {
         let index = self.flow_index(id)?;
-        self.check_connection(from, to)?;
         let old = &self.flows[index];
+        if self.check_connection(from, to)? != old.is_message() {
+            return Err(Reject::InvalidTarget);
+        }
         if !self.node(from)?.kind().allows_condition()
             && old.condition() != crate::Condition::Absent
         {

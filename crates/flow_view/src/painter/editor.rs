@@ -2,12 +2,7 @@ use crate::drag_preview::DragPreview;
 mod caption;
 mod labels;
 use super::{Painter, diagram, rect};
-use crate::{
-    action::Action,
-    controls::Controls,
-    editor::Editor,
-    tool::{Tool, kind_label},
-};
+use crate::{action::Action, controls::Controls, editor::Editor, tool::Tool};
 use alloc::format;
 use flow_domain::{FlowSource, NodeKind};
 use labels::label_origin;
@@ -291,7 +286,7 @@ impl Painter {
             [r, 68, 1, h - 96],
             [0, 95, l - 1, 1],
             [r + 1, 95, w - r - 1, 1],
-            [8, 97 + 9 * pitch, l - 16, 1],
+            [8, 97 + Tool::ROWS * pitch, l - 16, 1],
             [8, select + 26, l - 16, 1],
             [104, 44, 1, 16],
             [260, 44, 1, 16],
@@ -441,6 +436,10 @@ impl Painter {
         };
         if let Tool::Place(kind) = tool {
             match kind {
+                NodeKind::Pool => {
+                    cmd.stroke(&rect([x - 8, y - 5, 16, 10]), &self.control, 1.4, None);
+                    line(-4, -5, -4, 5);
+                }
                 NodeKind::Task => {
                     cmd.stroke(&rect([x - 8, y - 5, 16, 10]), &self.control, 1.5, None)
                 }
@@ -489,12 +488,7 @@ impl Painter {
         cmd.push_clip(rect([x, 96, width, s.height - 126]));
         if let Some(id) = e.selected.as_ref() {
             self.caption(cmd, (x, 103), e.text().name_label)?;
-            let detail = if e.lane().is_some() {
-                e.text().lanes
-            } else {
-                e.node()
-                    .map_or(e.text().sequence, |n| kind_label(n.kind(), e.text()))
-            };
+            let detail = e.selected_kind();
             self.caption(cmd, (x, 164), e.text().kind)?;
             self.text(cmd, (x + 54, 162), (detail, |p| &p.ink))?;
             self.caption(cmd, (x, 188), "ID")?;
@@ -593,6 +587,10 @@ impl Painter {
             };
             cmd.fill(&rect(dot), &self.focus);
         });
+        if let Some(b) = e.sheet.process.local_pool() {
+            let (a, z) = view.area(&b);
+            cmd.stroke(&Rect::from_points(a, z), &self.muted, 1.5, None);
+        }
         self.lanes(cmd, e, &view)?;
         if e.sheet.process.nodes().is_empty()
             && e.sheet.process.lanes().is_empty()
@@ -609,6 +607,7 @@ impl Painter {
         self.alignment_guides(cmd, e, &view);
         self.lines(cmd, e, &view)?;
         self.shapes(cmd, e, (&view, area))?;
+        self.message_starts(cmd, e, &view);
         self.preview_edit(cmd, e, &view);
         cmd.pop_clip();
 
@@ -655,6 +654,23 @@ impl Painter {
         Ok(())
     }
 
+    fn message_starts(&self, cmd: &DrawCommand, e: &Editor, view: &crate::viewport::Viewport) {
+        for f in e.sheet.process.flows().iter().filter(|f| f.is_message()) {
+            let preview = e.route_preview(f.id());
+            if let Some(p) = preview
+                .or_else(|| f.layout())
+                .and_then(|l| l.points().first())
+            {
+                let selected = preview.is_some() || e.selected.as_ref() == Some(f.id());
+                self.message_start(
+                    cmd,
+                    view.screen(p.x(), p.y()),
+                    if selected { &self.control } else { &self.muted },
+                );
+            }
+        }
+    }
+
     fn lines(
         &mut self,
         cmd: &DrawCommand,
@@ -676,7 +692,7 @@ impl Painter {
                     &mltg::line(screen(&pair[0]), screen(&pair[1])),
                     brush,
                     if selected { 3. } else { 1.6 },
-                    None,
+                    f.is_message().then_some(&self.message_dash),
                 );
             }
             if selected && !e.sheet.read_only() {
@@ -792,7 +808,7 @@ impl Painter {
                 &self.muted
             };
             self.node(cmd, area, (n.kind(), name, stroke))?;
-            if !n.kind().is_task() && !name.is_empty() {
+            if n.kind() != NodeKind::Pool && !n.kind().is_task() && !name.is_empty() {
                 self.text(cmd, (x as i32, b as i32 + 4), (name, |p| &p.ink))?;
             }
             if selected && let Some(ports) = e.connection_handles() {

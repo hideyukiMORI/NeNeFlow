@@ -1,6 +1,7 @@
 use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
 use alloc::{string::String, sync::Arc, vec::Vec};
 
+mod collaboration;
 mod editing;
 mod references;
 use references::Order;
@@ -70,7 +71,13 @@ impl Process {
     pub fn with_added_node(&self, node: FlowNode) -> Result<Self, DuplicateId> {
         self.check_new_id(node.id())?;
         let mut next = self.clone();
-        Arc::make_mut(&mut next.nodes).push(node);
+        let nodes = Arc::make_mut(&mut next.nodes);
+        let at = if node.kind() == crate::NodeKind::Pool {
+            nodes.len()
+        } else {
+            nodes.partition_point(|n| n.kind() != crate::NodeKind::Pool)
+        };
+        nodes.insert(at, node);
         Ok(next)
     }
 

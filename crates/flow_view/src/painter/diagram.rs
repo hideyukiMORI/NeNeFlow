@@ -6,6 +6,19 @@ use crate::{diagrams::Diagrams, glyph::Glyph};
 use flow_domain::NodeKind;
 use mltg::{DrawCommand, Rect, Result};
 
+fn projection(
+    center: (i32, i32),
+    [x, y, r, b]: [f64; 4],
+    scale: f64,
+) -> impl Fn([f64; 2]) -> (f32, f32) + Copy {
+    move |[a, d]: [f64; 2]| {
+        (
+            (center.0 as f64 + (a - (x + r) * 0.5) * scale) as f32,
+            (center.1 as f64 + (d - (y + b) * 0.5) * scale) as f32,
+        )
+    }
+}
+
 impl Painter {
     pub(super) fn diagrams(
         &mut self,
@@ -31,12 +44,7 @@ impl Painter {
         for (i, side) in data.sides.iter().enumerate() {
             let start = i as i32 * w / 2;
             let center = (start + w / 4, top + h / 2 + 12);
-            let map = |[a, d]: [f64; 2]| {
-                (
-                    (center.0 as f64 + (a - (x + r) * 0.5) * scale) as f32,
-                    (center.1 as f64 + (d - (y + b) * 0.5) * scale) as f32,
-                )
-            };
+            let map = projection(center, data.bounds, scale);
             let bounds = rect([start + 2, top, w / 2 - 4, h - 2]);
             cmd.fill(&bounds, &self.paper);
             cmd.push_clip(bounds);
@@ -54,18 +62,25 @@ impl Painter {
             } else {
                 self.mint.clone()
             };
+            let mut starts = alloc::vec::Vec::new();
             for glyph in side {
                 let mark = glyph.mark(mode);
                 let brush = self.highlight(mark, state, &ink);
                 match glyph {
-                    Glyph::Route(points, _numbers) => {
-                        self.route(cmd, (points, mark.label()), (&brush, map))?;
+                    Glyph::Route(points, message, _numbers) => {
+                        self.route(cmd, (points, mark.label(), *message), (&brush, map))?;
+                        if *message && let Some(p) = points.first() {
+                            starts.push((map(*p), brush));
+                        }
                     }
                     Glyph::Node(kind, a, b, name, _numbers) => {
                         self.node(cmd, (map(*a), map(*b)), (*kind, name, &self.muted))?;
                         self.badge(cmd, map(*a), (mark.label(), &brush))?;
                     }
                 }
+            }
+            for (point, brush) in starts {
+                self.message_start(cmd, point, &brush);
             }
             cmd.pop_clip();
         }
@@ -89,12 +104,17 @@ impl Painter {
     fn route(
         &mut self,
         cmd: &DrawCommand,
-        (points, mark): (&[[f64; 2]], &str),
+        (points, mark, message): (&[[f64; 2]], &str, bool),
         (ink, map): (&mltg::Brush, impl Fn([f64; 2]) -> (f32, f32)),
     ) -> Result<()> {
         let brush = if mark.is_empty() { &self.muted } else { ink };
         for pair in points.windows(2) {
-            cmd.stroke(&mltg::line(map(pair[0]), map(pair[1])), brush, 2., None);
+            cmd.stroke(
+                &mltg::line(map(pair[0]), map(pair[1])),
+                brush,
+                2.,
+                message.then_some(&self.message_dash),
+            );
         }
         for point in points.iter().skip(1).take(points.len().saturating_sub(2)) {
             let (a, d) = map(*point);
@@ -128,6 +148,12 @@ impl Painter {
         self.text(cmd, (left as i32 + 7, y as i32 - 27), (label, |p| &p.paper))
     }
 
+    pub(super) fn message_start(&self, cmd: &DrawCommand, (x, y): (f32, f32), brush: &mltg::Brush) {
+        let circle =
+            mltg::rounded_rect(Rect::new((x - 4., y - 4.), (8_f32, 8_f32)), (4_f32, 4_f32));
+        cmd.fill(&circle, &self.paper);
+        cmd.stroke(&circle, brush, 1.6, None);
+    }
     pub(super) fn node(
         &self,
         cmd: &DrawCommand,
@@ -139,6 +165,16 @@ impl Painter {
         let h = b - y;
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
         match kind {
+            NodeKind::Pool => {
+                cmd.fill(&area, &self.panel);
+                cmd.stroke(&area, stroke_color, 1.6, None);
+                if w > 16. && h > 14. {
+                    let text = self.task_layout(name, w, h)?;
+                    cmd.push_clip(area);
+                    cmd.fill(&text.position((cx - text.size().width / 2., y)), &self.ink);
+                    cmd.pop_clip();
+                }
+            }
             NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
                 self.draw_task(cmd, ((x, y), (r, b)), (kind, name, stroke_color))?;
             }

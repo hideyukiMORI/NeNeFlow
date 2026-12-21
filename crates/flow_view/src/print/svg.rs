@@ -14,6 +14,12 @@ pub(super) fn draw(
     p: &Process,
     t: &'static crate::canvas_text::CanvasText,
 ) -> Output<()> {
+    if let Some(frame) = p.local_pool() {
+        let (x, y, w, h) = area(&frame)?;
+        out.push_str(&format!(
+            "<rect x='{x}' y='{y}' width='{w}' height='{h}' fill='none' stroke='#203e5a'/>"
+        ));
+    }
     for lane in p.lanes() {
         let (x, y, w, h) = area(lane.bounds())?;
         let head = LANE_HEADER.min(w);
@@ -21,8 +27,28 @@ pub(super) fn draw(
         label(out, lane.name(), (x + head / 2., y + h / 2.), (head, h))?;
         out.push_str("</g>");
     }
+    routes(out, p, false)?;
+    for node in p.nodes() {
+        shape(out, node)?;
+    }
+    routes(out, p, true)?;
     for flow in p.flows() {
-        out.push_str("<polyline marker-end='url(#tip)' points='");
+        if let Some((name, x, y)) = caption(flow, None, t) {
+            out.push_str("<g class='route'>");
+            label(out, name, (x, y), (180., 48.))?;
+            out.push_str("</g>");
+        }
+    }
+    Ok(())
+}
+
+fn routes(out: &mut String, p: &Process, message: bool) -> Output<()> {
+    for flow in p.flows().iter().filter(|f| f.is_message() == message) {
+        if flow.is_message() {
+            out.push_str("<polyline stroke-dasharray='9 6' marker-start='url(#circle)' marker-end='url(#open)' points='");
+        } else {
+            out.push_str("<polyline marker-end='url(#tip)' points='");
+        }
         for point in flow.layout().ok_or(Failure::Missing)?.points() {
             let (x, y) = (point.x(), point.y());
             if out.len() > LIMIT || x.abs() > 1e6 || y.abs() > 1e6 {
@@ -31,16 +57,6 @@ pub(super) fn draw(
             out.push_str(&format!("{x},{y} "));
         }
         out.push_str("'/>");
-    }
-    for node in p.nodes() {
-        shape(out, node)?;
-    }
-    for flow in p.flows() {
-        if let Some((name, x, y)) = caption(flow, None, t) {
-            out.push_str("<g class='route'>");
-            label(out, name, (x, y), (180., 48.))?;
-            out.push_str("</g>");
-        }
     }
     Ok(())
 }
@@ -88,6 +104,10 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let name = node.name().unwrap_or("");
     out.push_str("<g class='node'>");
     match node.kind() {
+        NodeKind::Pool => {
+            out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}'/>"));
+            label(out, name, (cx, cy), (w, h))?;
+        }
         NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
             out.push_str(&format!(
                 "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='3'/>"
@@ -122,7 +142,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             out.push_str("'/>");
         }
     }
-    if !node.kind().is_task() {
+    if !node.kind().is_task() && node.kind() != NodeKind::Pool {
         label(out, name, (cx, y + h + 16.), (130., 30.))?;
     }
     out.push_str("</g>");

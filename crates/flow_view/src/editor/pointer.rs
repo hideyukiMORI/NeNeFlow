@@ -25,7 +25,9 @@ impl Editor {
             let inside = match n.kind() {
                 NodeKind::Start | NodeKind::End => u * u + v * v <= 1.,
                 NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,
-                NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => u.max(v) <= 1.,
+                NodeKind::Pool | NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
+                    u.max(v) <= 1.
+                }
             };
             if inside {
                 return Some(n);
@@ -275,7 +277,13 @@ impl Editor {
                 y: y - b.height() / 2.,
             };
             if self.apply(Drawing::Edit(edit)) {
-                self.selected = self.sheet.process.nodes().last().map(|n| n.id().clone());
+                self.selected = self
+                    .sheet
+                    .process
+                    .nodes()
+                    .iter()
+                    .rfind(|n| n.kind() == kind)
+                    .map(|n| n.id().clone());
             }
             return;
         }

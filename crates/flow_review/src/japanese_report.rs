@@ -16,9 +16,21 @@ impl Display for ReportLines<'_, '_> {
             Self::All(report) | Self::WithoutLayout(report) => report,
         };
         writeln!(f, "業務フロー変更表　旧版 → 新版")?;
+        let messages = report.rows().iter().any(|row| match row {
+            FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => f.is_message(),
+            FlowReview::Matched(pair) => {
+                pair.old_flow().is_message() || pair.new_flow().is_message()
+            }
+            FlowReview::Node(_) => false,
+        });
+        let scope = if messages {
+            "順序フロー・メッセージフロー"
+        } else {
+            "順序フロー"
+        };
         writeln!(
             f,
-            "対象は同一由来・同一プロセスの順序フローと対応ノード。文書全体の一致は判定しません。"
+            "対象は同一由来・同一プロセスの{scope}と対応ノード。文書全体の一致は判定しません。"
         )?;
         writeln!(
             f,
@@ -95,9 +107,14 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
         FlowReview::OldOnly(flow) => pending(f, "旧版", flow),
         FlowReview::NewOnly(flow) => pending(f, "新版", flow),
         FlowReview::Matched(pair) => {
+            let kind = if pair.old_flow().is_message() || pair.new_flow().is_message() {
+                "接続線"
+            } else {
+                "順序フロー"
+            };
             writeln!(
                 f,
-                "   根拠　同じプロセス内で順序フローの ID が一致。内容は未確認。"
+                "   根拠　同じプロセス内で{kind}の ID が一致。内容は未確認。"
             )?;
             write!(f, "   旧版　ID {:?}　", pair.old_flow().id().as_str())?;
             value(f, item.kind(), pair.old_flow(), pair.old_language())?;
@@ -301,6 +318,7 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
     let kind = match node.kind() {
         NodeKind::Start => "開始イベント",
         NodeKind::End => "終了イベント",
+        NodeKind::Pool => "外部プール",
         NodeKind::Task => "タスク",
         NodeKind::UserTask => "ユーザータスク",
         NodeKind::ServiceTask => "サービスタスク",

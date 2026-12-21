@@ -5,6 +5,7 @@ use xml::attribute::OwnedAttribute;
 use xml::common::TextPosition;
 
 pub(super) struct Connection {
+    pub(super) message: bool,
     id: ElementId,
     pub(super) source: ElementId,
     pub(super) target: ElementId,
@@ -23,6 +24,7 @@ impl Connection {
         let source = attribute(attrs, "sourceRef").ok_or(XmlRejection::MissingSource)?;
         let target = attribute(attrs, "targetRef").ok_or(XmlRejection::MissingTarget)?;
         Ok(Self {
+            message: false,
             id,
             source: ElementId::parse(source).map_err(|_| XmlRejection::InvalidSource)?,
             target: ElementId::parse(target).map_err(|_| XmlRejection::InvalidTarget)?,
@@ -48,6 +50,31 @@ impl Connection {
         }
     }
 
+    pub(super) fn validate(
+        &self,
+        ids: &alloc::collections::BTreeMap<ElementId, super::Element>,
+    ) -> Result<(), XmlFailure> {
+        use flow_domain::NodeKind;
+        let Some(super::Element::Node(a)) = ids.get(&self.source) else {
+            return Err(XmlFailure::at(XmlRejection::InvalidSource, self.position));
+        };
+        let Some(super::Element::Node(b)) = ids.get(&self.target) else {
+            return Err(XmlFailure::at(XmlRejection::InvalidTarget, self.position));
+        };
+        if !a.can_start_flow() {
+            return Err(XmlFailure::at(XmlRejection::InvalidSource, self.position));
+        }
+        let valid = if self.message {
+            a.message_to(*b) && self.source != self.target
+        } else {
+            *a != NodeKind::Pool && *b != NodeKind::Pool && b.can_end_flow()
+        };
+        if !valid {
+            return Err(XmlFailure::at(XmlRejection::InvalidTarget, self.position));
+        }
+        Ok(())
+    }
+
     pub(super) fn into_flow(
         self,
         gateway: Option<&mut Gateway>,
@@ -57,6 +84,11 @@ impl Connection {
             None => FlowSource::Node(self.source),
         };
         let expression = self.text.map(|text| Expression::new(text, self.language));
-        Ok(SequenceFlow::new(self.id, source, self.target, expression).with_name(self.name))
+        let flow = SequenceFlow::new(self.id, source, self.target, expression).with_name(self.name);
+        Ok(if self.message {
+            flow.as_message()
+        } else {
+            flow
+        })
     }
 }

@@ -7,18 +7,25 @@ pub enum NodeKind {
     ServiceTask,
     Exclusive,
     Parallel,
+    Pool,
 }
 
 impl NodeKind {
+    /// 外部参加者との接続は、送受信を担える工程または別の参加者に限る。
+    pub fn message_to(self, other: Self) -> bool {
+        (self == Self::Pool && (other.is_task() || other == Self::Pool))
+            || (other == Self::Pool && self.is_task())
+    }
     pub fn is_task(self) -> bool {
         match self {
             Self::Task | Self::UserTask | Self::ServiceTask => true,
-            Self::Start | Self::End | Self::Exclusive | Self::Parallel => false,
+            Self::Start | Self::End | Self::Exclusive | Self::Parallel | Self::Pool => false,
         }
     }
 
     pub fn initial_bounds(self, x: f64, y: f64) -> Result<crate::Bounds, crate::LayoutRejection> {
         match self {
+            Self::Pool => crate::Bounds::new(x, y, 320., 72.),
             Self::Start | Self::End => crate::Bounds::new(x, y, 36., 36.),
             Self::Exclusive | Self::Parallel => crate::Bounds::new(x, y, 64., 64.),
             Self::Task | Self::UserTask | Self::ServiceTask => crate::Bounds::new(x, y, 138., 76.),
@@ -31,6 +38,7 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::Exclusive
+            | Self::Pool
             | Self::Parallel => true,
             Self::End => false,
         }
@@ -43,6 +51,7 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::Exclusive
+            | Self::Pool
             | Self::Parallel => true,
             Self::Start => false,
         }
@@ -51,7 +60,7 @@ impl NodeKind {
     pub(crate) fn allows_condition(self) -> bool {
         match self {
             Self::Task | Self::UserTask | Self::ServiceTask | Self::Exclusive => true,
-            Self::Start | Self::End | Self::Parallel => false,
+            Self::Start | Self::End | Self::Parallel | Self::Pool => false,
         }
     }
 }
