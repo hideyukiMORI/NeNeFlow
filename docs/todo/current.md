@@ -4,6 +4,10 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 [製品構想](../VISION.md) · [仕様](../../SPECIFICATION.md) · [ロードマップ](../ROADMAP.md) · [実装方法](../IMPLEMENTATION.md) · [画面設計](../design/README.md)
 
+## 初回申請までの最優先目標
+
+- [ ] [#206](https://github.com/hideyukiMORI/NeNeFlow/issues/206)　[Process Modeling 全範囲](../quality/process-modeling-206.md)の作図・編集・保存・再読込・比較・印刷。外部図の互換性から進める。読取専用・保持のみ・未検証の項目が残り、提出は保留中。
+
 ## 配布準備
 
 - [ ] [#120 Microsoft Store 提出準備](../quality/store-readiness.md)　Windows 11 x64 の試験用 MSIX を生成し展開照合。正式な製品情報、クリーン環境の受入、掲載・認定の確認が残る。
