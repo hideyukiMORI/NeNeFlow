@@ -329,31 +329,54 @@ fn pending_node(
     node_name(f, "新版", new)
 }
 
-fn node_lane(
+fn lane_names(
     f: &mut Formatter<'_>,
     side: &str,
     node: &flow_domain::FlowNode,
     lane: Option<crate::LaneAssignment<'_>>,
 ) -> fmt::Result {
-    write!(
-        f,
-        "   {side}　{} ID {:?}　",
-        kind_name(node.kind()),
-        node.id().as_str()
-    )?;
-    name_value(f, node.name())?;
+    write!(f, "   {side}　")?;
     if let Some(value) = lane {
-        if let Some((id, name)) = value.parent {
-            write!(f, "　親レーン ID {:?}　", id.as_str())?;
+        if let Some((_, name)) = value.parent {
             name_value(f, (!name.is_empty()).then_some(name))?;
+            f.write_str(" / ")?;
         }
-        let (id, name) = value.direct;
-        write!(f, "　レーン ID {:?}　", id.as_str())?;
+        let (_, name) = value.direct;
         name_value(f, (!name.is_empty()).then_some(name))?;
-        writeln!(f)
     } else {
-        writeln!(f, "　所属レーンを確認できません")
+        f.write_str("所属レーンを確認できません")?;
     }
+    write!(f, "　{} ", kind_name(node.kind()))?;
+    name_value(f, node.name())?;
+    writeln!(f)
+}
+
+fn lane_ids(
+    f: &mut Formatter<'_>,
+    side: &str,
+    node: &flow_domain::FlowNode,
+    lane: Option<crate::LaneAssignment<'_>>,
+) -> fmt::Result {
+    write!(f, "   {side}　")?;
+    if let Some(value) = lane {
+        if let Some((id, _)) = value.parent {
+            write!(f, "親レーン ID {:?}　", id.as_str())?;
+        }
+        write!(f, "レーン ID {:?}　", value.direct.0.as_str())?;
+    }
+    writeln!(f, "工程 ID {:?}", node.id().as_str())
+}
+
+fn describe_lanes(
+    f: &mut Formatter<'_>,
+    (old, before): (&flow_domain::FlowNode, Option<crate::LaneAssignment<'_>>),
+    (new, after): (&flow_domain::FlowNode, Option<crate::LaneAssignment<'_>>),
+) -> fmt::Result {
+    lane_names(f, "旧版", old, before)?;
+    lane_names(f, "新版", new, after)?;
+    writeln!(f, "   根拠　工程の ID と種別が一致。所属先の変更は要確認。")?;
+    lane_ids(f, "旧版", old, before)?;
+    lane_ids(f, "新版", new, after)
 }
 
 fn describe_node(
@@ -386,12 +409,7 @@ fn describe_node(
             node_name(f, "新版", new)
         }
         NodeReview::Matched(old, new, before, after) if kind == ChangeKind::Lane => {
-            writeln!(
-                f,
-                "   根拠　同じ ID と種別の工程で、レーンの ID または名称が異なります。内容は未確認。"
-            )?;
-            node_lane(f, "旧版", old, *before)?;
-            node_lane(f, "新版", new, *after)
+            describe_lanes(f, (old, *before), (new, *after))
         }
         NodeReview::Matched(old, new, ..) if kind == ChangeKind::Pending => {
             pending_node(f, old, new)

@@ -38,7 +38,10 @@ fn parent_lane_review_compares_the_whole_assignment_once() -> Result<(), Failure
         assert_eq!(report.count(ChangeKind::Lane), 2);
         assert_eq!(report.changes().count(), 2);
         assert_eq!(text.matches("親レーン ID").count(), 4);
-        assert!(text.contains(r#"親レーン ID "Sales"　"営業"　レーン ID "Review"　"審査""#));
+        assert!(text.contains(r#"旧版　"営業" / "審査"　タスク "承認""#));
+        assert!(
+            text.contains(r#"旧版　親レーン ID "Sales"　レーン ID "Review"　工程 ID "Approve""#)
+        );
         assert!(text.contains("管理") || text.contains("Office2"));
     }
     Ok(())
@@ -55,7 +58,11 @@ fn parent_lane_review_shows_added_and_removed_levels() -> Result<(), Failure> {
         let text = alloc::format!("{}", report.without_layout());
         assert_eq!(report.count(ChangeKind::Lane), 2);
         assert_eq!(text.matches("親レーン ID").count(), 2);
-        assert!(text.contains(r#"レーン ID "Row"　"準備""#));
+        assert_eq!(
+            text.matches(r#"レーン ID "Row"　工程 ID "Check""#).count(),
+            2
+        );
+        assert_eq!(text.matches(r#""準備"　タスク"#).count(), 2);
     }
     Ok(())
 }
@@ -95,8 +102,13 @@ fn lane_review_rename_and_assignment_survive_layout_filter() -> Result<(), Failu
     assert_eq!(report.visible_changes(LayoutVisibility::Hidden).count(), 1);
     let text = alloc::format!("{}", report.without_layout());
     assert!(text.contains("工程の所属レーン"));
-    assert!(text.contains(r#"レーン ID "Review"　"審査""#));
-    assert!(text.contains(r#"レーン ID "Review"　"経理""#));
+    assert!(text.contains(r#"旧版　"審査"　タスク "承認""#));
+    assert!(text.contains(r#"新版　"経理"　タスク "承認""#));
+    assert_eq!(
+        text.matches(r#"レーン ID "Review"　工程 ID "Approve""#)
+            .count(),
+        2
+    );
     let (shifted, _) = super::inspect(renamed.replace("経理", "審査").as_bytes())?;
     assert_eq!(lane_report(&old, &shifted)?.count(ChangeKind::Lane), 0);
     Ok(())
