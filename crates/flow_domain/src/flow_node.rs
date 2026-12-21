@@ -15,7 +15,8 @@ pub struct FlowNode {
     marker: Option<bool>,
     direction: Option<crate::GatewayDirection>,
     explicit_non_start: bool,
-    task_defaults: [bool; 3],
+    explicit_not_triggered: bool,
+    activity_defaults: [bool; 3],
     kind: NodeKind,
     name: Option<String>,
     omitted_task_name: bool,
@@ -37,7 +38,8 @@ impl FlowNode {
             marker: None,
             direction: None,
             explicit_non_start: false,
-            task_defaults: [false; 3],
+            explicit_not_triggered: false,
+            activity_defaults: [false; 3],
             kind,
             name,
             omitted_task_name: false,
@@ -180,12 +182,19 @@ impl FlowNode {
         }
         self
     }
-    pub fn task_defaults(&self) -> [bool; 3] {
-        self.task_defaults
+    pub fn explicit_not_triggered(&self) -> bool {
+        self.explicit_not_triggered
     }
-    pub fn with_task_defaults(mut self, values: [bool; 3]) -> Self {
-        if self.kind.is_task() {
-            self.task_defaults = values;
+    pub fn with_explicit_not_triggered(mut self, present: bool) -> Self {
+        self.explicit_not_triggered = self.kind == NodeKind::SubProcess && present;
+        self
+    }
+    pub fn activity_defaults(&self) -> [bool; 3] {
+        self.activity_defaults
+    }
+    pub fn with_activity_defaults(mut self, values: [bool; 3]) -> Self {
+        if self.kind.is_activity() {
+            self.activity_defaults = values;
         }
         self
     }

@@ -44,7 +44,7 @@ pub(crate) const XSI: &str = "http://www.w3.org/2001/XMLSchema-instance";
 pub(crate) const SCHEMA: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL http://www.omg.org/spec/BPMN/2.0/20100501/BPMN20.xsd";
 pub(crate) const RELATIVE_SCHEMA: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL BPMN20.xsd";
 pub(crate) const TYPE_LANGUAGE: &str = "http://www.w3.org/2001/XMLSchema";
-pub(crate) const TASK_DEFAULTS: [(&str, &str); 3] = [
+pub(crate) const ACTIVITY_DEFAULTS: [(&str, &str); 3] = [
     ("startQuantity", "1"),
     ("completionQuantity", "1"),
     ("isForCompensation", "false"),

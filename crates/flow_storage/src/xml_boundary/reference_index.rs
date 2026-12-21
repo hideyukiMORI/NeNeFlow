@@ -454,8 +454,11 @@ impl ReferenceIndex {
                         attribute(tag.attrs, "instantiate") == Some("false"),
                     )
                     .with_direction(declarations::direction(&tag))
-                    .with_task_defaults(
-                        super::TASK_DEFAULTS.map(|(k, v)| attribute(tag.attrs, k) == Some(v)),
+                    .with_explicit_not_triggered(
+                        attribute(tag.attrs, "triggeredByEvent") == Some("false"),
+                    )
+                    .with_activity_defaults(
+                        super::ACTIVITY_DEFAULTS.map(|(k, v)| attribute(tag.attrs, k) == Some(v)),
                     )
                     .with_parent(self.sub.clone()),
                 );
@@ -774,7 +777,7 @@ fn check_hosts(nodes: &[FlowNode]) -> Result<(), XmlRejection> {
     }
     let owners: BTreeMap<_, _> = nodes
         .iter()
-        .filter(|n| n.kind().is_task() || n.kind() == NodeKind::SubProcess)
+        .filter(|n| n.kind().is_activity())
         .map(|n| (n.id(), n.parent()))
         .collect();
     for n in nodes {
