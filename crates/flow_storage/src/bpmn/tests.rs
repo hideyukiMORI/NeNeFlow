@@ -2237,6 +2237,78 @@ fn annotation_invalid_or_unsupported_content_cannot_be_saved() -> Result<(), Fai
 }
 
 #[test]
+fn data_links_review_slot_and_layout() -> Result<(), Failure> {
+    use flow_review::{ChangeKind, LayoutVisibility};
+    let sample = sample_file("fixtures/data-links.bpmn")?.replace(
+        "<bpmn:property ",
+        r#"<bpmn:property id="alternate"/><bpmn:property "#,
+    );
+    let changed = sample
+        .replace(">field<", ">alternate<")
+        .replace(r#"x="250" y="65""#, r#"x="260" y="65""#);
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let (new, _) = super::inspect(changed.as_bytes())?;
+    assert_eq!(write_bpmn(&new), Err(Failure::ReviewOnly));
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.count(ChangeKind::Layout), 1);
+    assert_eq!(report.count(ChangeKind::DataLink), 1);
+    assert_eq!(report.visible_changes(LayoutVisibility::Hidden).count(), 1);
+    assert!(alloc::format!("{report}").contains("(260, 65)"));
+    let text = alloc::format!("{}", report.without_layout());
+    assert!(text.contains("alternate") && text.contains("field"));
+    assert!(text.contains("入力") && !text.contains("(260, 65)"));
+    Ok(())
+}
+
+#[test]
+fn data_links_review_missing_direction_and_output() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let sample = sample_file("fixtures/data-links.bpmn")?;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let output = sample.replace(
+        "<bpmn:targetRef>store",
+        "<bpmn:sourceRef>field</bpmn:sourceRef><bpmn:targetRef>store",
+    );
+    let (new, _) = super::inspect(output.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.count(ChangeKind::DataLink), 1);
+    let text = alloc::format!("{report}");
+    assert!(text.contains("出力") && text.contains("工程内項目の指定なし"));
+    let mut links = old.data_links().to_vec();
+    links[0].input = false;
+    links.pop();
+    let other = old.clone().with_data_links(links);
+    let report = comparison_report(&old, &other)?;
+    assert_eq!(report.pending_count(), 2);
+    assert_eq!(report.changes().count(), 2);
+    Ok(())
+}
+
+#[test]
+fn data_links_review_target_and_duplicates() -> Result<(), Failure> {
+    use flow_review::{ChangeKind, Origin, ReviewRejection, ReviewSession, review_flows};
+    let sample = sample_file("fixtures/data-links.bpmn")?;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let mut links = old.data_links().to_vec();
+    links[0].data = key("store")?;
+    links[1].task = key("Other")?;
+    let other = old.clone().with_data_links(links);
+    assert_eq!(
+        comparison_report(&old, &other)?.count(ChangeKind::DataLink),
+        2
+    );
+    let mut session = ReviewSession::<(), ()>::empty();
+    let dup = old
+        .clone()
+        .with_data_links(vec![old.data_links()[0].clone(); 2]);
+    assert_eq!(
+        review_flows(&session.begin(), &old, &dup, Origin::ConfirmedSame),
+        Err(ReviewRejection::DuplicateDataLinkId)
+    );
+    Ok(())
+}
+
+#[test]
 fn data_links_keep_direction_and_waypoints_in_review() -> Result<(), Failure> {
     let input = sample_file("fixtures/data-links.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;

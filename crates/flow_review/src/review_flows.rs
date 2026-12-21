@@ -40,6 +40,7 @@ pub fn review_flows<'a>(
                 | FlowReview::Node(_)
                 | FlowReview::Names(_)
                 | FlowReview::Execution { .. }
+                | FlowReview::DataLink { .. }
                 | FlowReview::Data { .. }
                 | FlowReview::Definition { .. }
                 | FlowReview::Annotation { .. }
@@ -144,6 +145,16 @@ fn with_notes<'a>(
     }
     crate::AnnotationValue::append_changes(request, old, new, &mut result)?;
     crate::DataValue::append_changes(request, old, new, &mut result)?;
+    append_definitions_and_links(request, old, new, &mut result)?;
+    Ok(result.into_boxed_slice())
+}
+
+fn append_definitions_and_links<'a>(
+    request: &crate::ReviewRequest,
+    old: &'a Process,
+    new: &'a Process,
+    result: &mut alloc::vec::Vec<FlowReview<'a>>,
+) -> Result<(), ReviewRejection> {
     let definitions = [old, new].map(|process| {
         let (before, after) = process.root_definitions();
         before
@@ -157,7 +168,13 @@ fn with_notes<'a>(
         ReviewRejection::DuplicateDefinitionId,
         |id, old, new| result.push(FlowReview::Definition { id, old, new }),
     )?;
-    Ok(result.into_boxed_slice())
+    let links = [old, new].map(|p| p.data_links().iter().map(|d| Some((&d.id, d))));
+    changed_pairs(
+        request,
+        links,
+        ReviewRejection::DuplicateDataLinkId,
+        |id, old, new| result.push(FlowReview::DataLink { id, old, new }),
+    )
 }
 
 fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
@@ -177,6 +194,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::Node(_)
         | FlowReview::Names(_)
         | FlowReview::Execution { .. }
+        | FlowReview::DataLink { .. }
         | FlowReview::Data { .. }
         | FlowReview::Definition { .. }
         | FlowReview::Annotation { .. }
