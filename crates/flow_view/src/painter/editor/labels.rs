@@ -6,6 +6,51 @@ pub(super) fn centered((x, y): (f32, f32), text: &mltg::TextLayout) -> Area {
     ((x - w, y - h), (x + w, y + h))
 }
 
+/// 円の外を指定したラベルが縮小時に重なった分だけ離す。
+pub(super) fn event_label(((l, t), (r, b)): Area, ((x, y), (right, bottom)): Area) -> Area {
+    if r <= x || l >= right || b <= y || t >= bottom {
+        return ((l, t), (r, b));
+    }
+    let (cx, cy) = ((l + r) / 2., (t + b) / 2.);
+    let (dx, dy) = if cy >= bottom {
+        (0., bottom + GAP - t)
+    } else if cy <= y {
+        (0., y - GAP - b)
+    } else if cx >= right {
+        (right + GAP - l, 0.)
+    } else if cx <= x {
+        (x - GAP - r, 0.)
+    } else {
+        (0., 0.)
+    };
+    ((l + dx, t + dy), (r + dx, b + dy))
+}
+
+#[test]
+fn event_label_clears_circle_only_when_needed() {
+    let circle = ((20., 20.), (40., 40.));
+    let inside = ((22., 22.), (38., 38.));
+    let far = ((10., 55.), (50., 81.));
+    assert_eq!(event_label(far, circle), far);
+    assert_eq!(event_label(inside, circle), inside);
+    assert_eq!(
+        event_label(((10., 36.), (50., 60.)), circle),
+        ((10., 44.), (50., 68.))
+    );
+    assert_eq!(
+        event_label(((10., 0.), (50., 24.)), circle),
+        ((10., -8.), (50., 16.))
+    );
+    assert_eq!(
+        event_label(((39., 20.), (55., 40.)), circle),
+        ((44., 20.), (60., 40.))
+    );
+    assert_eq!(
+        event_label(((4., 20.), (22., 40.)), circle),
+        ((-2., 20.), (16., 40.))
+    );
+}
+
 pub(super) fn compact_condition(
     origin: &flow_domain::FlowSource,
     text: &crate::canvas_text::CanvasText,
