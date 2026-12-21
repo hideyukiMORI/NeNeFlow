@@ -83,6 +83,7 @@ impl Diagrams {
                 labels.numbers(crate::element_key::ElementKey::Flow(flow.id())),
             ));
         }
+        let starts = crate::projection::EventStarts::new(process);
         let insets = crate::projection::TaskInsets::new(process);
         for node in crate::projection::paint_order(process) {
             if let Some(area) = node.bounds() {
@@ -101,7 +102,7 @@ impl Diagrams {
                     .chars()
                     .take(96)
                     .collect::<String>();
-                let mut symbol = crate::node_symbol::NodeSymbol::from(node);
+                let mut symbol = crate::node_symbol::NodeSymbol::project(node, &starts);
                 symbol.insets = insets.for_node(node);
                 self.sides[index].push(Glyph::Node(
                     symbol,

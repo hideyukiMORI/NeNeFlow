@@ -32,9 +32,10 @@ pub(super) fn draw(
     for d in p.data_shapes() {
         data_shape(out, d)?;
     }
+    let starts = crate::projection::EventStarts::new(p);
     let insets = crate::projection::TaskInsets::new(p);
     for node in crate::projection::paint_order(p) {
-        shape(out, node, insets.for_node(node))?;
+        shape(out, node, insets.for_node(node), starts.marker(node))?;
     }
     routes(out, p, true)?;
     for flow in p.visible_flows() {
@@ -391,15 +392,36 @@ fn subprocess_label(
     out: &mut String,
     node: &FlowNode,
     (x, y, w, h): (f64, f64, f64, f64),
-    layout: Option<&LoopLayout>,
+    (layout, start): (Option<&LoopLayout>, Option<&FlowNode>),
 ) -> Output<()> {
+    let dash = if node.event_subprocess() {
+        " stroke-dasharray='1.6 4'"
+    } else {
+        ""
+    };
+    out.push_str(&format!(
+        "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='7' fill='none'{dash}/>"
+    ));
     let (cx, cy) = (x + w / 2., y + h / 2.);
     let name = node.name().unwrap_or("");
     if node.collapsed() {
         let (dx, scale) = layout.map_or((0., 1.), |l| (l.dx, l.scale));
         out.push_str(&format!("<g transform='translate({} {}) scale({scale})'><rect x='-7' y='-7' width='14' height='14'/><path d='M-4 0H4M0 -4V4'/></g>",cx-dx,y+h-13.*scale));
         let bottom = layout.map_or(0., |l| l.height());
-        label(out, name, (cx, cy - bottom / 2.), (w, h - bottom))?;
+        let inset = if let Some(event) = start {
+            let d = crate::projection::start_diameter(w, h);
+            let offset = 4. + d / 2.;
+            event_shape(out, event, (x + offset, y + offset), (d, d));
+            d + 6.
+        } else {
+            0.
+        };
+        label(
+            out,
+            name,
+            (cx + inset / 2., cy - bottom / 2.),
+            ((w - inset).max(0.), h - bottom),
+        )?;
     } else {
         label(out, name, (cx, y + 14.), (w, 28.))?;
     }
@@ -414,7 +436,12 @@ fn node_group(out: &mut String, node: &FlowNode) {
     });
 }
 
-fn shape(out: &mut String, node: &FlowNode, insets: [f64; 4]) -> Output<()> {
+fn shape(
+    out: &mut String,
+    node: &FlowNode,
+    insets: [f64; 4],
+    start: Option<&FlowNode>,
+) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
     let (cx, cy) = (x + rx, y + ry);
@@ -423,10 +450,7 @@ fn shape(out: &mut String, node: &FlowNode, insets: [f64; 4]) -> Output<()> {
     node_group(out, node);
     match node.kind() {
         NodeKind::CallActivity(flow_domain::CallKind::Process) | NodeKind::SubProcess => {
-            out.push_str(&format!(
-                "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='7' fill='none'/>"
-            ));
-            subprocess_label(out, node, (x, y, w, h), layout.as_ref())?;
+            subprocess_label(out, node, (x, y, w, h), (layout.as_ref(), start))?;
         }
         NodeKind::Pool => {
             out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}'/>"));

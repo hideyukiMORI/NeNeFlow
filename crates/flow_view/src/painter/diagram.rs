@@ -284,6 +284,49 @@ impl Painter {
         cmd.fill(&circle, &self.paper);
         cmd.stroke(&circle, brush, 1.6, None);
     }
+    fn start_marker(
+        &self,
+        cmd: &DrawCommand,
+        (x, y, w, h): (f32, f32, f32, f32),
+        (start, brush): (Option<NodeKind>, &mltg::Brush),
+    ) -> Result<f32> {
+        let Some(kind) = start else {
+            return Ok(0.);
+        };
+        let d = crate::projection::start_diameter(w.into(), h.into()) as f32;
+        let offset = 4. + d / 2.;
+        self.event_mark(
+            cmd,
+            (x + offset, y + offset, d, d),
+            (crate::node_symbol::NodeSymbol::plain(kind), brush),
+        )?;
+        Ok(d + 6.)
+    }
+
+    fn expand_mark(cmd: &DrawCommand, (cx, cy, scale): (f32, f32, f32), brush: &mltg::Brush) {
+        cmd.stroke(
+            &Rect::new(
+                (cx - 7. * scale, cy - 7. * scale),
+                (14. * scale, 14. * scale),
+            ),
+            brush,
+            1.5,
+            None,
+        );
+        cmd.stroke(
+            &mltg::line((cx - 4. * scale, cy), (cx + 4. * scale, cy)),
+            brush,
+            1.6,
+            None,
+        );
+        cmd.stroke(
+            &mltg::line((cx, cy - 4. * scale), (cx, cy + 4. * scale)),
+            brush,
+            1.6,
+            None,
+        );
+    }
+
     fn subprocess(
         &self,
         cmd: &DrawCommand,
@@ -297,11 +340,12 @@ impl Painter {
             &mltg::rounded_rect(area, (7_f32, 7_f32)),
             brush,
             weight,
-            None,
+            symbol.event_subprocess.then_some(&self.association_dash),
         );
         if r - x < 20. || b - y < 18. {
             return Ok(());
         }
+        let inset = self.start_marker(cmd, (x, y, r - x, b - y), (symbol.start, brush))?;
         cmd.push_clip(area);
         let cx = (x + r) * 0.5;
         let layout = crate::projection::LoopLayout::new(
@@ -317,33 +361,16 @@ impl Painter {
             (b - y).min(symbol.heading_height)
         };
         if h >= 14. {
-            let text = self.task_layout(name, r - x, h)?;
-            cmd.fill(&text.position((cx - text.size().width / 2., y)), &self.ink);
+            let text = self.task_layout(name, r - x - inset, h)?;
+            cmd.fill(
+                &text.position((cx + (inset - text.size().width) / 2., y)),
+                &self.ink,
+            );
         }
         if collapsed {
             let cx = cx - layout.as_ref().map_or(0., |l| l.dx as f32);
             let cy = b - 13. * scale;
-            cmd.stroke(
-                &Rect::new(
-                    (cx - 7. * scale, cy - 7. * scale),
-                    (14. * scale, 14. * scale),
-                ),
-                brush,
-                1.5,
-                None,
-            );
-            cmd.stroke(
-                &mltg::line((cx - 4. * scale, cy), (cx + 4. * scale, cy)),
-                brush,
-                1.6,
-                None,
-            );
-            cmd.stroke(
-                &mltg::line((cx, cy - 4. * scale), (cx, cy + 4. * scale)),
-                brush,
-                1.6,
-                None,
-            );
+            Self::expand_mark(cmd, (cx, cy, scale), brush);
         }
         cmd.pop_clip();
         Ok(())

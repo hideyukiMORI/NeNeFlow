@@ -619,6 +619,53 @@ mod tests {
     }
 
     #[test]
+    fn event_subprocess_uses_only_one_direct_start() -> Result<(), DiagramRejection> {
+        let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let parent = id("sub")?;
+        let sub = FlowNode::placed(
+            parent.clone(),
+            NodeKind::SubProcess,
+            Some("通知"),
+            NodeKind::SubProcess.initial_bounds(0., 0.)?,
+        )?
+        .with_collapsed(true);
+        let event = sub
+            .clone()
+            .with_subprocess_trigger(flow_domain::SubprocessTrigger::Event);
+        let start = |key, kind| -> Result<_, DiagramRejection> {
+            Ok(FlowNode::new(id(key)?, kind, None).with_parent(Some(parent.clone())))
+        };
+        let child = start("mail", NodeKind::MessageStart)?;
+        let basic = start("other", NodeKind::Start)?;
+        for (owner, children, dotted, marker) in [
+            (event.clone(), alloc::vec![child.clone()], true, true),
+            (
+                event.clone(),
+                alloc::vec![child.clone(), basic.clone()],
+                true,
+                false,
+            ),
+            (event.clone(), alloc::vec![basic], true, false),
+            (event, alloc::vec![], true, false),
+            (sub, alloc::vec![child], false, false),
+        ] {
+            let mut nodes = alloc::vec![owner.clone()];
+            nodes.extend(children);
+            let p = Process::new(None, None, alloc::vec![]).with_nodes(nodes);
+            let starts = crate::projection::EventStarts::new(&p);
+            let symbol = crate::node_symbol::NodeSymbol::project(&owner, &starts);
+            assert_eq!(symbol.event_subprocess, dotted);
+            assert_eq!(symbol.start, marker.then_some(NodeKind::MessageStart));
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(html.contains("stroke-dasharray='1.6 4'"), dotted);
+            assert_eq!(html.contains("<ellipse "), marker);
+            assert!(html.contains("M-4 0H4M0 -4V4"));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn subprocess_preview_shows_only_visible_steps() -> Result<(), DiagramRejection> {
         let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let parent = id("sub")?;

@@ -16,6 +16,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#214 イベントサブプロセスの枠と開始記号](../quality/event-outline-214.md)　ED-088。開発版で検証。未統合。
+
 - [ ] [#212 縮小した活動の条件選択](../quality/activity-labels-212.md)　ED-087。開発版で検証。未統合。
 
 - [ ] [#210 活動の既定経路](../quality/activity-defaults-210.md)　ED-086、FR-015。開発版で検証。未統合。

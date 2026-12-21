@@ -149,7 +149,7 @@ impl NodeKind {
     pub fn can_start_connection(self) -> bool {
         self.can_start_flow() || self.message_to(Self::Pool)
     }
-    pub fn is_event(self) -> bool {
+    pub fn is_start(self) -> bool {
         matches!(
             self,
             Self::Start
@@ -157,15 +157,21 @@ impl NodeKind {
                 | Self::MessageStart
                 | Self::ConditionalStart
                 | Self::TimerStart
-                | Self::End
-                | Self::SignalEnd
-                | Self::MessageEnd
-                | Self::ErrorEnd
-                | Self::EscalationEnd
-                | Self::TerminateEnd
-                | Self::Boundary(_)
-                | Self::Intermediate(_)
         )
+    }
+    pub fn is_event(self) -> bool {
+        self.is_start()
+            || matches!(
+                self,
+                Self::End
+                    | Self::SignalEnd
+                    | Self::MessageEnd
+                    | Self::ErrorEnd
+                    | Self::EscalationEnd
+                    | Self::TerminateEnd
+                    | Self::Boundary(_)
+                    | Self::Intermediate(_)
+            )
     }
     pub fn external_label(self) -> bool {
         self.is_event()
