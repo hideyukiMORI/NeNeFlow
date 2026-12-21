@@ -1,4 +1,6 @@
+mod heading_limits;
 use flow_domain::{BranchRole, Condition, FlowSource, SequenceFlow, Waypoint};
+pub(crate) use heading_limits::HeadingLimits;
 
 pub(crate) fn lane_headers(
     p: &flow_domain::Process,

@@ -1066,6 +1066,7 @@ impl Painter {
         (view, clip): (&crate::viewport::Viewport, [i32; 4]),
     ) -> Result<()> {
         let candidate = self.connection_line(cmd, e, view);
+        let headings = crate::projection::HeadingLimits::new(&e.sheet.process);
         for n in e.sheet.process.visible_nodes() {
             let Some(bounds) = n.bounds() else {
                 continue;
@@ -1086,7 +1087,9 @@ impl Painter {
             } else {
                 &self.muted
             };
-            self.node(cmd, area, (n.into(), name, stroke))?;
+            let mut symbol = crate::node_symbol::NodeSymbol::from(n);
+            symbol.heading_height = headings.height(n, view.scale());
+            self.node(cmd, area, (symbol, name, stroke))?;
             if n.kind().external_label()
                 && n.attachment().is_none()
                 && n.label_bounds().is_none()
