@@ -84,14 +84,25 @@ impl Process {
     }
 
     pub fn visible_artifacts(&self) -> impl Iterator<Item = &crate::Artifact> + Clone {
-        let hidden = if self.artifacts().iter().any(|a| a.parent().is_some()) {
-            self.collapsed_ids()
-        } else {
+        use crate::Artifact;
+        let hidden = if self.artifacts().is_empty() {
             BTreeSet::new()
+        } else {
+            self.collapsed_ids()
+        };
+        let hidden_nodes: BTreeSet<_> = if hidden.is_empty() {
+            BTreeSet::new()
+        } else {
+            self.nodes()
+                .iter()
+                .filter(|n| n.parent().is_some_and(|p| hidden.contains(p)))
+                .map(FlowNode::id)
+                .collect()
         };
         self.artifacts()
             .iter()
             .filter(move |a| a.parent().is_none_or(|p| !hidden.contains(p)))
+            .filter(move |a| !matches!(a,Artifact::Association{source,..} if hidden_nodes.contains(source)))
     }
 
     pub fn visible_flows(&self) -> impl DoubleEndedIterator<Item = &SequenceFlow> + Clone {

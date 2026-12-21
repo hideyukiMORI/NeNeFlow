@@ -24,6 +24,9 @@ impl Scopes {
             collaborations: 0,
         }
     }
+    pub(super) fn current(&self) -> Option<Arc<ElementId>> {
+        self.starts.last()?.1.clone()
+    }
     pub(super) fn ordinal(&self) -> usize {
         self.starts.len()
     }
