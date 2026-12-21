@@ -98,11 +98,36 @@ impl ReferenceIndex {
             .push((FlowNode::new(id, NodeKind::Pool, name), process));
     }
 
+    fn check_nested(&self) -> Result<(), XmlFailure> {
+        if !self
+            .nodes
+            .iter()
+            .any(|n| n.kind() == NodeKind::SubProcess && n.parent().is_some())
+        {
+            return Ok(());
+        }
+        let parents: BTreeMap<_, _> = self
+            .nodes
+            .iter()
+            .filter_map(|n| Some((n.id(), n.parent()?)))
+            .collect();
+        for f in self.pending.iter().filter(|f| !f.message) {
+            if parents.get(&f.source).copied() != f.parent.as_ref() {
+                return Err(XmlFailure::at(XmlRejection::InvalidSource, f.position));
+            }
+            if parents.get(&f.target).copied() != f.parent.as_ref() {
+                return Err(XmlFailure::at(XmlRejection::InvalidTarget, f.position));
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn resolve_scopes(&mut self, position: TextPosition) -> Result<(), XmlFailure> {
         let fail = |reason| XmlFailure::at(reason, position);
         if !self.seen {
             return Err(fail(XmlRejection::ProcessCount));
         }
+        self.check_nested()?;
         if !self.scopes.multiple() {
             if self.scopes.parties.len() > 1 {
                 return Err(fail(XmlRejection::ProcessCount));

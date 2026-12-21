@@ -9,6 +9,82 @@ use std::fs::File;
 use std::io::Read;
 
 #[test]
+fn nested_review_restores_enclosing_scope() -> Result<(), Failure> {
+    let text = sample_file("fixtures/nested.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(
+        access,
+        crate::DocumentAccess::ReadOnly(crate::ImportLimit::Structure)
+    );
+    let inner = key("SubProcess_2")?;
+    let outer = key("SubProcess_1")?;
+    assert_eq!(p.nodes()[2].parent(), Some(&outer));
+    assert_eq!(p.nodes()[4].parent(), Some(&inner));
+    assert_eq!(p.nodes()[5].parent(), Some(&outer));
+    assert_eq!(p.nodes()[7].parent(), None);
+    let parents: Vec<_> = p.flows().iter().map(SequenceFlow::parent).collect();
+    assert_eq!(
+        parents,
+        [Some(&inner), Some(&outer), Some(&outer), None, None]
+    );
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn nested_review_hides_descendants_and_their_routes() -> Result<(), Failure> {
+    let text = sample_file("fixtures/nested.bpmn")?;
+    for (level, counts) in [(1, (3, 2)), (2, (6, 4))] {
+        let input = text.replace(
+            &alloc::format!(r#"bpmnElement="SubProcess_{level}" isExpanded="true""#),
+            &alloc::format!(r#"bpmnElement="SubProcess_{level}" isExpanded="false""#),
+        );
+        assert_ne!(input, text);
+        let (p, _access) = super::inspect(input.as_bytes())?;
+        assert_eq!((p.nodes().len(), p.flows().len()), (8, 5));
+        assert_eq!(
+            (p.visible_nodes().count(), p.visible_flows().count()),
+            counts
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn nested_review_refuses_cross_scope_connections() -> Result<(), Failure> {
+    let text = sample_file("fixtures/nested.bpmn")?;
+    for (from, to, reason) in [
+        (
+            r#"sourceRef="SubProcess_2""#,
+            r#"sourceRef="Task_1""#,
+            XmlRejection::InvalidSource,
+        ),
+        (
+            r#"targetRef="Task_1""#,
+            r#"targetRef="Task_2""#,
+            XmlRejection::InvalidTarget,
+        ),
+        (
+            r#"targetRef="SubProcess_1""#,
+            r#"targetRef="SubProcess_2""#,
+            XmlRejection::InvalidTarget,
+        ),
+        (
+            "<bpmn:serviceTask ",
+            r#"<bpmn:boundaryEvent id="Bad" attachedToRef="Task_1"/><bpmn:serviceTask "#,
+            XmlRejection::InvalidTarget,
+        ),
+    ] {
+        let changed = text.replace(from, to);
+        assert_ne!(changed, text);
+        assert!(
+            matches!(super::inspect(changed.as_bytes()),Err(Failure::Xml(e)) if e.reason()==&reason)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn call_activity_kinds_and_unshown_content() -> Result<(), Failure> {
     use flow_domain::CallKind;
     let xml = sample_file("fixtures/calls.bpmn")?
