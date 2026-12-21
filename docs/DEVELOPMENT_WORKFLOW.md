@@ -144,7 +144,23 @@ Waivers: none | WVR-NNNN
 
 ---
 
-## 9. リリース（将来の設計、未実装）
+## 9. リリース
+
+### Microsoft Store の MSIX（#120）
+
+製品の版入力は **crates/flow_app/Cargo.toml** の package.version だけとする。設定画面での版表示、manifest、VERSIONINFO、配布物名には手で別の版を書かない。[ADR 0049](adr/0049-store-package.md) と [提出準備・検証記録](quality/store-readiness.md) を参照する。
+
+```powershell
+python -B eng/store/build.py --identity D:/NeNeFlow/outputs/store-readiness/identity.json
+```
+
+提出候補は squash 統合後の clean な main を最新の origin/main と照合し、固定 toolchain と空の専用ターゲットで作る。試験時は同じコマンドから `--identity` とパスを外す。試験用 ID の成果物は提出禁止。出力は D:/NeNeFlow/outputs/store-readiness/ の実行別ディレクトリに分離する。
+
+- PR 最終 HEAD の単一ゲート、必須 CI、統合結果を確認する。パッケージ生成ではゲートの代替にならない。
+- ビルド時に x64、動的依存、埋め込み版、同梱一覧と展開後の各ファイルを照合する。MSIX と SHA256SUMS、report.json を保存する。
+- 実機での受入、認定キット、発行者情報、掲載物、権利確認の結果を記録し、提出する MSIX の SHA-256 を照合する。Store の署名、提出・公開操作はこのコマンドに含めない。
+
+### GitHub Release（将来の設計、未実装）
 
 製品の版入力は **Cargo.toml** だけとする。設定画面・manifest・VERSIONINFO・配布物名はビルドがそこから導出し、
 2 か所目に手で書かない。配布物の正規生成経路は次の 1 本である。
