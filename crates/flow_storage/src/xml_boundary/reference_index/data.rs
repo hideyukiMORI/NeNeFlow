@@ -2,11 +2,11 @@ use super::{
     ElementId, ReferenceIndex, StartTag, TextPosition, XmlFailure, attribute, check_request,
 };
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
-use flow_domain::DataItem;
+use flow_domain::{DataItem, DataTarget};
 
 pub(super) enum Pending {
     Object(ElementId, Option<String>, bool),
-    Reference(ElementId, Option<String>, Option<ElementId>),
+    Reference(ElementId, Option<String>, DataTarget),
 }
 impl ReferenceIndex {
     pub(super) fn record_data(
@@ -25,11 +25,18 @@ impl ReferenceIndex {
             (3, "dataObjectReference") => Pending::Reference(
                 id.clone(),
                 name(),
-                Some(ElementId::parse(attr("dataObjectRef")?).ok()?),
+                DataTarget::Object(ElementId::parse(attr("dataObjectRef")?).ok()?),
             ),
-            (3, "dataStoreReference") if attr("dataStoreRef").is_none() => {
-                Pending::Reference(id.clone(), name(), None)
-            }
+            (3, "dataStoreReference") => Pending::Reference(
+                id.clone(),
+                name(),
+                DataTarget::Store(
+                    attr("dataStoreRef")
+                        .map(ElementId::parse)
+                        .transpose()
+                        .ok()?,
+                ),
+            ),
             _ => return None,
         };
         self.declaration_order.push(id.clone());
@@ -42,6 +49,12 @@ impl ReferenceIndex {
         cancelled: &dyn Fn() -> bool,
         position: TextPosition,
     ) -> Result<Vec<DataItem>, XmlFailure> {
+        let stores: BTreeSet<_> = self
+            .before_roots
+            .iter()
+            .chain(&self.after_roots)
+            .filter_map(flow_domain::RootDefinition::store_id)
+            .collect();
         let entries = core::mem::take(&mut self.data);
         let objects: BTreeSet<_> = entries
             .iter()
@@ -59,8 +72,12 @@ impl ReferenceIndex {
                     name,
                     explicit_single,
                 }),
-                Pending::Reference(id, name, object) => {
-                    if object.as_ref().is_some_and(|k| !objects.contains(k)) {
+                Pending::Reference(id, name, target) => {
+                    let resolved = match &target {
+                        DataTarget::Object(key) => objects.contains(key),
+                        DataTarget::Store(key) => key.as_ref().is_none_or(|k| stores.contains(k)),
+                    };
+                    if !resolved {
                         continue;
                     }
                     let Some(bounds) = self.shapes.remove(&id).and_then(|s| s.bounds) else {
@@ -70,7 +87,7 @@ impl ReferenceIndex {
                     data.push(DataItem::Reference {
                         id,
                         name,
-                        object,
+                        target,
                         bounds,
                         label,
                     });

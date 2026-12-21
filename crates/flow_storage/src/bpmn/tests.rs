@@ -353,6 +353,79 @@ fn data_references_keep_declarations_and_labels_through_edit() -> Result<(), Fai
 }
 
 #[test]
+fn data_store_refs_forward_and_separate_names() -> Result<(), Failure> {
+    let text = sample_file("fixtures/store-refs.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.store_ids().next().map(ElementId::as_str), Some("Archive"));
+    assert!(p.document_ids().any(|id| id.as_str() == "Archive"));
+    let edited = p
+        .renamed(p.nodes()[5].id(), Some("封入"))
+        .map_err(Failure::Edit)?;
+    let saved = xml(&edited)?;
+    assert!(saved.contains(r#"dataStore id="Archive" name="配送データベース""#));
+    assert!(saved.contains(r#"name="配送記録" dataStoreRef="Archive""#));
+    assert_eq!(read_bpmn(saved.as_bytes())?, edited);
+    Ok(())
+}
+
+#[test]
+fn data_store_refs_share_preceding_unnamed_store() -> Result<(), Failure> {
+    let text = sample_file("fixtures/data-shipping.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:local="urn:example:shipping" "#,
+        )
+        .replace(
+            "<bpmn:process ",
+            r#"<bpmn:dataStore id="S"/><bpmn:process "#,
+        )
+        .replace(
+            "<bpmn:dataStoreReference ",
+            r#"<bpmn:dataStoreReference dataStoreRef="local:S" "#,
+        )
+        .replace("dataObjectReference", "dataStoreReference")
+        .replace(r#"dataObjectRef="Doc_1""#, r#"dataStoreRef="S""#);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let saved = xml(&p)?;
+    assert_eq!(saved.matches(r#"dataStoreRef="S""#).count(), 2);
+    assert!(saved.contains(r#"<bpmn:dataStore id="S"/>"#));
+    assert_eq!(read_bpmn(saved.as_bytes())?, p);
+    Ok(())
+}
+
+#[test]
+fn data_store_refs_protect_wrong_targets_and_attributes() -> Result<(), Failure> {
+    let text = sample_file("fixtures/store-refs.bpmn")?.replace(
+        "<bpmn:definitions ",
+        r#"<bpmn:definitions xmlns:foreign="urn:foreign" "#,
+    );
+    for changed in [
+        text.replace(r#"dataStoreRef="Archive""#, r#"dataStoreRef="Doc_1""#),
+        text.replace(
+            r#"dataStoreRef="Archive""#,
+            r#"dataStoreRef="foreign:Archive""#,
+        ),
+        text.replace(r#"dataStoreRef="Archive""#, r#"dataStoreRef="Task_1""#),
+        text.replace(r#"dataObjectRef="Doc_1""#, r#"dataObjectRef="Archive""#),
+        text.replace("<bpmn:dataStore ", r#"<bpmn:dataStore capacity="3" "#),
+        text.replace(
+            r#"name="配送データベース"/>"#,
+            r#"name="配送データベース"><bpmn:dataState id="State"/></bpmn:dataStore>"#,
+        ),
+    ] {
+        assert_ne!(changed, text);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    let duplicate = text.replace(r#"id="Archive""#, r#"id="Task_1""#);
+    assert!(super::inspect(duplicate.as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
 fn data_references_share_one_definition_and_protect_sequence_endpoints() -> Result<(), Failure> {
     let text = sample_file("fixtures/data-shipping.bpmn")?
         .replace(

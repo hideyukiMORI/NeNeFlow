@@ -10,6 +10,9 @@ impl Process {
         self.roots.iter().filter_map(RootDefinition::category)
     }
 
+    pub fn store_ids(&self) -> impl Iterator<Item = &ElementId> {
+        self.roots.iter().filter_map(RootDefinition::store_id)
+    }
     pub fn message_ids(&self) -> impl Iterator<Item = &ElementId> {
         self.roots.iter().filter_map(RootDefinition::message_id)
     }

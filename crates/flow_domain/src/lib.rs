@@ -3,7 +3,9 @@
 
 extern crate alloc;
 mod data_item;
+mod data_target;
 pub use data_item::DataItem;
+pub use data_target::DataTarget;
 mod category;
 mod root_definition;
 pub use category::Category;
