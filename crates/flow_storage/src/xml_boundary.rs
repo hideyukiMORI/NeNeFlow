@@ -26,6 +26,21 @@ pub(crate) const MODEL: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 pub(crate) const XSI: &str = "http://www.w3.org/2001/XMLSchema-instance";
 pub(crate) const SCHEMA: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL http://www.omg.org/spec/BPMN/2.0/20100501/BPMN20.xsd";
 pub(crate) const RELATIVE_SCHEMA: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL BPMN20.xsd";
+pub(crate) const TYPE_LANGUAGE: &str = "http://www.w3.org/2001/XMLSchema";
+pub(crate) const TASK_DEFAULTS: [(&str, &str); 3] = [
+    ("startQuantity", "1"),
+    ("completionQuantity", "1"),
+    ("isForCompensation", "false"),
+];
+pub(crate) fn direction_name(value: flow_domain::GatewayDirection) -> &'static str {
+    use flow_domain::GatewayDirection as Direction;
+    match value {
+        Direction::Unspecified => "Unspecified",
+        Direction::Diverging => "Diverging",
+        Direction::Converging => "Converging",
+        Direction::Mixed => "Mixed",
+    }
+}
 pub(crate) const VALUE: usize = 1024 * 1024;
 
 impl InputPair {

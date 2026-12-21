@@ -2,6 +2,7 @@ use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
 use alloc::{string::String, sync::Arc, vec::Vec};
 
 mod collaboration;
+mod directions;
 mod editing;
 mod model;
 mod plane;

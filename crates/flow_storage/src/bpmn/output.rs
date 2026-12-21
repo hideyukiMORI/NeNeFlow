@@ -123,6 +123,9 @@ impl Output {
             (false, false) => None,
         };
         self.optional("xsi:schemaLocation", schema)?;
+        if p.declares(Declaration::XmlSchemaTypes) {
+            self.optional("typeLanguage", Some(crate::xml_boundary::TYPE_LANGUAGE))?;
+        }
         self.optional("expressionLanguage", p.expression_language())?;
         let document = p.definitions();
         self.optional("id", document.id().map(id).transpose()?)?;
@@ -229,6 +232,16 @@ impl Output {
         self.push(&format!("    <bpmn:{tag} id=\"{}\"", id(node.id())?))?;
         self.optional("name", node.name())?;
         self.optional("default", default)?;
+        self.optional(
+            "gatewayDirection",
+            node.direction().map(crate::xml_boundary::direction_name),
+        )?;
+        for ((name, value), explicit) in crate::xml_boundary::TASK_DEFAULTS
+            .into_iter()
+            .zip(node.task_defaults())
+        {
+            self.optional(name, explicit.then_some(value))?;
+        }
         let inputs = document.incoming_refs(node.id());
         let outputs = document.outgoing_refs(node.id());
         if node.kind() != NodeKind::SubProcess

@@ -72,6 +72,7 @@ impl Process {
     }
 
     pub(super) fn refresh_refs(&mut self) {
+        self.refresh_directions();
         if !self.incoming.is_empty() {
             self.incoming = Arc::new(updated(&self.incoming, self.flows(), SequenceFlow::target));
         }

@@ -763,6 +763,71 @@ fn model_order_protects_unrecognized_schema_and_model_data() -> Result<(), Failu
     Ok(())
 }
 
+fn directed() -> Result<Process, Failure> {
+    let source = sample_file("fixtures/directed-shipping.bpmn")?;
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    Ok(p)
+}
+
+#[test]
+fn gateway_direction_defaults_and_mixed_after_reconnect() -> Result<(), Failure> {
+    use flow_domain::GatewayDirection as D;
+    let p = directed()?;
+    assert_eq!(p.nodes()[1].direction(), Some(D::Diverging));
+    assert_eq!(p.nodes()[4].direction(), Some(D::Converging));
+    assert!(
+        p.nodes()
+            .iter()
+            .filter(|n| n.kind().is_task())
+            .all(|n| n.task_defaults() == [true; 3])
+    );
+    let mixed = p
+        .reconnected(&key("Flow_4")?, &key("Task_1")?, &key("Gateway_1")?)
+        .map_err(Failure::Edit)?;
+    assert_eq!(mixed.nodes()[1].direction(), Some(D::Mixed));
+    assert_eq!(mixed.nodes()[4].direction(), Some(D::Unspecified));
+    assert_eq!(read_bpmn(&write_bpmn(&mixed)?)?, mixed);
+    Ok(())
+}
+
+#[test]
+fn gateway_direction_handles_append_delete_and_unspecified() -> Result<(), Failure> {
+    use flow_domain::GatewayDirection as D;
+    let p = directed()?;
+    let added = p
+        .with_connection(key("Back")?, &key("Task_3")?, &key("Gateway_1")?)
+        .map_err(Failure::Edit)?;
+    assert_eq!(added.nodes()[1].direction(), Some(D::Mixed));
+    let removed = added.removed(&key("Back")?).map_err(Failure::Edit)?;
+    assert_eq!(removed.nodes()[1].direction(), Some(D::Diverging));
+    let single = removed.removed(&key("Flow_3")?).map_err(Failure::Edit)?;
+    assert_eq!(single.nodes()[1].direction(), Some(D::Unspecified));
+    assert_eq!(read_bpmn(&write_bpmn(&single)?)?, single);
+    Ok(())
+}
+
+#[test]
+fn gateway_direction_protects_conflicts_and_nondefaults() -> Result<(), Failure> {
+    let source = sample_file("fixtures/directed-shipping.bpmn")?;
+    for (a, b) in [
+        ("Diverging", "Converging"),
+        ("Diverging", "Mixed"),
+        ("Converging", "other"),
+        ("startQuantity=\"1\"", "startQuantity=\"2\""),
+        ("completionQuantity=\"1\"", "completionQuantity=\"0\""),
+        ("isForCompensation=\"false\"", "isForCompensation=\"true\""),
+        ("http://www.w3.org/2001/XMLSchema\"", "urn:custom\""),
+    ] {
+        let changed = source.replacen(a, b, 1);
+        assert_ne!(changed, source);
+        if let Ok((doc, _)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&doc), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
 fn mixed_plane() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/mixed-plane.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;
@@ -1027,7 +1092,7 @@ fn parallel_explicit_refs_are_not_silently_dropped() -> Result<(), Failure> {
 }
 
 #[test]
-fn parallel_external_protection() -> Result<(), Failure> {
+fn parallel_external_import() -> Result<(), Failure> {
     use crate::DocumentAccess;
     let text = shipping_sample()?;
     let external = text.replace("urn:neneflow:bpmn:1", "urn:example");
@@ -1035,7 +1100,27 @@ fn parallel_external_protection() -> Result<(), Failure> {
         super::inspect(external.as_bytes())?.1,
         DocumentAccess::Import
     );
-    for attribute in ["default=\"Flow_2\"", "gatewayDirection=\"Diverging\""] {
+    let declared = text.replacen(
+        "parallelGateway ",
+        "parallelGateway gatewayDirection=\"Diverging\" ",
+        1,
+    );
+    assert!(read_bpmn(declared.as_bytes()).is_err());
+    let (p, access) = super::inspect(declared.as_bytes())?;
+    assert_eq!(access, DocumentAccess::Import);
+    assert!(xml(&p)?.contains("gatewayDirection=\"Diverging\""));
+    Ok(())
+}
+
+#[test]
+fn parallel_external_protection() -> Result<(), Failure> {
+    use crate::DocumentAccess;
+    let text = shipping_sample()?;
+    for attribute in [
+        "default=\"Flow_2\"",
+        "gatewayDirection=\"Converging\"",
+        "gatewayDirection=\"Future\"",
+    ] {
         let extra = text.replacen(
             "parallelGateway ",
             &alloc::format!("parallelGateway {attribute} "),
