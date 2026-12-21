@@ -24,6 +24,8 @@ mod category;
 mod root_definition;
 pub use category::Category;
 pub use root_definition::RootDefinition;
+mod collaboration_scope;
+pub use collaboration_scope::CollaborationScope;
 mod artifact;
 pub use artifact::Artifact;
 mod model_item;

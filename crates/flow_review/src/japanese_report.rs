@@ -84,6 +84,14 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     } else {
         ""
     };
+    if let Some(c) = report.collaboration() {
+        return writeln!(
+            f,
+            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{notes}{annotations}。文書全体の一致は判定しません。",
+            c.id().as_str(),
+            c.processes().len()
+        );
+    }
     writeln!(
         f,
         "対象は同一由来・同一プロセスの{scope}と対応ノード{notes}{annotations}。文書全体の一致は判定しません。"
@@ -161,15 +169,12 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
         FlowReview::OldOnly(flow) => pending(f, "旧版", flow),
         FlowReview::NewOnly(flow) => pending(f, "新版", flow),
         FlowReview::Matched(pair) => {
-            let kind = if pair.old_flow().is_message() || pair.new_flow().is_message() {
-                "接続線"
+            let reason = if pair.old_flow().is_message() || pair.new_flow().is_message() {
+                "接続線の ID が一致"
             } else {
-                "順序フロー"
+                "同じプロセス内で順序フローの ID が一致"
             };
-            writeln!(
-                f,
-                "   根拠　同じプロセス内で{kind}の ID が一致。内容は未確認。"
-            )?;
+            writeln!(f, "   根拠　{reason}。内容は未確認。")?;
             write!(f, "   旧版　ID {:?}　", pair.old_flow().id().as_str())?;
             value(f, item.kind(), pair.old_flow(), pair.old_language())?;
             write!(f, "\n   新版　ID {:?}　", pair.new_flow().id().as_str())?;
@@ -581,10 +586,14 @@ fn describe_node(
             node_bounds(f, "新版", new)
         }
         NodeReview::Matched(old, new, ..) => {
-            writeln!(
-                f,
-                "   根拠　同じプロセス内で ID と種別が一致。内容は未確認。"
-            )?;
+            if old.kind() == flow_domain::NodeKind::Pool {
+                writeln!(f, "   根拠　参加者の ID が一致。内容は未確認。")?;
+            } else {
+                writeln!(
+                    f,
+                    "   根拠　同じプロセス内で ID と種別が一致。内容は未確認。"
+                )?;
+            }
             node_name(f, "旧版", old)?;
             node_name(f, "新版", new)
         }
@@ -650,7 +659,11 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
 }
 
 fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
-    let kind = kind_name(node.kind());
+    let kind = if node.internal_pool() {
+        "内部プール"
+    } else {
+        kind_name(node.kind())
+    };
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
     if let Some(value) = node.activity_loop() {
         loop_description(f, value)?;

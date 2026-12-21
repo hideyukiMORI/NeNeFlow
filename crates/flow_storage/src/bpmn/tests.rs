@@ -870,6 +870,136 @@ fn call_activity_rejects_invalid_targets_and_flows() -> Result<(), Failure> {
     Ok(())
 }
 
+fn check_partner_owners(scope: &flow_domain::CollaborationScope) -> Result<(), Failure> {
+    assert_eq!(scope.id().as_str(), "Work");
+    assert_eq!(scope.processes().len(), 2);
+    for (owner, ids) in [
+        ("Requests", &["Office", "Send", "Request"][..]),
+        ("Repairs", &["Site", "Check", "Finish"][..]),
+        ("Work", &["Report"][..]),
+    ] {
+        for id in ids {
+            assert_eq!(scope.owner(&key(id)?), Some(&key(owner)?));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn collaboration_comparison_retains_identity_and_changed_owners() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let source = sample_file("fixtures/partners.bpmn")?;
+    let (old, _) = super::inspect(source.as_bytes())?;
+    let revised = source
+        .replace("修理を依頼", "点検を依頼")
+        .replace("現場", "修理班")
+        .replace(
+            "<bpmn:startEvent ",
+            "<bpmn:documentation>受付後に通知</bpmn:documentation><bpmn:startEvent ",
+        )
+        .replace(
+            "<bpmn:receiveTask ",
+            "<bpmn:documentation>翌日対応</bpmn:documentation><bpmn:receiveTask ",
+        );
+    let (new, access) = super::inspect(revised.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(write_bpmn(&new), Err(Failure::ReviewOnly));
+    let report = comparison_report(&old, &new)?;
+    let scope = report.collaboration().ok_or(Failure::RoundTripMismatch)?;
+    check_partner_owners(scope)?;
+    assert_eq!(report.count(ChangeKind::Name), 2);
+    assert_eq!(report.count(ChangeKind::Documentation), 2);
+    assert_eq!(report.changes().count(), 4);
+    let text = alloc::format!("{}", report.without_layout());
+    for word in [
+        "協調図 \"Work\"（2プロセス）",
+        "内部プール ID \"Site\"",
+        "修理を依頼",
+        "点検を依頼",
+        "現場",
+        "修理班",
+        "受付後に通知",
+        "翌日対応",
+    ] {
+        assert!(text.contains(word), "{text}");
+    }
+    assert!(text.find("翌日対応") < text.find("受付後に通知"));
+    Ok(())
+}
+
+#[test]
+fn collaboration_comparison_rejects_different_processes_and_transfers() -> Result<(), Failure> {
+    use flow_review::{Origin, ReviewRejection, ReviewSession, review_flows};
+    let source = sample_file("fixtures/partners.bpmn")?;
+    let (old, _) = super::inspect(source.as_bytes())?;
+    let compare = |new: &Process, reason| {
+        let mut session = ReviewSession::<(), ()>::empty();
+        assert_eq!(
+            review_flows(&session.begin(), &old, new, Origin::ConfirmedSame),
+            Err(reason)
+        );
+    };
+    compare(&documented()?, ReviewRejection::DifferentCollaboration);
+    for input in [
+        source.replace("Work", "Alternate"),
+        source.replace("Requests", "Service"),
+    ] {
+        let (new, _) = super::inspect(input.as_bytes())?;
+        compare(&new, ReviewRejection::DifferentCollaboration);
+    }
+    for input in [
+        source
+            .replace(r#"processRef="Requests""#, r#"processRef="Swap""#)
+            .replace(r#"processRef="Repairs""#, r#"processRef="Requests""#)
+            .replace("Swap", "Repairs"),
+        source
+            .replace("\"Send\"", "\"Swap\"")
+            .replace("\"Check\"", "\"Send\"")
+            .replace("\"Swap\"", "\"Check\""),
+        source
+            .replace("\"Request\"", "\"Swap\"")
+            .replace("\"Finish\"", "\"Request\"")
+            .replace("\"Swap\"", "\"Finish\""),
+    ] {
+        let (new, _) = super::inspect(input.as_bytes())?;
+        compare(&new, ReviewRejection::DifferentOwner);
+    }
+    let mut session = ReviewSession::<(), ()>::empty();
+    assert_eq!(
+        review_flows(&session.begin(), &old, &old, Origin::Unconfirmed),
+        Err(ReviewRejection::UnconfirmedOrigin)
+    );
+    Ok(())
+}
+
+#[test]
+fn collaboration_comparison_checks_annotation_scope_and_character_reference() -> Result<(), Failure>
+{
+    use flow_review::{ChangeKind, Origin, ReviewRejection, ReviewSession, review_flows};
+    let source = sample_file("fixtures/partners.bpmn")?
+        .replace("受付","office").replace("現場","site").replace("修理を依頼","request")
+        .replace("依頼を確認","confirm").replace("UTF-8","ISO-8859-1")
+        .replace("</bpmndi:BPMNPlane>",r#"<bpmndi:BPMNShape id="NoteShape" bpmnElement="Note"><dc:Bounds x="80" y="40" width="90" height="20"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>"#);
+    let add = |here: &str, text: &str| {
+        let at = alloc::format!("<bpmn:{here} ");
+        source.replace(&at,&alloc::format!(r#"<bpmn:textAnnotation id="Note"><bpmn:text>{text}</bpmn:text></bpmn:textAnnotation>{at}"#))
+    };
+    let (old, _) = super::inspect(add("startEvent", "Before").as_bytes())?;
+    let changed = add("startEvent", "&#x65b0;");
+    assert!(changed.is_ascii());
+    let (new, _) = super::inspect(changed.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.count(ChangeKind::Annotation), 1);
+    assert!(alloc::format!("{report}").contains("注釈　\"新\""));
+    let (other, _) = super::inspect(add("receiveTask", "Before").as_bytes())?;
+    let mut session = ReviewSession::<(), ()>::empty();
+    assert_eq!(
+        review_flows(&session.begin(), &old, &other, Origin::ConfirmedSame),
+        Err(ReviewRejection::DifferentOwner)
+    );
+    Ok(())
+}
+
 #[test]
 fn collaboration_review_preserves_scopes_and_protects_source() -> Result<(), Failure> {
     let input = sample_file("fixtures/partners.bpmn")?;

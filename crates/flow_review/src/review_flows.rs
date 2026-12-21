@@ -16,11 +16,7 @@ pub fn review_flows<'a>(
         Origin::Unconfirmed => return Err(ReviewRejection::UnconfirmedOrigin),
         Origin::ConfirmedSame => {}
     }
-    let before = old.id().ok_or(ReviewRejection::MissingProcessId)?;
-    let after = new.id().ok_or(ReviewRejection::MissingProcessId)?;
-    if before != after {
-        return Err(ReviewRejection::DifferentProcess);
-    }
+    check_identity(request, old, new)?;
     let mut rows = BTreeMap::new();
     for flow in old.flows() {
         check_request(request)?;
@@ -54,7 +50,6 @@ pub fn review_flows<'a>(
         with_notes(
             request,
             (old, new),
-            before,
             rows.into_values().chain(
                 nodes(request, old, new)?
                     .into_values()
@@ -63,15 +58,49 @@ pub fn review_flows<'a>(
         )?,
         old.comparison_limits(),
         new.comparison_limits(),
+        old.collaboration_scope(),
     );
     check_request(request)?;
     Ok(report)
 }
 
+fn check_identity(
+    request: &crate::ReviewRequest,
+    old: &Process,
+    new: &Process,
+) -> Result<(), ReviewRejection> {
+    match (old.collaboration_scope(), new.collaboration_scope()) {
+        (None, None) => {
+            let before = old.id().ok_or(ReviewRejection::MissingProcessId)?;
+            let after = new.id().ok_or(ReviewRejection::MissingProcessId)?;
+            if before != after {
+                return Err(ReviewRejection::DifferentProcess);
+            }
+        }
+        (Some(a), Some(b)) => {
+            if old.id().is_some()
+                || new.id().is_some()
+                || a.id() != b.id()
+                || a.processes() != b.processes()
+                || a.processes().len() < 2
+            {
+                return Err(ReviewRejection::DifferentCollaboration);
+            }
+            for (id, owner) in a.owners() {
+                check_request(request)?;
+                if b.owner(id).is_some_and(|other| other != owner) {
+                    return Err(ReviewRejection::DifferentOwner);
+                }
+            }
+        }
+        (None, Some(_)) | (Some(_), None) => return Err(ReviewRejection::DifferentCollaboration),
+    }
+    Ok(())
+}
+
 fn with_notes<'a>(
     request: &crate::ReviewRequest,
     (old, new): (&'a Process, &'a Process),
-    id: &'a ElementId,
     rows: impl Iterator<Item = FlowReview<'a>>,
 ) -> Result<alloc::boxed::Box<[FlowReview<'a>]>, ReviewRejection> {
     let change = |owner: DocumentationOwner<'a>| {
@@ -84,7 +113,15 @@ fn with_notes<'a>(
         })
     };
     let mut result = alloc::vec::Vec::new();
-    result.extend(change(DocumentationOwner::Process(id)));
+    let processes = old.id().into_iter().chain(
+        old.collaboration_scope()
+            .into_iter()
+            .flat_map(|scope| scope.processes()),
+    );
+    for id in processes {
+        check_request(request)?;
+        result.extend(change(DocumentationOwner::Process(id)));
+    }
     for row in rows {
         check_request(request)?;
         let note = owner_of(&row).and_then(change);

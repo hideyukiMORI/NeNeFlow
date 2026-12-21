@@ -5,6 +5,7 @@ use xml::common::TextPosition;
 
 /// 宣言順の範囲で所有プロセスを決める。参加者は前方参照できる。
 pub(super) struct Scopes {
+    pub(super) review: Option<flow_domain::CollaborationScope>,
     starts: Vec<(usize, Option<Arc<ElementId>>)>,
     parties: Vec<(FlowNode, Option<ElementId>)>,
     plane: Option<ElementId>,
@@ -16,6 +17,7 @@ pub(super) struct Scopes {
 impl Scopes {
     pub(super) fn new() -> Self {
         Self {
+            review: None,
             starts: Vec::new(),
             parties: Vec::new(),
             plane: None,
@@ -165,10 +167,48 @@ impl ReferenceIndex {
         for flow in &self.pending {
             check_scope(flow, &owners)?;
         }
+        self.scopes.review = Some(self.review_scope(owners).map_err(fail)?);
         self.model += self.scopes.starts.len();
         self.process_id = None;
         self.process_name = None;
         Ok(())
+    }
+
+    fn review_scope(
+        &self,
+        mut owners: BTreeMap<ElementId, Arc<ElementId>>,
+    ) -> Result<flow_domain::CollaborationScope, XmlRejection> {
+        use super::artifact::Pending;
+        let id = self
+            .scopes
+            .plane
+            .clone()
+            .ok_or(XmlRejection::ProcessCount)?;
+        let shared = Arc::new(id.clone());
+        let processes = self
+            .scopes
+            .starts
+            .iter()
+            .filter_map(|(_, owner)| owner.as_deref().cloned())
+            .collect();
+        for pool in self.nodes.iter().filter(|n| n.kind() == NodeKind::Pool) {
+            owners
+                .entry(pool.id().clone())
+                .or_insert_with(|| shared.clone());
+        }
+        for message in self.pending.iter().filter(|f| f.message) {
+            owners.insert(message.id.clone(), shared.clone());
+        }
+        for item in &self.artifacts {
+            let (key, scope) = match item {
+                Pending::Group(..) => continue,
+                Pending::Association(link) => (&link.id, &link.scope),
+                Pending::Annotation(key, .., scope) => (key, scope),
+            };
+            let process = scope.process.clone().ok_or(XmlRejection::ProcessCount)?;
+            owners.insert(key.clone(), process);
+        }
+        Ok(flow_domain::CollaborationScope::new(id, processes, owners))
     }
 
     fn attach_parties(
