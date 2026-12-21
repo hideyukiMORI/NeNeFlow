@@ -154,6 +154,24 @@ fn subprocess_lane_shift_keeps_children_together() -> Result<(), EditRejection> 
     Ok(())
 }
 
+#[test]
+fn document_attributes_reserve_ids_after_resume() -> Result<(), EditRejection> {
+    let root = flow_domain::Definitions::new(Some(id("Task_3")?), None, None, None);
+    let p = EditSession::blank()?
+        .process()
+        .clone()
+        .with_document_info(root, Some("出荷".into()));
+    let s = EditSession::resume(p).ok_or(EditRejection::EmptyName)?;
+    let placed = s.place_task("照合", 50., 80.)?;
+    assert_eq!(placed.process().nodes()[0].id(), &id("Task_4")?);
+    assert_eq!(placed.process().name(), Some("出荷"));
+    assert_eq!(
+        placed.undo().as_ref().map(EditSession::process),
+        Some(s.process())
+    );
+    Ok(())
+}
+
 fn messages() -> Result<EditSession, EditRejection> {
     purchase()?
         .apply(Edit::Place {

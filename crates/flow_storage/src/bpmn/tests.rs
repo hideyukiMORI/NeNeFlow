@@ -414,6 +414,66 @@ fn sample_file(path: &str) -> Result<String, Failure> {
     Ok(text)
 }
 
+#[test]
+fn document_attributes_survive_edit_and_export() -> Result<(), Failure> {
+    let text = sample_file("fixtures/attributed-shipping.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let info = p.definitions();
+    assert_eq!(info.id(), Some(&key("Definitions_1")?));
+    assert_eq!(info.name(), Some("倉庫 & 配送"));
+    assert_eq!(info.exporter(), Some("Example Modeler"));
+    assert_eq!(info.exporter_version(), Some("2.1"));
+    assert_eq!(p.name(), Some("出荷手続"));
+    let doc = p
+        .renamed(&key("Task_1")?, Some("検品"))
+        .map_err(Failure::Edit)?;
+    let result = xml(&doc)?;
+    assert_eq!(
+        result,
+        text.replace("urn:example:warehouse", "urn:neneflow:bpmn:1")
+            .replace("在庫を照会", "検品")
+    );
+    assert_eq!(read_bpmn(result.as_bytes())?, doc);
+    Ok(())
+}
+
+#[test]
+fn document_attributes_distinguish_absent_empty_and_escaped_values() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/attributed-shipping.bpmn")?;
+    let ext = sample
+        .replace("Example Modeler", "")
+        .replace("出荷手続", "出荷&#x9;&lt;&amp;&quot;確認&quot;")
+        .replace("exporterVersion=\"2.1\"", "")
+        .replace("id=\"Definitions_1\"", "id=\"D\"");
+    let (doc, access) = super::inspect(ext.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(doc.definitions().exporter(), Some(""));
+    assert_eq!(doc.definitions().exporter_version(), None);
+    assert_eq!(doc.name(), Some("出荷\t<&\"確認\""));
+    assert_eq!(read_bpmn(&write_bpmn(&doc)?)?, doc);
+    Ok(())
+}
+
+#[test]
+fn document_attributes_protect_duplicate_ids_and_vendor_details() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/attributed-shipping.bpmn")?;
+    let duplicated = sample.replace("id=\"Definitions_1\"", "id=\"Task_1\"");
+    assert!(super::inspect(duplicated.as_bytes()).is_err());
+    for (a, b) in [
+        ("exporter=", "vendor=\"private\" exporter="),
+        ("isExecutable=\"false\"", "isExecutable=\"true\""),
+        ("id=\"Definitions_1\"", "id=\"FlowDI_Diagram\""),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
 fn explicit_sample() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/explicit-shipping.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;

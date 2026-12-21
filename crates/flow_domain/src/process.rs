@@ -8,6 +8,8 @@ use references::Order;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
+    definitions: Arc<crate::Definitions>,
+    name: Option<String>,
     id: Option<ElementId>,
     expression_language: Option<String>,
     flows: Arc<Vec<SequenceFlow>>,
@@ -30,6 +32,8 @@ impl Process {
         Self {
             id,
             expression_language,
+            definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
+            name: None,
             flows: Arc::new(flows),
             nodes: Arc::new(Vec::new()),
             lanes: Arc::new(Vec::new()),
@@ -62,6 +66,22 @@ impl Process {
         self
     }
 
+    pub fn with_document_info(
+        mut self,
+        definitions: crate::Definitions,
+        name: Option<String>,
+    ) -> Self {
+        self.definitions = Arc::new(definitions);
+        self.name = name;
+        self
+    }
+    pub fn definitions(&self) -> &crate::Definitions {
+        &self.definitions
+    }
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
     pub fn with_nodes(mut self, nodes: Vec<FlowNode>) -> Self {
         self.nodes = Arc::new(nodes);
         self
@@ -87,7 +107,8 @@ impl Process {
     }
 
     fn check_new_id(&self, id: &ElementId) -> Result<(), DuplicateId> {
-        if self.id() == Some(id)
+        if self.definitions.id() == Some(id)
+            || self.id() == Some(id)
             || self.lanes.iter().any(|lane| lane.id() == id)
             || self.nodes.iter().any(|existing| existing.id() == id)
             || self.flows.iter().any(|flow| flow.id() == id)

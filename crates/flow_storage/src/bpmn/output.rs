@@ -44,10 +44,10 @@ impl Output {
         document.check_edit_rules().map_err(Failure::Edit)?;
         let process = id(document.id().ok_or(Failure::InvalidId)?)?;
         let mut out = Self(String::new());
-        out.header(document.expression_language())?;
-        out.push(&format!(
-            "  <bpmn:process id=\"{process}\" isExecutable=\"false\">\n"
-        ))?;
+        out.header(document)?;
+        out.push(&format!("  <bpmn:process id=\"{process}\""))?;
+        out.optional("name", document.name())?;
+        out.push(" isExecutable=\"false\">\n")?;
         out.lanes(document)?;
         out.nodes(document)?;
         for flow in document
@@ -100,10 +100,15 @@ impl Output {
         }
         Ok(())
     }
-    fn header(&mut self, language: Option<&str>) -> Written {
+    fn header(&mut self, p: &Process) -> Written {
         self.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")?;
         self.push(&format!(r#"<bpmn:definitions xmlns:bpmn="{MODEL}" xmlns:bpmndi="{BPMNDI}" xmlns:dc="{DC}" xmlns:di="{DI}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="{VERSION}""#))?;
-        self.optional("expressionLanguage", language)?;
+        self.optional("expressionLanguage", p.expression_language())?;
+        let document = p.definitions();
+        self.optional("id", document.id().map(id).transpose()?)?;
+        self.optional("name", document.name())?;
+        self.optional("exporter", document.exporter())?;
+        self.optional("exporterVersion", document.exporter_version())?;
         self.push(">\n")
     }
 

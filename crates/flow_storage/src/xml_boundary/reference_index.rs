@@ -25,6 +25,8 @@ pub(super) struct ReferenceIndex {
     links: links::Links,
     ids: BTreeMap<ElementId, Element>,
     process_id: Option<ElementId>,
+    definitions: flow_domain::Definitions,
+    process_name: Option<String>,
     sub: Option<ElementId>,
     default_language: Option<String>,
     flow_depth: Option<usize>,
@@ -53,6 +55,8 @@ impl ReferenceIndex {
             links: links::Links::new(),
             ids: BTreeMap::new(),
             process_id: None,
+            definitions: flow_domain::Definitions::new(None, None, None, None),
+            process_name: None,
             sub: None,
             default_language: None,
             flow_depth: None,
@@ -162,7 +166,14 @@ impl ReferenceIndex {
             self.lanes.record(&tag, id.as_ref());
         }
         if tag.depth == 1 {
-            self.default_language = attribute(tag.attrs, "expressionLanguage").map(String::from);
+            let value = |key| attribute(tag.attrs, key).map(String::from);
+            self.default_language = value("expressionLanguage");
+            self.definitions = flow_domain::Definitions::new(
+                id.clone(),
+                value("name"),
+                value("exporter"),
+                value("exporterVersion"),
+            );
         }
         if local == "process" {
             if self.seen || tag.depth != 2 {
@@ -171,6 +182,7 @@ impl ReferenceIndex {
             self.seen = true;
             self.process = Some(tag.depth);
             self.process_id = id;
+            self.process_name = attribute(tag.attrs, "name").map(String::from);
             return Ok(());
         }
         if local == "conditionExpression" {
@@ -397,7 +409,9 @@ impl ReferenceIndex {
             check_request(cancelled, position)?;
             gateway.finish()?;
         }
-        let process = Process::new(self.process_id, self.default_language, flows).with_nodes(nodes);
+        let process = Process::new(self.process_id, self.default_language, flows)
+            .with_document_info(self.definitions, self.process_name)
+            .with_nodes(nodes);
         let process = self.links.attach(process)?;
         let document = lanes
             .and_then(|list| self.lanes.attach(&process, list, &mut self.model))
