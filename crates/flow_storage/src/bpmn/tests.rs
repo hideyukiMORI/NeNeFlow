@@ -1096,6 +1096,79 @@ fn optional_label_bad_ids_extensions_and_executable_are_protected() -> Result<()
     Ok(())
 }
 
+#[test]
+fn modeler_platform_alias_and_edit() -> Result<(), Failure> {
+    let source = sample_file("fixtures/modeler-office.bpmn")?;
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.definitions().execution_platform(), Some("Camunda Cloud"));
+    assert_eq!(p.definitions().execution_platform_version(), Some("8.4.0"));
+    let edited = p
+        .renamed(&key("Check")?, Some("受付"))
+        .map_err(Failure::Edit)?;
+    let out = xml(&edited)?;
+    assert!(out.contains("modeler:executionPlatform=\"Camunda Cloud\""));
+    assert_eq!(read_bpmn(out.as_bytes())?, edited);
+    Ok(())
+}
+
+#[test]
+fn modeler_platform_omission_and_escaping() -> Result<(), Failure> {
+    let source = sample_file("fixtures/modeler-office.bpmn")?;
+    for (before, after, platform, version) in [
+        (
+            "m:executionPlatform=\"Camunda Cloud\"",
+            "",
+            None,
+            Some("8.4.0"),
+        ),
+        (
+            "m:executionPlatformVersion=\"8.4.0\"",
+            "",
+            Some("Camunda Cloud"),
+            None,
+        ),
+        ("8.4.0", "", Some("Camunda Cloud"), Some("")),
+        (
+            "Camunda Cloud",
+            "A &amp; &quot;B&quot;",
+            Some("A & \"B\""),
+            Some("8.4.0"),
+        ),
+    ] {
+        let input = source.replace(before, after);
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(p.definitions().execution_platform(), platform);
+        assert_eq!(p.definitions().execution_platform_version(), version);
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    }
+    Ok(())
+}
+
+#[test]
+fn modeler_platform_protects_other_extensions() -> Result<(), Failure> {
+    let source = sample_file("fixtures/modeler-office.bpmn")?;
+    for (a, b) in [
+        ("schema/modeler/1.0", "schema/modeler/2.0"),
+        ("m:executionPlatform=", "executionPlatform="),
+        (
+            "m:executionPlatform=",
+            "m:future=\"yes\" m:executionPlatform=",
+        ),
+        ("isExecutable=\"false\"", "isExecutable=\"true\""),
+        ("<task ", "<task m:executionPlatform=\"tool\" "),
+        ("<task ", "<m:taskData/><task "),
+    ] {
+        let changed = source.replacen(a, b, 1);
+        assert_ne!(changed, source);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
 fn mixed_plane() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/mixed-plane.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;

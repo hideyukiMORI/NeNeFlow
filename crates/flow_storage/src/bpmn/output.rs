@@ -134,6 +134,16 @@ impl Output {
         self.optional("name", document.name())?;
         self.optional("exporter", document.exporter())?;
         self.optional("exporterVersion", document.exporter_version())?;
+        if document.execution_platform().is_some()
+            || document.execution_platform_version().is_some()
+        {
+            self.optional("xmlns:modeler", Some(crate::xml_boundary::MODELER))?;
+            self.optional("modeler:executionPlatform", document.execution_platform())?;
+            self.optional(
+                "modeler:executionPlatformVersion",
+                document.execution_platform_version(),
+            )?;
+        }
         self.push(">\n")
     }
 

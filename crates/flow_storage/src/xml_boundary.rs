@@ -43,6 +43,7 @@ pub(crate) fn direction_name(value: flow_domain::GatewayDirection) -> &'static s
         Direction::Mixed => "Mixed",
     }
 }
+pub(crate) const MODELER: &str = "http://camunda.org/schema/modeler/1.0";
 pub(crate) const VALUE: usize = 1024 * 1024;
 
 impl InputPair {
