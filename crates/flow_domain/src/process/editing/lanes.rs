@@ -129,8 +129,15 @@ impl Process {
         Ok(self)
     }
 
+    pub(super) fn vertical_pool(&self) -> bool {
+        self.participant()
+            .is_some_and(|p| p.horizontal == Some(false))
+    }
+    pub fn can_add_lane(&self) -> bool {
+        self.lane_parent.is_none() && !self.vertical_pool()
+    }
     pub fn add_lane(&self, id: ElementId, name: &str) -> Result<Self, Reject> {
-        if self.lane_parent.is_some() {
+        if !self.can_add_lane() {
             return Err(Reject::InvalidLane);
         }
         self.check_new_id(&id).map_err(Reject::DuplicateId)?;

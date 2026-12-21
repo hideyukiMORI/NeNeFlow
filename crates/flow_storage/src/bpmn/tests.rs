@@ -2134,12 +2134,52 @@ fn child_lane_protects_mixed_or_uneven_hierarchy() -> Result<(), Failure> {
 }
 
 #[test]
+fn vertical_pool_preserves_orientation_and_blocks_row_insertion() -> Result<(), Failure> {
+    let text = sample_file("fixtures/vertical-pool.bpmn")?;
+    for value in ["false", "0"] {
+        let input = text.replace(
+            r#"isHorizontal="false""#,
+            &alloc::format!("isHorizontal=\"{value}\""),
+        );
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(p.participant().and_then(|n| n.horizontal), Some(false));
+        assert_eq!(
+            p.add_lane(key("Row")?, "担当"),
+            Err(DiagramRejection::InvalidLane)
+        );
+        let edited = p
+            .renamed(&key("Check")?, Some("内容確認"))
+            .map_err(Failure::Edit)?;
+        let saved = xml(&edited)?;
+        assert!(saved.contains(r#"bpmnElement="Desk" isHorizontal="false""#));
+        assert_eq!(read_bpmn(saved.as_bytes())?, edited);
+    }
+    Ok(())
+}
+
+#[test]
+fn vertical_pool_unknown_orientation_is_protected() -> Result<(), Failure> {
+    let text = sample_file("fixtures/vertical-pool.bpmn")?;
+    for value in ["no", "False", "", "2"] {
+        let input = text.replace(
+            r#"isHorizontal="false""#,
+            &alloc::format!("isHorizontal=\"{value}\""),
+        );
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn orientation_omission_follows_shape_across_rename_and_reorder() -> Result<(), Failure> {
     let input =
         sample_file("fixtures/uneven-lanes.bpmn")?.replacen(r#" isHorizontal="true""#, "", 2);
     let (doc, access) = super::inspect(input.as_bytes())?;
     assert_eq!(access, crate::DocumentAccess::Import);
-    assert!(doc.participant().is_some_and(|p| !p.explicit_horizontal));
+    assert!(doc.participant().is_some_and(|p| p.horizontal.is_none()));
     assert!(!doc.lanes()[0].explicit_horizontal());
     assert!(doc.lanes()[1].explicit_horizontal());
     let row = key("Row")?;

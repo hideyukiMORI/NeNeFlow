@@ -8,7 +8,7 @@ pub(super) struct Shape {
     pub(super) diagram_id: Option<alloc::string::String>,
     pub(super) position: TextPosition,
     pub(super) depth: usize,
-    pub(super) explicit_horizontal: bool,
+    pub(super) horizontal: Option<bool>,
     pub(super) expanded: Option<bool>,
     pub(super) marker: bool,
     pub(super) bounds: Option<Bounds>,
@@ -27,7 +27,7 @@ impl Shape {
             position: tag.position,
             marker: attribute(tag.attrs, "isMarkerVisible") == Some("true"),
             depth: tag.depth,
-            explicit_horizontal: attribute(tag.attrs, "isHorizontal").is_some(),
+            horizontal: attribute(tag.attrs, "isHorizontal").map(|value| value == "true"),
             expanded: attribute(tag.attrs, "isExpanded").map(|v| v == "true"),
             bounds: None,
         })

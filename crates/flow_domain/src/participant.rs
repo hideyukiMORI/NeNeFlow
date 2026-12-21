@@ -9,6 +9,7 @@ pub struct Participant {
     pub id: ElementId,
     pub name: Option<String>,
     pub bounds: Bounds,
-    pub explicit_horizontal: bool,
+    /// None は属性省略、Some(false) は縦向き指定。
+    pub horizontal: Option<bool>,
     pub label: Option<crate::Label>,
 }

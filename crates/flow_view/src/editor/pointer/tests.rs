@@ -10,6 +10,27 @@ fn id(s: &str) -> TestResult<ElementId> {
 }
 
 #[test]
+fn vertical_pool_disables_only_horizontal_lane_creation() -> TestResult {
+    use crate::tool::Tool;
+    let mut e = editor()?;
+    for horizontal in [Some(false), Some(true), None] {
+        let pool = flow_domain::Participant {
+            id: id("desk")?,
+            horizontal,
+            collaboration: id("c")?,
+            name: None,
+            bounds: flow_domain::Bounds::new(0., 0., 460., 160.).map_err(|_| "bounds")?,
+            before_process: true,
+            label: None,
+        };
+        e.sheet.process = e.sheet.process.clone().with_participant(Some(pool));
+        assert_eq!(e.available(Tool::AddLane), horizontal != Some(false));
+        assert!(e.available(Tool::Place(NodeKind::Task)));
+    }
+    Ok(())
+}
+
+#[test]
 fn child_lane_hit_and_permissions_keep_the_parent_frame_fixed() -> TestResult {
     use crate::tool::Tool;
     use flow_domain::{Bounds, Lane, LaneParent};
