@@ -54,7 +54,15 @@ impl Process {
                 && !n.kind().is_conditional_gateway()
                 && !matches!(
                     n.kind(),
-                    NodeKind::Start | NodeKind::End | NodeKind::Parallel
+                    NodeKind::Start
+                        | NodeKind::End
+                        | NodeKind::Parallel
+                        | NodeKind::EventBased
+                        | NodeKind::TerminateEnd
+                        | NodeKind::Intermediate(
+                            crate::IntermediateEvent::MessageCatch
+                                | crate::IntermediateEvent::TimerCatch
+                        )
                 )
             {
                 return false;

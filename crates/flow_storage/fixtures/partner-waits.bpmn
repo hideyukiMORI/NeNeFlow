@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:example:wait">
+  <bpmn:message id="Answer" name="回答"/>
+  <bpmn:collaboration id="Trade">
+    <bpmn:participant id="Office" name="受付" processRef="Process_1"/>
+    <bpmn:participant id="Partner" name="取引先" processRef="Remote"/>
+    <bpmn:messageFlow id="Dispatch" name="回答" sourceRef="Partner" targetRef="Receive"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Remote" isExecutable="false"/>
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="Start_1"/>
+    <bpmn:eventBasedGateway id="Gateway_1" gatewayDirection="Diverging">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="Receive" name="返信を受信">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="Reply" messageRef="Answer"/>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="Deadline" name="1日経過">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="Timeout">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">P1D</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:endEvent id="End_1" name="完了"/>
+    <bpmn:endEvent id="End_2" name="期限切れ">
+      <bpmn:terminateEventDefinition id="Stop_1"/>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="Gateway_1"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Gateway_1" targetRef="Receive"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Gateway_1" targetRef="Deadline"/>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Receive" targetRef="End_1"/>
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Deadline" targetRef="End_2"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="FlowDI_Diagram">
+    <bpmndi:BPMNPlane id="FlowDI_Plane" bpmnElement="Trade">
+      <bpmndi:BPMNShape id="OfficeShape" bpmnElement="Office" isHorizontal="true">
+        <dc:Bounds x="-60" y="0" width="660" height="400"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PartnerShape" bpmnElement="Partner" isHorizontal="true">
+        <dc:Bounds x="-60" y="-200" width="660" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="DispatchEdge" bpmnElement="Dispatch">
+        <di:waypoint x="329" y="-120"/>
+        <di:waypoint x="329" y="62"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="FlowDI_S_Start_1" bpmnElement="Start_1">
+        <dc:Bounds x="24" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Gateway_1" bpmnElement="Gateway_1">
+        <dc:Bounds x="138" y="168" width="64" height="64"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Receive" bpmnElement="Receive">
+        <dc:Bounds x="311" y="62" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Deadline" bpmnElement="Deadline">
+        <dc:Bounds x="311" y="302" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_1" bpmnElement="End_1">
+        <dc:Bounds x="490" y="62" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_2" bpmnElement="End_2">
+        <dc:Bounds x="490" y="302" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_1" bpmnElement="Flow_1">
+        <di:waypoint x="60" y="200"/>
+        <di:waypoint x="138" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_2" bpmnElement="Flow_2">
+        <di:waypoint x="170" y="168"/>
+        <di:waypoint x="170" y="80"/>
+        <di:waypoint x="311" y="80"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_3" bpmnElement="Flow_3">
+        <di:waypoint x="170" y="232"/>
+        <di:waypoint x="170" y="320"/>
+        <di:waypoint x="311" y="320"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_4" bpmnElement="Flow_4">
+        <di:waypoint x="347" y="80"/>
+        <di:waypoint x="490" y="80"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_5" bpmnElement="Flow_5">
+        <di:waypoint x="347" y="320"/>
+        <di:waypoint x="490" y="320"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -3337,6 +3337,86 @@ fn boundary_event_rejects_wrong_attachment_and_incoming() -> Result<(), Failure>
 }
 
 #[test]
+fn partner_waits_keep_message_timer_and_receive_task() -> Result<(), Failure> {
+    let src = sample_file("fixtures/partner-waits.bpmn")?;
+    let task = src
+        .replace(
+            r#"intermediateCatchEvent id="Receive""#,
+            r#"receiveTask id="Receive" messageRef="Answer""#,
+        )
+        .replace(
+            r#"<bpmn:messageEventDefinition id="Reply" messageRef="Answer"/>"#,
+            "",
+        )
+        .replacen("</bpmn:intermediateCatchEvent>", "</bpmn:receiveTask>", 1)
+        .replace(
+            r#"x="311" y="62" width="36" height="36""#,
+            r#"x="260" y="42" width="138" height="76""#,
+        )
+        .replace(r#"x="329" y="62""#, r#"x="329" y="42""#)
+        .replace(r#"x="311" y="80""#, r#"x="260" y="80""#)
+        .replace(r#"x="347" y="80""#, r#"x="398" y="80""#);
+    check_mixed_partner_waits(&task)?;
+    for input in [src, task] {
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert!(p.collaboration_names_only());
+        let q = p
+            .renamed(&key("Receive")?, Some("回答を確認"))
+            .map_err(Failure::Edit)?;
+        let copy = read_bpmn(&write_bpmn(&q)?)?;
+        assert_eq!(copy, q);
+        assert_eq!(comparison_report(&p, &copy)?.changes().count(), 1);
+        let (other, access) = super::inspect(input.replace("P1D", "PT2H").as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(comparison_report(&p, &other)?.changes().count(), 1);
+    }
+    Ok(())
+}
+
+fn check_mixed_partner_waits(task: &str) -> Result<(), Failure> {
+    let (before, timer) = task
+        .split_once("<bpmn:timerEventDefinition")
+        .ok_or(Failure::InvalidText)?;
+    let (_, after) = timer
+        .split_once("</bpmn:timerEventDefinition>")
+        .ok_or(Failure::InvalidText)?;
+    let mixed = alloc::format!(
+        r#"{before}<bpmn:messageEventDefinition id="Reply" messageRef="Answer"/>{after}"#
+    );
+    let (blocked, access) = super::inspect(mixed.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert!(write_bpmn(&blocked).is_err());
+    Ok(())
+}
+
+#[test]
+fn partner_waits_protect_invalid_routes_and_references() -> Result<(), Failure> {
+    let src = sample_file("fixtures/partner-waits.bpmn")?;
+    for bad in [
+        src.replace(r#"sourceRef="Partner""#, r#"sourceRef="Office""#),
+        src.replace(
+            r#"sourceRef="Partner" targetRef="Receive""#,
+            r#"sourceRef="Receive" targetRef="Partner""#,
+        ),
+        src.replace(r#"messageRef="Answer""#, r#"messageRef="Office""#),
+        src.replace(r#"gatewayDirection="Diverging""#, r#"instantiate="true""#),
+        src.replace(r#"targetRef="End_2""#, r#"targetRef="Receive""#),
+        src.replace(r#"targetRef="End_1""#, r#"targetRef="Partner""#),
+        src.replace(
+            r#"sourceRef="Partner" targetRef="Receive""#,
+            r#"sourceRef="Partner" targetRef="Deadline""#,
+        ),
+    ] {
+        if let Ok((p, access)) = super::inspect(bad.as_bytes()) {
+            assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+            assert!(write_bpmn(&p).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn event_gateway_roundtrip_and_edits() -> Result<(), Failure> {
     let text = sample_file("fixtures/event-gateway.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;
