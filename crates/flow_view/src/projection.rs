@@ -260,6 +260,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         | NodeKind::TimerStart
         | NodeKind::SignalEnd
         | NodeKind::MessageEnd
+        | NodeKind::ErrorEnd
         | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd
         | NodeKind::End
@@ -298,6 +299,7 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind, visible: bool) -> &'stat
         | NodeKind::TimerStart
         | NodeKind::SignalEnd
         | NodeKind::MessageEnd
+        | NodeKind::ErrorEnd
         | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd
         | NodeKind::End
@@ -376,7 +378,17 @@ pub(crate) const INCLUSIVE_RADIUS: f64 = 0.24;
 pub(crate) const WAIT_RINGS: [i32; 2] = [15, 12];
 pub(crate) const WAIT_MARK: [[i32; 2]; 6] = [[0, -9], [9, -3], [5, 7], [-5, 7], [-9, -3], [0, -9]];
 pub(crate) fn event_polygon(kind: flow_domain::NodeKind) -> Option<&'static [[i32; 2]]> {
-    if kind.is_signal() {
+    if kind.is_error_event() {
+        Some(&[
+            [-10, 7],
+            [-3, -9],
+            [2, 1],
+            [10, -7],
+            [3, 9],
+            [-2, -1],
+            [-10, 7],
+        ])
+    } else if kind.is_signal() {
         Some(&[[0, -10], [9, 7], [-9, 7], [0, -10]])
     } else if kind.is_escalation() {
         Some(&ESCALATION_MARK)

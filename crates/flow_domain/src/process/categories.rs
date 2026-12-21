@@ -13,6 +13,9 @@ impl Process {
     pub fn store_ids(&self) -> impl Iterator<Item = &ElementId> {
         self.roots.iter().filter_map(RootDefinition::store_id)
     }
+    pub fn error_ids(&self) -> impl Iterator<Item = &ElementId> {
+        self.roots.iter().filter_map(RootDefinition::error_id)
+    }
     pub fn signal_ids(&self) -> impl Iterator<Item = &ElementId> {
         self.roots.iter().filter_map(RootDefinition::signal_id)
     }
@@ -66,6 +69,7 @@ impl Process {
     }
 
     pub(super) fn valid_event_references(&self) -> bool {
+        let errors: alloc::collections::BTreeSet<_> = self.error_ids().collect();
         let signals: alloc::collections::BTreeSet<_> = self.signal_ids().collect();
         let escalations: alloc::collections::BTreeSet<_> = self.escalation_ids().collect();
         let ids: alloc::collections::BTreeSet<_> = self.message_ids().collect();
@@ -83,6 +87,11 @@ impl Process {
                 .iter()
                 .filter_map(crate::FlowNode::signal_ref)
                 .all(|key| signals.contains(key))
+            && self
+                .nodes()
+                .iter()
+                .filter_map(crate::FlowNode::error_ref)
+                .all(|key| errors.contains(key))
     }
 
     pub(super) fn valid_groups(&self) -> bool {

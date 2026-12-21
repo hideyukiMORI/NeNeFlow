@@ -61,6 +61,7 @@ impl crate::Process {
                 if node.parent().is_some()
                     || host.parent().is_some()
                     || event == crate::BoundaryEvent::Unknown
+                    || (event == crate::BoundaryEvent::Error && node.non_interrupting())
                     || a.parallel == Some(true)
                     || !Attachment::aligned(
                         node.bounds().ok_or(Reject::MissingBounds)?,

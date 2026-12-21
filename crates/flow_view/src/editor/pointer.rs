@@ -39,6 +39,7 @@ impl Editor {
                 | NodeKind::TimerStart
                 | NodeKind::SignalEnd
                 | NodeKind::MessageEnd
+                | NodeKind::ErrorEnd
                 | NodeKind::EscalationEnd
                 | NodeKind::TerminateEnd
                 | NodeKind::Start

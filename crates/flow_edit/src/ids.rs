@@ -75,6 +75,7 @@ impl Ids {
             | NodeKind::TimerStart
             | NodeKind::SignalEnd
             | NodeKind::MessageEnd
+            | NodeKind::ErrorEnd
             | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd => Err(EditRejection::ReadOnly),
             NodeKind::Start => issue("Start", &mut self.start),
@@ -126,6 +127,21 @@ fn global_calls_reserve_ids_on_resume() -> Result<(), EditRejection> {
         }],
     );
     assert_eq!(Ids::resume(&p).node(NodeKind::Task)?.as_str(), "Task_3");
+    Ok(())
+}
+
+#[test]
+fn error_ids_are_reserved() -> Result<(), EditRejection> {
+    let id = ElementId::parse("Task_1").map_err(EditRejection::InvalidId)?;
+    let p = flow_domain::Process::new(None, None, alloc::vec![]).with_roots(
+        alloc::vec![flow_domain::RootDefinition::Error {
+            id,
+            name: None,
+            code: None
+        }],
+        alloc::vec![],
+    );
+    assert_eq!(Ids::resume(&p).node(NodeKind::Task)?.as_str(), "Task_2");
     Ok(())
 }
 

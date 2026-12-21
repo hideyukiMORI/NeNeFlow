@@ -14,6 +14,7 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
             "bpmnElement"
         ) | (Some(BPMNDI), "BPMNEdge", "sourceElement" | "targetElement")
             | (Some(BPMNDI), "BPMNLabel", "labelStyle")
+            | (Some(MODEL), super::ERROR_EVENT, "errorRef")
             | (Some(MODEL), super::SIGNAL_EVENT, "signalRef")
             | (Some(MODEL), super::ESCALATION_EVENT, "escalationRef")
             | (Some(MODEL), super::BOUNDARY, "attachedToRef")

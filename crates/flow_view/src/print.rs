@@ -349,6 +349,30 @@ mod tests {
     }
 
     #[test]
+    fn error_event_marker_fill_and_rings() -> Result<(), DiagramRejection> {
+        use flow_domain::BoundaryEvent;
+        for (kind, rings, fill) in [
+            (NodeKind::ErrorEnd, 1, "#203e5a"),
+            (NodeKind::Boundary(BoundaryEvent::Error), 2, "none"),
+        ] {
+            let n = FlowNode::placed(
+                ElementId::parse("notice").map_err(|_| DiagramRejection::UnknownNode)?,
+                kind,
+                None,
+                kind.initial_bounds(0., 0.)?,
+            )?;
+            let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![n]);
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(html.matches("<ellipse ").count(), rings);
+            assert!(html.contains(&alloc::format!(
+                "fill='{fill}' stroke-width='1.3' points='-10,7 -3,-9 2,1 10,-7 3,9 -2,-1 -10,7 "
+            )));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn signal_event_marker_fill_and_rings() -> Result<(), DiagramRejection> {
         use flow_domain::{BoundaryEvent, IntermediateEvent};
         for (kind, rings, fill) in [

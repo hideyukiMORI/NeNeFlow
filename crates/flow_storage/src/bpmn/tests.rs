@@ -1699,6 +1699,93 @@ fn escalation_example() -> Result<alloc::string::String, Failure> {
 }
 
 #[test]
+fn error_event_targets_after_edit() -> Result<(), Failure> {
+    let text = sample_file("fixtures/error-events.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:m="urn:example:boundary" "#,
+        )
+        .replace(r#"errorRef="Task_1""#, r#"errorRef="m:Task_1""#);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.root_definitions().1.len(), 1);
+    assert_eq!(
+        p.nodes()[2].kind(),
+        NodeKind::Boundary(flow_domain::BoundaryEvent::Error)
+    );
+    assert_eq!(p.nodes()[4].kind(), NodeKind::ErrorEnd);
+    let target = key("Task_1")?;
+    for n in [&p.nodes()[2], &p.nodes()[4]] {
+        assert_eq!(n.error_ref(), Some(&target));
+        assert_eq!(
+            (n.message_ref(), n.signal_ref(), n.escalation_ref()),
+            (None, None, None)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn error_event_code_after_rename() -> Result<(), Failure> {
+    let text = sample_file("fixtures/error-events.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let changed = p
+        .renamed(&key("End_1")?, Some("例外"))
+        .map_err(Failure::Edit)?;
+    let bytes = write_bpmn(&changed)?;
+    let saved = core::str::from_utf8(&bytes).map_err(|_| Failure::InvalidText)?;
+    assert_eq!(saved.matches(r#"errorRef="Task_1""#).count(), 2);
+    assert!(saved.contains(r#"name="委託先 &amp; 受付" errorCode="E-504""#));
+    assert_eq!(read_bpmn(&bytes)?, changed);
+    Ok(())
+}
+
+#[test]
+fn error_event_without_reference_keeps_interrupting_boundary() -> Result<(), Failure> {
+    let text = sample_file("fixtures/error-events.bpmn")?
+        .replace(r#" errorRef="Task_1""#, "")
+        .replace(r#" errorCode="E-504""#, "")
+        .replace(r#"id="Receive""#, r#"id="Receive" cancelActivity="true""#);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.nodes()[2].error_ref().is_none());
+    assert!(p.nodes()[4].error_ref().is_none());
+    assert!(!p.nodes()[2].non_interrupting());
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn error_event_rejects_invalid_attachments_and_references() -> Result<(), Failure> {
+    let text = sample_file("fixtures/error-events.bpmn")?;
+    for changed in [
+        text.replace(r#"id="Receive""#, r#"id="Receive" cancelActivity="false""#),
+        text.replace(r#"errorRef="Task_1""#, r#"errorRef="Host""#),
+        text.replace(r#"errorRef="Task_1""#, r#"errorRef="Missing""#),
+        text.replace(r#"error id="Task_1""#, r#"escalation id="Task_1""#)
+            .replace("errorCode", "escalationCode"),
+        text.replace("errorCode=", r#"structureRef="Type" errorCode="#),
+        text.replace("errorRef=", r#"messageRef="Task_1" errorRef="#),
+        text.replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:m="urn:other" "#,
+        )
+        .replace(r#"errorRef="Task_1""#, r#"errorRef="m:Task_1""#),
+        text.replace(
+            r#"id="Start_1"/>"#,
+            r#"id="Start_1"><bpmn:errorEventDefinition/></bpmn:startEvent>"#,
+        ),
+    ] {
+        assert_ne!(text, changed);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn signal_events_roundtrip_after_rename() -> Result<(), Failure> {
     let text = sample_file("fixtures/signal.bpmn")?
         .replace(

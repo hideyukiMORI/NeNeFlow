@@ -302,6 +302,9 @@ fn pending_node(
     if old.timer() != new.timer() {
         writeln!(f, "   根拠　タイマー式またはその指定が変わりました。")?;
     }
+    if old.error_ref() != new.error_ref() {
+        writeln!(f, "   根拠　エラーの参照先が変わりました。")?;
+    }
     if old.signal_ref() != new.signal_ref() {
         writeln!(f, "   根拠　シグナルの参照先が変わりました。")?;
     }
@@ -377,6 +380,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
         NodeKind::Start => "開始イベント",
         NodeKind::TimerStart => "タイマー開始",
         NodeKind::SignalStart => "シグナル開始",
+        NodeKind::ErrorEnd => "エラー終了",
         NodeKind::SignalEnd => "シグナル終了",
         NodeKind::MessageStart => "メッセージ開始",
         NodeKind::EscalationEnd => "エスカレーション終了",
@@ -388,6 +392,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
                 B::Unknown => "境界イベント",
                 B::Message => "境界メッセージ",
                 B::Timer => "境界タイマー",
+                B::Error => "境界エラー",
                 B::Signal => "境界シグナル",
                 B::Escalation => "境界エスカレーション",
             }
@@ -449,6 +454,7 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         )?;
     }
     for (label, target) in [
+        ("エラー", node.error_ref()),
         ("シグナル", node.signal_ref()),
         ("エスカレーション", node.escalation_ref()),
         ("メッセージ", node.message_ref()),

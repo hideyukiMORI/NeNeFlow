@@ -23,6 +23,7 @@ pub(crate) const CYCLE: &str = "timeCycle";
 pub(crate) const DURATION: &str = "timeDuration";
 pub(crate) const TERMINATE_EVENT: &str = "terminateEventDefinition";
 pub(crate) const BOUNDARY: &str = "boundaryEvent";
+pub(crate) const ERROR_EVENT: &str = "errorEventDefinition";
 pub(crate) const SIGNAL_EVENT: &str = "signalEventDefinition";
 pub(crate) const ESCALATION_EVENT: &str = "escalationEventDefinition";
 pub(crate) const MESSAGE_EVENT: &str = "messageEventDefinition";
