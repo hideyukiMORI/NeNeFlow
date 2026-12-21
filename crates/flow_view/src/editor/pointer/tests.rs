@@ -59,6 +59,33 @@ fn boundary_order_follows_visibility_and_hit_priority() -> TestResult {
 }
 
 #[test]
+fn internal_pool_name_fits_and_is_selectable() -> TestResult {
+    let mut e = editor()?;
+    let area = flow_domain::Bounds::new(10., 10., 680., 200.).map_err(|_| "bounds")?;
+    let mut pool =
+        FlowNode::new(id("Pool")?, NodeKind::Pool, Some("受付".into())).with_bounds(area);
+    let mut external = pool.clone();
+    external.set_process_scope(None);
+    assert_eq!(
+        crate::tool::node_kind_label(&external, e.text()),
+        e.text().pool
+    );
+    pool.set_process_scope(Some(alloc::sync::Arc::new(id("Proc")?)));
+    e.sheet.process = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![pool]);
+    for size in [(680, 420), (1024, 700), (1440, 900)] {
+        e.view.fit(&e.sheet.process, size);
+        let (x, y) = e.view.screen(10., 110.);
+        let (l, t) = crate::projection::pool_heading(x, y);
+        assert!(l >= super::Tool::Canvas.bounds(size.0, size.1)[0] as f32);
+        e.selected = e.hit(((l + 35.) as i32, (t + 9.) as i32));
+        assert_eq!(e.selected_kind(), e.text().internal_pool);
+        assert!(e.description().contains(e.text().internal_pool));
+        assert!(e.node_at(((x + 24.) as i32, y as i32)).is_none());
+    }
+    Ok(())
+}
+
+#[test]
 fn collaboration_review_pool_border_does_not_capture_interior() -> TestResult {
     let mut e = editor()?;
     let area = flow_domain::Bounds::new(10., 10., 360., 200.).map_err(|_| "bounds")?;

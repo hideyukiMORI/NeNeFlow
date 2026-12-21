@@ -33,10 +33,6 @@ fn diagram_margin(data: &Diagrams) -> i32 {
     }
 }
 
-fn pool_heading(x: f32, center: f32) -> (f32, f32) {
-    (x - 76., center - 9.)
-}
-
 fn badge_width(label: &str) -> f32 {
     14. + label.chars().count() as f32 * 10.
 }
@@ -586,11 +582,13 @@ impl Painter {
         let (w, h) = (r - x, b - y);
         let cx = (r + x) / 2.;
         if internal {
+            use crate::projection::{POOL_HEIGHT, POOL_WIDTH, pool_heading};
+            let size = (POOL_WIDTH as f32, POOL_HEIGHT as f32);
             cmd.stroke(&area, stroke_color, 1.6, None);
-            if !name.is_empty() && h >= 18. {
-                let label = self.task_layout(name, 74., 18.)?;
+            if !name.is_empty() && h >= size.1 {
+                let label = self.task_layout(name, size.0 + 4., size.1)?;
                 let at = pool_heading(x, (y + b) * 0.5);
-                cmd.push_clip(Rect::new(at, (70_f32, 18_f32)));
+                cmd.push_clip(Rect::new(at, size));
                 cmd.fill(&label.position(at), &self.ink);
                 cmd.pop_clip();
             }

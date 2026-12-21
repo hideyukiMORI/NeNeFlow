@@ -59,6 +59,7 @@ pub(crate) struct CanvasText {
     pub(crate) call_activity: &'static str,
     pub(crate) subprocess: &'static str,
     pub(crate) toggle_sub: &'static str,
+    pub(crate) internal_pool: &'static str,
     pub(crate) pool: &'static str,
     pub(crate) message_flow: &'static str,
     pub(crate) user_task: &'static str,
@@ -320,6 +321,7 @@ fn check_feedback(t: &CanvasText) {
 
 #[cfg(test)]
 fn check_tools(t: &CanvasText) {
+    assert_ne!(t.internal_pool, t.pool);
     for label in [
         t.window,
         t.language_failed,
@@ -347,6 +349,7 @@ fn check_tools(t: &CanvasText) {
         t.subprocess,
         t.toggle_sub,
         t.pool,
+        t.internal_pool,
         t.message_flow,
         t.user_task,
         t.service_task,

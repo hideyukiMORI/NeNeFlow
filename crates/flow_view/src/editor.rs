@@ -310,7 +310,7 @@ impl Editor {
     pub(crate) fn selected_kind(&self) -> &'static str {
         let text = self.text();
         if let Some(node) = self.node() {
-            return kind_label(node.kind(), text);
+            return crate::tool::node_kind_label(node, text);
         }
         if let Some(flow) = self.flow() {
             return if flow.is_message() {
@@ -684,7 +684,8 @@ impl Editor {
                 self.text().delete_node,
                 self.text().connected_flows,
                 count,
-                node.name().unwrap_or(kind_label(node.kind(), self.text())),
+                node.name()
+                    .unwrap_or(crate::tool::node_kind_label(node, self.text())),
             )
         })
     }

@@ -2,6 +2,20 @@ use super::{Drawing, Edit, Editor, ElementId, Gesture, NodeKind, Tool};
 use crate::{alignment::Alignment, drag_preview::DragPreview};
 use flow_domain::{Bounds, Waypoint};
 
+fn pool_hit(p: (f32, f32), ((x, y), (r, b)): ((f32, f32), (f32, f32)), named: bool) -> bool {
+    use crate::projection::{POOL_HEIGHT, POOL_WIDTH, pool_heading};
+    if named && b - y >= POOL_HEIGHT as f32 {
+        let (l, t) = pool_heading(x, (y + b) * 0.5);
+        if (l..=l + POOL_WIDTH as f32).contains(&p.0) && (t..=t + POOL_HEIGHT as f32).contains(&p.1)
+        {
+            return true;
+        }
+    }
+    (x..=r).contains(&p.0)
+        && (y..=b).contains(&p.1)
+        && (p.1 - y).min(b - p.1).min(p.0 - x).min(r - p.0) <= 6.
+}
+
 fn near(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> bool {
     let dx = b.0 - a.0;
     let dy = b.1 - a.1;
@@ -50,7 +64,7 @@ impl Editor {
                 | NodeKind::Exclusive
                 | NodeKind::Parallel => u + v <= 1.,
                 NodeKind::Pool if n.internal_pool() => {
-                    u.max(v) <= 1. && (p.1 - y).min(b - p.1).min(p.0 - x).min(r - p.0) <= 6.
+                    pool_hit(p, ((x, y), (r, b)), n.name().is_some_and(|s| !s.is_empty()))
                 }
                 NodeKind::CallActivity(
                     flow_domain::CallKind::Unspecified

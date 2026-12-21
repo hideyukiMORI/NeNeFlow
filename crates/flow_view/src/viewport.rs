@@ -113,6 +113,12 @@ impl Viewport {
     }
     pub(crate) fn fit(&mut self, process: &Process, size: (i32, i32)) {
         let [x, y, w, h] = Tool::Canvas.bounds(size.0, size.1);
+        let margin = if process.pools().any(flow_domain::FlowNode::internal_pool) {
+            crate::projection::POOL_MARGIN
+        } else {
+            0
+        };
+        let (x, w) = (x + margin, w - margin);
         let mut left = f64::INFINITY;
         let mut top = f64::INFINITY;
         let mut right = f64::NEG_INFINITY;
