@@ -57,7 +57,7 @@ impl Ids {
             NodeKind::Start => issue("Start", &mut self.start),
             NodeKind::End => issue("End", &mut self.end),
             NodeKind::Task => issue("Task", &mut self.task),
-            NodeKind::Exclusive => issue("Gateway", &mut self.gateway),
+            NodeKind::Exclusive | NodeKind::Parallel => issue("Gateway", &mut self.gateway),
         }
     }
 

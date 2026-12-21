@@ -160,17 +160,24 @@ impl Painter {
                     None,
                 );
             }
-            NodeKind::Exclusive => {
-                let d = w.min(h) * 0.14;
+            NodeKind::Exclusive | NodeKind::Parallel => {
                 for (a, b) in [
                     ((cx, y), (r, cy)),
                     ((r, cy), (cx, b)),
                     ((cx, b), (x, cy)),
                     ((x, cy), (cx, y)),
-                    ((cx - d, cy - d), (cx + d, cy + d)),
-                    ((cx - d, cy + d), (cx + d, cy - d)),
                 ] {
                     cmd.stroke(&mltg::line(a, b), stroke_color, 1.6, None);
+                }
+                let unit = w.min(h) / 14.;
+                let point = |a: i32, b: i32| (cx + unit * a as f32, cy + unit * b as f32);
+                for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
+                    cmd.stroke(
+                        &mltg::line(point(a, b), point(c, d)),
+                        stroke_color,
+                        1.6,
+                        None,
+                    );
                 }
             }
         }

@@ -14,6 +14,7 @@ pub(crate) const START: &str = "startEvent";
 pub(crate) const END: &str = "endEvent";
 pub(crate) const TASK: &str = "task";
 pub(crate) const GATEWAY: &str = "exclusiveGateway";
+pub(crate) const PARALLEL: &str = "parallelGateway";
 pub(crate) const BPMNDI: &str = "http://www.omg.org/spec/BPMN/20100524/DI";
 pub(crate) const DI: &str = "http://www.omg.org/spec/DD/20100524/DI";
 pub(crate) const DC: &str = "http://www.omg.org/spec/DD/20100524/DC";

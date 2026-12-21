@@ -5,9 +5,7 @@ use crate::{
     viewport::Viewport,
 };
 use alloc::{boxed::Box, format, string::String};
-use flow_domain::{
-    BranchRole, Condition, Edit, ElementId, FlowNode, FlowSource, NodeKind, SequenceFlow,
-};
+use flow_domain::{Condition, Edit, ElementId, FlowNode, FlowSource, NodeKind, SequenceFlow};
 
 mod book;
 mod connection;
@@ -101,15 +99,7 @@ impl Editor {
         }
     }
     pub(crate) fn is_default(&self) -> bool {
-        self.flow().is_some_and(|f| {
-            matches!(
-                f.origin(),
-                FlowSource::Exclusive {
-                    role: BranchRole::Default,
-                    ..
-                }
-            )
-        })
+        self.flow().is_some_and(SequenceFlow::is_default)
     }
     pub(crate) fn visible(&self, tool: Tool) -> bool {
         if let Tool::Guide(g) = tool {
@@ -203,7 +193,9 @@ impl Editor {
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name | Tool::Delete => self.selected.is_some(),
-            Tool::Condition => self.flow().is_some() && !self.is_default(),
+            Tool::Condition => self
+                .flow()
+                .is_some_and(|flow| self.sheet.process.check_flow_condition(flow).is_ok()),
             Tool::DefaultFlow => self
                 .flow()
                 .is_some_and(|f| matches!(f.origin(), FlowSource::Exclusive { .. })),

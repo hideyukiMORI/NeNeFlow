@@ -1,5 +1,5 @@
 use super::{Process, Reject};
-use crate::{Bounds, EdgeLayout, ElementId, FlowSource, NodeKind, SequenceFlow, Waypoint};
+use crate::{Bounds, EdgeLayout, ElementId, FlowSource, SequenceFlow, Waypoint};
 use alloc::{collections::BTreeMap, sync::Arc, vec::Vec};
 
 fn center(bounds: &Bounds) -> Result<Waypoint, Reject> {
@@ -100,7 +100,8 @@ impl Process {
         let index = self.flow_index(id)?;
         self.check_connection(from, to)?;
         let old = &self.flows[index];
-        if self.node(from)?.kind() == NodeKind::Start && old.condition() != crate::Condition::Absent
+        if !self.node(from)?.kind().allows_condition()
+            && old.condition() != crate::Condition::Absent
         {
             return Err(Reject::InvalidCondition);
         }

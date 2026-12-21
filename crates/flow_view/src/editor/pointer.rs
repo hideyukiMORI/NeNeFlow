@@ -24,7 +24,7 @@ impl Editor {
             let v = ((2. * p.1 - y - b) / (b - y).max(1.)).abs();
             let inside = match n.kind() {
                 NodeKind::Start | NodeKind::End => u * u + v * v <= 1.,
-                NodeKind::Exclusive => u + v <= 1.,
+                NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,
                 NodeKind::Task => u.max(v) <= 1.,
             };
             if inside {

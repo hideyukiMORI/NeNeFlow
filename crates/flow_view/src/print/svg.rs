@@ -85,20 +85,23 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
                 "<ellipse cx='{cx}' cy='{cy}' rx='{rx}' ry='{ry}' stroke-width='{weight}'/>"
             ));
         }
-        NodeKind::Exclusive => {
+        NodeKind::Exclusive | NodeKind::Parallel => {
             out.push_str(&format!(
-                "<path d='M{cx} {y}L{} {cy}L{cx} {}L{x} {cy}Z M{} {}l{} {} M{} {}l{} {}'/>",
+                "<path d='M{cx} {y}L{} {cy}L{cx} {}L{x} {cy}Z",
                 x + w,
-                y + h,
-                cx - w / 7.,
-                cy - h / 7.,
-                w / 3.5,
-                h / 3.5,
-                cx + w / 7.,
-                cy - h / 7.,
-                -w / 3.5,
-                h / 3.5
+                y + h
             ));
+            let unit = w.min(h) / 14.;
+            for &[a, b, c, d] in crate::projection::gateway_mark(node.kind()) {
+                out.push_str(&format!(
+                    " M{} {}L{} {}",
+                    cx + unit * f64::from(a),
+                    cy + unit * f64::from(b),
+                    cx + unit * f64::from(c),
+                    cy + unit * f64::from(d)
+                ));
+            }
+            out.push_str("'/>");
         }
     }
     if node.kind() != NodeKind::Task {

@@ -327,6 +327,99 @@ fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
     Ok(())
 }
 
+fn shipping_sample() -> Result<String, Failure> {
+    let mut text = String::new();
+    File::open("fixtures/parallel-shipping.bpmn")
+        .and_then(|mut file| file.read_to_string(&mut text))
+        .map_err(|_| Failure::InvalidText)?;
+    Ok(text)
+}
+
+#[test]
+fn parallel_shipping_round_trip() -> Result<(), Failure> {
+    let text = shipping_sample()?;
+    let p = read_bpmn(text.as_bytes())?;
+    assert_eq!(xml(&p)?, text);
+    assert_eq!(
+        p.nodes()
+            .iter()
+            .filter(|n| n.kind() == NodeKind::Parallel)
+            .count(),
+        2
+    );
+    let (fork, join) = (key("Gateway_1")?, key("Gateway_2")?);
+    assert_eq!(p.flows().iter().filter(|f| f.source() == &fork).count(), 2);
+    assert_eq!(p.flows().iter().filter(|f| f.target() == &join).count(), 2);
+    assert!(
+        p.flows()
+            .iter()
+            .all(|f| matches!(f.origin(), FlowSource::Node(_)))
+    );
+    let named = p
+        .renamed(&join, Some("両方 & 確認"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&named)?)?, named);
+    Ok(())
+}
+
+#[test]
+fn parallel_explicit_refs_are_not_silently_dropped() -> Result<(), Failure> {
+    let text = shipping_sample()?.replace("urn:neneflow:bpmn:1", "urn:example");
+    let extra = text.replacen(
+        r#"<bpmn:parallelGateway id="Gateway_1"/>"#,
+        concat!(
+            r#"<bpmn:parallelGateway id="Gateway_1">"#,
+            "<bpmn:incoming>Flow_1</bpmn:incoming>",
+            "<bpmn:outgoing>Flow_2</bpmn:outgoing>",
+            "<bpmn:outgoing>Flow_3</bpmn:outgoing>",
+            "</bpmn:parallelGateway>"
+        ),
+        1,
+    );
+    assert!(matches!(
+        super::inspect(extra.as_bytes())?.1,
+        crate::DocumentAccess::ReadOnly(_)
+    ));
+    Ok(())
+}
+
+#[test]
+fn parallel_external_protection() -> Result<(), Failure> {
+    use crate::DocumentAccess;
+    let text = shipping_sample()?;
+    let external = text.replace("urn:neneflow:bpmn:1", "urn:example");
+    assert_eq!(
+        super::inspect(external.as_bytes())?.1,
+        DocumentAccess::Import
+    );
+    for attribute in ["default=\"Flow_2\"", "gatewayDirection=\"Diverging\""] {
+        let extra = text.replacen(
+            "parallelGateway ",
+            &alloc::format!("parallelGateway {attribute} "),
+            1,
+        );
+        assert!(read_bpmn(extra.as_bytes()).is_err());
+        assert!(matches!(
+            super::inspect(extra.as_bytes())?.1,
+            DocumentAccess::ReadOnly(_)
+        ));
+    }
+    let invalid = text.replacen(
+        r#"targetRef="Task_1"/>"#,
+        r#"targetRef="Task_1"><bpmn:conditionExpression>x</bpmn:conditionExpression></bpmn:sequenceFlow>"#,
+        1,
+    );
+    assert_eq!(
+        read_bpmn(invalid.as_bytes()),
+        Err(Failure::Edit(DiagramRejection::InvalidCondition))
+    );
+    assert!(matches!(
+        super::inspect(invalid.as_bytes())?.1,
+        DocumentAccess::ReadOnly(crate::ImportLimit::EditRules)
+    ));
+    Ok(())
+}
+
 #[test]
 fn v1_fixture_stays_readable_and_byte_stable() -> Result<(), Failure> {
     let mut bytes = Vec::new();

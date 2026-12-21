@@ -50,6 +50,32 @@ mod tests {
     use flow_domain::{DiagramRejection, ElementId, FlowNode, NodeKind, Process};
 
     #[test]
+    fn parallel_and_exclusive_print_different_marks() -> Result<(), DiagramRejection> {
+        let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let gateway = |name: &str, kind, x| {
+            FlowNode::placed(
+                id(name)?,
+                kind,
+                Some(name),
+                flow_domain::Bounds::new(x, 0., 70., 70.)?,
+            )
+        };
+        let p = Process::new(Some(id("p")?), None, alloc::vec![]).with_nodes(alloc::vec![
+            gateway("並列", NodeKind::Parallel, 0.)?,
+            gateway("排他", NodeKind::Exclusive, 100.)?,
+        ]);
+        let sheet = Sheet::new(p, false, false);
+        let html = print_preview(&sheet, Theme::NAVY, Language::Ja);
+        assert!(
+            html.is_ok_and(|doc| doc.contains("M20 35L50 35 M35 20L35 50")
+                && doc.contains("M125 25L145 45 M125 45L145 25")
+                && doc.contains("並列")
+                && doc.contains("排他"))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn preview_escapes_xml_and_ignores_editor_state() -> Result<(), DiagramRejection> {
         let key = |text: &str| ElementId::parse(text).map_err(|_| DiagramRejection::UnknownNode);
         let text = "長い日本語名称</text><script>alert(1)</script> & \"確認\"";
