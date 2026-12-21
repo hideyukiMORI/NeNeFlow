@@ -915,6 +915,42 @@ impl Painter {
         })?;
         Ok(hit)
     }
+    fn node_labels(
+        &self,
+        (e, view): (&Editor, &crate::viewport::Viewport),
+        used: &mut alloc::vec::Vec<labels::Area>,
+        visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
+    ) -> Result<()> {
+        for n in e.sheet.process.visible_nodes() {
+            if n.kind().external_label()
+                && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
+                && !name.is_empty()
+            {
+                let (x, y) = b.center();
+                let center = view.screen(x, y);
+                let mut text = self.node_caption(name, view.zoom)?;
+                let mut area = labels::centered(center, &text);
+                if let Some(bounds) = n.bounds() {
+                    let frame = view.area(bounds);
+                    let adjusted = labels::outside_label(area, frame);
+                    if n.kind().is_event() {
+                        area = adjusted;
+                    } else if adjusted != area {
+                        let ((_, top), (_, bottom)) = frame;
+                        if view.zoom >= 50 && text.size().height > bottom - top {
+                            text = alloc::rc::Rc::new(self.small_caption(name, (96., 30.))?);
+                            area = labels::centered(center, &text);
+                        }
+                        area = labels::gateway_label(area, frame, used);
+                    }
+                }
+                used.push(area);
+                visit(n.id(), area, text);
+            }
+        }
+        Ok(())
+    }
+
     fn visit_labels(
         &self,
         e: &Editor,
@@ -929,23 +965,7 @@ impl Painter {
             .filter_map(|n| n.bounds())
             .map(|bounds| view.area(bounds))
             .collect();
-        for n in e.sheet.process.visible_nodes() {
-            if n.kind().external_label()
-                && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
-                && !name.is_empty()
-            {
-                let text = self.node_caption(name, view.zoom)?;
-                let (x, y) = b.center();
-                let mut area = labels::centered(view.screen(x, y), &text);
-                if n.kind().is_event()
-                    && let Some(frame) = n.bounds()
-                {
-                    area = labels::event_label(area, view.area(frame));
-                }
-                used.push(area);
-                visit(n.id(), area, text);
-            }
-        }
+        self.node_labels((e, view), &mut used, &mut visit)?;
         let nodes = used.len();
         for flow in e.sheet.process.visible_flows() {
             let Some((label, x, y)) =
