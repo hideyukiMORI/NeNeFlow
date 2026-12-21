@@ -59,6 +59,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     let mut notes = "";
     let mut annotations = "";
     let mut execution = "";
+    let mut data = "";
     let mut definitions = "";
     for row in report.rows() {
         match row {
@@ -71,6 +72,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
             FlowReview::Documentation { .. } => notes = "、プロセス・工程・経路の説明文",
             FlowReview::Annotation { .. } => annotations = "、図上の注釈・関連（配置を除く）",
             FlowReview::Execution { .. } => execution = "、実行指定",
+            FlowReview::Data { .. } => data = "、データオブジェクト・データ参照",
             FlowReview::Definition { .. } => {
                 definitions = "、メッセージ・シグナル・エラー・エスカレーション・共通タスク・データストアの定義"
             }
@@ -84,14 +86,14 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     if let Some(c) = report.collaboration() {
         return writeln!(
             f,
-            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{definitions}。文書全体の一致は判定しません。",
+            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{definitions}。文書全体の一致は判定しません。",
             c.id().as_str(),
             c.processes().len()
         );
     }
     writeln!(
         f,
-        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{definitions}。文書全体の一致は判定しません。"
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{definitions}。文書全体の一致は判定しません。"
     )
 }
 
@@ -119,11 +121,13 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Name => "名称",
         ChangeKind::Execution => "プロセスの実行指定",
         ChangeKind::Annotation => "図上の注釈・関連",
+        ChangeKind::Data => "データの名称・参照先",
         ChangeKind::Definition => "共通定義の変更",
         ChangeKind::Documentation => match row {
             FlowReview::Documentation { owner, .. } => documentation_label(*owner),
             FlowReview::Names(_)
             | FlowReview::Execution { .. }
+            | FlowReview::Data { .. }
             | FlowReview::Definition { .. }
             | FlowReview::Annotation { .. }
             | FlowReview::Node(_)
@@ -147,6 +151,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Layout => match row {
             FlowReview::Execution { .. } => "実行指定",
             FlowReview::Names(_) => "名称",
+            FlowReview::Data { .. } => "データ参照の配置",
             FlowReview::Definition { .. } => "共通定義",
             FlowReview::Annotation { .. } => "図上の注釈・関連",
             FlowReview::Documentation { .. } => "説明文",
@@ -170,13 +175,14 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
             writeln!(f, "   新版　isExecutable　{}", execution_value(*new))
         }
         FlowReview::Names(names) => describe_names(f, names),
+        FlowReview::Data { id, old, new } => {
+            identity_reason(f, "データ要素", id, item.kind())?;
+            let layout = item.kind() == ChangeKind::Layout;
+            data_value(f, "旧版", *old, layout)?;
+            data_value(f, "新版", *new, layout)
+        }
         FlowReview::Definition { id, old, new } => {
-            let reason = if item.kind() == ChangeKind::Pending {
-                "片側のみ、または定義の種類が異なります"
-            } else {
-                "ID と定義の種類が一致"
-            };
-            writeln!(f, "   根拠　共通定義 ID {:?}　{reason}。", id.as_str())?;
+            identity_reason(f, "共通定義", id, item.kind())?;
             definition(f, "旧版", *old)?;
             definition(f, "新版", *new)
         }
@@ -224,6 +230,71 @@ fn execution_value(value: flow_domain::ExecutionFlag) -> &'static str {
         ExecutionFlag::NotEnabled => "false または指定なし",
         ExecutionFlag::Invalid => "真偽値として解釈できない指定",
     }
+}
+
+fn identity_reason(
+    f: &mut Formatter<'_>,
+    category: &str,
+    id: &flow_domain::ElementId,
+    kind: ChangeKind,
+) -> fmt::Result {
+    let reason = if kind == ChangeKind::Pending {
+        "片側のみ、または種類が異なります"
+    } else {
+        "ID と種類が一致"
+    };
+    writeln!(f, "   根拠　{category} ID {:?}　{reason}。", id.as_str())
+}
+
+fn data_value(
+    f: &mut Formatter<'_>,
+    side: &str,
+    value: Option<crate::DataValue<'_>>,
+    layout: bool,
+) -> fmt::Result {
+    use flow_domain::DataTarget;
+    write!(f, "   {side}　")?;
+    let Some(v) = value else {
+        return writeln!(f, "要素なし");
+    };
+    if layout {
+        return data_layout(f, v);
+    }
+    let (kind, target) = match v.target {
+        None => ("データオブジェクト", None),
+        Some(DataTarget::Object(id)) => ("データオブジェクト参照", Some(Some(id))),
+        Some(DataTarget::Store(id)) => ("データストア参照", Some(id.as_ref())),
+    };
+    write!(f, "{kind}　")?;
+    name_value(f, v.name)?;
+    match target {
+        None => writeln!(f),
+        Some(None) => writeln!(f, "　参照先未指定"),
+        Some(Some(id)) => writeln!(f, "　参照先 {:?}", id.as_str()),
+    }
+}
+
+fn data_layout(f: &mut Formatter<'_>, v: crate::DataValue<'_>) -> fmt::Result {
+    if let Some(b) = v.bounds {
+        write!(
+            f,
+            "図形 ({}, {}) 幅 {} 高さ {}　",
+            b.origin().x(),
+            b.origin().y(),
+            b.width(),
+            b.height()
+        )?;
+    }
+    if let Some(position) = v.label {
+        let [x, y, w, h] = position.dimensions();
+        write!(f, "ラベル ({x}, {y}) 幅 {w} 高さ {h}　")?;
+    } else {
+        f.write_str("ラベル位置未指定　")?;
+    }
+    if let Some(style) = v.style {
+        write!(f, "書式 {:?}", style.as_str())?;
+    }
+    writeln!(f)
 }
 
 fn definition(
@@ -422,6 +493,7 @@ fn value(
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
         ChangeKind::Execution
+        | ChangeKind::Data
         | ChangeKind::Definition
         | ChangeKind::Annotation
         | ChangeKind::Pending

@@ -4,6 +4,7 @@ pub enum ChangeKind {
     Name,
     Documentation,
     Annotation,
+    Data,
     Definition,
     Lane,
     Condition,

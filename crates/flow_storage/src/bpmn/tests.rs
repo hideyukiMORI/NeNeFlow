@@ -1737,8 +1737,8 @@ fn data_references_keep_declarations_and_labels_through_edit() -> Result<(), Fai
     assert_eq!(access, crate::DocumentAccess::Import);
     assert_eq!((p.nodes().len(), p.flows().len()), (7, 7));
     assert_eq!((p.data().len(), p.data_shapes().count()), (3, 2));
-    assert_eq!(p.comparison_limits().unsupported_model(), 5);
-    assert_eq!(p.comparison_limits().unsupported_diagram(), 4);
+    assert_eq!(p.comparison_limits().unsupported_model(), 2);
+    assert_eq!(p.comparison_limits().unsupported_diagram(), 2);
     assert!(
         p.model()
             .iter()
@@ -1884,6 +1884,80 @@ fn data_references_protect_unresolved_and_unsupported_content() -> Result<(), Fa
         assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
         assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
     }
+    Ok(())
+}
+
+#[test]
+fn data_review_reference_and_layout_are_separate() -> Result<(), Failure> {
+    use flow_review::{ChangeKind, LayoutVisibility};
+    let sample = sample_file("fixtures/store-refs.bpmn")?.replace(
+        "<bpmn:dataStore ",
+        r#"<bpmn:dataStore id="Cold" name="配送データベース"/><bpmn:dataStore "#,
+    );
+    let revised = sample
+        .replace(r#"dataStoreRef="Archive""#, r#"dataStoreRef="Cold""#)
+        .replace(r#"x="745""#, r#"x="765""#)
+        .replace(r#"x="715""#, r#"x="735""#);
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let (new, access) = super::inspect(revised.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(new, read_bpmn(&write_bpmn(&new)?)?);
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.count(ChangeKind::Data), 1);
+    assert_eq!(report.count(ChangeKind::Layout), 1);
+    assert_eq!(report.visible_changes(LayoutVisibility::Hidden).count(), 1);
+    let full = alloc::format!("{report}");
+    assert!(full.contains("図形 (765, 282)") && full.contains("ラベル (735, 338)"));
+    let text = alloc::format!("{}", report.without_layout());
+    assert!(text.contains("Archive_1") && text.contains(r#"参照先 "Archive""#));
+    assert!(text.contains(r#"参照先 "Cold""#) && !text.contains("765"));
+    Ok(())
+}
+
+#[test]
+fn data_review_defaults_names_and_labels() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let sample = sample_file("fixtures/store-refs.bpmn")?;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    for (from, to, data, layout) in [
+        (
+            "<bpmn:dataObject ",
+            r#"<bpmn:dataObject isCollection="false" "#,
+            0,
+            0,
+        ),
+        ("受領書 &amp; 控え", "副本", 1, 0),
+        (r#"name="受領書""#, r#"name="納品書""#, 1, 0),
+        (r#" dataStoreRef="Archive""#, "", 1, 0),
+        (r#"dc:Bounds x="546""#, r#"dc:Bounds x="556""#, 0, 1),
+    ] {
+        let (new, _) = super::inspect(sample.replace(from, to).as_bytes())?;
+        let report = comparison_report(&old, &new)?;
+        assert_eq!(report.count(ChangeKind::Data), data, "{from}");
+        assert_eq!(report.count(ChangeKind::Layout), layout, "{from}");
+        assert_eq!(report.changes().count(), data + layout);
+    }
+    Ok(())
+}
+
+#[test]
+fn data_review_uncertain_pairs_and_duplicate_ids() -> Result<(), Failure> {
+    use flow_review::{Origin, ReviewRejection, ReviewSession, review_flows};
+    let sample = sample_file("fixtures/store-refs.bpmn")?;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let changed = sample
+        .replace("dataObjectReference", "dataStoreReference")
+        .replace(r#"dataObjectRef="Doc_1""#, r#"dataStoreRef="Archive""#);
+    let (new, _) = super::inspect(changed.as_bytes())?;
+    assert_eq!(comparison_report(&old, &new)?.pending_count(), 1);
+    let stripped = old.clone().with_data(vec![]);
+    assert_eq!(comparison_report(&old, &stripped)?.pending_count(), 3);
+    let duplicate = old.clone().with_data(vec![old.data()[0].clone(); 2]);
+    let mut session = ReviewSession::<(), ()>::empty();
+    assert_eq!(
+        review_flows(&session.begin(), &old, &duplicate, Origin::ConfirmedSame),
+        Err(ReviewRejection::DuplicateDataId)
+    );
     Ok(())
 }
 
@@ -5989,8 +6063,8 @@ fn definition_review_calls_and_store() -> Result<(), Failure> {
     for (file, from, kind, remaining) in [
         ("global-calls", "承認 &amp; 確認", "共通ユーザータスク", 0),
         ("global-calls", "記録", "共通タスク", 0),
-        // ADR 0128 の注釈と関連の入力診断2件、データ要素3件。共通定義は含めない。
-        ("store-refs", "配送データベース", "データストア", 5),
+        // ADR 0128 の注釈と関連の入力診断2件。データ要素と共通定義は含めない。
+        ("store-refs", "配送データベース", "データストア", 2),
     ] {
         let sample = sample_file(&alloc::format!("fixtures/{file}.bpmn"))?
             .replace(r#"calledElement="Archive""#, r#"calledElement="Approval""#);

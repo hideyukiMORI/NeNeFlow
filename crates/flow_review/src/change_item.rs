@@ -23,6 +23,9 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             }
             FlowReview::Execution { .. } => fields[0] = Some(ChangeKind::Execution),
             FlowReview::Names(change) => fields[0] = Some(change.kind()),
+            FlowReview::Data { old, new, .. } => {
+                [fields[0], fields[1]] = crate::DataValue::changes(*old, *new);
+            }
             FlowReview::Definition { old, new, .. } => {
                 fields[0] = Some(match (old, new) {
                     (Some(a), Some(b))

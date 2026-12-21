@@ -4,7 +4,7 @@ use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
 use alloc::collections::BTreeMap;
 use flow_domain::{ElementId, Process};
 
-/// 経路、対応ノード、説明文、注釈・関連、共通定義の比較。
+/// 経路、対応ノード、説明文、注釈・関連、データ、共通定義の比較。
 pub fn review_flows<'a>(
     request: &crate::ReviewRequest,
     old: &'a Process,
@@ -40,6 +40,7 @@ pub fn review_flows<'a>(
                 | FlowReview::Node(_)
                 | FlowReview::Names(_)
                 | FlowReview::Execution { .. }
+                | FlowReview::Data { .. }
                 | FlowReview::Definition { .. }
                 | FlowReview::Annotation { .. }
                 | FlowReview::Documentation { .. },
@@ -142,6 +143,7 @@ fn with_notes<'a>(
         result.extend(note);
     }
     crate::AnnotationValue::append_changes(request, old, new, &mut result)?;
+    crate::DataValue::append_changes(request, old, new, &mut result)?;
     let definitions = [old, new].map(|process| {
         let (before, after) = process.root_definitions();
         before
@@ -175,6 +177,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::Node(_)
         | FlowReview::Names(_)
         | FlowReview::Execution { .. }
+        | FlowReview::Data { .. }
         | FlowReview::Definition { .. }
         | FlowReview::Annotation { .. }
         | FlowReview::Documentation { .. } => None,
