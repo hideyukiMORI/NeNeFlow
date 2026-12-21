@@ -91,6 +91,8 @@ impl Editor {
             (VK::CHAR_7, Tool::Place(NodeKind::ServiceTask)),
             (VK::CHAR_I, Tool::Place(NodeKind::Inclusive)),
             (VK::CHAR_M, Tool::Place(NodeKind::ManualTask)),
+            (VK::CHAR_S, Tool::Place(NodeKind::SendTask)),
+            (VK::CHAR_R, Tool::Place(NodeKind::ReceiveTask)),
             (VK::CHAR_8, Tool::Place(NodeKind::Pool)),
             (VK::CHAR_9, Tool::Place(NodeKind::SubProcess)),
             (VK::CHAR_0, Tool::ToggleSub),
@@ -155,4 +157,12 @@ fn inclusive_key_preserves_other_gateway_keys() {
     assert!(Editor::tool_key(VK::CHAR_I) == Some(Tool::Place(NodeKind::Inclusive)));
     assert!(Editor::tool_key(VK::CHAR_3) == Some(Tool::Place(NodeKind::Exclusive)));
     assert!(Editor::tool_key(VK::CHAR_5) == Some(Tool::Place(NodeKind::Parallel)));
+}
+
+#[test]
+fn message_task_keys_preserve_selection_and_connection() {
+    assert!(Editor::tool_key(VK::CHAR_S) == Some(Tool::Place(NodeKind::SendTask)));
+    assert!(Editor::tool_key(VK::CHAR_R) == Some(Tool::Place(NodeKind::ReceiveTask)));
+    assert!(Editor::tool_key(VK::CHAR_V) == Some(Tool::Select));
+    assert!(Editor::tool_key(VK::CHAR_C) == Some(Tool::Connect));
 }

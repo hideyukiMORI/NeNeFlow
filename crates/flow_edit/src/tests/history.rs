@@ -401,12 +401,84 @@ fn purchase() -> Result<EditSession, EditRejection> {
 }
 
 #[test]
+fn message_task_authoring_checks_direction_and_history() -> Result<(), EditRejection> {
+    let mut s = EditSession::blank()?;
+    for (kind, name, x, y) in [
+        (NodeKind::Pool, "取引先", 40., 0.),
+        (NodeKind::SendTask, "照会する", 20., 180.),
+        (NodeKind::ReceiveTask, "回答を受ける", 280., 180.),
+    ] {
+        s = s.apply(Edit::Place {
+            kind,
+            name: Some(name),
+            x,
+            y,
+        })?;
+    }
+    let (pool, send, receive) = (id("Pool_1")?, id("Task_1")?, id("Task_2")?);
+    assert!(
+        s.apply(Edit::Connect {
+            from: &pool,
+            to: &send
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::Connect {
+            from: &receive,
+            to: &pool
+        })
+        .is_err()
+    );
+    let reply = s
+        .apply(Edit::Connect {
+            from: &send,
+            to: &pool,
+        })?
+        .apply(Edit::Connect {
+            from: &pool,
+            to: &receive,
+        })?;
+    let routed = reply.apply(Edit::Connect {
+        from: &send,
+        to: &receive,
+    })?;
+    assert_eq!(
+        routed
+            .process()
+            .flows()
+            .iter()
+            .filter(|f| f.is_message())
+            .count(),
+        2
+    );
+    let undo = routed.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(undo.process(), reply.process());
+    assert_eq!(
+        undo.redo().as_ref().map(EditSession::process),
+        Some(routed.process())
+    );
+    check_resumed_task_id(&routed)
+}
+
+fn check_resumed_task_id(routed: &EditSession) -> Result<(), EditRejection> {
+    let session = EditSession::resume(routed.process().clone()).ok_or(EditRejection::ReadOnly)?;
+    let more = session.place_task("完了", 480., 180.)?;
+    let created = &more.process().nodes()[2];
+    assert_eq!(created.kind(), NodeKind::Task);
+    assert_eq!(created.id(), &id("Task_3")?);
+    Ok(())
+}
+
+#[test]
 fn unnamed_tasks_resume_move_name_and_undo() -> Result<(), EditRejection> {
     for kind in [
         NodeKind::Task,
         NodeKind::UserTask,
         NodeKind::ServiceTask,
         NodeKind::ManualTask,
+        NodeKind::SendTask,
+        NodeKind::ReceiveTask,
     ] {
         let task = id("Task")?;
         let blank = EditSession::blank()?;

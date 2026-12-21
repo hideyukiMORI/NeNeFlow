@@ -176,7 +176,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "默认",
     elements: "元素",
     flows: "连线",
-    shortcuts: "1–9/M/I 放置    C 连接    V 选择    Esc 取消",
+    shortcuts: "1–9/M/S/R/I 放置   C 连接   V 选择   Esc 取消",
     grid_title: "网格间距",
     lane: "泳道",
     unassigned: "未分配",

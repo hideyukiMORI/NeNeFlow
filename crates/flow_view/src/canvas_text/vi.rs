@@ -181,7 +181,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "Mặc định",
     elements: "Hình",
     flows: "Luồng",
-    shortcuts: "1–9/M/I Đặt    C Kết nối    V Chọn    Esc Hủy",
+    shortcuts: "1–9/M/S/R/I Đặt   C Kết nối   V Chọn   Esc Hủy",
     grid_title: "Khoảng cách lưới",
     lane: "Làn",
     unassigned: "Chưa gán",
