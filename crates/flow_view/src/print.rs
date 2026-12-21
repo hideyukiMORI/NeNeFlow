@@ -59,7 +59,6 @@ mod tests {
             bounds: flow_domain::Bounds::new(0., 0., 460., 160.)?,
             before_process: true,
             label: None,
-            style: None,
         };
         let node = FlowNode::placed(
             id("check")?,

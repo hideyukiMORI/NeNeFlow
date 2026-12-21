@@ -28,8 +28,8 @@ fn unsupported_external_details_only_allow_inspection() -> Result<(), Failure> {
         ("<dc:Bounds ", "<dc:Bounds rotation=\"30\" ", L::Attribute),
         (
             "</bpmndi:BPMNShape>",
-            "<bpmndi:BPMNLabel/></bpmndi:BPMNShape>",
-            L::Diagram,
+            "<bpmndi:BPMNLabel extra=\"true\"/></bpmndi:BPMNShape>",
+            L::Attribute,
         ),
         ("FlowDI_Plane", "FlowDI_Diagram", L::Diagram),
         (
@@ -536,8 +536,9 @@ fn participant_preserves_membership_and_style() -> Result<(), Failure> {
     let p = office()?;
     let local = p.participant().ok_or(Failure::MissingDiagram)?;
     assert_eq!(local.name.as_deref(), Some("受付"));
-    assert_eq!(local.style.as_ref(), Some(&key("Caption")?));
-    assert_eq!(local.label.as_ref().map(Bounds::center), Some((36., 90.)));
+    let label = local.label.as_ref().ok_or(Failure::MissingDiagram)?;
+    assert_eq!(label.style.as_ref(), Some(&key("Caption")?));
+    assert_eq!(label.bounds.as_ref().map(Bounds::center), Some((36., 90.)));
     assert_eq!(p.lane_set_id(), Some(&key("Team")?));
     assert_eq!(p.lanes()[0].name(), "");
     assert_eq!(p.nodes()[0].name(), Some("注文\n確認"));
@@ -1003,6 +1004,95 @@ fn documentation_nested_scope_keeps_own_text() -> Result<(), Failure> {
     assert_eq!(&*p.documentation(&sub)[0].text, "準備");
     let changed = p.removed(&sub).map_err(Failure::Edit)?;
     assert!(!xml(&changed)?.contains("documentation"));
+    Ok(())
+}
+
+fn optional_labels() -> Result<Process, Failure> {
+    let sample = sample_file("fixtures/optional-label.bpmn")?;
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    Ok(p)
+}
+
+#[test]
+fn optional_label_no_invented_position() -> Result<(), Failure> {
+    let p = optional_labels()?;
+    let task = &p.nodes()[0];
+    assert_eq!(task.label_bounds(), None);
+    assert_eq!(task.label_style(), Some(&key("Caption")?));
+    assert!(p.add_lane(key("Task_3")?, "衝突").is_err());
+    let moved = p.moved(task.id(), 240., 120.).map_err(Failure::Edit)?;
+    assert_eq!(moved.nodes()[0].label(), task.label());
+    assert_eq!(read_bpmn(&write_bpmn(&moved)?)?, moved);
+    let deleted = p.removed(task.id()).map_err(Failure::Edit)?;
+    assert!(!xml(&deleted)?.contains("Task_3"));
+    assert_eq!(deleted.styles(), p.styles());
+    Ok(())
+}
+
+#[test]
+fn optional_label_lane_follows_rename_and_shift() -> Result<(), Failure> {
+    let p = optional_labels()?;
+    let lane = key("Row")?;
+    let changed = p
+        .renamed(&lane, Some("入力"))
+        .map_err(Failure::Edit)?
+        .add_lane(key("Other")?, "他")
+        .and_then(|p| p.shift_lane(&lane, false))
+        .map_err(Failure::Edit)?;
+    assert!(changed.lanes()[1].label().is_some());
+    assert!(changed.lanes()[0].label().is_none());
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn optional_label_edges_without_bounds_and_old_protection() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/mixed-plane.bpmn")?;
+    let extended = sample.replacen(
+        "</bpmndi:BPMNEdge>",
+        "<bpmndi:BPMNLabel/></bpmndi:BPMNEdge>",
+        1,
+    );
+    let (doc, access) = super::inspect(extended.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(doc.flows()[2].label().is_some());
+    assert_eq!(read_bpmn(&write_bpmn(&doc)?)?, doc);
+    let original = xml(&purchase()?)?;
+    let extra = original.replacen(
+        "</bpmndi:BPMNShape>",
+        "<bpmndi:BPMNLabel/></bpmndi:BPMNShape>",
+        1,
+    );
+    let (p, access) = super::inspect(extra.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(xml(&p)?.contains("<bpmndi:BPMNLabel/>"));
+    Ok(())
+}
+
+#[test]
+fn optional_label_bad_ids_extensions_and_executable_are_protected() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/optional-label.bpmn")?;
+    for (a, b) in [
+        ("id=\"Task_3\"", "id=\"Desk\""),
+        ("id=\"Task_3\"", "id=\"OwnerLabel\""),
+        (
+            "<bpmndi:BPMNLabel/>",
+            "<bpmndi:BPMNLabel/><bpmndi:BPMNLabel/>",
+        ),
+        (
+            "<bpmndi:BPMNLabel/>",
+            "<bpmndi:BPMNLabel labelStyle=\"Unknown\"/>",
+        ),
+        ("<bpmndi:BPMNLabel/>", "<bpmndi:BPMNLabel custom=\"test\"/>"),
+        ("isExecutable=\"false\"", "isExecutable=\"true\""),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        if let Ok((p, _)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
     Ok(())
 }
 

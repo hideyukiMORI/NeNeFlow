@@ -33,7 +33,8 @@ impl Process {
                 id.clone(),
                 name.unwrap_or(""),
                 self.lanes[i].bounds().clone(),
-            )?;
+            )?
+            .with_label(self.lanes[i].label().cloned());
         } else if let Some(index) = self.nodes.iter().position(|node| node.id() == id) {
             Arc::make_mut(&mut next.nodes)[index].set_name(name)?;
         } else {

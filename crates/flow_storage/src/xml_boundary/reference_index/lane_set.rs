@@ -70,7 +70,11 @@ impl LaneSet {
             }
         }
     }
-    pub(super) fn resolve(&self, shapes: &mut BTreeMap<ElementId, Shape>) -> Option<Vec<Lane>> {
+    pub(super) fn resolve(
+        &self,
+        shapes: &mut BTreeMap<ElementId, Shape>,
+        labels: &mut BTreeMap<ElementId, flow_domain::Label>,
+    ) -> Option<Vec<Lane>> {
         if !self.supported || self.entries.is_empty() {
             return None;
         }
@@ -83,6 +87,7 @@ impl LaneSet {
                     None => Lane::unnamed(id.clone(), b),
                 }
                 .ok()
+                .map(|lane| lane.with_label(labels.remove(id)))
             })
             .collect()
     }

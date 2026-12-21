@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜137）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜138）を区別する。
 
 **BPMN 全体には未対応。** 1つの業務を担当別に分け、作業と判断を描ける。v1.0.0 で置ける工程は開始、終了、汎用タスク、排他の4種類。開発版では並列、ユーザータスク、サービスタスクを加え、埋め込みサブプロセスまで8種類。レーン、プールと接続線はこの数に含まない。複数の内部プロセスや例外処理などには制約がある。
 
@@ -81,6 +81,7 @@
 - #135 は [方向を明示した出荷図](../crates/flow_storage/fixtures/directed-shipping.bpmn) の gatewayDirection、数量1、補償対象外、XML Schema の型言語に対応。矛盾する方向や未対応の値は保護する。[試験記録](quality/gateway-direction-135.md)。
 - #136 は [名前空間付き出荷図](../crates/flow_storage/fixtures/qualified-shipping.bpmn) の入出力・図形の参照など同一文書の QName に対応。別文書は取得しない。[試験記録](quality/qualified-refs-136.md)。
 - #137 は [説明文付きの購買図](../crates/flow_storage/fixtures/documented-purchase.bpmn) の documentation を保存。CDATA 表記は文字列に変換し、本文は維持する。[試験記録](quality/documentation-137.md)。
+- #138 は [矩形なしのラベルを含む受付図](../crates/flow_storage/fixtures/optional-label.bpmn) のように、ラベルの有無、ID、書式、位置をそれぞれ保持。[試験記録](quality/optional-label-138.md)。
 - 旧図の保存形式を維持する。並列や新しいタスクを含む図を旧版で編集できる保証はない。サンプルの XML Schema 検証は構造の確認に限る。
 
 ## 次の実装候補

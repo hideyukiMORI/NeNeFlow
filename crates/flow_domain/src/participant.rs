@@ -9,6 +9,5 @@ pub struct Participant {
     pub id: ElementId,
     pub name: Option<String>,
     pub bounds: Bounds,
-    pub label: Option<Bounds>,
-    pub style: Option<ElementId>,
+    pub label: Option<crate::Label>,
 }

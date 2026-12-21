@@ -57,7 +57,6 @@ impl ReferenceIndex {
             bounds,
             name: self.local_name.take(),
             label: self.labels.remove(&id),
-            style: self.label_styles.remove(&id),
             id,
         })
     }
