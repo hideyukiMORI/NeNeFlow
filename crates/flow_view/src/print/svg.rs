@@ -134,9 +134,31 @@ fn routes(out: &mut String, p: &Process, message: bool) -> Output<()> {
         } else {
             out.push_str("<polyline marker-end='url(#tip)' points='");
         }
-        points(out, flow.layout().ok_or(Failure::Missing)?)?;
+        let layout = flow.layout().ok_or(Failure::Missing)?;
+        points(out, layout)?;
+        route_start(out, flow.into(), layout);
     }
     Ok(())
+}
+
+fn route_start(
+    out: &mut String,
+    kind: crate::route_kind::RouteKind,
+    layout: &flow_domain::EdgeLayout,
+) {
+    let mut vertices = kind.vertices(layout.points().iter().map(|p| (p.x(), p.y())));
+    let Some((x, y)) = vertices.next() else {
+        return;
+    };
+    out.push_str(&format!("<path d='M{x} {y}"));
+    for (u, v) in vertices {
+        out.push_str(&format!("L{u} {v}"));
+    }
+    if kind == crate::route_kind::RouteKind::Conditional {
+        out.push_str("Z' fill='white' stroke='#25415b' stroke-width='1.6'/>");
+    } else {
+        out.push_str("' fill='none' stroke='#25415b' stroke-width='2'/>");
+    }
 }
 
 fn points(out: &mut String, layout: &flow_domain::EdgeLayout) -> Output<()> {

@@ -108,9 +108,11 @@ impl Painter {
                 let mark = glyph.mark(mode);
                 let brush = self.highlight(mark, state, &ink);
                 match glyph {
-                    Glyph::Route(points, message, _numbers) => {
-                        self.route(cmd, (points, mark.label(), *message), (&brush, map))?;
-                        if *message && let Some(p) = points.first() {
+                    Glyph::Route(points, kind, _numbers) => {
+                        self.route(cmd, (points, mark.label(), *kind), (&brush, map))?;
+                        if *kind == crate::route_kind::RouteKind::Message
+                            && let Some(p) = points.first()
+                        {
                             starts.push((map(*p), brush));
                         }
                     }
@@ -147,7 +149,7 @@ impl Painter {
     fn route(
         &mut self,
         cmd: &DrawCommand,
-        (points, mark, message): (&[[f64; 2]], &str, bool),
+        (points, mark, kind): (&[[f64; 2]], &str, crate::route_kind::RouteKind),
         (ink, map): (&mltg::Brush, impl Fn([f64; 2]) -> (f32, f32)),
     ) -> Result<()> {
         let brush = if mark.is_empty() { &self.muted } else { ink };
@@ -156,13 +158,14 @@ impl Painter {
                 &mltg::line(map(pair[0]), map(pair[1])),
                 brush,
                 2.,
-                message.then_some(&self.message_dash),
+                (kind == crate::route_kind::RouteKind::Message).then_some(&self.message_dash),
             );
         }
         for point in points.iter().skip(1).take(points.len().saturating_sub(2)) {
             let (a, d) = map(*point);
             cmd.fill(&Rect::new((a - 2.5, d - 2.5), (2_f32, 2_f32)), brush);
         }
+        self.route_start(cmd, (kind, brush), points.iter().map(|p| map(*p)))?;
         if let [.., from, to] = points {
             arrow(cmd, brush, map(*from), map(*to));
         }
@@ -172,6 +175,33 @@ impl Painter {
             self.badge(cmd, ((x + u) / 2., (y + v) / 2.), (mark, ink))?;
         }
 
+        Ok(())
+    }
+    pub(super) fn route_start(
+        &self,
+        cmd: &DrawCommand,
+        (kind, brush): (crate::route_kind::RouteKind, &mltg::Brush),
+        points: impl Iterator<Item = (f32, f32)>,
+    ) -> Result<()> {
+        let mut vertices = kind
+            .vertices(points.map(|(x, y)| (f64::from(x), f64::from(y))))
+            .map(|(x, y)| (x as f32, y as f32));
+        let Some(first) = vertices.next() else {
+            return Ok(());
+        };
+        if kind == crate::route_kind::RouteKind::Default {
+            if let Some(last) = vertices.next() {
+                cmd.stroke(&mltg::line(first, last), brush, 2., None);
+            }
+        } else {
+            let mut figure = self.factory.create_filled_path()?.begin(first);
+            for vertex in vertices {
+                figure = figure.line_to(vertex);
+            }
+            let path = figure.end(mltg::FigureEnd::Closed)?.close()?;
+            cmd.fill(&path, &self.paper);
+            cmd.stroke(&path, brush, 1.6, None);
+        }
         Ok(())
     }
     fn badge(
