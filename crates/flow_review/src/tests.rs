@@ -107,6 +107,37 @@ fn timer_event_expression_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn loop_markers_change_needs_confirmation() -> Result<(), InvalidId> {
+    use flow_domain::{ActivityLoop, FlowNode, LoopKind, NodeKind};
+    let p = Process::new(Some(ElementId::parse("Main")?), None, vec![]);
+    let n = FlowNode::new(ElementId::parse("Task")?, NodeKind::Task, None);
+    let version = |sequential| {
+        let mut node = n.clone();
+        assert!(node.define_loop(ActivityLoop {
+            id: None,
+            kind: LoopKind::MultiInstance { sequential }
+        }));
+        p.clone().with_nodes(vec![node])
+    };
+    let old = version(None);
+    let new = version(Some(true));
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(result.is_ok_and(|report| {
+        let body = alloc::format!("{report}");
+        report.pending_count() == 1
+            && body.contains("反復の種類")
+            && body.contains("逐次")
+            && body.contains("既定の並列")
+    }));
+    Ok(())
+}
+
+#[test]
 fn call_activity_reference_changes_are_pending() -> Result<(), InvalidId> {
     use flow_domain::{CallKind, FlowNode, NodeKind};
     let p = Process::new(Some(ElementId::parse("Process")?), None, vec![]);

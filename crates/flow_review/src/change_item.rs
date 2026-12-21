@@ -29,6 +29,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                     | NodeReview::TypeConflict(..) => Some(ChangeKind::Pending),
                     NodeReview::Matched(old, new) => {
                         fields[2] = (old.parent() != new.parent()
+                            || old.activity_loop() != new.activity_loop()
                             || old.called_element() != new.called_element()
                             || old.attachment() != new.attachment()
                             || old.message_ref() != new.message_ref()

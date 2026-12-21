@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:neneflow:bpmn:1">
+  <bpmn:process id="Process_1" isExecutable="0">
+    <bpmn:startEvent id="Start_1"/>
+    <bpmn:subProcess id="SubProcess_1" name="出荷準備">
+      <bpmn:multiInstanceLoopCharacteristics id="Batch"/>
+      <bpmn:startEvent id="Start_2"/>
+      <bpmn:userTask id="Task_1" name="商品を検品">
+        <bpmn:multiInstanceLoopCharacteristics id="Items" isSequential="true"/>
+      </bpmn:userTask>
+      <bpmn:serviceTask id="Task_2" name="送り状を発行">
+        <bpmn:standardLoopCharacteristics id="Check" testBefore="true"/>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="End_2"/>
+      <bpmn:sequenceFlow id="Flow_2" sourceRef="Start_2" targetRef="Task_1"/>
+      <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_1" targetRef="Task_2"/>
+      <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_2" targetRef="End_2"/>
+    </bpmn:subProcess>
+    <bpmn:endEvent id="End_1"/>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="SubProcess_1"/>
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="SubProcess_1" targetRef="End_1"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="FlowDI_Diagram">
+    <bpmndi:BPMNPlane id="FlowDI_Plane" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="FlowDI_S_Start_1" bpmnElement="Start_1">
+        <dc:Bounds x="10" y="152" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_SubProcess_1" bpmnElement="SubProcess_1" isExpanded="true">
+        <dc:Bounds x="120" y="60" width="540" height="220"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Start_2" bpmnElement="Start_2">
+        <dc:Bounds x="151" y="152" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_1" bpmnElement="Task_1">
+        <dc:Bounds x="225" y="132" width="138" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_2" bpmnElement="Task_2">
+        <dc:Bounds x="417" y="132" width="138" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_2" bpmnElement="End_2">
+        <dc:Bounds x="593" y="152" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_1" bpmnElement="End_1">
+        <dc:Bounds x="734" y="152" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_2" bpmnElement="Flow_2">
+        <di:waypoint x="187" y="170"/>
+        <di:waypoint x="225" y="170"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_3" bpmnElement="Flow_3">
+        <di:waypoint x="363" y="170"/>
+        <di:waypoint x="417" y="170"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_4" bpmnElement="Flow_4">
+        <di:waypoint x="555" y="170"/>
+        <di:waypoint x="593" y="170"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_1" bpmnElement="Flow_1">
+        <di:waypoint x="46" y="170"/>
+        <di:waypoint x="120" y="170"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_5" bpmnElement="Flow_5">
+        <di:waypoint x="660" y="170"/>
+        <di:waypoint x="734" y="170"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

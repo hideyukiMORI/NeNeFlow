@@ -6,8 +6,9 @@ impl Painter {
         &self,
         cmd: &mltg::DrawCommand,
         ((x, y), (r, b)): ((f32, f32), (f32, f32)),
-        (kind, name, stroke_color): (flow_domain::NodeKind, &str, &mltg::Brush),
+        (symbol, name, stroke_color): (crate::node_symbol::NodeSymbol, &str, &mltg::Brush),
     ) -> Result<()> {
+        let kind = symbol.kind;
         let area = Rect::from_points((x, y), (r, b));
         let (w, h, cx) = (r - x, b - y, (r + x) / 2.);
         let shape = mltg::rounded_rect(area, (2_f32, 2_f32));
@@ -27,10 +28,13 @@ impl Painter {
                 (kind, stroke_color),
             );
         }
-        if h >= 18. && w - inset >= 18. {
+        let h = h - crate::projection::LoopLayout::new(symbol.repeat, false, w.into(), h.into())
+            .map_or(0., |l| l.height() as f32);
+        let minimum = if symbol.repeat.is_some() { 14. } else { 18. };
+        if h >= minimum && w - inset >= 18. {
             let layout = self.task_layout(name, w - inset, h)?;
             let left = cx + (inset - layout.size().width) / 2.;
-            cmd.push_clip(Rect::from_points((x + inset, y), (r, b)));
+            cmd.push_clip(Rect::from_points((x + inset, y), (r, y + h)));
             cmd.fill(&layout.position((left, y)), &self.ink);
             cmd.pop_clip();
         }

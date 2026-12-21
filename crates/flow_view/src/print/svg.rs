@@ -1,5 +1,5 @@
 use super::{LIMIT, escape};
-use crate::projection::{caption, lane_headers};
+use crate::projection::{LoopLayout, caption, lane_headers};
 use alloc::{format, string::String};
 use flow_domain::{Bounds, FlowNode, NodeKind, Process};
 
@@ -275,7 +275,13 @@ fn task_shape(out: &mut String, node: &FlowNode, (x, y, w, h): (f64, f64, f64, f
     let size = crate::projection::task_mark_size(node.kind(), w, h);
     task_symbol(out, node.kind(), (x, y, size));
     let inset = size * 1.25;
-    label(out, name, (cx + inset / 2., cy), (w - inset, h))?;
+    let bottom = loop_layout(node, w, h).map_or(0., |l| l.height());
+    label(
+        out,
+        name,
+        (cx + inset / 2., cy - bottom / 2.),
+        (w - inset, h - bottom),
+    )?;
     Ok(())
 }
 
@@ -324,11 +330,49 @@ fn gateway_shape(
     }
 }
 
+fn loop_layout(node: &FlowNode, w: f64, h: f64) -> Option<LoopLayout> {
+    LoopLayout::new(
+        node.activity_loop().map(|v| v.kind.marker()),
+        node.collapsed(),
+        w,
+        h,
+    )
+}
+
+fn repeat_mark(out: &mut String, layout: &LoopLayout, cx: f64, b: f64) {
+    let scale = layout.scale;
+    out.push_str(&format!("<g class='loop' transform='translate({} {}) scale({scale})' style='stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round'>",cx+layout.dx,b-13.*scale));
+    for &[x, y, u, v] in layout.lines() {
+        out.push_str(&format!("<path d='M{x} {y}L{u} {v}'/>"));
+    }
+    out.push_str("</g>");
+}
+
+fn subprocess_label(
+    out: &mut String,
+    node: &FlowNode,
+    (x, y, w, h): (f64, f64, f64, f64),
+    layout: Option<&LoopLayout>,
+) -> Output<()> {
+    let (cx, cy) = (x + w / 2., y + h / 2.);
+    let name = node.name().unwrap_or("");
+    if node.collapsed() {
+        let (dx, scale) = layout.map_or((0., 1.), |l| (l.dx, l.scale));
+        out.push_str(&format!("<g transform='translate({} {}) scale({scale})'><rect x='-7' y='-7' width='14' height='14'/><path d='M-4 0H4M0 -4V4'/></g>",cx-dx,y+h-13.*scale));
+        let bottom = layout.map_or(0., |l| l.height());
+        label(out, name, (cx, cy - bottom / 2.), (w, h - bottom))?;
+    } else {
+        label(out, name, (cx, y + 14.), (w, 28.))?;
+    }
+    Ok(())
+}
+
 fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
     let (cx, cy) = (x + rx, y + ry);
     let name = node.name().unwrap_or("");
+    let layout = loop_layout(node, w, h);
     out.push_str(if node.kind().is_call() {
         "<g class='node' style='stroke-width:3.5'>"
     } else {
@@ -339,12 +383,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             out.push_str(&format!(
                 "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='7' fill='none'/>"
             ));
-            if node.collapsed() {
-                out.push_str(&format!("<g transform='translate({cx} {})'><rect x='-7' y='-7' width='14' height='14'/><path d='M-4 0H4M0 -4V4'/></g>",y+h-13.));
-                label(out, name, (cx, cy), (w, h))?;
-            } else {
-                label(out, name, (cx, y + 14.), (w, 28.))?;
-            }
+            subprocess_label(out, node, (x, y, w, h), layout.as_ref())?;
         }
         NodeKind::Pool => {
             out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}'/>"));
@@ -376,6 +415,9 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         NodeKind::Inclusive | NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
             gateway_shape(out, node, (x, y, w, h), (cx, cy));
         }
+    }
+    if let Some(l) = layout {
+        repeat_mark(out, &l, cx, y + h);
     }
     if node.kind().external_label() {
         outside_label(out, node, (cx, y + h + 16.))?;
