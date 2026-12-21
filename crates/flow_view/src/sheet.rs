@@ -8,7 +8,7 @@ pub struct Sheet {
     pub(crate) book: Option<String>,
     pub(crate) entries: Arc<Vec<Business>>,
     pub(crate) edition: Option<Edition>,
-    pub(crate) external_notice: Option<&'static str>,
+    pub(crate) external_notice: Option<crate::ExternalNotice>,
     pub(crate) file: Option<alloc::string::String>,
     pub(crate) status: crate::FileStatus,
     pub(crate) dirty: bool,
@@ -63,7 +63,7 @@ impl Sheet {
             Some(Edition::Current(_) | Edition::Historical(_))
         )
     }
-    pub fn with_external_notice(mut self, notice: Option<&'static str>) -> Self {
+    pub fn with_external_notice(mut self, notice: Option<crate::ExternalNotice>) -> Self {
         self.external_notice = notice;
         self
     }
@@ -84,12 +84,12 @@ impl Sheet {
     }
     pub(crate) fn status_for(&self, t: &'static crate::canvas_text::CanvasText) -> &'static str {
         match self.status {
-            crate::FileStatus::Saving => "保存中",
-            crate::FileStatus::Opening => "読込中",
+            FileStatus::Saving => t.saving,
+            FileStatus::Opening => t.opening,
             FileStatus::Idle if self.edition.is_some() => self.edition_label(),
-            FileStatus::Idle if self.read_only() => "読取専用",
+            FileStatus::Idle if self.read_only() => t.read_only,
             crate::FileStatus::Idle if self.dirty => t.dirty,
-            crate::FileStatus::Idle if self.external_notice.is_some() => "外部図",
+            FileStatus::Idle if self.external_notice.is_some() => t.external,
             crate::FileStatus::Idle if self.file.is_some() => t.saved,
             crate::FileStatus::Idle => t.fresh,
         }

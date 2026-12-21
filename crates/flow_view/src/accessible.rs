@@ -6,6 +6,36 @@ use alloc::{format, rc::Rc, vec::Vec};
 use core::cell::RefCell;
 
 pub(super) struct Accessible(pub(super) Rc<RefCell<Controls>>);
+
+#[test]
+fn unsaved_actions_use_the_drawing_language() {
+    use crate::{Language, Sheet, editor::Editor, modal::Modal, tool::Tool};
+    let sheet = Sheet::new(
+        flow_domain::Process::new(None, None, alloc::vec![]),
+        false,
+        false,
+    );
+    let mut editor = Editor::new(sheet, alloc::boxed::Box::new(|_, _| Err("unexpected edit")));
+    editor.sheet.dirty = true;
+    editor.set_language(Language::En);
+    let mut state = Controls::initial();
+    let message = editor.confirm(Tool::Open).unwrap_or_default();
+    state.editor = Some(editor);
+    state.modal = Some(Modal::confirm(
+        Some(Tool::Open),
+        message,
+        Action::Draw(Tool::Canvas),
+        state.text(),
+    ));
+    assert_eq!(Action::Keep.accessible_label(&state), "Save");
+    assert_eq!(Action::Accept.accessible_label(&state), "Discard");
+    assert_eq!(Action::Dismiss.accessible_label(&state), "Cancel");
+    assert!(
+        state
+            .modal
+            .is_some_and(|m| m.message.contains("Save changes"))
+    );
+}
 impl ActivationHandler for Accessible {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
         self.0.try_borrow().ok().map(|state| tree(&state))
@@ -80,7 +110,7 @@ impl Action {
                 .as_ref()
                 .map_or("", |m| m.accept_label(state.text()))
                 .into(),
-            Self::Keep => "保存".into(),
+            Self::Keep => state.text().save.into(),
             Self::Dismiss => state.text().cancel.into(),
             Self::Draw(tool) => state
                 .editor
@@ -160,7 +190,11 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
         nodes.push((a.node_id(), a.node(state)));
     }
     if let Some(modal) = &state.modal {
-        root.set_label(format!("NeNe Flow　{}　{}", modal.title, modal.feedback()));
+        root.set_label(format!(
+            "NeNe Flow　{}　{}",
+            modal.title,
+            modal.feedback(state.text())
+        ));
     } else if let Some(theme) = state.preview {
         root.set_label(format!(
             "テーマ選択　{}　{}　{}",

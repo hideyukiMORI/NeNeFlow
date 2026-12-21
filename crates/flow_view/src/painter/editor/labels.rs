@@ -1,6 +1,46 @@
 pub(super) type Area = ((f32, f32), (f32, f32));
 const GAP: f32 = 4.;
 
+pub(super) fn compact_condition(
+    origin: &flow_domain::FlowSource,
+    text: &crate::canvas_text::CanvasText,
+) -> alloc::string::String {
+    use flow_domain::FlowSource;
+    match origin {
+        FlowSource::Exclusive {
+            outgoing: Some(order),
+            ..
+        } => alloc::format!("{} {order}…", text.branch),
+        FlowSource::Node(_) | FlowSource::Exclusive { outgoing: None, .. } => {
+            alloc::format!("{}…", text.condition)
+        }
+    }
+}
+
+#[test]
+fn compact_condition_keeps_branch_number_in_the_drawing_language() -> Result<(), &'static str> {
+    use crate::Language;
+    use core::num::NonZeroUsize;
+    use flow_domain::{BranchRole, ElementId, FlowSource};
+    let id = ElementId::parse("choice").map_err(|_| "id")?;
+    let source = FlowSource::Exclusive {
+        id: id.clone(),
+        role: BranchRole::Regular,
+        document: NonZeroUsize::MIN,
+        outgoing: NonZeroUsize::new(2),
+    };
+    let plain = FlowSource::Node(id);
+    assert_eq!(compact_condition(&source, Language::Ja.text()), "分岐 2…");
+    assert_eq!(compact_condition(&source, Language::De.text()), "Zweig 2…");
+    assert_eq!(compact_condition(&plain, Language::En.text()), "Condition…");
+    for language in Language::ALL {
+        let text = language.text();
+        assert!(compact_condition(&source, text).ends_with(" 2…"));
+        assert!(compact_condition(&plain, text).starts_with(text.condition));
+    }
+    Ok(())
+}
+
 // 各行で、工程・先に配置したラベルと重なる左端の範囲をまとめる。
 fn nearest_left(x: f32, blocked: &mut [(f32, f32)]) -> f32 {
     if !blocked.iter().any(|&(l, r)| l < x && x < r) {

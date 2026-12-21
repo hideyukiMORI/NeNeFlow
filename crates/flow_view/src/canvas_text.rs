@@ -1,5 +1,10 @@
 use crate::language::Language;
 mod de;
+mod diagnostics;
+mod drawing_message;
+mod xml_message;
+pub use drawing_message::DrawingMessage;
+pub use xml_message::XmlMessage;
 mod en;
 mod es;
 mod fr;
@@ -8,11 +13,15 @@ mod it;
 mod ja;
 mod ko;
 mod nl;
+mod print_text;
+use print_text::PrintText;
 mod pt;
 mod vi;
 mod zh;
 
 pub(crate) struct CanvasText {
+    diagnostics: diagnostics::DiagnosticText,
+    pub(crate) printing: PrintText,
     pub(crate) window: &'static str,
     pub(crate) language_failed: &'static str,
     pub(crate) tag: &'static str,
@@ -61,6 +70,7 @@ pub(crate) struct CanvasText {
     pub(crate) sequence: &'static str,
     pub(crate) target: &'static str,
     pub(crate) order: &'static str,
+    pub(crate) branch: &'static str,
     pub(crate) condition: &'static str,
     pub(crate) edit: &'static str,
     pub(crate) position: &'static str,
@@ -93,6 +103,49 @@ pub(crate) struct CanvasText {
     pub(crate) grid_title: &'static str,
     pub(crate) lane: &'static str,
     pub(crate) unassigned: &'static str,
+    pub(crate) grid_place: &'static str,
+    pub(crate) lane_reorder: &'static str,
+    pub(crate) lane_connect: &'static str,
+    pub(crate) lane_move: &'static str,
+    pub(crate) drag_source: &'static str,
+    pub(crate) invalid_link: &'static str,
+    pub(crate) drop_target: &'static str,
+    pub(crate) link_canceled: &'static str,
+    pub(crate) self_loop: &'static str,
+    pub(crate) pick_node: &'static str,
+    pub(crate) end_source: &'static str,
+    pub(crate) select_only: &'static str,
+    pub(crate) read_only: &'static str,
+    pub(crate) read_canvas: &'static str,
+    pub(crate) read_tools: &'static str,
+    pub(crate) read_hint: &'static str,
+    pub(crate) opening: &'static str,
+    pub(crate) saving: &'static str,
+    pub(crate) external: &'static str,
+    pub(crate) import_copy: &'static str,
+    pub(crate) read_attribute: &'static str,
+    pub(crate) read_structure: &'static str,
+    pub(crate) read_extension: &'static str,
+    pub(crate) read_diagram: &'static str,
+    pub(crate) read_annotation: &'static str,
+    pub(crate) read_version: &'static str,
+    pub(crate) read_rules: &'static str,
+    pub(crate) opened: &'static str,
+    pub(crate) file_canceled: &'static str,
+    pub(crate) file_unavailable: &'static str,
+    pub(crate) save_again: &'static str,
+    pub(crate) unsaved: &'static str,
+    pub(crate) save_switch: &'static str,
+    pub(crate) save_close: &'static str,
+    pub(crate) discard: &'static str,
+    pub(crate) delete_title: &'static str,
+    pub(crate) delete_lane: &'static str,
+    pub(crate) delete_node: &'static str,
+    pub(crate) connected_flows: &'static str,
+    pub(crate) input_limit: &'static str,
+    pub(crate) all_files: &'static str,
+    pub(crate) save_new: &'static str,
+    pub(crate) save_new_title: &'static str,
 }
 impl Language {
     pub(crate) fn text(self) -> &'static CanvasText {
@@ -130,6 +183,7 @@ fn every_language_has_unique_metadata_and_nonempty_drawing_text() {
             t.sequence,
             t.target,
             t.order,
+            t.branch,
             t.condition,
             t.edit,
             t.position,
@@ -165,8 +219,61 @@ fn every_language_has_unique_metadata_and_nonempty_drawing_text() {
         ] {
             assert!(!label.trim().is_empty() && !label.contains('\0'));
         }
+        check_feedback(t);
+        t.printing.check();
     }
     assert_eq!(tags.len(), 12);
+}
+
+#[cfg(test)]
+fn check_feedback(t: &CanvasText) {
+    for label in [
+        t.grid_place,
+        t.lane_reorder,
+        t.lane_connect,
+        t.lane_move,
+        t.drag_source,
+        t.invalid_link,
+        t.drop_target,
+        t.link_canceled,
+        t.self_loop,
+        t.pick_node,
+        t.end_source,
+        t.select_only,
+        t.read_only,
+        t.read_canvas,
+        t.read_tools,
+        t.read_hint,
+        t.opening,
+        t.saving,
+        t.external,
+        t.import_copy,
+        t.read_attribute,
+        t.read_structure,
+        t.read_extension,
+        t.read_diagram,
+        t.read_annotation,
+        t.read_version,
+        t.read_rules,
+        t.opened,
+        t.file_canceled,
+        t.file_unavailable,
+        t.save_again,
+        t.unsaved,
+        t.save_switch,
+        t.save_close,
+        t.discard,
+        t.delete_title,
+        t.delete_lane,
+        t.delete_node,
+        t.connected_flows,
+        t.input_limit,
+        t.all_files,
+        t.save_new,
+        t.save_new_title,
+    ] {
+        assert!(!label.trim().is_empty() && !label.contains('\0'));
+    }
 }
 
 #[cfg(test)]

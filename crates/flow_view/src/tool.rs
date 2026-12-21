@@ -100,6 +100,9 @@ impl Tool {
         Action::Draw(Self::SaveAs),
     ];
     pub(crate) const CONDITION_HEADER: i32 = 23;
+    pub(crate) const fn compact_status(w: i32) -> bool {
+        w < 840
+    }
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         let (left, side) = if w < 960 {
             (124, 200)
@@ -110,11 +113,12 @@ impl Tool {
         };
         let row = |i| [4, 96 + 24 * i, left - 8, 24];
         let right = w - side + 12;
+        let grid = w - if Self::compact_status(w) { 142 } else { 306 };
         let extra = (h - 420).clamp(0, 36);
         match self {
-            Self::Open => [324, 4, 50, 26],
-            Self::Save => [376, 4, 50, 26],
-            Self::SaveAs => [428, 4, 76, 26],
+            Self::Open => [324, 4, 44, 26],
+            Self::Save => [370, 4, 52, 26],
+            Self::SaveAs => [424, 4, 88, 26],
             Self::Library => [334, 40, 70, 24],
             Self::Guide(tool) => tool.bounds(w, h),
             Self::Book(tool) => tool.bounds(w, h),
@@ -123,13 +127,13 @@ impl Tool {
             Self::Undo => [110, 40, 64, 24],
             Self::Redo => [178, 40, 80, 24],
             Self::Delete => [266, 40, 64, 24],
-            Self::Review => [w - 174, 4, 82, 24],
+            Self::Review => [w - 166, 4, 74, 24],
             Self::ZoomOut => [w - 202, 40, 30, 24],
             Self::ZoomIn => [w - 108, 40, 30, 24],
-            Self::Spacing => [w - 390, h - 25, 80, 22],
+            Self::Spacing => [grid - 84, h - 25, 80, 22],
             Self::Language => [left - 45, 70, 40, 22],
             Self::Choose(lang) => lang.bounds(w, h),
-            Self::Grid => [w - 306, h - 25, 134, 22],
+            Self::Grid => [grid, h - 25, 134, 22],
             Self::Fit => [w - 74, 40, 62, 24],
             Self::Select => row(0),
             Self::Place(NodeKind::Start) => row(1),
@@ -206,6 +210,27 @@ pub(crate) fn kind_label(
 }
 
 #[test]
+fn file_buttons_fit_the_longest_localized_commands() {
+    for w in [680, 840, 960, 1280] {
+        let mut end = 320;
+        for (tool, minimum) in [
+            (Tool::Open, 40),
+            (Tool::Save, 47),
+            (Tool::SaveAs, 83),
+            (Tool::Review, 68),
+        ] {
+            let [x, y, width, height] = tool.bounds(w, 420);
+            assert!(width >= minimum + 4 && x >= end + 2);
+            for p in [(x, y), (x + width - 1, y + height - 1)] {
+                assert!(Action::find(&Tool::ACTIONS, w, 420, p) == Some(Action::Draw(tool)));
+            }
+            end = x + width;
+        }
+        assert!(end <= w - 92);
+    }
+}
+
+#[test]
 fn lane_controls_stay_above_the_status_bar() {
     for w in [680, 960, 1280] {
         for tool in [
@@ -248,9 +273,18 @@ fn condition_and_route_controls_share_the_available_height() {
 
 #[test]
 fn grid_toggle_stays_in_the_status_bar() {
-    for (w, h) in [(680, 420), (950, 540), (960, 540), (1280, 720)] {
+    for (w, h) in [
+        (680, 420),
+        (839, 420),
+        (840, 420),
+        (950, 540),
+        (960, 540),
+        (1280, 720),
+    ] {
         let [x, y, width, height] = Tool::Grid.bounds(w, h);
-        assert!(x >= w - 312 && y >= h - 28 && x + width <= w - 170 && y + height <= h);
+        assert_eq!([width, height], [134, 22]);
+        assert_eq!(x + width, if w < 840 { w - 8 } else { w - 172 });
+        assert!(x >= w - 312 && y >= h - 28 && y + height <= h);
         for point in [(x, y), (x + width - 1, y + height - 1)] {
             assert!(Action::find(&Tool::ACTIONS, w, h, point) == Some(Action::Draw(Tool::Grid)));
         }

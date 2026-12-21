@@ -19,7 +19,7 @@ fn editor() -> TestResult<Editor> {
     let sheet = Sheet::new(process.clone(), false, false);
     Ok(Editor::new(
         sheet,
-        Box::new(move |request| {
+        Box::new(move |_, request| {
             let Drawing::Edit(Edit::Connect { from, to }) = request else {
                 return Err("unexpected edit");
             };
@@ -36,6 +36,49 @@ const START: (i32, i32) = (162, 156);
 const TASK: (i32, i32) = (333, 176);
 const END: (i32, i32) = (512, 156);
 const EMPTY: (i32, i32) = (433, 300);
+
+#[test]
+fn localized_feedback_distinguishes_snapping_from_free_placement() -> TestResult {
+    let mut e = editor()?;
+    e.tool = Tool::Place(NodeKind::Task);
+    for lang in crate::Language::ALL {
+        e.set_language(lang);
+        e.view.grid = crate::Grid::INITIAL;
+        e.free_move = false;
+        assert_eq!(e.hint(), lang.text().place);
+        e.view.grid = e.view.grid.toggled();
+        let snapped = e.hint();
+        assert!(
+            snapped.contains("Shift") && snapped.contains("Esc"),
+            "{lang:?}"
+        );
+        e.free_move = true;
+        assert_ne!(e.hint(), snapped);
+        assert!(e.hint().contains("Shift") && e.description().contains(e.hint()));
+    }
+    Ok(())
+}
+
+#[test]
+fn localized_feedback_tracks_connection_and_read_only_selection() -> TestResult {
+    let mut e = editor()?;
+    e.set_language(crate::Language::En);
+    e.tool = Tool::Connect;
+    e.press(TASK);
+    e.motion(START);
+    assert_eq!(e.hint(), "Cannot connect these shapes · Esc to cancel");
+    e.motion(END);
+    assert!(e.hint().contains("Release"));
+    assert!(!e.release(EMPTY));
+    assert_eq!(e.hint(), "Connection canceled");
+    assert!(e.sheet.process.flows().is_empty());
+    e.cancel();
+    e.sheet.process = e.sheet.process.clone().into_review_only();
+    assert!(e.label(Tool::Canvas).contains("Read-only"));
+    assert!(e.description().contains("Read-only"));
+    assert_eq!(e.label(Tool::Select), "Select");
+    Ok(())
+}
 
 #[test]
 fn preview_matches_the_only_committed_route() -> TestResult {

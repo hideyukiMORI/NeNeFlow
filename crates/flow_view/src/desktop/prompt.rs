@@ -62,8 +62,9 @@ impl Desktop {
         if state.editor.as_ref().is_some_and(|e| e.sheet.dirty) {
             let modal = Modal::confirm(
                 None,
-                "作図の変更を保存してから終了しますか？".into(),
+                state.text().save_close.into(),
                 state.focus,
+                state.text(),
             );
             drop(state);
             self.open_modal(modal)

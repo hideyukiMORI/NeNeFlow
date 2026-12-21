@@ -1,32 +1,30 @@
 use flow_edit::EditRejection;
-use flow_view::DiagramRejection;
+use flow_view::{DiagramRejection, DrawingMessage, Language};
 
-pub(super) fn reason(error: EditRejection) -> &'static str {
+pub(super) fn reason(language: Language, error: EditRejection) -> &'static str {
     match error {
-        EditRejection::ReadOnly => "読取専用の図は編集できません",
-        EditRejection::EmptyName => "タスクの名称を入力してください",
+        EditRejection::ReadOnly => DrawingMessage::ReadEdit.text(language),
+        EditRejection::EmptyName => DrawingMessage::TaskRequired.text(language),
         EditRejection::IdExhausted
         | EditRejection::InvalidId(_)
-        | EditRejection::DuplicateId(_) => "要素の ID を作成できません",
-        EditRejection::InvalidLayout(_) => "配置する位置を確認してください",
+        | EditRejection::DuplicateId(_) => DrawingMessage::CreateId.text(language),
+        EditRejection::InvalidLayout(_) => DrawingMessage::Position.text(language),
         EditRejection::Diagram(issue) => match issue {
-            DiagramRejection::InvalidSource => "終了イベントからは接続できません",
-            DiagramRejection::InvalidTarget => "開始イベントには接続できません",
-            DiagramRejection::InvalidCondition => "開始や既定の経路には条件を設定できません",
-            DiagramRejection::InvalidDefault => "排他分岐から出る条件のない経路を選んでください",
-            DiagramRejection::InvalidOutgoing => "分岐の順序を確認してください",
+            DiagramRejection::InvalidSource => DrawingMessage::EndSource.text(language),
+            DiagramRejection::InvalidTarget => DrawingMessage::StartTarget.text(language),
+            DiagramRejection::InvalidCondition => DrawingMessage::Condition.text(language),
+            DiagramRejection::InvalidDefault => DrawingMessage::DefaultFlow.text(language),
+            DiagramRejection::InvalidOutgoing => DrawingMessage::BranchOrder.text(language),
             DiagramRejection::UnknownNode | DiagramRejection::UnknownFlow => {
-                "要素を選択してください"
+                DrawingMessage::SelectElement.text(language)
             }
             DiagramRejection::MissingBounds | DiagramRejection::InvalidLayout(_) => {
-                "図形の位置を確認してください"
+                DrawingMessage::Bounds.text(language)
             }
-            DiagramRejection::DuplicateId(_) => "要素の ID が重複しています",
-            DiagramRejection::InvalidLane => "レーンの名称と移動先を確認してください",
-            DiagramRejection::AlignmentOverlap => {
-                "工程が重なります。左右に離してから整列してください"
-            }
-            DiagramRejection::TaskNameRequired => "タスクの名称を入力してください",
+            DiagramRejection::DuplicateId(_) => DrawingMessage::DuplicateId.text(language),
+            DiagramRejection::InvalidLane => DrawingMessage::LaneInvalid.text(language),
+            DiagramRejection::AlignmentOverlap => DrawingMessage::Overlap.text(language),
+            DiagramRejection::TaskNameRequired => DrawingMessage::TaskRequired.text(language),
         },
     }
 }
