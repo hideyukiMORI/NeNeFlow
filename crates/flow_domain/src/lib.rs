@@ -6,6 +6,8 @@ mod model_item;
 pub use model_item::ModelItem;
 mod plane_item;
 pub use plane_item::PlaneItem;
+mod documentation;
+pub use documentation::Documentation;
 mod declaration;
 mod participant;
 pub use declaration::Declaration;

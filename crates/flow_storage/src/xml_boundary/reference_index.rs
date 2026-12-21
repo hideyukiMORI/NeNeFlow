@@ -1,6 +1,7 @@
 mod declarations;
 mod lane_set;
 mod links;
+mod note;
 mod styles;
 use lane_set::LaneSet;
 pub(crate) use styles::FLAGS;
@@ -25,6 +26,9 @@ use xml::{attribute::OwnedAttribute, common::TextPosition};
 
 pub(super) struct ReferenceIndex {
     lanes: LaneSet,
+    owners: BTreeMap<usize, ElementId>,
+    notes: BTreeMap<ElementId, Vec<flow_domain::Documentation>>,
+    note: Option<note::Note>,
     links: links::Links,
     ids: BTreeMap<ElementId, Element>,
     process_id: Option<ElementId>,
@@ -65,6 +69,9 @@ impl ReferenceIndex {
     pub(super) fn new() -> Self {
         Self {
             lanes: LaneSet::new(),
+            owners: BTreeMap::new(),
+            notes: BTreeMap::new(),
+            note: None,
             links: links::Links::new(),
             ids: BTreeMap::new(),
             process_id: None,
@@ -174,6 +181,9 @@ impl ReferenceIndex {
         Ok(false)
     }
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
+        if self.start_note(&tag)? {
+            return Ok(());
+        }
         if !self.links.start(&tag, self.open_gateway.is_some())?
             && !self.record_label(&tag)?
             && !self.record_style(&tag)?
@@ -248,6 +258,9 @@ impl ReferenceIndex {
             }
             self.seen = true;
             self.process = Some(tag.depth);
+            if let Some(key) = &id {
+                self.owners.insert(tag.depth, key.clone());
+            }
             self.process_id = id;
             self.process_name = attribute(tag.attrs, "name").map(String::from);
             return Ok(());
@@ -272,6 +285,7 @@ impl ReferenceIndex {
                 return Err(XmlRejection::OutsideProcess);
             }
             let id = id.ok_or(XmlRejection::InvalidId)?;
+            self.owners.insert(tag.depth, id.clone());
             self.declaration_order.push(id.clone());
             if let Element::Node(node_kind) = kind {
                 self.links.enter(&id, tag.depth);
@@ -373,6 +387,14 @@ impl ReferenceIndex {
     }
 
     pub(super) fn text(&mut self, value: &str) {
+        if let Some(note) = &mut self.note {
+            if note.text.len() + value.len() <= super::VALUE {
+                note.text.push_str(value);
+            } else {
+                self.model += 1;
+            }
+            return;
+        }
         self.links.append(value);
         self.lanes.text(value);
         if let Some(gateway) = self.active_gateway() {
@@ -396,6 +418,7 @@ impl ReferenceIndex {
         if depth == 3 && self.style.take().is_some() {
             self.diagram += 1;
         }
+        self.close_note(depth);
         self.links.close(depth)?;
         self.lanes.close(depth);
         let node_depth = 3 + usize::from(self.sub.is_some());
@@ -513,6 +536,7 @@ impl ReferenceIndex {
         let process = Process::new(self.process_id, self.default_language, flows)
             .with_declarations(self.declarations)
             .with_participant(participant)
+            .with_documentation(self.notes)
             .with_styles(self.styles)
             .with_document_info(self.definitions, self.process_name)
             .with_nodes(nodes)
