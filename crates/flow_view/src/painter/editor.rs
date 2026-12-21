@@ -657,9 +657,9 @@ impl Painter {
         for (lane, header, _) in crate::projection::lane_headers(&e.sheet.process) {
             let ((x, y), (r, b)) = view.area(lane.bounds());
             let selected = e.selected.as_ref() == Some(lane.id());
-            let (_, (right, _)) = view.lane_header(lane, header);
+            let (_, (right, bottom)) = view.lane_header(lane, header);
             let width = right - x;
-            let head = Rect::new((x, y), (width, b - y));
+            let head = Rect::new((x, y), (width, bottom - y));
             cmd.fill(&head, if selected { &self.focus } else { &self.panel });
             cmd.stroke(&head, &self.rule, 1., None);
             cmd.stroke(
@@ -672,7 +672,10 @@ impl Painter {
                 cmd.fill(&Rect::new((x, y), (3., b - y)), &self.control);
             }
             cmd.push_clip(head);
-            let text = if width < 38. {
+            let b = bottom;
+            let text = if lane.vertical() && b - y < 22. {
+                self.small_caption(lane.name(), ((width - 4.).max(1.), (b - y).max(14.)))?
+            } else if width < 38. {
                 self.narrow_lane_caption(lane.name(), ((width - 2.).max(1.), (b - y - 4.).max(1.)))?
             } else if e.sheet.process.lane_parent().is_some() || header < 96. {
                 self.fitted_caption(

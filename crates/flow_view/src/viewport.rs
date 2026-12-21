@@ -92,7 +92,12 @@ impl Viewport {
         width: f64,
     ) -> ((f32, f32), (f32, f32)) {
         let ((x, y), (r, b)) = self.area(lane.bounds());
-        ((x, y), (r.min(x + (width * self.scale()) as f32), b))
+        let size = (width * self.scale()) as f32;
+        if lane.vertical() {
+            ((x, y), (r, b.min(y + size)))
+        } else {
+            ((x, y), (r.min(x + size), b))
+        }
     }
     pub(crate) fn pan(&mut self, delta: (i32, i32)) {
         self.origin.0 += f64::from(delta.0);

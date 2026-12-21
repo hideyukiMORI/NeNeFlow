@@ -11,7 +11,17 @@ pub(crate) fn lane_headers(
     let parent = p
         .lane_parent()
         .map(|owner| (&owner.lane, left - owner.lane.bounds().origin().x(), true));
-    let width = if p.lanes().is_empty() {
+    let mut heights = alloc::collections::BTreeMap::new();
+    let width = if p.vertical_lanes() {
+        for n in p.nodes() {
+            if let (Some(row), Some(b)) = (p.lane_of(n), n.bounds()) {
+                let gap = (b.origin().y() - row.bounds().origin().y() - 4.).max(1.);
+                let h = heights.entry(row.id()).or_insert(30_f64);
+                *h = h.min(gap);
+            }
+        }
+        30.
+    } else if p.lanes().is_empty() {
         0.
     } else {
         p.nodes()
@@ -22,11 +32,18 @@ pub(crate) fn lane_headers(
             .fold(96., f64::min)
             .max(1.)
     };
-    parent.into_iter().chain(
-        p.lanes()
-            .iter()
-            .map(move |l| (l, width.min(l.bounds().width()), false)),
-    )
+    parent.into_iter().chain(p.lanes().iter().map(move |l| {
+        let size = if l.vertical() {
+            heights
+                .get(l.id())
+                .copied()
+                .unwrap_or(width)
+                .min(l.bounds().height())
+        } else {
+            width.min(l.bounds().width())
+        };
+        (l, size, false)
+    }))
 }
 
 const STORE_MARK: &[&[(u8, u8)]] = &[

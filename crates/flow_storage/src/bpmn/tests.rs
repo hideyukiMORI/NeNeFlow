@@ -319,6 +319,65 @@ fn global_calls_reject_invalid_ids_and_mismatched_kinds() -> Result<(), Failure>
 }
 
 #[test]
+fn vertical_lanes_span_distinct_processes() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/vertical-lanes.bpmn")?;
+    let (p, access) = super::inspect(xml.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert!(p.vertical_lanes());
+    assert_eq!(p.lane_scope(), None);
+    let names: Vec<_> = p.declared_lanes().map(|l| l.name()).collect();
+    assert_eq!(names, ["窓口", "完了確認", "作業担当"]);
+    let rows: Vec<_> = p
+        .nodes()
+        .iter()
+        .filter_map(|n| p.lane_of(n).map(|l| (n.id().as_str(), l.name())))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("Start", "窓口"),
+            ("Send", "窓口"),
+            ("Check", "作業担当"),
+            ("Done", "完了確認")
+        ]
+    );
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn vertical_lanes_protect_single_pool_and_keep_orientation() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/office.bpmn")?
+        .replace(r#"isHorizontal="true""#, r#"isHorizontal="0""#);
+    let (p, access) = super::inspect(xml.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert!(p.vertical_lanes());
+    assert_eq!(p.lane_refs(&key("Row")?), [key("Check")?]);
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn vertical_lanes_reject_inconsistent_columns() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/vertical-lanes.bpmn")?;
+    for input in [
+        xml.replace(">Done</bpmn:flowNodeRef>", ">Check</bpmn:flowNodeRef>"),
+        xml.replace(">Done</bpmn:flowNodeRef>", ">Start</bpmn:flowNodeRef>"),
+        xml.replace(r#"x="460" y="300""#, r#"x="450" y="300""#),
+        xml.replace(
+            r#"bpmnElement="Finishers" isHorizontal="false""#,
+            r#"bpmnElement="Finishers" isHorizontal="true""#,
+        ),
+    ] {
+        assert_ne!(input, xml);
+        let (p, _) = super::inspect(input.as_bytes())?;
+        assert!(p.lanes().is_empty());
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn lane_scope_excludes_overlapping_called_process() -> Result<(), Failure> {
     let input = sample_file("fixtures/lane-scope.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;

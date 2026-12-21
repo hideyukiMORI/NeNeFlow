@@ -100,6 +100,37 @@ fn subprocess_heading_does_not_mask_call_target_declared_first() -> TestResult {
 }
 
 #[test]
+fn vertical_lane_header_hit_stops_before_first_node() -> TestResult {
+    use flow_domain::{Bounds, Lane};
+    let mut e = editor()?;
+    let lane = Lane::new(
+        id("col")?,
+        "受付",
+        Bounds::new(10., 10., 180., 270.).map_err(|_| "bounds")?,
+    )
+    .map_err(|_| "lane")?
+    .with_layout(Some(false), None);
+    let task = FlowNode::new(id("task")?, NodeKind::Task, None)
+        .with_bounds(Bounds::new(20., 34., 100., 50.).map_err(|_| "task")?);
+    e.sheet.process = Process::new(None, None, alloc::vec![])
+        .with_nodes(alloc::vec![task])
+        .with_lanes(alloc::vec![lane])
+        .map_err(|_| "lanes")?
+        .into_review_only();
+    for zoom in [51, 115, 150] {
+        e.view.zoom = zoom;
+        let hit = |x, y| {
+            let (i, j) = e.view.screen(x, y);
+            e.hit((i as i32, j as i32))
+        };
+        assert_eq!(hit(150., 18.), Some(id("col")?));
+        assert_eq!(hit(150., 38.), None);
+        assert_eq!(hit(72., 52.), Some(id("task")?));
+    }
+    Ok(())
+}
+
+#[test]
 fn lane_heading_clears_first_task_and_shares_hit_area() -> TestResult {
     use flow_domain::{Bounds, Lane};
     let mut e = editor()?;

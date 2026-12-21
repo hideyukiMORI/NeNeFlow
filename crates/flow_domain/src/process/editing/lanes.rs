@@ -8,11 +8,8 @@ use alloc::{
 
 fn check_rows(lanes: &[Lane]) -> Result<(), Reject> {
     for pair in lanes.windows(2) {
-        let a = pair[0].bounds();
-        let b = pair[1].bounds();
-        if a.origin().x() != b.origin().x()
-            || a.width() != b.width()
-            || a.origin().y() + a.height() > b.origin().y()
+        if pair[0].vertical() != pair[1].vertical()
+            || (pair[0].process_scope() == pair[1].process_scope() && !pair[0].precedes(&pair[1]))
         {
             return Err(Reject::InvalidLane);
         }
@@ -38,12 +35,12 @@ impl Process {
         self.refresh_plane();
         Ok(self)
     }
-    pub fn with_lane_scope(mut self, owner: Option<ElementId>) -> Self {
-        self.lane_scope = owner;
-        self
-    }
     pub fn lane_scope(&self) -> Option<&ElementId> {
-        self.lane_scope.as_ref()
+        let scope = self.lanes.first()?.process_scope()?;
+        (self.lanes.last()?.process_scope() == Some(scope)).then_some(scope)
+    }
+    pub fn vertical_lanes(&self) -> bool {
+        self.lanes.first().is_some_and(Lane::vertical)
     }
     pub fn lane_set_id(&self) -> Option<&ElementId> {
         self.lane_set.as_ref()
@@ -86,16 +83,22 @@ impl Process {
     }
 
     pub fn lane_of(&self, node: &FlowNode) -> Option<&Lane> {
-        if node.parent().is_some()
-            || node.kind() == crate::NodeKind::Pool
-            || node.process_scope() != self.lane_scope()
-        {
+        if node.parent().is_some() || node.kind() == crate::NodeKind::Pool {
             return None;
         }
         let b = node.bounds()?;
-        let y = b.origin().y() + b.height() / 2.;
-        let end = self.lanes.partition_point(|l| l.bounds().origin().y() <= y);
-        self.lanes[..end].last().filter(|l| l.contains(b))
+        let center = if self.vertical_lanes() {
+            b.origin().x() + b.width() / 2.
+        } else {
+            b.origin().y() + b.height() / 2.
+        };
+        let scope = node.process_scope();
+        let end = self.lanes.partition_point(|l| {
+            l.process_scope() < scope || (l.process_scope() == scope && l.start() <= center)
+        });
+        self.lanes[..end]
+            .last()
+            .filter(|l| l.process_scope() == scope && l.contains(b))
     }
 
     pub fn with_lanes(mut self, lanes: Vec<Lane>) -> Result<Self, Reject> {
@@ -113,7 +116,9 @@ impl Process {
         }
         let mut indexed: Vec<_> = lanes.into_iter().enumerate().collect();
         indexed.sort_unstable_by(|(_, a), (_, b)| {
-            a.bounds().origin().y().total_cmp(&b.bounds().origin().y())
+            a.process_scope()
+                .cmp(&b.process_scope())
+                .then_with(|| a.start().total_cmp(&b.start()))
         });
         let mut order = alloc::vec![0; indexed.len()];
         let lanes: Vec<_> = indexed
