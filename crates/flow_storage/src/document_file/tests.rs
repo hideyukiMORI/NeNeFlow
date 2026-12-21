@@ -1,3 +1,4 @@
+mod external_ledger;
 use super::OpenOptionsExt;
 use super::{DocumentFile, Failure};
 use std::fs::File;
