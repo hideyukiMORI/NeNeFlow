@@ -82,6 +82,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "Gesamt",
     select: "Auswahl",
     start: "Startereignis",
+    terminate_end: "Terminierendes Ende",
     message_start: "Nachrichtenstart",
     message_end: "Nachrichtenende",
     intermediate: [

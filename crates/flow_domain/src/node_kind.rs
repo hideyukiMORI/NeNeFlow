@@ -3,6 +3,7 @@ pub enum NodeKind {
     Intermediate(crate::IntermediateEvent),
     MessageStart,
     MessageEnd,
+    TerminateEnd,
     Start,
     End,
     Task,
@@ -17,7 +18,7 @@ pub enum NodeKind {
 
 impl NodeKind {
     pub fn is_end(self) -> bool {
-        matches!(self, Self::End | Self::MessageEnd)
+        matches!(self, Self::End | Self::MessageEnd | Self::TerminateEnd)
     }
     pub fn message_direction(self) -> Option<crate::MessageDirection> {
         use crate::{IntermediateEvent as Event, MessageDirection};
@@ -28,7 +29,8 @@ impl NodeKind {
             Self::MessageEnd | Self::Intermediate(Event::MessageThrow) => {
                 Some(MessageDirection::Send)
             }
-            Self::Intermediate(Event::Throw | Event::Catch)
+            Self::TerminateEnd
+            | Self::Intermediate(Event::Throw | Event::Catch)
             | Self::Start
             | Self::End
             | Self::Pool
@@ -47,7 +49,12 @@ impl NodeKind {
     pub fn is_event(self) -> bool {
         matches!(
             self,
-            Self::Start | Self::MessageStart | Self::End | Self::MessageEnd | Self::Intermediate(_)
+            Self::Start
+                | Self::MessageStart
+                | Self::End
+                | Self::MessageEnd
+                | Self::TerminateEnd
+                | Self::Intermediate(_)
         )
     }
     pub fn external_label(self) -> bool {
@@ -71,6 +78,7 @@ impl NodeKind {
             | Self::MessageStart
             | Self::End
             | Self::MessageEnd
+            | Self::TerminateEnd
             | Self::Exclusive
             | Self::Parallel
             | Self::Pool
@@ -86,7 +94,8 @@ impl NodeKind {
             | Self::Start
             | Self::MessageStart
             | Self::End
-            | Self::MessageEnd => crate::Bounds::new(x, y, 36., 36.),
+            | Self::MessageEnd
+            | Self::TerminateEnd => crate::Bounds::new(x, y, 36., 36.),
             Self::Exclusive | Self::Parallel => crate::Bounds::new(x, y, 64., 64.),
             Self::Task | Self::UserTask | Self::ServiceTask | Self::ManualTask => {
                 crate::Bounds::new(x, y, 138., 76.)
@@ -106,7 +115,7 @@ impl NodeKind {
             | Self::Pool
             | Self::SubProcess
             | Self::Parallel => true,
-            Self::End | Self::MessageEnd => false,
+            Self::End | Self::MessageEnd | Self::TerminateEnd => false,
         }
     }
 
@@ -115,6 +124,7 @@ impl NodeKind {
             Self::Intermediate(_)
             | Self::End
             | Self::MessageEnd
+            | Self::TerminateEnd
             | Self::Task
             | Self::UserTask
             | Self::ServiceTask
@@ -140,6 +150,7 @@ impl NodeKind {
             | Self::MessageStart
             | Self::End
             | Self::MessageEnd
+            | Self::TerminateEnd
             | Self::Parallel
             | Self::Pool => false,
         }

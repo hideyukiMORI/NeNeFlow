@@ -63,9 +63,10 @@ impl Ids {
         match kind {
             NodeKind::Pool => issue("Pool", &mut self.pool),
             NodeKind::SubProcess => issue("SubProcess", &mut self.sub),
-            NodeKind::Intermediate(_) | NodeKind::MessageStart | NodeKind::MessageEnd => {
-                Err(EditRejection::ReadOnly)
-            }
+            NodeKind::Intermediate(_)
+            | NodeKind::MessageStart
+            | NodeKind::MessageEnd
+            | NodeKind::TerminateEnd => Err(EditRejection::ReadOnly),
             NodeKind::Start => issue("Start", &mut self.start),
             NodeKind::End => issue("End", &mut self.end),
             NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {

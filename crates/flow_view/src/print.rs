@@ -237,6 +237,25 @@ mod tests {
     }
 
     #[test]
+    fn terminate_end_print_has_solid_disk() -> Result<(), DiagramRejection> {
+        let kind = NodeKind::TerminateEnd;
+        let n = FlowNode::placed(
+            ElementId::parse("stop").map_err(|_| DiagramRejection::UnknownNode)?,
+            kind,
+            None,
+            kind.initial_bounds(0., 0.)?,
+        )?;
+        let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![n]);
+        let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::UnknownNode)?;
+        assert_eq!(html.matches("<ellipse ").count(), 1);
+        assert!(html.contains("ry='18' stroke-width='4'"));
+        assert!(html.contains("fill='#203e5a' stroke='none'"));
+        assert!(!html.contains("M-9 -6L0 1L9 -6"));
+        Ok(())
+    }
+
+    #[test]
     fn message_event_print_has_single_ring_and_correct_weight() -> Result<(), DiagramRejection> {
         for (kind, weight, flap) in [
             (NodeKind::MessageStart, 2, "#203e5a"),

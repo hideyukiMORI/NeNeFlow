@@ -73,6 +73,32 @@ fn message_refs_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn terminate_end_compared_with_both_other_endings() -> Result<(), InvalidId> {
+    use flow_domain::{FlowNode, NodeKind};
+    let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let id = ElementId::parse("e")?;
+    let diagram = |kind| {
+        process
+            .clone()
+            .with_nodes(vec![FlowNode::new(id.clone(), kind, None)])
+    };
+    let new = diagram(NodeKind::TerminateEnd);
+    for kind in [NodeKind::End, NodeKind::MessageEnd] {
+        let old = diagram(kind);
+        let result = review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &old,
+            &new,
+            Origin::ConfirmedSame,
+        );
+        assert!(result.is_ok_and(
+            |r| r.pending_count() == 1 && alloc::format!("{r}").contains("強制終了イベント")
+        ));
+    }
+    Ok(())
+}
+
+#[test]
 fn message_event_end_differs_from_plain_end() -> Result<(), InvalidId> {
     use flow_domain::{FlowNode, NodeKind};
     let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);

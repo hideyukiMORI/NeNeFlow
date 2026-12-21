@@ -660,6 +660,58 @@ fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
 }
 
 #[test]
+fn terminate_end_with_and_without_definition_id() -> Result<(), Failure> {
+    let text = sample_file("fixtures/terminate.bpmn")?;
+    for xml in [text.clone(), text.replace(r#" id="Stop_1""#, "")] {
+        let (p, access) = super::inspect(xml.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(p.nodes()[4].kind(), NodeKind::End);
+        let n = &p.nodes()[5];
+        assert_eq!(n.kind(), NodeKind::TerminateEnd);
+        assert_eq!(n.event_id().is_some(), xml.contains("Stop_1"));
+        assert!(!n.kind().can_start_connection());
+        assert!(n.kind().can_end_flow());
+        assert!(!NodeKind::Pool.message_to(n.kind()));
+        let renamed = p.renamed(n.id(), Some("中止")).map_err(Failure::Edit)?;
+        assert_eq!(read_bpmn(&write_bpmn(&renamed)?)?, renamed);
+    }
+    Ok(())
+}
+
+#[test]
+fn terminate_end_rejects_unsupported_definitions_and_invalid_connections() -> Result<(), Failure> {
+    let text = sample_file("fixtures/terminate.bpmn")?;
+    let d = r#"<bpmn:terminateEventDefinition id="Stop_1"/>"#;
+    for changed in [
+        text.replace(
+            d,
+            "<bpmn:terminateEventDefinition/><bpmn:terminateEventDefinition/>",
+        ),
+        text.replace(
+            d,
+            "<bpmn:messageEventDefinition/><bpmn:terminateEventDefinition/>",
+        ),
+        text.replace(d, r#"<bpmn:terminateEventDefinition name="extra"/>"#),
+        text.replace(
+            r#"id="Start_1"/>"#,
+            r#"id="Start_1"><bpmn:terminateEventDefinition/></bpmn:startEvent>"#,
+        ),
+    ] {
+        assert_ne!(text, changed);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    for changed in [
+        text.replace("Stop_1", "Task_1"),
+        text.replace(r#"sourceRef="Task_2""#, r#"sourceRef="End_2""#),
+    ] {
+        assert!(super::inspect(changed.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn message_event_endpoints_match_editing_rules() -> Result<(), Failure> {
     let text = sample_file("fixtures/message-events.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;

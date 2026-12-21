@@ -50,6 +50,14 @@ impl FlowNode {
     pub fn message_ref(&self) -> Option<&ElementId> {
         self.message_ref.as_ref()
     }
+    pub fn define_terminate(&mut self, id: Option<ElementId>) -> bool {
+        if self.kind != NodeKind::End {
+            return false;
+        }
+        self.kind = NodeKind::TerminateEnd;
+        self.event_id = id;
+        true
+    }
     pub fn define_message(&mut self, id: Option<ElementId>, reference: Option<ElementId>) -> bool {
         use crate::IntermediateEvent as Event;
         self.kind = match self.kind {
@@ -60,6 +68,7 @@ impl FlowNode {
             NodeKind::Intermediate(Event::MessageCatch | Event::MessageThrow)
             | NodeKind::MessageStart
             | NodeKind::MessageEnd
+            | NodeKind::TerminateEnd
             | NodeKind::Pool
             | NodeKind::Task
             | NodeKind::UserTask

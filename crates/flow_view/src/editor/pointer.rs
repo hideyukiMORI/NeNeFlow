@@ -34,6 +34,7 @@ impl Editor {
                 NodeKind::Intermediate(_)
                 | NodeKind::MessageStart
                 | NodeKind::MessageEnd
+                | NodeKind::TerminateEnd
                 | NodeKind::Start
                 | NodeKind::End => u * u + v * v <= 1.,
                 NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,

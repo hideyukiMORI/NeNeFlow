@@ -32,6 +32,15 @@ fn id(value: &ElementId) -> Result<&str, Failure> {
     Ok(text)
 }
 
+fn event_definition(kind: NodeKind) -> Option<&'static str> {
+    if kind == NodeKind::TerminateEnd {
+        Some(crate::xml_boundary::TERMINATE_EVENT)
+    } else {
+        kind.message_direction()
+            .map(|_| crate::xml_boundary::MESSAGE_EVENT)
+    }
+}
+
 fn node_tag(kind: NodeKind) -> &'static str {
     match kind {
         NodeKind::SubProcess => crate::xml_boundary::SUB_PROCESS,
@@ -48,7 +57,7 @@ fn node_tag(kind: NodeKind) -> &'static str {
             }
         }
         NodeKind::Start | NodeKind::MessageStart => START,
-        NodeKind::End | NodeKind::MessageEnd => END,
+        NodeKind::End | NodeKind::MessageEnd | NodeKind::TerminateEnd => END,
         NodeKind::Exclusive => GATEWAY,
         NodeKind::Parallel => PARALLEL,
     }
@@ -417,8 +426,9 @@ impl Output {
         let notes = document.documentation(node.id());
         let inputs = document.incoming_refs(node.id());
         let outputs = document.outgoing_refs(node.id());
+        let definition = event_definition(node.kind());
         if node.kind() != NodeKind::SubProcess
-            && node.kind().message_direction().is_none()
+            && definition.is_none()
             && notes.is_empty()
             && order.is_empty()
             && inputs.is_empty()
@@ -439,11 +449,8 @@ impl Output {
         for (_, route) in order {
             self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
         }
-        if node.kind().message_direction().is_some() {
-            self.push(&format!(
-                "      <bpmn:{}",
-                crate::xml_boundary::MESSAGE_EVENT
-            ))?;
+        if let Some(name) = definition {
+            self.push(&format!("      <bpmn:{name}"))?;
             self.optional("id", node.event_id().map(id).transpose()?)?;
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
             self.push("/>\n")?;

@@ -200,6 +200,11 @@ impl Painter {
                 None,
             );
         }
+        if kind == NodeKind::TerminateEnd {
+            let radius = w.min(h) * crate::projection::TERMINATE_RADIUS as f32;
+            let area = Rect::from_points((cx - radius, cy - radius), (cx + radius, cy + radius));
+            cmd.fill(&mltg::rounded_rect(area, (radius, radius)), color);
+        }
         let Some(direction) = kind.message_direction() else {
             return;
         };
@@ -249,6 +254,7 @@ impl Painter {
             NodeKind::Intermediate(_)
             | NodeKind::MessageStart
             | NodeKind::MessageEnd
+            | NodeKind::TerminateEnd
             | NodeKind::Start
             | NodeKind::End => {
                 let stroke = if kind.is_end() { 3. } else { 1.5 };
