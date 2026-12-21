@@ -346,13 +346,13 @@ impl FlowNode {
     }
 
     pub fn effective_implementation(&self) -> Option<&str> {
-        (self.kind == NodeKind::BusinessRuleTask)
-            .then(|| self.implementation().unwrap_or("##unspecified"))
+        self.implementation()
+            .or_else(|| self.kind.default_implementation())
     }
 
     /// 実装方式を示す識別子。外部リソースを参照しない。
     pub fn with_implementation(mut self, value: Option<&str>) -> Self {
-        if self.kind == NodeKind::BusinessRuleTask {
+        if self.kind.default_implementation().is_some() {
             self.implementation = value
                 .filter(|s| {
                     matches!(*s, "##unspecified" | "##WebService")

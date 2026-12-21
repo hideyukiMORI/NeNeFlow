@@ -203,6 +203,36 @@ impl NodeKind {
     pub fn is_call(self) -> bool {
         matches!(self, Self::CallActivity(_))
     }
+    /// BPMN Semantic.xsd で implementation を持つタスクと省略時の値。
+    pub fn default_implementation(self) -> Option<&'static str> {
+        match self {
+            Self::UserTask | Self::BusinessRuleTask => Some("##unspecified"),
+            Self::ServiceTask | Self::SendTask | Self::ReceiveTask => Some("##WebService"),
+            Self::Task
+            | Self::ManualTask
+            | Self::Boundary(_)
+            | Self::Intermediate(_)
+            | Self::Start
+            | Self::SignalStart
+            | Self::MessageStart
+            | Self::ConditionalStart
+            | Self::TimerStart
+            | Self::End
+            | Self::SignalEnd
+            | Self::MessageEnd
+            | Self::ErrorEnd
+            | Self::EscalationEnd
+            | Self::TerminateEnd
+            | Self::Exclusive
+            | Self::Inclusive
+            | Self::Parallel
+            | Self::EventBased
+            | Self::Pool
+            | Self::CallActivity(_)
+            | Self::SubProcess => None,
+        }
+    }
+
     pub fn is_task(self) -> bool {
         match self {
             Self::Task
