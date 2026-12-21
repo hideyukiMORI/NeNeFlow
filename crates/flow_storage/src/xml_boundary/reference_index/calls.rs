@@ -1,0 +1,63 @@
+use super::{Element, StartTag, XmlFailure, XmlRejection, attribute};
+use alloc::collections::BTreeMap;
+use flow_domain::{CallKind, ElementId, FlowNode};
+use xml::common::TextPosition;
+
+pub(super) struct Calls {
+    targets: BTreeMap<ElementId, CallKind>,
+    pending: BTreeMap<ElementId, ElementId>,
+}
+
+impl Calls {
+    pub(super) fn new() -> Self {
+        Self {
+            targets: BTreeMap::new(),
+            pending: BTreeMap::new(),
+        }
+    }
+    pub(super) fn record(
+        &mut self,
+        tag: &StartTag<'_>,
+        id: Option<&ElementId>,
+    ) -> Result<(), XmlRejection> {
+        let Some(id) = id else {
+            return Ok(());
+        };
+        let kind = match (tag.depth, tag.name.local_name.as_str()) {
+            (2, "process") => CallKind::Process,
+            (2, "globalTask") => CallKind::Task,
+            (2, "globalUserTask") => CallKind::UserTask,
+            (_, "callActivity") => {
+                if let Some(value) = attribute(tag.attrs, "calledElement") {
+                    let key = ElementId::parse(value).map_err(|_| XmlRejection::InvalidTarget)?;
+                    self.pending.insert(id.clone(), key);
+                }
+                return Ok(());
+            }
+            _ => return Ok(()),
+        };
+        self.targets.insert(id.clone(), kind);
+        Ok(())
+    }
+    pub(super) fn resolve(
+        &self,
+        nodes: &mut [FlowNode],
+        ids: &mut BTreeMap<ElementId, Element>,
+        at: TextPosition,
+    ) -> Result<(), XmlFailure> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        for n in nodes {
+            if let Some(key) = self.pending.get(n.id()) {
+                let kind = self
+                    .targets
+                    .get(key)
+                    .ok_or(XmlFailure::at(XmlRejection::InvalidTarget, at))?;
+                n.set_call(*kind, key.clone());
+                ids.insert(n.id().clone(), Element::Node(n.kind()));
+            }
+        }
+        Ok(())
+    }
+}

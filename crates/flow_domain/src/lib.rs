@@ -3,6 +3,8 @@
 
 extern crate alloc;
 mod attachment;
+mod call_kind;
+pub use call_kind::CallKind;
 mod boundary_event;
 pub use attachment::Attachment;
 pub use boundary_event::BoundaryEvent;

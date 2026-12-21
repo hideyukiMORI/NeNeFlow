@@ -107,6 +107,35 @@ fn timer_event_expression_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn call_activity_reference_changes_are_pending() -> Result<(), InvalidId> {
+    use flow_domain::{CallKind, FlowNode, NodeKind};
+    let p = Process::new(Some(ElementId::parse("Process")?), None, vec![]);
+    let mut n = FlowNode::new(
+        ElementId::parse("Call")?,
+        NodeKind::CallActivity(CallKind::Task),
+        None,
+    );
+    n.set_call(CallKind::Task, ElementId::parse("First")?);
+    let old = p.clone().with_nodes(vec![n.clone()]);
+    n.set_call(CallKind::Task, ElementId::parse("Second")?);
+    let new = p.with_nodes(vec![n]);
+    let r = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(r.is_ok_and(|report| {
+        let body = alloc::format!("{report}");
+        report.pending_count() == 1
+            && body.contains("呼出先が変わりました")
+            && body.contains("First")
+            && body.contains("Second")
+    }));
+    Ok(())
+}
+
+#[test]
 fn collaboration_review_keeps_process_identity_guard() -> Result<(), InvalidId> {
     let mut task = flow_domain::FlowNode::new(
         ElementId::parse("Activity")?,

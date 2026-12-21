@@ -287,6 +287,9 @@ fn pending_node(
     if old.parent() != new.parent() {
         writeln!(f, "   根拠　同じ ID の工程で所属先が変わりました。")?;
     }
+    if old.called_element() != new.called_element() {
+        writeln!(f, "   根拠　呼出先が変わりました。")?;
+    }
     if old.attachment() != new.attachment() {
         writeln!(
             f,
@@ -388,6 +391,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
         }
         NodeKind::End => "終了イベント",
         NodeKind::Pool => "外部プール",
+        NodeKind::CallActivity(_) => "呼出アクティビティ",
         NodeKind::SubProcess => "サブプロセス",
         NodeKind::Task => "タスク",
         NodeKind::UserTask => "ユーザータスク",
@@ -405,6 +409,9 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
 fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
     let kind = kind_name(node.kind());
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
+    if let Some(target) = node.called_element() {
+        write!(f, "呼出先 {:?}　", target.as_str())?;
+    }
     if let Some(parent) = node.parent() {
         write!(f, "親 {:?}　", parent.as_str())?;
     }

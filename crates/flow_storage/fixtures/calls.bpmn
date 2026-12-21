@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:example:calls">
+  <bpmn:collaboration id="Collab">
+    <bpmn:participant id="Office" name="受付" processRef="Main"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Main" isExecutable="false">
+    <bpmn:callActivity id="Run" calledElement="Dispatch" name="発送手配"/>
+    <bpmn:callActivity id="Confirm" calledElement="Approval" name="申請内容を確認"/>
+    <bpmn:callActivity id="Record" calledElement="Archive" name="記録を保管"/>
+    <bpmn:sequenceFlow id="Verify" sourceRef="Confirm" targetRef="Run"/>
+    <bpmn:sequenceFlow id="Save" sourceRef="Run" targetRef="Record"/>
+  </bpmn:process>
+  <bpmn:process id="Dispatch" isExecutable="false">
+    <bpmn:startEvent id="Begin"/>
+    <bpmn:task id="Ship" name="荷物を発送"/>
+    <bpmn:sequenceFlow id="First" sourceRef="Begin" targetRef="Ship"/>
+  </bpmn:process>
+  <bpmn:globalUserTask id="Approval" name="承認"/>
+  <bpmn:globalTask id="Archive" name="記録"/>
+  <bpmndi:BPMNDiagram id="Overview">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Collab">
+      <bpmndi:BPMNShape id="OfficeShape" bpmnElement="Office" isHorizontal="true">
+        <dc:Bounds x="40" y="50" width="690" height="185"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RunShape" bpmnElement="Run" isExpanded="false">
+        <dc:Bounds x="295" y="95" width="170" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ConfirmShape" bpmnElement="Confirm">
+        <dc:Bounds x="80" y="95" width="160" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordShape" bpmnElement="Record">
+        <dc:Bounds x="520" y="95" width="160" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="VerifyEdge" bpmnElement="Verify">
+        <di:waypoint x="240" y="143"/>
+        <di:waypoint x="295" y="143"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SaveEdge" bpmnElement="Save">
+        <di:waypoint x="465" y="143"/>
+        <di:waypoint x="520" y="143"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

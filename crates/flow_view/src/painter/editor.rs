@@ -481,7 +481,8 @@ impl Painter {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
                     self.task_symbol(cmd, bounds, (kind, &self.control));
                 }
-                NodeKind::Boundary(_)
+                NodeKind::CallActivity(_)
+                | NodeKind::Boundary(_)
                 | NodeKind::Intermediate(_)
                 | NodeKind::MessageStart
                 | NodeKind::TimerStart
@@ -1018,7 +1019,7 @@ impl Painter {
             .sheet
             .process
             .visible_nodes()
-            .filter(|n| !n.internal_pool() && (n.kind() != NodeKind::SubProcess || n.collapsed()))
+            .filter(|n| !n.internal_pool() && (!n.kind().process_container() || n.collapsed()))
             .filter_map(|n| n.bounds())
             .map(|bounds| view.area(bounds))
             .collect();

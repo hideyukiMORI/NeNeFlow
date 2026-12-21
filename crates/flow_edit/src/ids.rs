@@ -63,7 +63,8 @@ impl Ids {
         match kind {
             NodeKind::Pool => issue("Pool", &mut self.pool),
             NodeKind::SubProcess => issue("SubProcess", &mut self.sub),
-            NodeKind::ReceiveTask
+            NodeKind::CallActivity(_)
+            | NodeKind::ReceiveTask
             | NodeKind::SendTask
             | NodeKind::EventBased
             | NodeKind::Inclusive

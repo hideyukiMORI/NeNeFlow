@@ -138,7 +138,8 @@ impl Tool {
     fn placement(kind: NodeKind, row: impl Fn(i32) -> [i32; 4]) -> [i32; 4] {
         match kind {
             NodeKind::Start => row(1),
-            NodeKind::ReceiveTask
+            NodeKind::CallActivity(_)
+            | NodeKind::ReceiveTask
             | NodeKind::SendTask
             | NodeKind::EventBased
             | NodeKind::Inclusive
@@ -277,6 +278,7 @@ pub(crate) fn kind_label(
         }
         NodeKind::End => t.end,
         NodeKind::Pool => t.pool,
+        NodeKind::CallActivity(_) => t.call_activity,
         NodeKind::SubProcess => t.subprocess,
         NodeKind::Task => t.task,
         NodeKind::UserTask => t.user_task,

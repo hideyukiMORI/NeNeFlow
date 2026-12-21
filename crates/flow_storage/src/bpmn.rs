@@ -23,12 +23,60 @@ pub fn read_bpmn(bytes: &[u8]) -> Result<Process, Failure> {
     Ok(document)
 }
 
+// 折りたたまれ、他の表示先がない呼出先だけは図形なしで参照を保持できる。
+fn complete_diagram(p: &Process) -> bool {
+    if p.nodes().iter().all(|n| n.bounds().is_some())
+        && p.flows().iter().all(|f| f.layout().is_some())
+    {
+        return true;
+    }
+    use alloc::collections::BTreeSet;
+    let mut hidden: BTreeSet<_> = p
+        .nodes()
+        .iter()
+        .filter(|n| n.collapsed() && n.bounds().is_some())
+        .filter_map(flow_domain::FlowNode::called_element)
+        .collect();
+    if hidden.is_empty() {
+        return false;
+    }
+    for n in p.nodes() {
+        if let Some(owner) = n.process_scope()
+            && n.bounds().is_some()
+        {
+            hidden.remove(owner);
+        }
+        if let Some(key) = n.called_element()
+            && !n.collapsed()
+        {
+            hidden.remove(key);
+        }
+    }
+    let missing: BTreeSet<_> = p
+        .nodes()
+        .iter()
+        .filter(|n| n.bounds().is_none())
+        .map(flow_domain::FlowNode::id)
+        .collect();
+    p.nodes()
+        .iter()
+        .filter(|n| n.bounds().is_none())
+        .all(|n| !n.internal_pool() && n.process_scope().is_some_and(|s| hidden.contains(s)))
+        && p.flows().iter().all(|f| {
+            let a = missing.contains(f.source());
+            let b = missing.contains(f.target());
+            if a || b {
+                a && b && !f.is_message() && f.layout().is_none()
+            } else {
+                f.layout().is_some()
+            }
+        })
+}
+
 /// 同名保存の資格と、別名での取り込み可否を切り分ける。
 pub(crate) fn inspect(bytes: &[u8]) -> Result<(Process, DocumentAccess), Failure> {
     let process = parse(bytes)?;
-    if process.nodes().iter().any(|n| n.bounds().is_none())
-        || process.flows().iter().any(|f| f.layout().is_none())
-    {
+    if !complete_diagram(&process) {
         return Err(Failure::MissingDiagram);
     }
     let limit = match Output::encode(&process) {

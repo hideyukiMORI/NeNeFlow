@@ -158,10 +158,17 @@ impl Painter {
         &self,
         cmd: &DrawCommand,
         ((x, y), (r, b)): ((f32, f32), (f32, f32)),
-        (collapsed, name, brush): (bool, &str, &mltg::Brush),
+        (symbol, name, brush): (crate::node_symbol::NodeSymbol, &str, &mltg::Brush),
     ) -> Result<()> {
         let area = Rect::from_points((x, y), (r, b));
-        cmd.stroke(&mltg::rounded_rect(area, (7_f32, 7_f32)), brush, 1.6, None);
+        let collapsed = symbol.collapsed;
+        let weight = if symbol.kind.is_call() { 3.5 } else { 1.6 };
+        cmd.stroke(
+            &mltg::rounded_rect(area, (7_f32, 7_f32)),
+            brush,
+            weight,
+            None,
+        );
         if r - x < 20. || b - y < 18. {
             return Ok(());
         }
@@ -345,11 +352,9 @@ impl Painter {
         let h = b - y;
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
         match kind {
-            NodeKind::SubProcess => self.subprocess(
-                cmd,
-                ((x, y), (r, b)),
-                (symbol.collapsed, name, stroke_color),
-            )?,
+            NodeKind::CallActivity(flow_domain::CallKind::Process) | NodeKind::SubProcess => {
+                self.subprocess(cmd, ((x, y), (r, b)), (symbol, name, stroke_color))?
+            }
             NodeKind::Pool if symbol.internal_pool => {
                 cmd.stroke(&area, stroke_color, 1.6, None);
                 if !name.is_empty() && w > 24. {
@@ -369,7 +374,12 @@ impl Painter {
                     cmd.pop_clip();
                 }
             }
-            NodeKind::Task
+            NodeKind::CallActivity(
+                flow_domain::CallKind::Task
+                | flow_domain::CallKind::UserTask
+                | flow_domain::CallKind::Unspecified,
+            )
+            | NodeKind::Task
             | NodeKind::UserTask
             | NodeKind::ServiceTask
             | NodeKind::ManualTask

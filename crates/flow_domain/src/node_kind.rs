@@ -20,6 +20,7 @@ pub enum NodeKind {
     EventBased,
     Pool,
     SubProcess,
+    CallActivity(crate::CallKind),
 }
 
 impl NodeKind {
@@ -66,6 +67,7 @@ impl NodeKind {
             | Self::Inclusive
             | Self::Parallel
             | Self::EventBased
+            | Self::CallActivity(_)
             | Self::SubProcess => None,
         }
     }
@@ -103,7 +105,16 @@ impl NodeKind {
             || (other == Self::Pool && accepts(self, MessageDirection::Send))
     }
     pub fn is_activity(self) -> bool {
-        self.is_task() || self == Self::SubProcess
+        self.is_task() || matches!(self, Self::SubProcess | Self::CallActivity(_))
+    }
+    pub fn process_container(self) -> bool {
+        matches!(
+            self,
+            Self::SubProcess | Self::CallActivity(crate::CallKind::Process)
+        )
+    }
+    pub fn is_call(self) -> bool {
+        matches!(self, Self::CallActivity(_))
     }
     pub fn is_task(self) -> bool {
         match self {
@@ -126,13 +137,14 @@ impl NodeKind {
             | Self::Parallel
             | Self::EventBased
             | Self::Pool
+            | Self::CallActivity(_)
             | Self::SubProcess => false,
         }
     }
 
     pub fn initial_bounds(self, x: f64, y: f64) -> Result<crate::Bounds, crate::LayoutRejection> {
         match self {
-            Self::SubProcess => crate::Bounds::new(x, y, 540., 220.),
+            Self::CallActivity(_) | Self::SubProcess => crate::Bounds::new(x, y, 540., 220.),
             Self::Pool => crate::Bounds::new(x, y, 320., 72.),
             Self::Boundary(_)
             | Self::Intermediate(_)
@@ -169,6 +181,7 @@ impl NodeKind {
             | Self::Exclusive
             | Self::Inclusive
             | Self::Pool
+            | Self::CallActivity(_)
             | Self::SubProcess
             | Self::Parallel
             | Self::EventBased => true,
@@ -191,6 +204,7 @@ impl NodeKind {
             | Self::Exclusive
             | Self::Inclusive
             | Self::Pool
+            | Self::CallActivity(_)
             | Self::SubProcess
             | Self::Parallel
             | Self::EventBased => true,
@@ -208,6 +222,7 @@ impl NodeKind {
             | Self::ReceiveTask
             | Self::Exclusive
             | Self::Inclusive
+            | Self::CallActivity(_)
             | Self::SubProcess => true,
             Self::Boundary(_)
             | Self::Intermediate(_)

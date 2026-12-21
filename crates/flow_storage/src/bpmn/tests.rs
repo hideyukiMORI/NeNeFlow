@@ -9,6 +9,98 @@ use std::fs::File;
 use std::io::Read;
 
 #[test]
+fn call_activity_kinds_and_unshown_content() -> Result<(), Failure> {
+    use flow_domain::CallKind;
+    let xml = sample_file("fixtures/calls.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:t="urn:example:calls" "#,
+        )
+        .replace(
+            r#"calledElement="Dispatch""#,
+            r#"calledElement="t:Dispatch""#,
+        );
+    let (p, access) = super::inspect(xml.as_bytes())?;
+    assert_eq!(
+        access,
+        crate::DocumentAccess::ReadOnly(crate::ImportLimit::Structure)
+    );
+    let calls: Vec<_> = p
+        .nodes()
+        .iter()
+        .filter(|n| n.kind().is_call())
+        .map(|n| {
+            (
+                n.kind(),
+                n.called_element().map(ElementId::as_str),
+                n.collapsed(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            (
+                NodeKind::CallActivity(CallKind::Process),
+                Some("Dispatch"),
+                true
+            ),
+            (
+                NodeKind::CallActivity(CallKind::UserTask),
+                Some("Approval"),
+                false
+            ),
+            (
+                NodeKind::CallActivity(CallKind::Task),
+                Some("Archive"),
+                false
+            )
+        ]
+    );
+    assert_eq!((p.nodes().len(), p.flows().len()), (6, 3));
+    assert_eq!(
+        (p.visible_nodes().count(), p.visible_flows().count()),
+        (4, 2)
+    );
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn call_activity_does_not_excuse_missing_layout() -> Result<(), Failure> {
+    let text = sample_file("fixtures/calls.bpmn")?;
+    for input in [
+        text.replace(r#"isExpanded="false""#,r#"isExpanded="true""#),
+        text.replace(r#"calledElement="Dispatch""#,r#"calledElement="Archive""#),
+        text.replace("</bpmndi:BPMNPlane>",r#"<bpmndi:BPMNShape id="Partial" bpmnElement="Begin"><dc:Bounds x="0" y="0" width="32" height="32"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>"#),
+        text.replace("</bpmndi:BPMNPlane>",r#"<bpmndi:BPMNEdge id="Partial" bpmnElement="First"><di:waypoint x="0" y="0"/><di:waypoint x="10" y="0"/></bpmndi:BPMNEdge></bpmndi:BPMNPlane>"#),
+        text.replace("</bpmn:collaboration>",r#"<bpmn:participant id="Other" processRef="Dispatch"/></bpmn:collaboration>"#),
+    ] {
+        assert_ne!(input,text);
+        assert_eq!(super::inspect(input.as_bytes()),Err(Failure::MissingDiagram));
+    }
+    Ok(())
+}
+
+#[test]
+fn call_activity_rejects_invalid_targets_and_flows() -> Result<(), Failure> {
+    let text = sample_file("fixtures/calls.bpmn")?;
+    for (a, b) in [
+        (r#"calledElement="Dispatch""#, r#"calledElement="Missing""#),
+        (r#"calledElement="Dispatch""#, r#"calledElement="Run""#),
+        (r#"calledElement="Dispatch""#, r#"calledElement="Confirm""#),
+        (r#"targetRef="Ship""#, r#"targetRef="Run""#),
+        (r#"targetRef="Ship""#, r#"targetRef="Missing""#),
+    ] {
+        let xml = text.replace(a, b);
+        assert!(
+            matches!(super::inspect(xml.as_bytes()),Err(Failure::Xml(e)) if e.reason()==&XmlRejection::InvalidTarget)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn collaboration_review_preserves_scopes_and_protects_source() -> Result<(), Failure> {
     let input = sample_file("fixtures/partners.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;

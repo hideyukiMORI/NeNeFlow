@@ -94,6 +94,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Nachricht senden",
     ],
     task: "Aufgabe",
+    call_activity: "Aufrufaktivität",
     subprocess: "Teilprozess",
     toggle_sub: "Auf-/zuklappen  0",
     pool: "Externer Pool",
