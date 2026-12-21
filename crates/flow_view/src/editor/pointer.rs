@@ -25,7 +25,7 @@ impl Editor {
             let inside = match n.kind() {
                 NodeKind::Start | NodeKind::End => u * u + v * v <= 1.,
                 NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,
-                NodeKind::Task => u.max(v) <= 1.,
+                NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => u.max(v) <= 1.,
             };
             if inside {
                 return Some(n);

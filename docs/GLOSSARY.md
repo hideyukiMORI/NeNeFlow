@@ -5,6 +5,8 @@
 
 | 語 | 意味 | 型／場所 |
 | --- | --- | --- |
+| ユーザータスク | 人がアプリを使って行う作業。左上に人の記号 | `NodeKind::UserTask` / `userTask` |
+| サービスタスク | サービスやアプリによる処理。左上に歯車 | `NodeKind::ServiceTask` / `serviceTask` |
 | 並列分岐・合流 | すべての入力を待ち、すべての出口へ進む＋印のゲートウェイ | `NodeKind::Parallel` / `parallelGateway` |
 | 排他分岐 | 分岐時に1つの出口を選ぶ×印のゲートウェイ。合流時は他の入力を待たない | `NodeKind::Exclusive` / `exclusiveGateway` |
 | 結果（outcome） | 期待される成功・失敗を表す閉じた型 | `*Outcome` |

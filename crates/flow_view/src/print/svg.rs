@@ -66,6 +66,21 @@ fn label(out: &mut String, text: &str, (x, y): (f64, f64), (w, h): (f64, f64)) -
     Ok(())
 }
 
+fn task_symbol(out: &mut String, kind: NodeKind, (x, y, size): (f64, f64, f64)) {
+    if size == 0. {
+        return;
+    }
+    let (left, top, scale) = (x + size / 4., y + size / 4., size / 20.);
+    out.push_str(&format!("<path transform='translate({left} {top}) scale({scale})' fill='none' stroke-width='1.5' stroke-linejoin='round' d='"));
+    for points in crate::projection::task_mark(kind) {
+        out.push('M');
+        for (a, b) in *points {
+            out.push_str(&format!("{a} {b} "));
+        }
+    }
+    out.push_str("'/>");
+}
+
 fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
@@ -73,11 +88,14 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let name = node.name().unwrap_or("");
     out.push_str("<g class='node'>");
     match node.kind() {
-        NodeKind::Task => {
+        NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
             out.push_str(&format!(
                 "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='3'/>"
             ));
-            label(out, name, (cx, cy), (w, h))?;
+            let size = crate::projection::task_mark_size(node.kind(), w, h);
+            task_symbol(out, node.kind(), (x, y, size));
+            let inset = size * 1.25;
+            label(out, name, (cx + inset / 2., cy), (w - inset, h))?;
         }
         NodeKind::Start | NodeKind::End => {
             let weight = if node.kind() == NodeKind::End { 4 } else { 2 };
@@ -104,7 +122,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             out.push_str("'/>");
         }
     }
-    if node.kind() != NodeKind::Task {
+    if !node.kind().is_task() {
         label(out, name, (cx, y + h + 16.), (130., 30.))?;
     }
     out.push_str("</g>");

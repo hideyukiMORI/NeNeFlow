@@ -506,6 +506,50 @@ fn unknown_content_survives_an_empty_flow_list() -> Result<(), crate::XmlFailure
 }
 
 #[test]
+fn typed_tasks_with_same_id_remain_distinct_in_review() -> Result<(), crate::XmlFailure> {
+    use alloc::string::ToString;
+    use flow_review::{Origin, review_flows};
+    let task = |tag: &str| {
+        parse(
+            [
+                ROOT,
+                "<process id=\"p\"><",
+                tag,
+                " id=\"t\" name=\"確認\"/></process>",
+                END,
+            ]
+            .concat()
+            .as_bytes(),
+        )
+    };
+    for (left, right) in [
+        ("userTask", "serviceTask"),
+        ("task", "userTask"),
+        ("task", "serviceTask"),
+    ] {
+        let old = task(left)?;
+        let new = task(right)?;
+        let report = review_flows(
+            &ReviewSession::<(), ()>::empty().begin(),
+            &old,
+            &new,
+            Origin::ConfirmedSame,
+        );
+        assert!(report.is_ok_and(|r| {
+            let text = r.to_string();
+            r.pending_count() == 1
+                && text.contains("種別が異なるため")
+                && text.contains(if right == "userTask" {
+                    "ユーザータスク"
+                } else {
+                    "サービスタスク"
+                })
+        }));
+    }
+    Ok(())
+}
+
+#[test]
 fn parallel_is_distinct_from_exclusive_in_review() -> Result<(), crate::XmlFailure> {
     use alloc::string::ToString;
     use flow_review::{Origin, review_flows};

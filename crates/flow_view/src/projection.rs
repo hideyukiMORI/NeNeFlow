@@ -2,13 +2,117 @@ use flow_domain::{BranchRole, Condition, FlowSource, SequenceFlow, Waypoint};
 
 pub(crate) const LANE_HEADER: f64 = 96.;
 
+const USER_MARK: &[&[(u8, u8)]] = &[
+    &[
+        (6, 5),
+        (7, 2),
+        (9, 1),
+        (11, 1),
+        (13, 2),
+        (14, 5),
+        (13, 9),
+        (11, 11),
+        (9, 11),
+        (7, 9),
+        (6, 5),
+    ],
+    &[
+        (8, 10),
+        (7, 12),
+        (3, 14),
+        (2, 16),
+        (2, 19),
+        (18, 19),
+        (18, 16),
+        (17, 14),
+        (13, 12),
+        (12, 10),
+    ],
+    &[(7, 12), (10, 16), (13, 12)],
+];
+const SERVICE_MARK: &[&[(u8, u8)]] = &[
+    &[
+        (8, 0),
+        (12, 0),
+        (12, 3),
+        (14, 4),
+        (16, 2),
+        (18, 4),
+        (16, 6),
+        (17, 8),
+        (20, 8),
+        (20, 12),
+        (17, 12),
+        (16, 14),
+        (18, 16),
+        (16, 18),
+        (14, 16),
+        (12, 17),
+        (12, 20),
+        (8, 20),
+        (8, 17),
+        (6, 16),
+        (4, 18),
+        (2, 16),
+        (4, 14),
+        (3, 12),
+        (0, 12),
+        (0, 8),
+        (3, 8),
+        (4, 6),
+        (2, 4),
+        (4, 2),
+        (6, 4),
+        (8, 3),
+        (8, 0),
+    ],
+    &[
+        (7, 9),
+        (9, 7),
+        (11, 7),
+        (13, 9),
+        (13, 11),
+        (11, 13),
+        (9, 13),
+        (7, 11),
+        (7, 9),
+    ],
+];
+
+/// 20×20の座標で人と歯車の輪郭を定義し、画面・ツール・印刷で共有する。
+pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8, u8)]] {
+    use flow_domain::NodeKind;
+    match kind {
+        NodeKind::UserTask => USER_MARK,
+        NodeKind::ServiceTask => SERVICE_MARK,
+        NodeKind::Task
+        | NodeKind::Start
+        | NodeKind::End
+        | NodeKind::Exclusive
+        | NodeKind::Parallel => &[],
+    }
+}
+
+/// 記号の左上に一辺の1/4の余白を置く。
+pub(crate) fn task_mark_size(kind: flow_domain::NodeKind, w: f64, h: f64) -> f64 {
+    if task_mark(kind).is_empty() {
+        0.
+    } else {
+        20_f64.min(w / 5.).min(h / 2.5)
+    }
+}
+
 /// 半径7のひし形の中心を原点とする2本の線。画面・ツール・印刷で共有する。
 pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
     use flow_domain::NodeKind;
     match kind {
         NodeKind::Exclusive => &[[-2, -2, 2, 2], [-2, 2, 2, -2]],
         NodeKind::Parallel => &[[-3, 0, 3, 0], [0, -3, 0, 3]],
-        NodeKind::Start | NodeKind::End | NodeKind::Task => &[],
+        NodeKind::Start
+        | NodeKind::End
+        | NodeKind::Task
+        | NodeKind::UserTask
+        | NodeKind::ServiceTask => &[],
     }
 }
 

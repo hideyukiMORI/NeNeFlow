@@ -50,6 +50,36 @@ mod tests {
     use flow_domain::{DiagramRejection, ElementId, FlowNode, NodeKind, Process};
 
     #[test]
+    fn typed_tasks_print_distinct_marks_and_reserve_space() -> Result<(), DiagramRejection> {
+        let mut nodes = alloc::vec![];
+        for (id, kind, x) in [
+            ("user", NodeKind::UserTask, 0.),
+            ("service", NodeKind::ServiceTask, 200.),
+            ("plain", NodeKind::Task, 400.),
+        ] {
+            nodes.push(FlowNode::placed(
+                ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode)?,
+                kind,
+                Some(id),
+                kind.initial_bounds(x, 0.)?,
+            )?);
+        }
+        let p = Process::new(None, None, alloc::vec![]).with_nodes(nodes);
+        let sheet = Sheet::new(p, false, false);
+        assert!(
+            print_preview(&sheet, Theme::NAVY, Language::Ja).is_ok_and(|s| {
+                s.matches("stroke-linejoin='round' d='M").count() == 2
+                    && s.contains("d='M6 5 7 2")
+                    && s.contains("d='M8 0 12 0")
+                    && s.contains("data-w='113' data-h='76'>user</text>")
+                    && s.contains("data-w='113' data-h='76'>service</text>")
+                    && s.contains("data-w='138' data-h='76'>plain</text>")
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
     fn parallel_and_exclusive_print_different_marks() -> Result<(), DiagramRejection> {
         let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let gateway = |name: &str, kind, x| {

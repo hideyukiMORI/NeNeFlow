@@ -56,7 +56,9 @@ impl Ids {
         match kind {
             NodeKind::Start => issue("Start", &mut self.start),
             NodeKind::End => issue("End", &mut self.end),
-            NodeKind::Task => issue("Task", &mut self.task),
+            NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
+                issue("Task", &mut self.task)
+            }
             NodeKind::Exclusive | NodeKind::Parallel => issue("Gateway", &mut self.gateway),
         }
     }

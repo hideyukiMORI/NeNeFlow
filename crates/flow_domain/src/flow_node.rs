@@ -40,7 +40,7 @@ impl FlowNode {
     }
 
     pub(crate) fn check_name(&self, name: Option<&str>) -> Result<(), crate::DiagramRejection> {
-        if self.kind == NodeKind::Task && name.is_none_or(|text| text.trim().is_empty()) {
+        if self.kind.is_task() && name.is_none_or(|text| text.trim().is_empty()) {
             return Err(crate::DiagramRejection::TaskNameRequired);
         }
         Ok(())

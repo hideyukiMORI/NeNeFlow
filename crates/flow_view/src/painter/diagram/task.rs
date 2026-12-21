@@ -1,11 +1,68 @@
 use super::Painter;
-use mltg::{Result, TextAlignment, TextLayout};
+use mltg::{Rect, Result, TextAlignment, TextLayout};
 
 impl Painter {
+    pub(super) fn draw_task(
+        &self,
+        cmd: &mltg::DrawCommand,
+        ((x, y), (r, b)): ((f32, f32), (f32, f32)),
+        (kind, name, stroke_color): (flow_domain::NodeKind, &str, &mltg::Brush),
+    ) -> Result<()> {
+        let area = Rect::from_points((x, y), (r, b));
+        let (w, h, cx) = (r - x, b - y, (r + x) / 2.);
+        let shape = mltg::rounded_rect(area, (2_f32, 2_f32));
+        cmd.fill(&shape, &self.panel);
+        cmd.stroke(&shape, stroke_color, 1.5, None);
+        let size = crate::projection::task_mark_size(kind, w.into(), h.into()) as f32;
+        let inset = size * 1.25;
+        if size >= 5. {
+            Self::task_symbol(
+                cmd,
+                kind,
+                (x + size / 4., y + size / 4., size),
+                stroke_color,
+            );
+        }
+        if h >= 18. && w - inset >= 18. {
+            let layout = self.task_layout(name, w - inset, h)?;
+            let left = cx + (inset - layout.size().width) / 2.;
+            cmd.push_clip(Rect::from_points((x + inset, y), (r, b)));
+            cmd.fill(&layout.position((left, y)), &self.ink);
+            cmd.pop_clip();
+        }
+        Ok(())
+    }
+
+    pub(in crate::painter) fn task_symbol(
+        cmd: &mltg::DrawCommand,
+        kind: flow_domain::NodeKind,
+        (x, y, size): (f32, f32, f32),
+        ink: &mltg::Brush,
+    ) {
+        let point =
+            |(a, b): (u8, u8)| (x + f32::from(a) * size / 20., y + f32::from(b) * size / 20.);
+        for outline in crate::projection::task_mark(kind) {
+            for pair in outline.windows(2) {
+                cmd.stroke(
+                    &mltg::line(point(pair[0]), point(pair[1])),
+                    ink,
+                    (size / 14.).max(1.),
+                    None,
+                );
+            }
+        }
+    }
+
     pub(super) fn task_layout(&self, name: &str, width: f32, height: f32) -> Result<TextLayout> {
+        let (font, padding) = if height < 40. && width < 80. {
+            (&self.small_task, 4.)
+        } else {
+            (&self.task, 12.)
+        };
+        let width = width - padding;
         let mut layout =
             self.factory
-                .create_text_layout(name, &self.task, TextAlignment::Center, None)?;
+                .create_text_layout(name, font, TextAlignment::Center, None)?;
         let goal = balanced_width(name, layout.size().width, width, |i| {
             layout
                 .text_position_to_point(i, false)

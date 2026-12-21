@@ -20,6 +20,7 @@ pub(super) struct Painter {
     font: TextFormat,
     heading: TextFormat,
     task: TextFormat,
+    small_task: TextFormat,
     rule: Brush,
     shade: Brush,
     cache: BTreeMap<String, TextLayout>,
@@ -65,6 +66,12 @@ impl Painter {
                     weight: mltg::FontWeight::Medium,
                     ..Default::default()
                 }),
+                Some("ja-JP"),
+            )?,
+            small_task: factory.create_text_format(
+                Font::System("Yu Gothic UI"),
+                10_f32,
+                None,
                 Some("ja-JP"),
             )?,
             rule: factory.create_solid_color_brush({

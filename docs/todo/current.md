@@ -13,6 +13,7 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 ### 次版の作図機能
 
 - [ ] [#123 並列分岐・合流](https://github.com/hideyukiMORI/NeNeFlow/issues/123)　ED-009。v1.0.0 からの変更を開発ブランチで検証。[BPMNの対応範囲と出荷例](../BPMN_COVERAGE.md)・[試験記録](../quality/parallel-123.md)。統合と次版公開は未実施。
+- [ ] [#124 ユーザータスク・サービスタスク](https://github.com/hideyukiMORI/NeNeFlow/issues/124)　ED-010。#123 を前提に[タスク3種を混在させた出荷図](../../crates/flow_storage/fixtures/task-shipping.bpmn)の作図・取込・原本保護を[開発ブランチで検証](../quality/task-types-124.md)。未統合。
 
 ### 表示言語
 

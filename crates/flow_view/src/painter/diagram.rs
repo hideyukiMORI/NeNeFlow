@@ -139,17 +139,8 @@ impl Painter {
         let h = b - y;
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
         match kind {
-            NodeKind::Task => {
-                let shape = mltg::rounded_rect(area, (2_f32, 2_f32));
-                cmd.fill(&shape, &self.panel);
-                cmd.stroke(&shape, stroke_color, 1.5, None);
-                if h >= 18. && w >= 18. {
-                    let layout = self.task_layout(name, w - 12., h)?;
-                    let left = cx - layout.size().width / 2.;
-                    cmd.push_clip(area);
-                    cmd.fill(&layout.position((left, y)), &self.ink);
-                    cmd.pop_clip();
-                }
+            NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
+                self.draw_task(cmd, ((x, y), (r, b)), (kind, name, stroke_color))?;
             }
             NodeKind::Start | NodeKind::End => {
                 let stroke = if kind == NodeKind::End { 3. } else { 1.5 };

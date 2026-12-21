@@ -224,6 +224,33 @@ fn grid_bends_preserve_ports_and_do_not_collapse_segments() -> TestResult {
     Ok(())
 }
 #[test]
+fn typed_tasks_prompt_in_the_active_language_and_hit_like_tasks() -> TestResult {
+    use crate::{Language, tool::Tool};
+    let mut e = editor()?;
+    for lang in Language::ALL {
+        e.set_language(lang);
+        let t = lang.text();
+        for (kind, label) in [
+            (NodeKind::UserTask, t.user_task),
+            (NodeKind::ServiceTask, t.service_task),
+        ] {
+            e.tool = Tool::Place(kind);
+            assert_eq!(e.label(e.tool), label);
+            assert_eq!(e.prompt(Tool::Canvas), Some((t.task_name, label.into())));
+            let b = kind.initial_bounds(0., 0.).map_err(|_| "bounds")?;
+            let node = FlowNode::placed(id("typed")?, kind, Some("確認"), b).map_err(|_| "name")?;
+            e.sheet.process = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![node]);
+            assert_eq!(e.hit((148, 92)), Some(id("typed")?));
+            assert_eq!(e.hit((286, 92)), None);
+            e.tool = Tool::Select;
+            e.selected = Some(id("typed")?);
+            assert!(e.description().contains(label));
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn new_placement_uses_the_same_center_as_the_crosshair() -> TestResult {
     let mut e = editor()?;
     e.view.grid = crate::Grid::INITIAL.toggled();
