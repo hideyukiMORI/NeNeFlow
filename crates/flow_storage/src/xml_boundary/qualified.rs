@@ -18,6 +18,30 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
             | (Some(MODEL), "messageFlow", "sourceRef" | "targetRef")
     )
 }
+fn boolean(name: &OwnedName, key: &str) -> bool {
+    use super::{DC, MANUAL_TASK, SERVICE_TASK, TASK, USER_TASK};
+    match (name.namespace.as_deref(), name.local_name.as_str()) {
+        (Some(MODEL), "process") => matches!(key, "isExecutable" | "isClosed"),
+        (Some(MODEL), TASK | USER_TASK | SERVICE_TASK | MANUAL_TASK) => key == "isForCompensation",
+        (Some(BPMNDI), "BPMNShape") => {
+            matches!(key, "isHorizontal" | "isExpanded" | "isMarkerVisible")
+        }
+        (Some(DC), "Font") => super::FLAGS.contains(&key),
+        _ => false,
+    }
+}
+
+fn normalize_boolean(value: &mut String) {
+    let canonical = match value.trim_matches([' ', '\t', '\r', '\n']) {
+        "1" | "true" => "true",
+        "0" | "false" => "false",
+        _ => return,
+    };
+    if value != canonical {
+        *value = String::from(canonical);
+    }
+}
+
 impl Qualified {
     pub(crate) fn new() -> Self {
         Self(None)
@@ -41,9 +65,11 @@ impl Qualified {
             );
             return;
         }
-        for attr in attrs {
-            if attr.name.namespace.is_none() && attribute(name, &attr.name.local_name) {
+        for attr in attrs.iter_mut().filter(|a| a.name.namespace.is_none()) {
+            if attribute(name, &attr.name.local_name) {
                 self.resolve(ns, &mut attr.value);
+            } else if boolean(name, &attr.name.local_name) {
+                normalize_boolean(&mut attr.value);
             }
         }
     }

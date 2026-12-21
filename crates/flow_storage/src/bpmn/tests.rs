@@ -415,6 +415,65 @@ fn sample_file(path: &str) -> Result<String, Failure> {
 }
 
 #[test]
+fn boolean_attributes_match_supported_spellings_only() -> Result<(), Failure> {
+    for path in [
+        "fixtures/styled-labels.bpmn",
+        "fixtures/office.bpmn",
+        "fixtures/directed-shipping.bpmn",
+        "fixtures/mixed-model.bpmn",
+    ] {
+        let sample = sample_file(path)?;
+        let numeric = sample
+            .replace("=\"true\"", "=\"1\"")
+            .replace("=\"false\"", "=\"0\"");
+        assert_ne!(sample, numeric);
+        let (p, access) = super::inspect(numeric.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(p, super::inspect(sample.as_bytes())?.0);
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    }
+    Ok(())
+}
+
+#[test]
+fn boolean_attributes_leave_numbers_and_strings_untouched() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/manual-shipping.bpmn")?
+        .replace("isExecutable=\"false\"", "isExecutable=\"&#9;0 \"")
+        .replace(
+            "name=\"箱に詰める\"",
+            "name=\"1\" startQuantity=\"1\" isForCompensation=\"0\"",
+        );
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let text = xml(&p)?;
+    assert!(text.contains("name=\"1\" startQuantity=\"1\" isForCompensation=\"false\""));
+    assert!(text.contains("isExecutable=\"false\""));
+    Ok(())
+}
+
+#[test]
+fn boolean_attributes_never_enable_unsupported_semantics() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/office.bpmn")?;
+    for (from, to) in [
+        ("isExecutable=\"false\"", "isExecutable=\"1\""),
+        ("isExecutable=\"false\"", "isExecutable=\"00\""),
+        ("isExecutable=\"false\"", "isExecutable=\"False\""),
+        ("isExecutable=\"false\"", "isExecutable=\"&#160;0\""),
+        ("isClosed=\"false\"", "isClosed=\"1\""),
+        ("isHorizontal=\"true\"", "isHorizontal=\"0\""),
+        ("isHorizontal=\"true\"", "dc:isHorizontal=\"1\""),
+        ("<task ", "<task isForCompensation=\"1\" "),
+    ] {
+        let input = sample.replacen(from, to, 1);
+        assert_ne!(input, sample);
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn diagram_attributes_survive_edit_and_distinguish_omission() -> Result<(), Failure> {
     let sample = sample_file("fixtures/manual-shipping.bpmn")?;
     let (bare, _) = super::inspect(sample.as_bytes())?;

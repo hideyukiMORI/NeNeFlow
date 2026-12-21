@@ -26,7 +26,7 @@ impl Shape {
             position: tag.position,
             marker: attribute(tag.attrs, "isMarkerVisible") == Some("true"),
             depth: tag.depth,
-            expanded: matches!(attribute(tag.attrs, "isExpanded"), Some("true" | "1")),
+            expanded: attribute(tag.attrs, "isExpanded") == Some("true"),
             bounds: None,
         })
     }
