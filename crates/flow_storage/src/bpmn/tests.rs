@@ -85,6 +85,90 @@ fn nested_review_refuses_cross_scope_connections() -> Result<(), Failure> {
 }
 
 #[test]
+fn global_calls_edit_and_round_trip_local_references() -> Result<(), Failure> {
+    use flow_domain::CallKind;
+    let text = sample_file("fixtures/global-calls.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:t="urn:example:calls" "#,
+        )
+        .replace(r#"calledElement="Archive""#, r#"calledElement="t:Archive""#);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let (before, after) = p.root_definitions();
+    assert_eq!(
+        before[0].global_call(),
+        Some((&key("Approval")?, CallKind::UserTask))
+    );
+    assert_eq!(
+        after[0].global_call(),
+        Some((&key("Archive")?, CallKind::Task))
+    );
+    let id = key("Confirm")?;
+    let moved = p.moved(&id, 100., 110.).map_err(Failure::Edit)?;
+    let changed = moved
+        .renamed(&id, Some("承認依頼"))
+        .map_err(Failure::Edit)?;
+    let bytes = write_bpmn(&changed)?;
+    let saved = core::str::from_utf8(&bytes).map_err(|_| Failure::InvalidText)?;
+    assert!(saved.contains(r#"calledElement="Archive""#));
+    assert!(saved.contains("承認 &amp; 確認"));
+    assert_eq!(read_bpmn(&bytes)?, changed);
+    let deleted = changed.removed(&id).map_err(Failure::Edit)?;
+    assert_eq!(deleted.root_definitions(), p.root_definitions());
+    assert_eq!(read_bpmn(&write_bpmn(&deleted)?)?, deleted);
+    Ok(())
+}
+
+#[test]
+fn global_calls_protect_unsupported_targets_and_metadata() -> Result<(), Failure> {
+    let text = sample_file("fixtures/global-calls.bpmn")?;
+    for input in [
+        text.replace(r#" calledElement="Archive""#, ""),
+        text.replace(r#"calledElement="Archive""#, r#"calledElement="Main""#),
+        text.replace(
+            "<bpmn:globalUserTask ",
+            r#"<bpmn:globalUserTask implementation="custom" "#,
+        ),
+        text.replace(
+            r#"name="記録"/>"#,
+            r#"name="記録"><bpmn:documentation>keep</bpmn:documentation></bpmn:globalTask>"#,
+        ),
+        text.replace(
+            "<bpmn:callActivity ",
+            r#"<bpmn:callActivity startQuantity="2" "#,
+        ),
+    ] {
+        assert_ne!(input, text);
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn global_calls_reject_invalid_ids_and_mismatched_kinds() -> Result<(), Failure> {
+    let text = sample_file("fixtures/global-calls.bpmn")?;
+    let (p, _) = super::inspect(text.as_bytes())?;
+    for input in [
+        text.replace(r#"id="Approval""#, r#"id="Run""#),
+        text.replace(r#"calledElement="Approval""#, r#"calledElement="Run""#),
+        text.replace(r#"calledElement="Archive""#, r#"calledElement="Unknown""#),
+    ] {
+        assert!(super::inspect(input.as_bytes()).is_err());
+    }
+    let (_, after) = p.root_definitions();
+    let wrong = flow_domain::RootDefinition::GlobalTask {
+        id: key("Approval")?,
+        name: None,
+    };
+    let changed = p.clone().with_roots(vec![wrong], after.to_vec());
+    assert!(matches!(write_bpmn(&changed), Err(Failure::Edit(_))));
+    Ok(())
+}
+
+#[test]
 fn call_activity_kinds_and_unshown_content() -> Result<(), Failure> {
     use flow_domain::CallKind;
     let xml = sample_file("fixtures/calls.bpmn")?

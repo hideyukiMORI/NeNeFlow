@@ -317,34 +317,35 @@ impl Output {
     fn roots(&mut self, items: &[flow_domain::RootDefinition]) -> Written {
         use flow_domain::RootDefinition;
         for item in items {
-            let category = match item {
-                RootDefinition::Category(category) => category,
-                RootDefinition::Message { id: key, name }
-                | RootDefinition::Store { id: key, name } => {
-                    self.push(if item.store_id().is_some() {
-                        "  <bpmn:dataStore"
-                    } else {
-                        "  <bpmn:message"
-                    })?;
-                    self.optional("id", Some(id(key)?))?;
-                    self.optional("name", name.as_deref())?;
-                    self.push("/>\n")?;
+            let (tag, key, name) = match item {
+                RootDefinition::Category(category) => {
+                    self.category(category)?;
                     continue;
                 }
+                RootDefinition::Message { id, name } => ("message", id, name),
+                RootDefinition::Store { id, name } => ("dataStore", id, name),
+                RootDefinition::GlobalTask { id, name } => ("globalTask", id, name),
+                RootDefinition::GlobalUserTask { id, name } => ("globalUserTask", id, name),
             };
-            self.push("  <bpmn:category")?;
-            self.optional("id", Some(id(&category.id)?))?;
-            self.optional("name", category.name.as_deref())?;
-            self.push(">\n")?;
-            for (key, value) in &category.values {
-                self.push("    <bpmn:categoryValue")?;
-                self.optional("id", Some(id(key)?))?;
-                self.optional("value", value.as_deref())?;
-                self.push("/>\n")?;
-            }
-            self.push("  </bpmn:category>\n")?;
+            self.push(&format!("  <bpmn:{tag}"))?;
+            self.optional("id", Some(id(key)?))?;
+            self.optional("name", name.as_deref())?;
+            self.push("/>\n")?;
         }
         Ok(())
+    }
+    fn category(&mut self, category: &flow_domain::Category) -> Written {
+        self.push("  <bpmn:category")?;
+        self.optional("id", Some(id(&category.id)?))?;
+        self.optional("name", category.name.as_deref())?;
+        self.push(">\n")?;
+        for (key, value) in &category.values {
+            self.push("    <bpmn:categoryValue")?;
+            self.optional("id", Some(id(key)?))?;
+            self.optional("value", value.as_deref())?;
+            self.push("/>\n")?;
+        }
+        self.push("  </bpmn:category>\n")
     }
     fn artifact(&mut self, item: &flow_domain::Artifact) -> Written {
         use flow_domain::Artifact;
@@ -430,6 +431,7 @@ impl Output {
     }
 
     fn activity_attributes(&mut self, node: &FlowNode) -> Written {
+        self.optional("calledElement", node.called_element().map(id).transpose()?)?;
         if let Some(a) = node.attachment() {
             self.optional("attachedToRef", Some(id(&a.activity)?))?;
             self.optional_bool("cancelActivity", a.cancel)?;
