@@ -197,7 +197,6 @@ impl ReferenceIndex {
             check_scope(flow, &owners)?;
         }
         self.scopes.review = Some(self.review_scope(owners).map_err(fail)?);
-        self.model += self.scopes.starts.len();
         self.process_id = None;
         self.process_name = None;
         Ok(())

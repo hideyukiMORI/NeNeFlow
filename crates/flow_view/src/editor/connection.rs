@@ -2,7 +2,7 @@ use super::{Drawing, Edit, Editor, ElementId, FlowNode, Gesture, Tool};
 
 impl Editor {
     pub(crate) fn connection_handles(&self) -> Option<[(f32, f32); 4]> {
-        if self.sheet.read_only() || self.tool != Tool::Select {
+        if !self.available(Tool::Connect) || self.tool != Tool::Select {
             return None;
         }
         let node = self.node().filter(|n| n.kind().can_start_connection())?;

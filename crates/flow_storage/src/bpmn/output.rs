@@ -118,50 +118,99 @@ impl Output {
             return Err(Failure::UnsupportedFormat);
         }
         document.check_edit_rules().map_err(Failure::Edit)?;
-        let process_id = document.id().ok_or(Failure::InvalidId)?;
-        let process = id(process_id)?;
         let mut out = Self(String::new());
         out.header(document)?;
         let (preceding, following) = document.root_definitions();
         out.roots(preceding)?;
-        let before = document.participant().is_some_and(|p| p.before_process);
-        if before {
-            out.collaboration(document, process)?;
-        }
-        out.push(&format!("  <bpmn:process id=\"{process}\""))?;
-        out.optional("name", document.name())?;
-        if document.declares(Declaration::ProcessTypeNone) {
-            out.optional("processType", Some("None"))?;
-        }
-        if document.declares(Declaration::OpenProcess) {
-            out.optional("isClosed", Some("false"))?;
-        }
-        out.push(" isExecutable=\"false\">\n")?;
-        out.documentation(document.documentation(process_id), "    ")?;
-        if document.declares(Declaration::EmptyExtensions) {
-            out.push("    <bpmn:extensionElements/>\n")?;
-        }
-        out.lanes(document)?;
-        out.model(document)?;
-        for item in document.artifacts() {
-            if item.parent().is_some() {
-                return Err(Failure::UnsupportedFormat);
+        let owner = match document.collaboration_scope() {
+            Some(scope) => {
+                out.communication(document, scope)?;
+                id(scope.id())?
             }
-            out.artifact(item)?;
-        }
-        out.push("  </bpmn:process>\n")?;
-        let owner = if document.participant().is_some() || document.pools().next().is_some() {
-            if !before {
-                out.collaboration(document, process)?;
-            }
-            Self::collaboration_id(document)?
-        } else {
-            process
+            None => out.single(document)?,
         };
         out.roots(following)?;
         out.diagram(document, owner)?;
         out.push("</bpmn:definitions>\n")?;
         Ok(out.0.into_bytes())
+    }
+
+    fn single<'a>(&mut self, document: &'a Process) -> Result<&'a str, Failure> {
+        let key = document.id().ok_or(Failure::InvalidId)?;
+        let process = id(key)?;
+        let before = document.participant().is_some_and(|p| p.before_process);
+        if before {
+            self.collaboration(document, Some(process))?;
+        }
+        self.process(document, key, (document.name(), true))?;
+        if document.participant().is_some() || document.pools().next().is_some() {
+            if !before {
+                self.collaboration(document, Some(process))?;
+            }
+            Self::collaboration_id(document)
+        } else {
+            Ok(process)
+        }
+    }
+
+    fn communication(&mut self, p: &Process, scope: &flow_domain::CollaborationScope) -> Written {
+        if !p.pool_communication()
+            || p.declares(Declaration::ProcessTypeNone)
+            || p.declares(Declaration::OpenProcess)
+            || p.declares(Declaration::EmptyExtensions)
+        {
+            return Err(Failure::UnsupportedFormat);
+        }
+        for (i, (key, explicit)) in scope.declarations().enumerate() {
+            if scope.position() == i {
+                self.collaboration(p, None)?;
+            }
+            let name = scope
+                .processes()
+                .get(key)
+                .ok_or(Failure::InvalidId)?
+                .as_deref();
+            self.process(p, key, (name, explicit))?;
+        }
+        if scope.position() == scope.declarations().len() {
+            self.collaboration(p, None)?;
+        }
+        Ok(())
+    }
+
+    fn process(
+        &mut self,
+        document: &Process,
+        process_id: &ElementId,
+        (name, explicit): (Option<&str>, bool),
+    ) -> Written {
+        let process = id(process_id)?;
+        self.push(&format!("  <bpmn:process id=\"{process}\""))?;
+        self.optional("name", name)?;
+        if document.declares(Declaration::ProcessTypeNone) {
+            self.optional("processType", Some("None"))?;
+        }
+        if document.declares(Declaration::OpenProcess) {
+            self.optional("isClosed", Some("false"))?;
+        }
+        self.optional_bool("isExecutable", explicit.then_some(false))?;
+        self.push(">\n")?;
+        self.documentation(document.documentation(process_id), "    ")?;
+        if document.declares(Declaration::EmptyExtensions) {
+            self.push("    <bpmn:extensionElements/>\n")?;
+        }
+        if document.collaboration_scope().is_some() {
+            return self.push("  </bpmn:process>\n");
+        }
+        self.lanes(document)?;
+        self.model(document)?;
+        for item in document.artifacts() {
+            if item.parent().is_some() {
+                return Err(Failure::UnsupportedFormat);
+            }
+            self.artifact(item)?;
+        }
+        self.push("  </bpmn:process>\n")
     }
 
     fn push(&mut self, text: &str) -> Written {
@@ -494,6 +543,9 @@ impl Output {
         }
         self.push(&format!("    <bpmn:{tag} id=\"{}\"", id(node.id())?))?;
         self.optional("name", node.name())?;
+        if node.internal_pool() {
+            self.optional("processRef", node.process_scope().map(id).transpose()?)?;
+        }
         self.optional("default", default)?;
         self.activity_attributes(node)?;
         self.optional(
@@ -621,21 +673,26 @@ impl Output {
     }
 
     fn collaboration_id(p: &Process) -> Result<&str, Failure> {
+        if let Some(scope) = p.collaboration_scope() {
+            return id(scope.id());
+        }
         p.participant()
             .map_or(Ok("FlowDI_Collaboration"), |local| id(&local.collaboration))
     }
-    fn collaboration(&mut self, p: &Process, process: &str) -> Written {
+    fn collaboration(&mut self, p: &Process, process: Option<&str>) -> Written {
         self.push(&format!(
             "  <bpmn:collaboration id=\"{}\">\n",
             Self::collaboration_id(p)?
         ))?;
-        let local = p.participant();
-        let key = local.map_or(Ok("FlowDI_Local"), |l| id(&l.id))?;
-        self.push(&format!(
-            "    <bpmn:participant id=\"{key}\" processRef=\"{process}\""
-        ))?;
-        self.optional("name", local.and_then(|l| l.name.as_deref()))?;
-        self.push("/>\n")?;
+        if let Some(process) = process {
+            let local = p.participant();
+            let key = local.map_or(Ok("FlowDI_Local"), |l| id(&l.id))?;
+            self.push(&format!(
+                "    <bpmn:participant id=\"{key}\" processRef=\"{process}\""
+            ))?;
+            self.optional("name", local.and_then(|l| l.name.as_deref()))?;
+            self.push("/>\n")?;
+        }
         for pool in p.pools() {
             self.node(pool, (None, &[]), p)?;
         }
@@ -754,6 +811,8 @@ impl Output {
             } else {
                 " isExpanded=\"true\""
             }
+        } else if n.internal_pool() {
+            ""
         } else if n.kind() == NodeKind::Pool {
             horizontal(Some(true))
         } else {

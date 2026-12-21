@@ -141,6 +141,14 @@ impl Editor {
         true
     }
     pub(crate) fn available(&self, tool: Tool) -> bool {
+        if self.sheet.process.collaboration_scope().is_some()
+            && matches!(
+                tool,
+                Tool::Place(_) | Tool::Connect | Tool::AddLane | Tool::Delete
+            )
+        {
+            return false;
+        }
         if self.sheet.status == crate::FileStatus::Opening {
             return false;
         }

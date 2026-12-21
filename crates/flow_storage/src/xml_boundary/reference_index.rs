@@ -727,6 +727,27 @@ impl ReferenceIndex {
             .count();
     }
 
+    fn take_flows(
+        &mut self,
+        cancelled: &dyn Fn() -> bool,
+        position: TextPosition,
+    ) -> Result<Vec<flow_domain::SequenceFlow>, XmlFailure> {
+        let mut flows = Vec::with_capacity(self.pending.len());
+        for flow in core::mem::take(&mut self.pending) {
+            check_request(cancelled, position)?;
+            flow.validate(&self.ids, self.scopes.multiple())?;
+            let rules = self.outgoing_rules.get_mut(&flow.source);
+            let parsed = flow.into_flow(rules)?;
+            let label = self.labels.remove(parsed.id());
+            let parsed = parsed.with_label(label);
+            flows.push(match self.edges.remove(parsed.id()) {
+                Some(edge) => edge.attach(parsed)?,
+                None => parsed,
+            });
+        }
+        Ok(flows)
+    }
+
     pub(super) fn finish(
         mut self,
         cancelled: &dyn Fn() -> bool,
@@ -746,19 +767,7 @@ impl ReferenceIndex {
             .sort_by_key(|f| (f.message, f.parent.is_none()));
         let lanes = self.lanes.resolve(&mut self.shapes, &mut self.labels);
         let nodes = self.resolve_nodes(cancelled, position)?;
-        let mut flows = Vec::with_capacity(self.pending.len());
-        for flow in self.pending {
-            check_request(cancelled, position)?;
-            flow.validate(&self.ids, self.scopes.multiple())?;
-            let rules = self.outgoing_rules.get_mut(&flow.source);
-            let parsed = flow.into_flow(rules)?;
-            let label = self.labels.remove(parsed.id());
-            let parsed = parsed.with_label(label);
-            flows.push(match self.edges.remove(parsed.id()) {
-                Some(edge) => edge.attach(parsed)?,
-                None => parsed,
-            });
-        }
+        let flows = self.take_flows(cancelled, position)?;
         self.diagram += edge::count_associations(self.edges, &self.ids, cancelled)?;
         for rules in self.outgoing_rules.into_values() {
             check_request(cancelled, position)?;
@@ -782,9 +791,15 @@ impl ReferenceIndex {
         let document = lanes
             .and_then(|list| self.lanes.attach(&process, list, &mut self.model))
             .unwrap_or(process);
-        Ok(document
+        let document = document
             .with_plane_order(self.plane)
-            .with_subplane(self.subplane)
+            .with_subplane(self.subplane);
+        if let Some(scope) = document.collaboration_scope()
+            && !document.pool_communication()
+        {
+            self.model += scope.processes().len();
+        }
+        Ok(document
             .with_unsupported(
                 self.model,
                 self.extensions,

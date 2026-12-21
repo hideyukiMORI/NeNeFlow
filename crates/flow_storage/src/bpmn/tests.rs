@@ -958,6 +958,80 @@ fn execution_review_normalizes_boolean_and_retains_protection() -> Result<(), Fa
 }
 
 #[test]
+fn pool_communication_round_trip_preserves_each_process() -> Result<(), Failure> {
+    let input = sample_file("fixtures/pool-communication.bpmn")?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.pool_communication());
+    let scope = p.collaboration_scope().ok_or(Failure::MissingDiagram)?;
+    assert_eq!(scope.position(), 1);
+    assert!(
+        scope
+            .declarations()
+            .map(|(id, explicit)| (id.as_str(), explicit))
+            .eq([("Z", true), ("A", false)])
+    );
+    let flow = &p.flows()[0];
+    assert!(
+        p.reconnected(flow.id(), flow.source(), flow.source())
+            .is_err()
+    );
+    let q = p
+        .renamed(flow.source(), Some("受付"))
+        .map_err(Failure::Edit)?
+        .renamed(flow.id(), Some("依頼票"))
+        .map_err(Failure::Edit)?;
+    let saved = xml(&q)?;
+    check_pool_process_xml(&saved);
+    let copy = read_bpmn(saved.as_bytes())?;
+    assert_eq!(copy, q);
+    assert_eq!(comparison_report(&p, &copy)?.changes().count(), 2);
+    Ok(())
+}
+
+fn check_pool_process_xml(saved: &str) {
+    assert_eq!(saved.matches("<bpmn:participant ").count(), 2);
+    assert_eq!(saved.matches("isExecutable=").count(), 1);
+    assert!(saved.contains(r#"id="Z" name="依頼受付" isExecutable="false""#));
+    assert!(saved.contains(r#"id="A" name="出荷">"#));
+}
+
+#[test]
+fn pool_communication_protects_other_structures() -> Result<(), Failure> {
+    let input = sample_file("fixtures/pool-communication.bpmn")?;
+    for (old, new) in [
+        ("false", "true"),
+        ("false", "1"),
+        (r#"processRef="Z""#, r#"processRef="A""#),
+        (r#"targetRef="Driver""#, r#"targetRef="Desk""#),
+        (r#"id="Notice""#, r#"id="Notice" extra="value""#),
+        (
+            r#"name="出荷"/>"#,
+            r#"name="出荷"><bpmn:task id="T"/></bpmn:process>"#,
+        ),
+        (
+            r#"name="出荷"/>"#,
+            r#"name="出荷"><bpmn:extensionElements/></bpmn:process>"#,
+        ),
+        (
+            r#"<bpmn:messageFlow id="Notice" sourceRef="Desk" targetRef="Driver"/>"#,
+            "",
+        ),
+    ] {
+        let changed = input.replace(old, new);
+        assert_ne!(changed, input);
+        if let Ok((p, access)) = super::inspect(changed.as_bytes()) {
+            assert!(
+                matches!(access, crate::DocumentAccess::ReadOnly(_)),
+                "{new}"
+            );
+            assert!(write_bpmn(&p).is_err());
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn collaboration_declarations_keep_position_order_and_presence() -> Result<(), Failure> {
     let src = sample_file("fixtures/partners.bpmn")?;
     let (old, _) = super::inspect(src.as_bytes())?;

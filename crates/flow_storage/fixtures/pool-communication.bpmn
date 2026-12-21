@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" id="Example" targetNamespace="urn:example:delivery">
+  <bpmn:process id="Z" name="依頼受付" isExecutable="false"/>
+  <bpmn:collaboration id="Delivery">
+    <bpmn:participant id="Desk" name="総務" processRef="Z"/>
+    <bpmn:participant id="Driver" name="配送" processRef="A"/>
+    <bpmn:messageFlow id="Notice" sourceRef="Desk" targetRef="Driver"/>
+  </bpmn:collaboration>
+  <bpmn:process id="A" name="出荷"/>
+  <bpmndi:BPMNDiagram id="D">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Delivery">
+      <bpmndi:BPMNShape id="S1" bpmnElement="Desk">
+        <dc:Bounds x="40" y="40" width="410" height="100"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S2" bpmnElement="Driver">
+        <dc:Bounds x="40" y="260" width="410" height="100"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="E" bpmnElement="Notice">
+        <di:waypoint x="240" y="140"/>
+        <di:waypoint x="240" y="260"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
