@@ -916,13 +916,61 @@ impl Painter {
         })?;
         Ok(hit)
     }
+    fn boundary_labels(
+        &self,
+        (e, view): (&Editor, &crate::viewport::Viewport),
+        used: &mut alloc::vec::Vec<labels::Area>,
+        visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
+    ) -> Result<()> {
+        if !e
+            .sheet
+            .process
+            .nodes()
+            .iter()
+            .any(|n| n.attachment().is_some())
+        {
+            return Ok(());
+        }
+        let hosts: alloc::collections::BTreeMap<_, _> = e
+            .sheet
+            .process
+            .visible_nodes()
+            .filter(|n| n.kind().is_activity())
+            .filter_map(|n| Some((n.id(), view.area(n.bounds()?))))
+            .collect();
+        for n in e.sheet.process.visible_nodes() {
+            let (Some(a), Some(bounds), Some(name)) = (
+                n.attachment(),
+                n.bounds(),
+                n.name().filter(|s| !s.is_empty()),
+            ) else {
+                continue;
+            };
+            let frame = view.area(bounds);
+            let host = hosts.get(&a.activity).copied().unwrap_or(frame);
+            let center = n.label_bounds().map(|b| {
+                let (x, y) = b.center();
+                view.screen(x, y)
+            });
+            let text = self.boundary_caption(name, frame)?;
+            let area = labels::boundary_label(center, (frame, host), &text, used);
+            used.push(area);
+            visit(n.id(), area, text);
+        }
+        Ok(())
+    }
     fn node_labels(
         &self,
         (e, view): (&Editor, &crate::viewport::Viewport),
         used: &mut alloc::vec::Vec<labels::Area>,
         visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
     ) -> Result<()> {
-        for n in e.sheet.process.visible_nodes() {
+        for n in e
+            .sheet
+            .process
+            .visible_nodes()
+            .filter(|n| n.attachment().is_none())
+        {
             if n.kind().external_label()
                 && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
                 && !name.is_empty()
@@ -967,6 +1015,7 @@ impl Painter {
             .map(|bounds| view.area(bounds))
             .collect();
         self.node_labels((e, view), &mut used, &mut visit)?;
+        self.boundary_labels((e, view), &mut used, &mut visit)?;
         let nodes = used.len();
         for flow in e.sheet.process.visible_flows() {
             let Some((label, x, y)) =
@@ -1029,7 +1078,11 @@ impl Painter {
                 &self.muted
             };
             self.node(cmd, area, (n.into(), name, stroke))?;
-            if n.kind().external_label() && n.label_bounds().is_none() && !name.is_empty() {
+            if n.kind().external_label()
+                && n.attachment().is_none()
+                && n.label_bounds().is_none()
+                && !name.is_empty()
+            {
                 let width = labels::implicit_width(area, clip);
                 let text = self.implicit_caption(
                     name,

@@ -167,9 +167,15 @@ impl Painter {
         }
         cmd.push_clip(area);
         let cx = (x + r) * 0.5;
-        let h = if collapsed { b - y } else { (b - y).min(27.) };
-        let text = self.task_layout(name, r - x, h)?;
-        cmd.fill(&text.position((cx - text.size().width / 2., y)), &self.ink);
+        let h = if collapsed {
+            b - y - 22.
+        } else {
+            (b - y).min(27.)
+        };
+        if h >= 14. {
+            let text = self.task_layout(name, r - x, h)?;
+            cmd.fill(&text.position((cx - text.size().width / 2., y)), &self.ink);
+        }
         if collapsed {
             let cy = b - 13.;
             cmd.stroke(

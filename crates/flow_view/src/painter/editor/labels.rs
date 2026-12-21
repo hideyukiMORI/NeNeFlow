@@ -80,6 +80,83 @@ pub(super) fn outside_label(((l, t), (r, b)): Area, ((x, y), (right, bottom)): A
     ((l + dx, t + dy), (r + dx, b + dy))
 }
 
+pub(super) fn boundary_label(
+    center: Option<(f32, f32)>,
+    (frame, host): (Area, Area),
+    text: &mltg::TextLayout,
+    used: &[Area],
+) -> Area {
+    let ((l, t), (r, b)) = centered((0., 0.), text);
+    let (w, h) = (r - l, b - t);
+    let at = boundary_center(center, (frame, host), (w, h));
+    let (x, y) = label_origin(at, (w, h), used);
+    ((x, y), (x + w, y + h))
+}
+
+fn boundary_center(
+    center: Option<(f32, f32)>,
+    (frame, host): (Area, Area),
+    (w, h): (f32, f32),
+) -> (f32, f32) {
+    let ((l, t), (r, b)) = frame;
+    let ((left, top), (right, bottom)) = host;
+    let (cx, cy) = ((l + r) * 0.5, (t + b) * 0.5);
+    let (x, y) = center.unwrap_or((cx, cy));
+    let horizontal =
+        (cx - left).abs().min((cx - right).abs()) < (cy - top).abs().min((cy - bottom).abs());
+    if horizontal {
+        let x = if cx < (left + right) * 0.5 {
+            x.min(l - GAP - w * 0.5)
+        } else {
+            x.max(r + GAP + w * 0.5)
+        };
+        let y = if y <= cy {
+            y.min(cy - GAP - h * 0.5)
+        } else {
+            y.max(cy + GAP + h * 0.5)
+        };
+        (x, y)
+    } else {
+        let x = if x <= cx {
+            x.min(cx - GAP - w * 0.5)
+        } else {
+            x.max(cx + GAP + w * 0.5)
+        };
+        let y = if cy < (top + bottom) * 0.5 {
+            y.min(t - GAP - h * 0.5)
+        } else {
+            y.max(b + GAP + h * 0.5)
+        };
+        (x, y)
+    }
+}
+
+#[test]
+fn boundary_names_stay_clear_of_activity_and_exit() {
+    let host = ((0., 0.), (100., 60.));
+    let size = (40., 20.);
+    let upper = ((40., -10.), (60., 10.));
+    let lower = ((40., 50.), (60., 70.));
+    let left = ((-10., 20.), (10., 40.));
+    let right = ((90., 20.), (110., 40.));
+    assert_eq!(boundary_center(None, (upper, host), size), (26., -24.));
+    assert_eq!(boundary_center(None, (lower, host), size), (26., 84.));
+    assert_eq!(boundary_center(None, (left, host), size), (-34., 16.));
+    assert_eq!(boundary_center(None, (right, host), size), (134., 16.));
+    assert_eq!(
+        boundary_center(Some((53., -12.)), (upper, host), size),
+        (74., -24.)
+    );
+    assert_eq!(
+        boundary_center(Some((115., 88.)), (right, host), size),
+        (134., 88.)
+    );
+    assert_eq!(
+        boundary_center(Some((140., 85.)), (lower, host), size),
+        (140., 85.)
+    );
+}
+
 /// 斜めに置かれたゲートウェイ名は中央を通る縦線の同じ側に保つ。
 pub(super) fn gateway_label(area: Area, frame: Area, used: &[Area]) -> Area {
     let placed = outside_label(area, frame);
