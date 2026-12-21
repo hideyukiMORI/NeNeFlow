@@ -1,4 +1,4 @@
-use crate::xml_boundary::{END, GATEWAY, PARALLEL, START, TASK};
+use crate::xml_boundary::{END, GATEWAY, PARALLEL, SERVICE_TASK, START, TASK, USER_TASK};
 use flow_domain::NodeKind;
 
 #[derive(Clone, Copy)]
@@ -14,6 +14,8 @@ impl Element {
             START => Self::Node(NodeKind::Start),
             END => Self::Node(NodeKind::End),
             TASK => Self::Node(NodeKind::Task),
+            USER_TASK => Self::Node(NodeKind::UserTask),
+            SERVICE_TASK => Self::Node(NodeKind::ServiceTask),
             GATEWAY => Self::Node(NodeKind::Exclusive),
             PARALLEL => Self::Node(NodeKind::Parallel),
             "sequenceFlow" => Self::Flow,

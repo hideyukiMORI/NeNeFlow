@@ -1,5 +1,7 @@
 use super::{Failure, MAX_BYTES};
-use crate::xml_boundary::{BPMNDI, DC, DI, END, GATEWAY, MODEL, PARALLEL, START, TASK, VALUE};
+use crate::xml_boundary::{
+    BPMNDI, DC, DI, END, GATEWAY, MODEL, PARALLEL, SERVICE_TASK, START, TASK, USER_TASK, VALUE,
+};
 use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use flow_domain::{
     BranchRole, Condition, ElementId, FlowNode, FlowSource, NodeKind, Process, SequenceFlow,
@@ -160,6 +162,8 @@ impl Output {
     ) -> Written {
         let tag = match node.kind() {
             NodeKind::Task => TASK,
+            NodeKind::UserTask => USER_TASK,
+            NodeKind::ServiceTask => SERVICE_TASK,
             NodeKind::Start => START,
             NodeKind::End => END,
             NodeKind::Exclusive => GATEWAY,

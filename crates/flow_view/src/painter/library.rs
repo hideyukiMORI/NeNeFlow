@@ -242,7 +242,7 @@ impl Painter {
         let names = p
             .nodes()
             .iter()
-            .filter(|n| n.kind() == flow_domain::NodeKind::Task)
+            .filter(|n| n.kind().is_task())
             .filter_map(|n| n.name())
             .take(6)
             .collect::<alloc::vec::Vec<_>>();

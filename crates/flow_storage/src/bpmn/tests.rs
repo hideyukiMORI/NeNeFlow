@@ -22,7 +22,7 @@ fn unsupported_external_details_only_allow_inspection() -> Result<(), Failure> {
         ),
         (
             "<bpmn:task ",
-            "<bpmn:userTask id=\"other\"/><bpmn:task ",
+            "<bpmn:manualTask id=\"other\"/><bpmn:task ",
             L::Structure,
         ),
         ("<dc:Bounds ", "<dc:Bounds rotation=\"30\" ", L::Attribute),
@@ -327,12 +327,77 @@ fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
     Ok(())
 }
 
-fn shipping_sample() -> Result<String, Failure> {
+fn sample_file(path: &str) -> Result<String, Failure> {
     let mut text = String::new();
-    File::open("fixtures/parallel-shipping.bpmn")
+    File::open(path)
         .and_then(|mut file| file.read_to_string(&mut text))
         .map_err(|_| Failure::InvalidText)?;
     Ok(text)
+}
+
+fn shipping_sample() -> Result<String, Failure> {
+    sample_file("fixtures/parallel-shipping.bpmn")
+}
+
+#[test]
+fn typed_tasks_round_trip_and_import_with_existing_ids() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/task-shipping.bpmn")?;
+    let p = read_bpmn(sample.as_bytes())?;
+    assert_eq!(p.nodes().len(), 7);
+    assert_eq!(p.flows().len(), 7);
+    for (index, id, kind) in [
+        (2, "Task_1", NodeKind::ServiceTask),
+        (3, "Task_2", NodeKind::UserTask),
+        (5, "Task_3", NodeKind::Task),
+    ] {
+        assert_eq!(p.nodes()[index].id().as_str(), id);
+        assert_eq!(p.nodes()[index].kind(), kind);
+    }
+    let ext = sample.replace("urn:neneflow:bpmn:1", "urn:example:shipping");
+    let (imported, access) = super::inspect(ext.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(imported, p);
+    assert_eq!(xml(&imported)?, sample);
+    let changed = p
+        .renamed(&key("Task_2")?, Some("承認 & 確認"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn typed_tasks_protect_external_details_and_require_shapes() -> Result<(), Failure> {
+    use crate::{DocumentAccess, ImportLimit as L};
+    let sample = sample_file("fixtures/task-shipping.bpmn")?
+        .replace("urn:neneflow:bpmn:1", "urn:example:shipping");
+    for (from, to, reason) in [
+        (
+            "<bpmn:serviceTask ",
+            r#"<bpmn:serviceTask implementation="urn:example:stock" "#,
+            L::Attribute,
+        ),
+        (
+            r#"name="与信を承認"/>"#,
+            r#"name="与信を承認"><bpmn:potentialOwner id="Owner_1"/></bpmn:userTask>"#,
+            L::Structure,
+        ),
+        (r#" name="在庫を照会""#, "", L::EditRules),
+    ] {
+        let changed = sample.replacen(from, to, 1);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert_eq!(access, DocumentAccess::ReadOnly(reason));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    let missing = sample.replacen(
+        "<bpmn:task ",
+        r#"<bpmn:userTask id="other"/><bpmn:task "#,
+        1,
+    );
+    assert_eq!(
+        super::inspect(missing.as_bytes()),
+        Err(Failure::MissingDiagram)
+    );
+    Ok(())
 }
 
 #[test]

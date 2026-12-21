@@ -312,12 +312,13 @@ impl Editor {
             (t.elements, t.selection)
         };
         format!(
-            "{nodes} {}　{} {}　{selection} {} {}　{}　{}　{}　{}　{}{guide}",
+            "{nodes} {}　{} {}　{selection} {} {}　{}　{}　{}　{}　{}　{}{guide}",
             p.nodes().len(),
             t.flows,
             p.flows().len(),
             self.selected.as_ref().map_or("", ElementId::as_str),
             self.name(),
+            self.node().map_or("", |n| kind_label(n.kind(), t)),
             self.owner().unwrap_or(""),
             self.condition(),
             self.hint(),
@@ -583,8 +584,11 @@ impl Editor {
         if tool == Tool::AddLane {
             return Some((self.text().lane_name, String::new()));
         }
-        if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::Task) {
-            return Some((self.text().task_name, self.text().task.into()));
+        if tool == Tool::Canvas
+            && let Tool::Place(kind) = self.tool
+            && kind.is_task()
+        {
+            return Some((self.text().task_name, kind_label(kind, self.text()).into()));
         }
         None
     }

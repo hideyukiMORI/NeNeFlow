@@ -39,7 +39,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 35] = [
+    pub(crate) const ACTIONS: [Action; 37] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -58,6 +58,8 @@ impl Tool {
         Action::Draw(Self::Select),
         Action::Draw(Self::Place(NodeKind::Start)),
         Action::Draw(Self::Place(NodeKind::Task)),
+        Action::Draw(Self::Place(NodeKind::UserTask)),
+        Action::Draw(Self::Place(NodeKind::ServiceTask)),
         Action::Draw(Self::Place(NodeKind::Exclusive)),
         Action::Draw(Self::Place(NodeKind::Parallel)),
         Action::Draw(Self::Place(NodeKind::End)),
@@ -104,9 +106,15 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    /// 作図ツールの行高と、その下の選択・レーン操作の移動量。
-    pub(crate) fn palette(h: i32) -> (i32, i32) {
-        if h < 444 { (21, 0) } else { (24, 24) }
+    /// 作図9行の行高、選択とレーン操作の上端。低い画面は見出しの余白を詰める。
+    pub(crate) fn palette(h: i32) -> (i32, i32, i32) {
+        if h < 462 {
+            (21, 289, 319)
+        } else if h < 489 {
+            (21, 309, 361)
+        } else {
+            (24, 336, 388)
+        }
     }
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         let (left, side) = if w < 960 {
@@ -116,7 +124,7 @@ impl Tool {
         } else {
             (166, 236)
         };
-        let (pitch, shift) = Self::palette(h);
+        let (pitch, select, lanes) = Self::palette(h);
         let row = |i| [4, 96 + pitch * i, left - 8, pitch];
         let right = w - side + 12;
         let grid = w - if Self::compact_status(w) { 142 } else { 306 };
@@ -144,16 +152,18 @@ impl Tool {
             Self::Select => row(0),
             Self::Place(NodeKind::Start) => row(1),
             Self::Place(NodeKind::Task) => row(2),
-            Self::Place(NodeKind::Exclusive) => row(3),
-            Self::Place(NodeKind::Parallel) => row(4),
-            Self::Place(NodeKind::End) => row(5),
-            Self::Connect => row(6),
-            Self::Previous => [8, 267 + shift, left / 2 - 10, 24],
-            Self::Next => [left / 2 + 2, 267 + shift, left / 2 - 10, 24],
-            Self::AddLane => [8, 319 + shift, left - 16, 24],
-            Self::LaneUp => [8, 343 + shift, left / 2 - 10, 24],
-            Self::LaneDown => [left / 2 + 2, 343 + shift, left / 2 - 10, 24],
-            Self::Align => [8, 367 + shift, left - 16, 24],
+            Self::Place(NodeKind::UserTask) => row(3),
+            Self::Place(NodeKind::ServiceTask) => row(4),
+            Self::Place(NodeKind::Exclusive) => row(5),
+            Self::Place(NodeKind::Parallel) => row(6),
+            Self::Place(NodeKind::End) => row(7),
+            Self::Connect => row(8),
+            Self::Previous => [8, select, left / 2 - 10, 24],
+            Self::Next => [left / 2 + 2, select, left / 2 - 10, 24],
+            Self::AddLane => [8, lanes, left - 16, 24],
+            Self::LaneUp => [8, lanes + 24, left / 2 - 10, 24],
+            Self::LaneDown => [left / 2 + 2, lanes + 24, left / 2 - 10, 24],
+            Self::Align => [8, lanes + 48, left - 16, 24],
             Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::Name => [right, 125, side - 24, 26],
             Self::Condition => [
@@ -212,6 +222,8 @@ pub(crate) fn kind_label(
         NodeKind::Start => t.start,
         NodeKind::End => t.end,
         NodeKind::Task => t.task,
+        NodeKind::UserTask => t.user_task,
+        NodeKind::ServiceTask => t.service_task,
         NodeKind::Exclusive => t.exclusive,
         NodeKind::Parallel => t.parallel,
     }
@@ -219,12 +231,21 @@ pub(crate) fn kind_label(
 
 #[test]
 fn parallel_tool_hits_only_its_own_row() {
-    for (w, h) in [(680, 420), (839, 443), (840, 444), (960, 540), (1280, 800)] {
+    for (w, h) in [
+        (680, 420),
+        (839, 461),
+        (840, 462),
+        (959, 488),
+        (960, 489),
+        (1280, 800),
+    ] {
         let mut bottom = 96;
         for tool in [
             Tool::Select,
             Tool::Place(NodeKind::Start),
             Tool::Place(NodeKind::Task),
+            Tool::Place(NodeKind::UserTask),
+            Tool::Place(NodeKind::ServiceTask),
             Tool::Place(NodeKind::Exclusive),
             Tool::Place(NodeKind::Parallel),
             Tool::Place(NodeKind::End),

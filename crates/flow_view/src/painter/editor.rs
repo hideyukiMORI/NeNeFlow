@@ -24,6 +24,16 @@ fn hint_end(w: i32, h: i32, read_only: bool) -> i32 {
 }
 
 #[test]
+fn business_caption_clears_task_tools_and_status() {
+    for h in 420..=550 {
+        if let Some((_, y)) = Painter::business_position(680, h, false) {
+            let [_, top, _, height] = Tool::Align.bounds(680, h);
+            assert!(y >= top + height && y + 20 <= h - 28);
+        }
+    }
+}
+
+#[test]
 fn drawing_hints_keep_room_for_recovery_instructions() {
     for w in 680..=1280 {
         let limit = hint_end(w, 420, false);
@@ -57,18 +67,18 @@ impl Painter {
             (w - 164, 41),
             (&format!("{}%", e.view.zoom), |p| &p.ink),
         )?;
-        let (_, shift) = Tool::palette(h);
-        for (x, y, title) in [
-            (12, 73, e.text().tools),
-            (12, 246 + shift, e.text().selection),
-            (12, 296 + shift, e.text().lanes),
-            (right + 12, 73, e.text().properties),
-        ] {
-            if !e.sheet.published() || x != 12 || y == 246 + shift {
-                self.caption(cmd, (x, y), title)?;
+        let (_, select, lanes) = Tool::palette(h);
+        self.caption(cmd, (right + 12, 73), e.text().properties)?;
+        if !e.sheet.published() {
+            self.caption(cmd, (12, 73), e.text().tools)?;
+        }
+        if lanes - select > 48 {
+            self.caption(cmd, (12, select - 21), e.text().selection)?;
+            if !e.sheet.published() {
+                self.caption(cmd, (12, lanes - 23), e.text().lanes)?;
             }
         }
-        self.edit_guide(cmd, e, w)?;
+        self.edit_guide(cmd, e, (w, h))?;
         for &a in e.editor_actions() {
             if let Action::Draw(tool) = a {
                 if tool != Tool::Canvas && e.visible(tool) {
@@ -82,10 +92,19 @@ impl Painter {
         self.workspace(cmd, s, e)?;
         self.editor_status(cmd, (w, h), e)
     }
-    fn edit_guide(&mut self, cmd: &DrawCommand, e: &Editor, w: i32) -> Result<()> {
+    fn business_position(w: i32, h: i32, published: bool) -> Option<(i32, i32)> {
+        if w >= 910 {
+            return Some((490, 42));
+        }
+        let y = if published {
+            240
+        } else {
+            Tool::palette(h).2 + 76
+        };
+        (y + 20 <= h - 28).then_some((12, y))
+    }
+    fn edit_guide(&mut self, cmd: &DrawCommand, e: &Editor, (w, h): (i32, i32)) -> Result<()> {
         if let Some(b) = e.sheet.business() {
-            let x = if w >= 910 { 490 } else { 12 };
-            let y = if w >= 910 { 42 } else { 426 };
             let line = if w >= 910 {
                 format!(
                     "業務 {:04}　 第{}版　 {}",
@@ -104,7 +123,9 @@ impl Painter {
                     e.sheet.shown_revision(b)
                 )
             };
-            self.caption(cmd, (x, y), &line)?;
+            if let Some(pos) = Self::business_position(w, h, e.sheet.published()) {
+                self.caption(cmd, pos, &line)?;
+            }
             if w >= 920 {
                 cmd.push_clip(rect([522, 2, w - 716, 31]));
                 self.text(cmd, (522, 7), (b.name(), |p| &p.muted))?;
@@ -256,7 +277,7 @@ impl Painter {
     }
 
     fn panels(&self, cmd: &DrawCommand, (w, h): (i32, i32), (l, r): (i32, i32)) {
-        let (_, shift) = Tool::palette(h);
+        let (pitch, select, _) = Tool::palette(h);
         for b in [[0, 0, w, 36], [0, h - 28, w, 28]] {
             cmd.fill(&rect(b), &self.band);
         }
@@ -270,8 +291,8 @@ impl Painter {
             [r, 68, 1, h - 96],
             [0, 95, l - 1, 1],
             [r + 1, 95, w - r - 1, 1],
-            [8, 244 + shift, l - 16, 1],
-            [8, 293 + shift, l - 16, 1],
+            [8, 97 + 9 * pitch, l - 16, 1],
+            [8, select + 26, l - 16, 1],
             [104, 44, 1, 16],
             [260, 44, 1, 16],
         ] {
@@ -422,6 +443,14 @@ impl Painter {
             match kind {
                 NodeKind::Task => {
                     cmd.stroke(&rect([x - 8, y - 5, 16, 10]), &self.control, 1.5, None)
+                }
+                NodeKind::UserTask | NodeKind::ServiceTask => {
+                    Self::task_symbol(
+                        cmd,
+                        kind,
+                        ((x - 7) as f32, (y - 7) as f32, 14.),
+                        &self.control,
+                    );
                 }
                 NodeKind::Start | NodeKind::End => cmd.stroke(
                     &mltg::rounded_rect(area, (6_f32, 6_f32)),
@@ -747,7 +776,7 @@ impl Painter {
             };
             let area = view.area(bounds);
             // タスク名は矩形内にクリップされる。外に描く接続ハンドルの分は残す。
-            if n.kind() == NodeKind::Task && outside_canvas(area, clip) {
+            if n.kind().is_task() && outside_canvas(area, clip) {
                 continue;
             }
             let ((x, _), (_, b)) = area;
@@ -763,7 +792,7 @@ impl Painter {
                 &self.muted
             };
             self.node(cmd, area, (n.kind(), name, stroke))?;
-            if n.kind() != NodeKind::Task && !name.is_empty() {
+            if !n.kind().is_task() && !name.is_empty() {
                 self.text(cmd, (x as i32, b as i32 + 4), (name, |p| &p.ink))?;
             }
             if selected && let Some(ports) = e.connection_handles() {

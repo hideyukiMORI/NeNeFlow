@@ -63,6 +63,55 @@ fn purchase() -> Result<EditSession, EditRejection> {
 }
 
 #[test]
+fn typed_tasks_share_ids_connections_conditions_and_history() -> Result<(), EditRejection> {
+    let mut s = EditSession::blank()?.place_task("受付", 0., 0.)?;
+    for (kind, name, x) in [
+        (NodeKind::UserTask, "承認する", 200.),
+        (NodeKind::ServiceTask, "登録する", 400.),
+    ] {
+        let place = |name| Edit::Place {
+            kind,
+            name,
+            x,
+            y: 0.,
+        };
+        assert_eq!(s.apply(place(Some(" "))), Err(EditRejection::EmptyName));
+        let placed = s.apply(place(Some(name)))?;
+        assert_eq!(
+            placed.undo().as_ref().map(EditSession::process),
+            Some(s.process())
+        );
+        s = placed;
+    }
+    assert_eq!(s.process().nodes()[1].kind(), NodeKind::UserTask);
+    assert_eq!(s.process().nodes()[2].kind(), NodeKind::ServiceTask);
+    for (from, to, line) in [
+        ("Task_2", "Task_3", "Flow_1"),
+        ("Task_3", "Task_1", "Flow_2"),
+    ] {
+        s = s
+            .apply(Edit::Connect {
+                from: &id(from)?,
+                to: &id(to)?,
+            })?
+            .apply(Edit::SetCondition {
+                id: &id(line)?,
+                expression: Some(Expression::new("ok".into(), None)),
+            })?;
+    }
+    let renamed = s.apply(Edit::Rename {
+        id: &id("Task_2")?,
+        name: Some("確認"),
+    })?;
+    let removed = renamed.apply(Edit::Remove(&id("Task_3")?))?;
+    assert!(removed.process().flows().is_empty());
+    let restored = removed.undo().ok_or(EditRejection::EmptyName)?;
+    assert_eq!(restored.process(), renamed.process());
+    assert_eq!(restored.redo(), Some(removed));
+    Ok(())
+}
+
+#[test]
 fn parallel_gateway_retains_history_and_rejects_exclusive_rules() -> Result<(), EditRejection> {
     let s = purchase()?.apply(Edit::Place {
         kind: NodeKind::Parallel,
