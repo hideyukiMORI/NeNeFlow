@@ -146,6 +146,7 @@ impl Viewport {
             .visible_flows()
             .filter_map(|f| f.layout())
             .chain(process.visible_artifacts().filter_map(|a| a.layout()))
+            .chain(process.visible_data_links().map(|link| &link.layout))
             .flat_map(|l| l.points())
         {
             left = left.min(point.x());

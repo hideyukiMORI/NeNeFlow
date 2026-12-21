@@ -838,6 +838,23 @@ impl Painter {
 
         Ok(())
     }
+    fn association_line(
+        &self,
+        cmd: &DrawCommand,
+        view: &crate::viewport::Viewport,
+        layout: &flow_domain::EdgeLayout,
+    ) {
+        let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
+        for pair in layout.points().windows(2) {
+            cmd.stroke(
+                &mltg::line(screen(&pair[0]), screen(&pair[1])),
+                &self.muted,
+                1.6,
+                Some(&self.association_dash),
+            );
+        }
+    }
+
     fn artifacts(
         &self,
         cmd: &DrawCommand,
@@ -846,6 +863,15 @@ impl Painter {
     ) -> Result<()> {
         use flow_domain::Artifact;
         let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
+        for link in e.sheet.process.visible_data_links() {
+            self.association_line(cmd, view, &link.layout);
+            let points = link.layout.points();
+            if let Some(b) = points.last()
+                && let Some(a) = points.iter().rev().find(|p| screen(p) != screen(b))
+            {
+                diagram::arrow(cmd, &self.muted, screen(a), screen(b));
+            }
+        }
         for item in e.sheet.process.visible_artifacts() {
             match item {
                 Artifact::Group { bounds, value, .. } => {
@@ -861,14 +887,7 @@ impl Painter {
                     }
                 }
                 Artifact::Association { layout, .. } => {
-                    for pair in layout.points().windows(2) {
-                        cmd.stroke(
-                            &mltg::line(screen(&pair[0]), screen(&pair[1])),
-                            &self.muted,
-                            1.6,
-                            Some(&self.association_dash),
-                        );
-                    }
+                    self.association_line(cmd, view, layout);
                 }
                 Artifact::Annotation { bounds, text, .. } => {
                     let ((x, y), (r, b)) = view.area(bounds);

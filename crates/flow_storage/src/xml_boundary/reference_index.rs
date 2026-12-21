@@ -1,6 +1,7 @@
 mod artifact;
 mod calls;
 mod data;
+mod data_links;
 mod declarations;
 mod lane_set;
 mod links;
@@ -40,6 +41,7 @@ pub(super) struct ReferenceIndex {
     in_category: bool,
     artifacts: Vec<artifact::Pending>,
     data: Vec<data::Pending>,
+    data_links: data_links::DataLinks,
     annotation: bool,
     annotation_text: bool,
     links: links::Links,
@@ -96,6 +98,7 @@ impl ReferenceIndex {
             in_category: false,
             artifacts: Vec::new(),
             data: Vec::new(),
+            data_links: data_links::DataLinks::new(),
             annotation: false,
             annotation_text: false,
             links: links::Links::new(),
@@ -264,6 +267,7 @@ impl ReferenceIndex {
         Ok(false)
     }
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
+        self.data_links.child(&tag);
         if self.start_note(&tag)? {
             return Ok(());
         }
@@ -406,6 +410,10 @@ impl ReferenceIndex {
         };
         if self.owners.get(&(tag.depth - 1)) != Some(node.id()) {
             return;
+        }
+        if node.kind().is_task() {
+            self.data_links
+                .start(tag, id, (node.id(), self.scopes.ordinal()));
         }
         let recognized = match tag.name.local_name.as_str() {
             super::STANDARD_LOOP | super::MULTI_LOOP => {
@@ -586,6 +594,7 @@ impl ReferenceIndex {
             self.append_annotation(value);
             return;
         }
+        self.data_links.text(value);
         self.links.append(value);
         self.lanes.text(value);
         if let Some(gateway) = self.active_gateway() {
@@ -610,6 +619,7 @@ impl ReferenceIndex {
         self.in_category &= depth != 2;
         self.close_event_expression(depth);
         self.close_note(depth);
+        self.data_links.close(depth);
         self.links.close(depth)?;
         self.lanes.close(depth);
         let node_depth = 3 + self.sub.len();
@@ -675,6 +685,10 @@ impl ReferenceIndex {
             }
             self.diagram += 1;
         }
+        if nodes.iter().any(|n| n.attachment().is_some()) {
+            flow_domain::Attachment::check_hosts(&nodes)
+                .map_err(|_| XmlFailure::at(XmlRejection::InvalidTarget, position))?;
+        }
         Ok(nodes)
     }
 
@@ -699,7 +713,7 @@ impl ReferenceIndex {
             .resolve(&mut self.nodes, &mut self.ids, position)?;
         self.resolve_scopes(position)?;
         self.check_edge_shapes();
-        let data = self.take_data(cancelled, position)?;
+        let (data, data_links) = self.take_data(cancelled, position)?;
         let artifacts = self.take_artifacts(cancelled, position)?;
         let participant = self.take_participant();
         if participant.as_ref().is_some_and(|p| p.before_process) {
@@ -709,10 +723,6 @@ impl ReferenceIndex {
             .sort_by_key(|f| (f.message, f.parent.is_none()));
         let lanes = self.lanes.resolve(&mut self.shapes, &mut self.labels);
         let nodes = self.resolve_nodes(cancelled, position)?;
-        if nodes.iter().any(|n| n.attachment().is_some()) {
-            flow_domain::Attachment::check_hosts(&nodes)
-                .map_err(|_| XmlFailure::at(XmlRejection::InvalidTarget, position))?;
-        };
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
             check_request(cancelled, position)?;
@@ -754,7 +764,8 @@ impl ReferenceIndex {
                 self.model,
                 self.extensions,
                 self.diagram + self.labels.len() + usize::from(self.awaiting_subplane),
-            ))
+            )
+            .with_data_links(data_links))
     }
 }
 
