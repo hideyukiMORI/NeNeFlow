@@ -2,6 +2,16 @@ use super::{ReferenceIndex, StartTag, attribute};
 use crate::xml_boundary::{RELATIVE_SCHEMA, SCHEMA, XSI};
 use flow_domain::{Declaration, Participant};
 
+pub(super) fn trigger(tag: &StartTag<'_>) -> flow_domain::SubprocessTrigger {
+    use flow_domain::SubprocessTrigger;
+    match attribute(tag.attrs, "triggeredByEvent") {
+        None => SubprocessTrigger::Implicit,
+        Some("false") => SubprocessTrigger::Normal,
+        Some("true") => SubprocessTrigger::Event,
+        Some(_) => SubprocessTrigger::Invalid,
+    }
+}
+
 pub(super) fn direction(tag: &StartTag<'_>) -> Option<flow_domain::GatewayDirection> {
     use flow_domain::GatewayDirection as D;
     let value = attribute(tag.attrs, "gatewayDirection")?;

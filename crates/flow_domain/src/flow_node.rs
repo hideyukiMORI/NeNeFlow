@@ -19,7 +19,7 @@ pub struct FlowNode {
     marker: Option<bool>,
     direction: Option<crate::GatewayDirection>,
     explicit_non_start: bool,
-    explicit_not_triggered: bool,
+    trigger: crate::SubprocessTrigger,
     activity_defaults: [bool; 3],
     kind: NodeKind,
     name: Option<String>,
@@ -46,7 +46,7 @@ impl FlowNode {
             marker: None,
             direction: None,
             explicit_non_start: false,
-            explicit_not_triggered: false,
+            trigger: crate::SubprocessTrigger::Implicit,
             activity_defaults: [false; 3],
             kind,
             name,
@@ -336,11 +336,13 @@ impl FlowNode {
         }
         self
     }
-    pub fn explicit_not_triggered(&self) -> bool {
-        self.explicit_not_triggered
+    pub fn trigger(&self) -> crate::SubprocessTrigger {
+        self.trigger
     }
-    pub fn with_explicit_not_triggered(mut self, present: bool) -> Self {
-        self.explicit_not_triggered = self.kind == NodeKind::SubProcess && present;
+    pub fn with_subprocess_trigger(mut self, trigger: crate::SubprocessTrigger) -> Self {
+        if self.kind == NodeKind::SubProcess {
+            self.trigger = trigger;
+        }
         self
     }
     pub fn activity_loop(&self) -> Option<&crate::ActivityLoop> {

@@ -482,9 +482,7 @@ impl ReferenceIndex {
                         attribute(tag.attrs, "instantiate") == Some("false"),
                     )
                     .with_direction(declarations::direction(&tag))
-                    .with_explicit_not_triggered(
-                        attribute(tag.attrs, "triggeredByEvent") == Some("false"),
-                    )
+                    .with_subprocess_trigger(declarations::trigger(&tag))
                     .with_activity_defaults(
                         super::ACTIVITY_DEFAULTS.map(|(k, v)| attribute(tag.attrs, k) == Some(v)),
                     )

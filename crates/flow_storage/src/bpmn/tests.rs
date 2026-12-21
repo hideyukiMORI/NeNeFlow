@@ -3657,6 +3657,56 @@ fn subprocess_activity_defaults_preserve_omissions() -> Result<(), Failure> {
     Ok(())
 }
 
+fn triggered_copy(
+    xml: &str,
+    value: &str,
+) -> Result<(flow_domain::Process, crate::DocumentAccess), Failure> {
+    let start = alloc::format!(r#"<bpmn:subProcess triggeredByEvent="{value}" "#);
+    super::inspect(xml.replacen("<bpmn:subProcess ", &start, 1).as_bytes())
+}
+
+#[test]
+fn subprocess_trigger_review_matches_boolean_spellings() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/subprocess.bpmn")?;
+    let (old, _) = super::inspect(xml.as_bytes())?;
+    for v in ["false", "0"] {
+        let (p, _) = triggered_copy(&xml, v)?;
+        assert_eq!(comparison_report(&old, &p)?.changes().count(), 0);
+    }
+    let (event, access) = triggered_copy(&xml, "true")?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(write_bpmn(&event), Err(Failure::ReviewOnly));
+    let (same, _) = triggered_copy(&xml, "1")?;
+    assert_eq!(comparison_report(&event, &same)?.changes().count(), 0);
+    Ok(())
+}
+
+#[test]
+fn subprocess_trigger_review_keeps_event_inputs_protected() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/subprocess.bpmn")?;
+    let (old, _) = super::inspect(xml.as_bytes())?;
+    for (v, meaning) in [
+        ("1", "イベント起動"),
+        ("unknown", "起動指定を解釈できません"),
+    ] {
+        let (p, _) = triggered_copy(&xml, v)?;
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        let report = comparison_report(&old, &p)?;
+        assert_eq!(report.changes().count(), 1);
+        assert_eq!(report.count(flow_review::ChangeKind::Pending), 1);
+        let text = alloc::format!("{}", report.without_layout());
+        for expected in [
+            "SubProcess_1",
+            "起動指定が変わりました",
+            "通常起動",
+            meaning,
+        ] {
+            assert!(text.contains(expected), "{text}");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn subprocess_protects_other_scopes_and_event_types() -> Result<(), Failure> {
     let text = sample_file("fixtures/subprocess.bpmn")?;
