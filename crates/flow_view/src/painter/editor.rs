@@ -1057,7 +1057,7 @@ impl Painter {
         &self,
         n: &flow_domain::FlowNode,
         area: labels::Area,
-        (zoom, clip): (i32, [i32; 4]),
+        (zoom, clip, gates): (i32, [i32; 4], &crate::projection::GatewayLabels<'_>),
     ) -> Result<Option<labels::PlacedText>> {
         let name = n.name().unwrap_or("");
         if !n.kind().external_label()
@@ -1073,7 +1073,9 @@ impl Painter {
             zoom,
             (width, (clip[1] + clip[3]) as f32 - area.1.1 - 4.),
         )?;
-        let at = labels::implicit_origin(area, text.size().width, clip);
+        let width = text.size().width;
+        let dx = gates.offset(n.id(), f64::from(width)) as f32;
+        let at = labels::branch_origin(area, width, clip, dx);
         Ok(Some((at, text)))
     }
     fn node_labels(
@@ -1088,6 +1090,7 @@ impl Painter {
                 .map(|(lane, w, _)| view.lane_header(lane, w)),
         );
         let headers = start..used.len();
+        let gates = crate::projection::GatewayLabels::new(&e.sheet.process);
         for n in e
             .sheet
             .process
@@ -1096,7 +1099,7 @@ impl Painter {
         {
             if let Some(bounds) = n.bounds()
                 && let Some(((x, y), text)) =
-                    self.implicit_label(n, view.area(bounds), (view.zoom, clip))?
+                    self.implicit_label(n, view.area(bounds), (view.zoom, clip, &gates))?
             {
                 used.push(((x, y), (x + text.size().width, y + text.size().height)));
             }
@@ -1226,6 +1229,7 @@ impl Painter {
         let starts = crate::projection::EventStarts::new(&e.sheet.process);
         let insets = crate::projection::TaskInsets::new(&e.sheet.process);
         let headings = crate::projection::HeadingLimits::new(&e.sheet.process);
+        let gates = crate::projection::GatewayLabels::new(&e.sheet.process);
         for n in crate::projection::paint_order(&e.sheet.process) {
             let Some(bounds) = n.bounds() else {
                 continue;
@@ -1253,7 +1257,7 @@ impl Painter {
             symbol.insets = insets.for_node(n);
             symbol.heading_height = headings.height(n, view.scale());
             self.node(cmd, area, (symbol, name, stroke))?;
-            if let Some((at, text)) = self.implicit_label(n, area, (view.zoom, clip))? {
+            if let Some((at, text)) = self.implicit_label(n, area, (view.zoom, clip, &gates))? {
                 cmd.fill(&text.position(at), &self.ink);
             }
             if selected && let Some(ports) = e.connection_handles() {

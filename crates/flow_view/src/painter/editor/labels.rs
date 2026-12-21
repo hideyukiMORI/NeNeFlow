@@ -90,6 +90,37 @@ pub(super) fn implicit_width(((l, _), (r, _)): Area, [x, _, w, _]: [i32; 4]) -> 
     (2. * ((center - left).min(right - center) - GAP)).clamp(96., 112.)
 }
 
+pub(super) fn branch_origin(area: Area, width: f32, clip: [i32; 4], dx: f32) -> (f32, f32) {
+    let (x, y) = implicit_origin(area, width, clip);
+    if dx == 0. {
+        return (x, y);
+    }
+    let ((l, _), (r, _)) = area;
+    let center = (l + r - width) * 0.5;
+    let start = clip[0] as f32;
+    let end = start + clip[2] as f32;
+    if l < start || r > end {
+        return (center + dx, y);
+    }
+    for left in [center + dx, center - dx] {
+        if left >= start + GAP && left + width <= end - GAP {
+            return (left, y);
+        }
+    }
+    (x, y)
+}
+
+#[test]
+fn gateway_heading_changes_side_only_at_canvas_edge() {
+    let area = ((100., 10.), (140., 50.));
+    assert_eq!(branch_origin(area, 40., [0, 0, 220, 100], -26.), (74., 54.));
+    assert_eq!(
+        branch_origin(area, 40., [90, 0, 150, 100], -26.),
+        (126., 54.)
+    );
+    assert_eq!(branch_origin(area, 40., [0, 0, 220, 100], 0.), (100., 54.));
+}
+
 /// 図形を横にスクロールしたとき、画面の端に名称だけを残さない。
 pub(super) fn implicit_origin(
     ((l, _), (r, b)): Area,
