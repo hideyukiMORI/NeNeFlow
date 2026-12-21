@@ -7,6 +7,7 @@ pub enum FlowReview<'a> {
     OldOnly(&'a SequenceFlow),
     NewOnly(&'a SequenceFlow),
     Node(crate::NodeReview<'a>),
+    Names(crate::NameReview<'a>),
     Annotation {
         id: &'a flow_domain::ElementId,
         old: Option<crate::AnnotationValue<'a>>,

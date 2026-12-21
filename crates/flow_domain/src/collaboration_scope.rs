@@ -1,21 +1,18 @@
 use crate::ElementId;
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-};
+use alloc::{collections::BTreeMap, string::String, sync::Arc};
 
 /// 単一平面の協調図で確認した宣言の所属。外部プールとメッセージは協調図に属する。
 #[derive(Debug, PartialEq, Eq)]
 pub struct CollaborationScope {
     id: ElementId,
-    processes: BTreeSet<ElementId>,
+    processes: BTreeMap<ElementId, Option<String>>,
     owners: BTreeMap<ElementId, Arc<ElementId>>,
 }
 
 impl CollaborationScope {
     pub fn new(
         id: ElementId,
-        processes: BTreeSet<ElementId>,
+        processes: BTreeMap<ElementId, Option<String>>,
         owners: BTreeMap<ElementId, Arc<ElementId>>,
     ) -> Self {
         Self {
@@ -28,7 +25,7 @@ impl CollaborationScope {
     pub fn id(&self) -> &ElementId {
         &self.id
     }
-    pub fn processes(&self) -> &BTreeSet<ElementId> {
+    pub fn processes(&self) -> &BTreeMap<ElementId, Option<String>> {
         &self.processes
     }
     pub fn owners(&self) -> impl Iterator<Item = (&ElementId, &ElementId)> {
