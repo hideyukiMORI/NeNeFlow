@@ -316,6 +316,50 @@ fn purchase() -> Result<EditSession, EditRejection> {
 }
 
 #[test]
+fn unnamed_tasks_resume_move_name_and_undo() -> Result<(), EditRejection> {
+    for kind in [NodeKind::Task, NodeKind::UserTask, NodeKind::ServiceTask] {
+        let task = id("Task")?;
+        let blank = EditSession::blank()?;
+        assert_eq!(
+            blank.apply(Edit::Place {
+                kind,
+                name: None,
+                x: 0.,
+                y: 0.
+            }),
+            Err(EditRejection::EmptyName)
+        );
+        let node = flow_domain::FlowNode::from_bpmn(task.clone(), kind, None).with_bounds(
+            kind.initial_bounds(0., 0.)
+                .map_err(EditRejection::InvalidLayout)?,
+        );
+        let p = blank.process().clone().with_nodes(alloc::vec![node]);
+        let loaded = EditSession::resume(p).ok_or(EditRejection::ReadOnly)?;
+        let moved = loaded.apply(Edit::Move {
+            id: &task,
+            x: 100.,
+            y: 80.,
+        })?;
+        assert_eq!(moved.process().nodes()[0].name(), None);
+        assert_eq!(
+            moved.apply(Edit::Rename {
+                id: &task,
+                name: Some(" ")
+            }),
+            Err(EditRejection::EmptyName)
+        );
+        let named = moved.apply(Edit::Rename {
+            id: &task,
+            name: Some("入力"),
+        })?;
+        let undo = named.undo().ok_or(EditRejection::ReadOnly)?;
+        assert_eq!(undo.process(), moved.process());
+        assert_eq!(undo.redo(), Some(named));
+    }
+    Ok(())
+}
+
+#[test]
 fn typed_tasks_share_ids_connections_conditions_and_history() -> Result<(), EditRejection> {
     let mut s = EditSession::blank()?.place_task("受付", 0., 0.)?;
     for (kind, name, x) in [

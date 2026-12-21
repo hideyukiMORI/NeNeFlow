@@ -1582,6 +1582,53 @@ fn typed_tasks_round_trip_and_import_with_existing_ids() -> Result<(), Failure> 
 }
 
 #[test]
+fn unnamed_tasks_from_xml_keep_absence_until_named() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/task-shipping.bpmn")?
+        .replace("urn:neneflow:bpmn:1", "urn:example:shipping");
+    for (task, name) in [
+        ("Task_1", "在庫を照会"),
+        ("Task_2", "与信を承認"),
+        ("Task_3", "出荷する"),
+    ] {
+        let input = sample.replace(&alloc::format!(" name=\"{name}\""), "");
+        assert_ne!(input, sample);
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let id = key(task)?;
+        let native = xml(&p)?;
+        assert_eq!(
+            native,
+            input.replace("urn:example:shipping", "urn:neneflow:bpmn:1")
+        );
+        let loaded = read_bpmn(native.as_bytes())?;
+        let named = loaded.renamed(&id, Some(name)).map_err(Failure::Edit)?;
+        assert_eq!(
+            xml(&named)?,
+            sample.replace("urn:example:shipping", "urn:neneflow:bpmn:1")
+        );
+        assert_eq!(
+            named.renamed(&id, None),
+            Err(DiagramRejection::TaskNameRequired)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn unnamed_tasks_without_xml_are_invalid_drafts() -> Result<(), Failure> {
+    let task = FlowNode::new(key("Task")?, NodeKind::Task, None).with_bounds(
+        NodeKind::Task
+            .initial_bounds(0., 0.)
+            .map_err(|_| Failure::MissingDiagram)?,
+    );
+    assert_eq!(
+        write_bpmn(&blank()?.with_nodes(vec![task])),
+        Err(Failure::Edit(DiagramRejection::TaskNameRequired))
+    );
+    Ok(())
+}
+
+#[test]
 fn typed_tasks_protect_external_details_and_require_shapes() -> Result<(), Failure> {
     use crate::{DocumentAccess, ImportLimit as L};
     let sample = sample_file("fixtures/task-shipping.bpmn")?
@@ -1597,7 +1644,8 @@ fn typed_tasks_protect_external_details_and_require_shapes() -> Result<(), Failu
             r#"name="与信を承認"><bpmn:potentialOwner id="Owner_1"/></bpmn:userTask>"#,
             L::Structure,
         ),
-        (r#" name="在庫を照会""#, "", L::EditRules),
+        (r#" name="在庫を照会""#, r#" name="""#, L::EditRules),
+        (r#" name="在庫を照会""#, r#" name="　""#, L::EditRules),
     ] {
         let changed = sample.replacen(from, to, 1);
         let (p, access) = super::inspect(changed.as_bytes())?;
