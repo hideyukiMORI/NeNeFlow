@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜127）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜128）を区別する。
 
 **BPMN 全体には未対応。** 1つの業務を担当別に分け、作業と判断を描ける。v1.0.0 で置ける工程は開始、終了、汎用タスク、排他の4種類。開発版では並列、ユーザータスク、サービスタスクを加え、埋め込みサブプロセスまで8種類。レーン、プールと接続線はこの数に含まない。複数の内部プロセスや例外処理などには制約がある。
 
@@ -70,6 +70,7 @@
 
 - [単一の非実行プロセスと一図一平面](adr/0028-bpmn-roundtrip.md)を扱う。図形の矩形と経路の座標を保存する。条件式は本文と言語を保持し、評価しない。
 - [明示的な入出力参照のある出荷図](../crates/flow_storage/fixtures/explicit-shipping.bpmn)は #125 で取込・編集・別名保存に対応。記載された方向の参照を接続と照合する。[試験記録](quality/flow-references-125.md)。gatewayDirection など再現できない属性や構造は読取専用または診断となる。
+- [文書属性の付いた出荷図](../crates/flow_storage/fixtures/attributed-shipping.bpmn)は #128 で文書 ID・文書名・出力元・出力元の版・プロセス名を保持する。出力元は入力から引き継ぐ値。作成者や最終編集アプリを証明しない。[外部ライブラリとの相互運用の確認](quality/document-attributes-128.md)。
 - 旧図の保存形式を維持する。並列や新しいタスクを含む図を旧版で編集できる保証はない。サンプルの XML Schema 検証は構造の確認に限る。
 
 ## 次の実装候補

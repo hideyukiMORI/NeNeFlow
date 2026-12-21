@@ -24,6 +24,7 @@ impl Process {
         let mut seen: BTreeSet<_> = self
             .id()
             .into_iter()
+            .chain(self.definitions().id())
             .chain(self.nodes.iter().map(|n| n.id()))
             .chain(self.flows.iter().map(|f| f.id()))
             .collect();
