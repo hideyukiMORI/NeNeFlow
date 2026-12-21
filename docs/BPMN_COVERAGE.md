@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜167）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜168）を区別する。
 
 **BPMN 全体には未対応。** 1つの業務を担当別に分け、作業と判断を描ける。v1.0.0 で置ける工程は開始、終了、汎用タスク、排他の4種類。開発版では並列、ユーザータスク、サービスタスク、手作業タスクを加え、埋め込みサブプロセスまで9種類。レーン、プールと接続線はこの数に含まない。複数の内部プロセスや例外処理などには制約がある。
 
@@ -120,6 +120,7 @@
 - [返信か期限を待つ例](../crates/flow_storage/fixtures/event-gateway.bpmn)は #165 で取込・編集・再開に対応。[試験記録](quality/event-gateway-165.md)。
 - [受信と受領通知の例](../crates/flow_storage/fixtures/message-tasks.bpmn)は #166 で取込・編集・再開に対応。[試験記録](quality/message-tasks-166.md)。
 - [通知方法の分岐と合流](../crates/flow_storage/fixtures/inclusive.bpmn)は #167 で取込・編集・再開に対応。[試験記録](quality/inclusive-gateway-167.md)。
+- #168 で順序フローの isImmediate と条件式 ID を保持。式は実行しない。[試験記録](quality/flow-attributes-168.md)。
 - 旧図の保存形式を維持する。並列や新しいタスクを含む図を旧版で編集できる保証はない。サンプルの XML Schema 検証は構造の確認に限る。
 
 ## 次の実装候補

@@ -12,6 +12,8 @@ pub(super) struct Connection {
     pub(super) target: ElementId,
     pub(super) position: TextPosition,
     name: Option<String>,
+    immediate: Option<bool>,
+    condition_id: Option<ElementId>,
     text: Option<String>,
     language: Option<String>,
 }
@@ -32,6 +34,8 @@ impl Connection {
             target: ElementId::parse(target).map_err(|_| XmlRejection::InvalidTarget)?,
             position,
             name: attribute(attrs, "name").map(String::from),
+            immediate: attribute(attrs, "isImmediate").and_then(|s| s.parse().ok()),
+            condition_id: None,
             text: None,
             language: None,
         })
@@ -41,6 +45,10 @@ impl Connection {
         if self.text.is_some() {
             return Err(XmlRejection::DuplicateCondition);
         }
+        self.condition_id = attribute(attrs, "id")
+            .map(ElementId::parse)
+            .transpose()
+            .map_err(|_| XmlRejection::InvalidId)?;
         self.text = Some(String::new());
         self.language = attribute(attrs, "language").map(String::from);
         Ok(())
@@ -92,7 +100,7 @@ impl Connection {
         Ok(if self.message {
             flow.as_message()
         } else {
-            flow
+            flow.with_sequence_attributes(self.immediate, self.condition_id)
         })
     }
 }
