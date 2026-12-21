@@ -208,6 +208,15 @@ fn event_mark(out: &mut String, kind: NodeKind, (cx, cy): (f64, f64), (w, h): (f
             h * 0.4
         ));
     }
+    if kind.is_timer() {
+        let scale = w.min(h) / 36.;
+        let r = crate::projection::CLOCK_RADIUS;
+        out.push_str(&format!("<g transform='translate({cx} {cy}) scale({scale})' fill='none' stroke-width='1.3'><circle r='{r}'/><path d='"));
+        for [x, y, u, v] in crate::projection::CLOCK_LINES {
+            out.push_str(&format!("M{x} {y}L{u} {v}"));
+        }
+        out.push_str("'/></g>");
+    }
     if kind == NodeKind::TerminateEnd {
         let radius = w.min(h) * crate::projection::TERMINATE_RADIUS;
         out.push_str(&format!(
@@ -274,6 +283,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         }
         NodeKind::Intermediate(_)
         | NodeKind::MessageStart
+        | NodeKind::TimerStart
         | NodeKind::MessageEnd
         | NodeKind::TerminateEnd
         | NodeKind::Start

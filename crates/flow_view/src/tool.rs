@@ -140,6 +140,7 @@ impl Tool {
             NodeKind::Start => row(1),
             NodeKind::Intermediate(_)
             | NodeKind::MessageStart
+            | NodeKind::TimerStart
             | NodeKind::MessageEnd
             | NodeKind::TerminateEnd => [0; 4],
             NodeKind::Task => row(2),
@@ -246,6 +247,7 @@ pub(crate) fn kind_label(
 ) -> &'static str {
     match kind {
         NodeKind::Start => t.start,
+        NodeKind::TimerStart => t.timer_start,
         NodeKind::MessageStart => t.message_start,
         NodeKind::MessageEnd => t.message_end,
         NodeKind::TerminateEnd => t.terminate_end,
@@ -254,6 +256,7 @@ pub(crate) fn kind_label(
             match event {
                 Event::Catch => t.intermediate[0],
                 Event::Throw => t.intermediate[1],
+                Event::TimerCatch => t.timer_catch,
                 Event::MessageCatch => t.intermediate[2],
                 Event::MessageThrow => t.intermediate[3],
             }

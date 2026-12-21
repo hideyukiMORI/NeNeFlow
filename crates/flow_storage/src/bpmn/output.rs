@@ -33,7 +33,9 @@ fn id(value: &ElementId) -> Result<&str, Failure> {
 }
 
 fn event_definition(kind: NodeKind) -> Option<&'static str> {
-    if kind == NodeKind::TerminateEnd {
+    if kind.is_timer() {
+        Some(crate::xml_boundary::TIMER_EVENT)
+    } else if kind == NodeKind::TerminateEnd {
         Some(crate::xml_boundary::TERMINATE_EVENT)
     } else {
         kind.message_direction()
@@ -56,7 +58,7 @@ fn node_tag(kind: NodeKind) -> &'static str {
                 crate::xml_boundary::THROW
             }
         }
-        NodeKind::Start | NodeKind::MessageStart => START,
+        NodeKind::Start | NodeKind::MessageStart | NodeKind::TimerStart => START,
         NodeKind::End | NodeKind::MessageEnd | NodeKind::TerminateEnd => END,
         NodeKind::Exclusive => GATEWAY,
         NodeKind::Parallel => PARALLEL,
@@ -453,12 +455,35 @@ impl Output {
             self.push(&format!("      <bpmn:{name}"))?;
             self.optional("id", node.event_id().map(id).transpose()?)?;
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
-            self.push("/>\n")?;
+            self.event_body(name, node.timer())?;
         }
         if node.kind() == NodeKind::SubProcess {
             return Ok(());
         }
         self.push(&format!("    </bpmn:{tag}>\n"))
+    }
+
+    fn event_body(
+        &mut self,
+        definition: &str,
+        expr: Option<&flow_domain::TimerExpression>,
+    ) -> Written {
+        use flow_domain::TimerKind;
+        let Some(expr) = expr else {
+            return self.push("/>\n");
+        };
+        let tag = match expr.kind {
+            TimerKind::Date => crate::xml_boundary::DATE,
+            TimerKind::Duration => crate::xml_boundary::DURATION,
+            TimerKind::Cycle => crate::xml_boundary::CYCLE,
+        };
+        self.push(&format!(">\n        <bpmn:{tag}"))?;
+        self.optional("id", expr.id.as_ref().map(id).transpose()?)?;
+        self.optional("xsi:type", expr.formal.then_some("bpmn:tFormalExpression"))?;
+        self.optional("language", expr.language.as_deref())?;
+        self.push(">")?;
+        self.value(&expr.text)?;
+        self.push(&format!("</bpmn:{tag}>\n      </bpmn:{definition}>\n"))
     }
 
     fn flow(&mut self, flow: &SequenceFlow, notes: &[flow_domain::Documentation]) -> Written {

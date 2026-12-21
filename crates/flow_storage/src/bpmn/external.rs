@@ -45,17 +45,20 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
             validate_ids(&attributes, &mut ids)?;
             qualified.attributes(&name, &namespace, &mut attributes);
             let scoped = check_namespaces(&namespace, &output_namespace, &qualified)?;
-            scoped_expression = name.local_name == "conditionExpression" && scoped;
-            attributes_match(&name, &namespace, attributes, canonical)?;
-            text = matches!(
+            let expression = matches!(
                 name.local_name.as_str(),
                 "conditionExpression"
-                    | "incoming"
-                    | "outgoing"
-                    | "flowNodeRef"
-                    | "documentation"
-                    | "text"
+                    | crate::xml_boundary::DATE
+                    | crate::xml_boundary::DURATION
+                    | crate::xml_boundary::CYCLE
             );
+            scoped_expression = expression && scoped;
+            attributes_match(&name, &namespace, attributes, canonical)?;
+            text = expression
+                || matches!(
+                    name.local_name.as_str(),
+                    "incoming" | "outgoing" | "flowNodeRef" | "documentation" | "text"
+                );
         } else if input == XmlEvent::EndDocument && expected == XmlEvent::EndDocument {
             return Ok(());
         } else if matches!(input, XmlEvent::EndElement { .. })
@@ -203,7 +206,14 @@ fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target:
         (Some(BPMNDI), _, "id") => {}
         // 元の図形 ID と両端の一致は ReferenceIndex が検査済み。
         (Some(BPMNDI), "BPMNEdge", "sourceElement" | "targetElement") => {}
-        (Some(MODEL), "conditionExpression", "type") => {
+        (
+            Some(MODEL),
+            "conditionExpression"
+            | crate::xml_boundary::DATE
+            | crate::xml_boundary::DURATION
+            | crate::xml_boundary::CYCLE,
+            "type",
+        ) => {
             if !typed(ns, value, MODEL, "tFormalExpression") {
                 return Err(Limit::Attribute);
             }

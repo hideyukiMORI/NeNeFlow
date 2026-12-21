@@ -211,6 +211,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         | NodeKind::Start
         | NodeKind::Intermediate(_)
         | NodeKind::MessageStart
+        | NodeKind::TimerStart
         | NodeKind::MessageEnd
         | NodeKind::TerminateEnd
         | NodeKind::End
@@ -239,6 +240,7 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
         | NodeKind::Start
         | NodeKind::Intermediate(_)
         | NodeKind::MessageStart
+        | NodeKind::TimerStart
         | NodeKind::MessageEnd
         | NodeKind::TerminateEnd
         | NodeKind::End
@@ -290,3 +292,22 @@ fn length(pair: &[Waypoint]) -> f64 {
 }
 
 pub(crate) const TERMINATE_RADIUS: f64 = 0.29;
+
+/// タイマー文字盤と針。中心を原点に半径18で画面と印刷に共用する。
+pub(crate) const CLOCK_RADIUS: i32 = 11;
+pub(crate) const CLOCK_LINES: [[i32; 4]; 14] = [
+    [0, -11, 0, -9],
+    [5, -9, 4, -7],
+    [9, -5, 7, -4],
+    [11, 0, 9, 0],
+    [9, 5, 7, 4],
+    [5, 9, 4, 7],
+    [0, 11, 0, 9],
+    [-5, 9, -4, 7],
+    [-9, 5, -7, 4],
+    [-11, 0, -9, 0],
+    [-9, -5, -7, -4],
+    [-5, -9, -4, -7],
+    [0, 0, -4, -4],
+    [0, 0, 6, -4],
+];

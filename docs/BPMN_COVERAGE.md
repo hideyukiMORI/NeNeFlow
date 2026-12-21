@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜161）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜162）を区別する。
 
 **BPMN 全体には未対応。** 1つの業務を担当別に分け、作業と判断を描ける。v1.0.0 で置ける工程は開始、終了、汎用タスク、排他の4種類。開発版では並列、ユーザータスク、サービスタスク、手作業タスクを加え、埋め込みサブプロセスまで9種類。レーン、プールと接続線はこの数に含まない。複数の内部プロセスや例外処理などには制約がある。
 
@@ -69,7 +69,7 @@
 | 中間イベント | 未対応 | 取込のみ | [受信・通知の図](../crates/flow_storage/fixtures/intermediate.bpmn)のようにメッセージ受信・送出と定義なしの送出を編集できる。[同じ文書のメッセージ宣言](../crates/flow_storage/fixtures/message-refs.bpmn)を共有可能 |
 | メッセージ開始・終了 | 未対応 | 取込のみ | [注文書と集荷依頼](../crates/flow_storage/fixtures/message-events.bpmn)。開始は外部から受信し、終了は外部へ送出。中間のメッセージイベントも方向に従い接続 |
 | 強制終了 | 未対応 | 取込のみ | [通常終了との対比](../crates/flow_storage/fixtures/terminate.bpmn)。終了の太い円内に塗りつぶした円を表示。定義 ID の省略を区別 |
-| タイマー開始 | 未対応 | 未対応 | イベント定義とそれに対応する記号が必要 |
+| タイマー開始・中間受信 | 未対応 | 取込のみ | [毎朝開始して30分待機](../crates/flow_storage/fixtures/timers.bpmn)。定義のみ、日時、期間、周期を識別。式は評価しない |
 | 文書化 | 未対応 | 一部 | プロセス、工程、順序フローのプレーンテキストを保持。画面での編集と比較は未対応 |
 | グループ | 未対応 | 一部 | プロセス直下の枠と分類値を表示・印刷・保存。所属変更やグループの新規作図は未対応 |
 
@@ -111,6 +111,7 @@
 - #159 はメッセージ開始と終了を区別し、外部の参加者と方向に沿って接続。[画面](design/MessageEvents-159.png)・[試験記録](quality/message-events-159.md)。
 - #160 は強制終了と通常終了を取り込んで識別。[画面](design/Terminate-160.png)・[試験記録](quality/terminate-event-160.md)。
 - #161 は位置省略時の名称が側面パネルで切れる問題を修正。[小画面](design/Implicit-161.png)・[試験記録](quality/implicit-labels-161.md)。
+- #162 はタイマーの開始・待機を時計で表し、式を保持。[画面](design/Timers-162.png)・[試験記録](quality/timer-events-162.md)。
 - 旧図の保存形式を維持する。並列や新しいタスクを含む図を旧版で編集できる保証はない。サンプルの XML Schema 検証は構造の確認に限る。
 
 ## 次の実装候補

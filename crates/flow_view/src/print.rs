@@ -237,6 +237,30 @@ mod tests {
     }
 
     #[test]
+    fn timer_event_print_shows_clock_and_ring_count() -> Result<(), DiagramRejection> {
+        for (kind, count) in [
+            (NodeKind::TimerStart, 1),
+            (
+                NodeKind::Intermediate(flow_domain::IntermediateEvent::TimerCatch),
+                2,
+            ),
+        ] {
+            let n = FlowNode::placed(
+                ElementId::parse("timer").map_err(|_| DiagramRejection::UnknownNode)?,
+                kind,
+                None,
+                kind.initial_bounds(0., 0.)?,
+            )?;
+            let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![n]);
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(html.matches("<ellipse ").count(), count);
+            assert!(html.contains("<circle r='11'/>"));
+            assert!(html.contains("M0 0L-4 -4M0 0L6 -4"));
+        }
+        Ok(())
+    }
+    #[test]
     fn terminate_end_print_has_solid_disk() -> Result<(), DiagramRejection> {
         let kind = NodeKind::TerminateEnd;
         let n = FlowNode::placed(

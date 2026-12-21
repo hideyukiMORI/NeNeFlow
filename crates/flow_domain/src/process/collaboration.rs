@@ -18,6 +18,7 @@ impl Process {
             .id()
             .into_iter()
             .chain(self.nodes().iter().filter_map(crate::FlowNode::event_id))
+            .chain(self.nodes().iter().filter_map(|n| n.timer()?.id.as_ref()))
             .chain(self.lane_set_id())
             .chain(self.lane_parent().map(|parent| parent.lane.id()))
             .chain(

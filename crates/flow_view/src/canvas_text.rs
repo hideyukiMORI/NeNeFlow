@@ -42,6 +42,8 @@ pub(crate) struct CanvasText {
     pub(crate) delete: &'static str,
     pub(crate) fit: &'static str,
     pub(crate) select: &'static str,
+    pub(crate) timer_start: &'static str,
+    pub(crate) timer_catch: &'static str,
     pub(crate) message_start: &'static str,
     pub(crate) terminate_end: &'static str,
     pub(crate) message_end: &'static str,

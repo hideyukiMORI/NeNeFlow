@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeKind {
     Intermediate(crate::IntermediateEvent),
+    TimerStart,
     MessageStart,
     MessageEnd,
     TerminateEnd,
@@ -17,6 +18,12 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    pub fn is_timer(self) -> bool {
+        matches!(
+            self,
+            Self::TimerStart | Self::Intermediate(crate::IntermediateEvent::TimerCatch)
+        )
+    }
     pub fn is_end(self) -> bool {
         matches!(self, Self::End | Self::MessageEnd | Self::TerminateEnd)
     }
@@ -30,7 +37,8 @@ impl NodeKind {
                 Some(MessageDirection::Send)
             }
             Self::TerminateEnd
-            | Self::Intermediate(Event::Throw | Event::Catch)
+            | Self::TimerStart
+            | Self::Intermediate(Event::Throw | Event::Catch | Event::TimerCatch)
             | Self::Start
             | Self::End
             | Self::Pool
@@ -51,6 +59,7 @@ impl NodeKind {
             self,
             Self::Start
                 | Self::MessageStart
+                | Self::TimerStart
                 | Self::End
                 | Self::MessageEnd
                 | Self::TerminateEnd
@@ -76,6 +85,7 @@ impl NodeKind {
             Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
+            | Self::TimerStart
             | Self::End
             | Self::MessageEnd
             | Self::TerminateEnd
@@ -93,6 +103,7 @@ impl NodeKind {
             Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
+            | Self::TimerStart
             | Self::End
             | Self::MessageEnd
             | Self::TerminateEnd => crate::Bounds::new(x, y, 36., 36.),
@@ -107,6 +118,7 @@ impl NodeKind {
             Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
+            | Self::TimerStart
             | Self::Task
             | Self::UserTask
             | Self::ServiceTask
@@ -133,7 +145,7 @@ impl NodeKind {
             | Self::Pool
             | Self::SubProcess
             | Self::Parallel => true,
-            Self::Start | Self::MessageStart => false,
+            Self::Start | Self::MessageStart | Self::TimerStart => false,
         }
     }
 
@@ -148,6 +160,7 @@ impl NodeKind {
             Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
+            | Self::TimerStart
             | Self::End
             | Self::MessageEnd
             | Self::TerminateEnd

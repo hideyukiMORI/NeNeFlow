@@ -6,6 +6,7 @@ pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
     event_id: Option<ElementId>,
+    timer: Option<alloc::boxed::Box<crate::TimerExpression>>,
     message_ref: Option<ElementId>,
     label: Option<crate::Label>,
     collapsed: bool,
@@ -26,6 +27,7 @@ impl FlowNode {
             parent: None,
             label: None,
             event_id: None,
+            timer: None,
             message_ref: None,
             collapsed: false,
             omitted_expansion: false,
@@ -50,6 +52,31 @@ impl FlowNode {
     pub fn message_ref(&self) -> Option<&ElementId> {
         self.message_ref.as_ref()
     }
+    pub fn define_timer(&mut self, id: Option<ElementId>) -> bool {
+        use crate::IntermediateEvent as Event;
+        if self.kind == NodeKind::Start {
+            self.kind = NodeKind::TimerStart;
+        } else if self.kind == NodeKind::Intermediate(Event::Catch) {
+            self.kind = NodeKind::Intermediate(Event::TimerCatch);
+        } else {
+            return false;
+        }
+        self.event_id = id;
+        true
+    }
+    pub fn timer(&self) -> Option<&crate::TimerExpression> {
+        self.timer.as_deref()
+    }
+    pub fn set_timer(&mut self, value: crate::TimerExpression) -> bool {
+        if !self.kind.is_timer()
+            || self.timer.is_some()
+            || (!value.formal && value.language.is_some())
+        {
+            return false;
+        }
+        self.timer = Some(alloc::boxed::Box::new(value));
+        true
+    }
     pub fn define_terminate(&mut self, id: Option<ElementId>) -> bool {
         if self.kind != NodeKind::End {
             return false;
@@ -65,8 +92,11 @@ impl FlowNode {
             NodeKind::End => NodeKind::MessageEnd,
             NodeKind::Intermediate(Event::Catch) => NodeKind::Intermediate(Event::MessageCatch),
             NodeKind::Intermediate(Event::Throw) => NodeKind::Intermediate(Event::MessageThrow),
-            NodeKind::Intermediate(Event::MessageCatch | Event::MessageThrow)
+            NodeKind::Intermediate(
+                Event::MessageCatch | Event::MessageThrow | Event::TimerCatch,
+            )
             | NodeKind::MessageStart
+            | NodeKind::TimerStart
             | NodeKind::MessageEnd
             | NodeKind::TerminateEnd
             | NodeKind::Pool
