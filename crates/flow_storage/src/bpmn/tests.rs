@@ -1858,6 +1858,58 @@ fn data_references_share_one_definition_and_protect_sequence_endpoints() -> Resu
 }
 
 #[test]
+fn data_collection_xml_boolean_round_trip() -> Result<(), Failure> {
+    let text = sample_file("fixtures/data-shipping.bpmn")?;
+    let target = flow_domain::DataTarget::Object(key("Doc_1")?);
+    for spelling in ["1", "true", " true ", "0", "false"] {
+        let xml = text.replace(
+            "<bpmn:dataObject ",
+            &alloc::format!(r#"<bpmn:dataObject isCollection="{spelling}" "#),
+        );
+        let (p, access) = super::inspect(xml.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(
+            p.references_collection(&target),
+            matches!(spelling, "1" | "true" | " true ")
+        );
+        let saved = write_bpmn(&p)?;
+        assert_eq!(p, read_bpmn(&saved)?);
+    }
+    Ok(())
+}
+
+#[test]
+fn data_collection_shares_one_definition_across_references() -> Result<(), Failure> {
+    let text = sample_file("fixtures/data-shipping.bpmn")?.replace(
+        "<bpmn:dataStoreReference ",
+        r#"<bpmn:dataObjectReference dataObjectRef="Doc_1" "#,
+    );
+    let (single, _) = super::inspect(text.as_bytes())?;
+    let target = flow_domain::DataTarget::Object(key("Doc_1")?);
+    assert!(!single.references_collection(&target));
+    let xml = text.replace(
+        "<bpmn:dataObject ",
+        r#"<bpmn:dataObject isCollection="true" "#,
+    );
+    let (p, _) = super::inspect(xml.as_bytes())?;
+    assert!(p.references_collection(&target));
+    assert!(!p.references_collection(&flow_domain::DataTarget::Store(Some(key("Doc_1")?))));
+    assert_eq!(p.data_shapes().count(), 2);
+    assert_eq!(p.data().iter().filter(|d| d.is_collection()).count(), 1);
+
+    let report = comparison_report(&single, &p)?;
+    assert_eq!(report.changes().count(), 1);
+    assert_eq!(report.count(flow_review::ChangeKind::Data), 1);
+    let message = alloc::format!("{}", report.without_layout());
+    assert!(message.contains("単体") && message.contains("集合") && message.contains("Doc_1"));
+    assert!(
+        !p.with_data(single.data().to_vec())
+            .references_collection(&target)
+    );
+    Ok(())
+}
+
+#[test]
 fn data_references_protect_unresolved_and_unsupported_content() -> Result<(), Failure> {
     let text = sample_file("fixtures/data-shipping.bpmn")?;
     for (from, to) in [
@@ -1866,7 +1918,7 @@ fn data_references_protect_unresolved_and_unsupported_content() -> Result<(), Fa
         (r#"dataObjectRef="Doc_1""#, ""),
         (
             "<bpmn:dataObject ",
-            r#"<bpmn:dataObject isCollection="true" "#,
+            r#"<bpmn:dataObject isCollection="invalid" "#,
         ),
         (
             "<bpmn:dataObject ",

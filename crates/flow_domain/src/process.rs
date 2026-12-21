@@ -1,5 +1,5 @@
 use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
-use alloc::{string::String, sync::Arc, vec::Vec};
+use alloc::{collections::BTreeSet, string::String, sync::Arc, vec::Vec};
 
 mod categories;
 mod collaboration;
@@ -18,6 +18,7 @@ pub struct Process {
     definitions: Arc<crate::Definitions>,
     diagram_info: Option<Arc<crate::DiagramInfo>>,
     data: Arc<Vec<crate::DataItem>>,
+    collections: Arc<BTreeSet<ElementId>>,
     data_links: Arc<Vec<crate::DataLink>>,
     roots: Arc<Vec<crate::RootDefinition>>,
     preceding_roots: usize,
@@ -63,6 +64,7 @@ impl Process {
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             diagram_info: None,
             data: Arc::new(Vec::new()),
+            collections: Arc::new(BTreeSet::new()),
             data_links: Arc::new(Vec::new()),
             roots: Arc::new(Vec::new()),
             preceding_roots: 0,
@@ -222,7 +224,20 @@ impl Process {
         self.data().iter().filter(|item| item.bounds().is_some())
     }
 
+    pub fn references_collection(&self, target: &crate::DataTarget) -> bool {
+        match target {
+            crate::DataTarget::Object(key) => self.collections.contains(key),
+            crate::DataTarget::Store(_) => false,
+        }
+    }
+
     pub fn with_data(mut self, data: Vec<crate::DataItem>) -> Self {
+        self.collections = Arc::new(
+            data.iter()
+                .filter(|d| d.is_collection())
+                .map(|d| d.id().clone())
+                .collect(),
+        );
         self.data = Arc::new(data);
         self.refresh_model();
         self.refresh_plane();

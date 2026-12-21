@@ -5,7 +5,7 @@ use alloc::{collections::BTreeSet, string::String, vec::Vec};
 use flow_domain::{DataItem, DataTarget};
 
 pub(super) enum Pending {
-    Object(ElementId, Option<String>, bool),
+    Object(ElementId, Option<String>, Option<bool>),
     Reference(ElementId, Option<String>, DataTarget),
 }
 impl ReferenceIndex {
@@ -19,8 +19,14 @@ impl ReferenceIndex {
         let attr = |k| attribute(tag.attrs, k);
         let name = || attr("name").map(String::from);
         let data = match (tag.depth, tag.name.local_name.as_str()) {
-            (3, "dataObject") if matches!(attr("isCollection"), None | Some("false")) => {
-                Pending::Object(id.clone(), name(), attr("isCollection").is_some())
+            (3, "dataObject") => {
+                let collection = match attr("isCollection") {
+                    None => None,
+                    Some("true") => Some(true),
+                    Some("false") => Some(false),
+                    Some(_) => return None,
+                };
+                Pending::Object(id.clone(), name(), collection)
             }
             (3, "dataObjectReference") => Pending::Reference(
                 id.clone(),
@@ -88,10 +94,10 @@ impl ReferenceIndex {
         for entry in entries {
             check_request(cancelled, position)?;
             match entry {
-                Pending::Object(id, name, explicit_single) => data.push(DataItem::Object {
+                Pending::Object(id, name, collection) => data.push(DataItem::Object {
                     id,
                     name,
-                    explicit_single,
+                    collection,
                 }),
                 Pending::Reference(id, name, target) => {
                     let resolved = match &target {

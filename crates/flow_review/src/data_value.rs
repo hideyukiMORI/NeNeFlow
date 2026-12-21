@@ -6,6 +6,7 @@ use flow_domain::{Bounds, DataItem, DataTarget, ElementId, LabelPosition, Proces
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DataValue<'a> {
     pub(crate) name: Option<&'a str>,
+    pub(crate) collection: bool,
     pub(crate) target: Option<&'a DataTarget>,
     pub(crate) bounds: Option<&'a Bounds>,
     pub(crate) label: Option<&'a LabelPosition>,
@@ -20,6 +21,7 @@ impl<'a> DataValue<'a> {
         };
         Self {
             name: name.as_deref(),
+            collection: item.is_collection(),
             target,
             bounds: item.bounds(),
             label: item.label().and_then(|l| l.position.as_ref()),
@@ -35,7 +37,8 @@ impl<'a> DataValue<'a> {
             return [Some(ChangeKind::Pending), None];
         }
         [
-            (a.name != b.name || a.target != b.target).then_some(ChangeKind::Data),
+            (a.name != b.name || a.target != b.target || a.collection != b.collection)
+                .then_some(ChangeKind::Data),
             (a.bounds != b.bounds || a.label != b.label || a.style != b.style)
                 .then_some(ChangeKind::Layout),
         ]

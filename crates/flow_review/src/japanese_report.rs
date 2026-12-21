@@ -121,7 +121,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Name => "名称",
         ChangeKind::Execution => "プロセスの実行指定",
         ChangeKind::Annotation => "図上の注釈・関連",
-        ChangeKind::Data => "データの名称・参照先",
+        ChangeKind::Data => "データの名称・集合指定・参照先",
         ChangeKind::Definition => "共通定義の変更",
         ChangeKind::Documentation => match row {
             FlowReview::Documentation { owner, .. } => documentation_label(*owner),
@@ -261,7 +261,8 @@ fn data_value(
         return data_layout(f, v);
     }
     let (kind, target) = match v.target {
-        None => ("データオブジェクト", None),
+        None if v.collection => ("データオブジェクト（集合）", None),
+        None => ("データオブジェクト（単体）", None),
         Some(DataTarget::Object(id)) => ("データオブジェクト参照", Some(Some(id))),
         Some(DataTarget::Store(id)) => ("データストア参照", Some(id.as_ref())),
     };

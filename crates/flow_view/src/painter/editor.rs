@@ -810,7 +810,7 @@ impl Painter {
                 &Rect::from_points((l, t + inset), (r, b - inset)),
                 &self.paper,
             );
-            for line in crate::projection::data_mark(target.is_object()) {
+            for line in crate::projection::data_mark(&e.sheet.process, target) {
                 for pair in line.windows(2) {
                     cmd.stroke(
                         &mltg::line(at(pair[0]), at(pair[1])),

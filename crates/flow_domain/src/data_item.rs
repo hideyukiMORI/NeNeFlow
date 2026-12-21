@@ -7,7 +7,7 @@ pub enum DataItem {
     Object {
         id: ElementId,
         name: Option<String>,
-        explicit_single: bool,
+        collection: Option<bool>,
     },
     Reference {
         id: ElementId,
@@ -18,6 +18,16 @@ pub enum DataItem {
     },
 }
 impl DataItem {
+    pub fn is_collection(&self) -> bool {
+        matches!(
+            self,
+            Self::Object {
+                collection: Some(true),
+                ..
+            }
+        )
+    }
+
     pub fn id(&self) -> &ElementId {
         match self {
             Self::Object { id, .. } | Self::Reference { id, .. } => id,
