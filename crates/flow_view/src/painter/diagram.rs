@@ -1,3 +1,4 @@
+mod badge_space;
 mod task;
 
 use super::{Painter, rect};
@@ -32,16 +33,21 @@ fn diagram_margin(data: &Diagrams) -> i32 {
     }
 }
 
+fn pool_heading(x: f32, center: f32) -> (f32, f32) {
+    (x - 76., center - 9.)
+}
+
+fn badge_width(label: &str) -> f32 {
+    14. + label.chars().count() as f32 * 10.
+}
+
 fn badge_origin(
     internal: bool,
     ((x, y), (r, b)): ((f32, f32), (f32, f32)),
     label: &str,
 ) -> (f32, f32) {
     if internal {
-        (
-            r + 13. + label.chars().count() as f32 * 5.,
-            (y + b) * 0.5 + 17.,
-        )
+        (r + 6. + badge_width(label) * 0.5, (y + b) * 0.5 + 17.)
     } else {
         (x, y)
     }
@@ -118,15 +124,18 @@ impl Painter {
                     }
                     Glyph::Node(kind, a, b, name, _numbers) => {
                         let area = (map(*a), map(*b));
-                        let at = badge_origin(kind.internal_pool, area, mark.label());
                         self.node(cmd, area, (*kind, name, &self.muted))?;
-                        self.badge(cmd, at, (mark.label(), &brush))?;
                     }
                 }
             }
             for (point, brush) in starts {
                 self.message_start(cmd, point, &brush);
             }
+            self.change_badges(
+                (cmd, &ink),
+                (side, mode, state),
+                (map, [start + 5, top + 4, w / 2 - 10, h - 10]),
+            )?;
             cmd.pop_clip();
         }
         cmd.fill(&rect([w / 2 - 1, top, 2, h]), &self.panel);
@@ -169,12 +178,6 @@ impl Painter {
         if let [.., from, to] = points {
             arrow(cmd, brush, map(*from), map(*to));
         }
-        if let [first, second, ..] = points {
-            let (x, y) = map(*first);
-            let (u, v) = map(*second);
-            self.badge(cmd, ((x + u) / 2., (y + v) / 2.), (mark, ink))?;
-        }
-
         Ok(())
     }
     pub(super) fn route_start(
@@ -204,21 +207,75 @@ impl Painter {
         }
         Ok(())
     }
+    fn change_badges(
+        &mut self,
+        (cmd, ink): (&DrawCommand, &mltg::Brush),
+        (side, mode, state): (&[Glyph], usize, &Controls),
+        (map, frame): (impl Fn([f64; 2]) -> (f32, f32), [i32; 4]),
+    ) -> Result<()> {
+        if side.iter().all(|g| g.mark(mode).label().is_empty()) {
+            return Ok(());
+        }
+        let mut space = badge_space::BadgeSpace::new(frame);
+        space.cover(
+            (frame[0] as f32, frame[1] as f32),
+            ((frame[0] + 44) as f32, (frame[1] + 20) as f32),
+        );
+        let mut items = alloc::vec::Vec::new();
+        for glyph in side {
+            let mark = glyph.mark(mode);
+            let at = match glyph {
+                Glyph::Node(kind, a, b, _, _) => {
+                    let area = (map(*a), map(*b));
+                    space.node(kind, area);
+                    badge_origin(kind.internal_pool, area, mark.label())
+                }
+                Glyph::Route(points, kind, _) => {
+                    space.marker(*kind, points.iter().map(|p| map(*p)));
+                    for pair in points.windows(2) {
+                        space.line(map(pair[0]), map(pair[1]));
+                    }
+                    let [first, second, ..] = points.as_slice() else {
+                        continue;
+                    };
+                    let (x, y) = map(*first);
+                    let (u, v) = map(*second);
+                    ((x + u) / 2., (y + v) / 2.)
+                }
+            };
+            if !mark.label().is_empty() {
+                items.push((at, mark));
+            }
+        }
+        let mut badges = alloc::vec::Vec::new();
+        for (at, mark) in items {
+            let pos = space.place(at, badge_width(mark.label()));
+            let brush = self.highlight(mark, state, ink);
+            if pos != (at.0, at.1 - 17.) {
+                cmd.stroke(&mltg::line(at, pos), &brush, 1., None);
+            }
+            badges.push((pos, mark, brush));
+        }
+        // 空きのない極小図でも現在の変更番号は最後に描く。
+        badges.sort_by_key(|(_, mark, _)| mark.includes(state.selection.number()));
+        for (position, mark, brush) in badges {
+            self.badge(cmd, position, (mark.label(), &brush))?;
+        }
+        Ok(())
+    }
+
     fn badge(
         &mut self,
         cmd: &DrawCommand,
         (x, y): (f32, f32),
         (label, ink): (&str, &mltg::Brush),
     ) -> Result<()> {
-        if label.is_empty() {
-            return Ok(());
-        }
-        let width = 14. + label.chars().count() as f32 * 10.;
+        let width = badge_width(label);
         let left = x - width / 2.;
-        let bounds = Rect::new((left, y - 27.), (width, 20_f32));
+        let bounds = Rect::new((left, y - 10.), (width, 20_f32));
         let pill = mltg::rounded_rect(bounds, (5_f32, 5_f32));
         cmd.fill(&pill, ink);
-        self.text(cmd, (left as i32 + 7, y as i32 - 27), (label, |p| &p.paper))
+        self.text(cmd, (left as i32 + 7, y as i32 - 10), (label, |p| &p.paper))
     }
 
     pub(super) fn message_start(&self, cmd: &DrawCommand, (x, y): (f32, f32), brush: &mltg::Brush) {
@@ -496,7 +553,7 @@ impl Painter {
             cmd.stroke(&area, stroke_color, 1.6, None);
             if !name.is_empty() && h >= 18. {
                 let label = self.task_layout(name, 74., 18.)?;
-                let at = (x - 76., (y + b) * 0.5 - 9.);
+                let at = pool_heading(x, (y + b) * 0.5);
                 cmd.push_clip(Rect::new(at, (70_f32, 18_f32)));
                 cmd.fill(&label.position(at), &self.ink);
                 cmd.pop_clip();
