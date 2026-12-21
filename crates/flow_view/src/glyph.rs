@@ -12,13 +12,24 @@ pub(crate) enum Glyph {
         [f64; 2],
         String,
         [crate::mark::Mark; 2],
+        Option<alloc::boxed::Box<[crate::mark::Mark; 2]>>,
     ),
 }
 
 impl Glyph {
+    pub(super) fn start_mark(&self, mode: usize) -> Option<&crate::mark::Mark> {
+        match self {
+            Glyph::Route(..) => None,
+            Glyph::Node(_, _, _, _, _, marks) => marks
+                .as_ref()
+                .map(|m| &m[mode])
+                .filter(|m| !m.label().is_empty()),
+        }
+    }
+
     pub(super) fn mark(&self, mode: usize) -> &crate::mark::Mark {
         match self {
-            Glyph::Route(_, _, numbers) | Glyph::Node(_, _, _, _, numbers) => &numbers[mode],
+            Glyph::Route(_, _, numbers) | Glyph::Node(_, _, _, _, numbers, _) => &numbers[mode],
         }
     }
 }

@@ -28,12 +28,11 @@ impl NodeSymbol {
             non_interrupting: false,
         }
     }
-    pub(crate) fn project(node: &FlowNode, starts: &crate::projection::EventStarts<'_>) -> Self {
+    pub(crate) fn project(node: &FlowNode, start: Option<&FlowNode>) -> Self {
         Self {
             kind: node.kind(),
             event_subprocess: node.event_subprocess(),
-            start: crate::projection::start_marker(starts, node)
-                .map(|n| (n.kind(), n.non_interrupting())),
+            start: start.map(|n| (n.kind(), n.non_interrupting())),
             repeat: node.activity_loop().map(|v| v.kind.marker()),
             insets: [0.; 4],
             heading_height: 27.,
