@@ -267,17 +267,21 @@ impl Output {
             DataItem::Reference {
                 id: key,
                 name,
-                object,
+                target,
                 ..
             } => {
-                self.push(if object.is_some() {
-                    "    <bpmn:dataObjectReference"
-                } else {
-                    "    <bpmn:dataStoreReference"
-                })?;
+                let (tag, attr, reference) = match target {
+                    flow_domain::DataTarget::Object(key) => {
+                        ("dataObjectReference", "dataObjectRef", Some(key))
+                    }
+                    flow_domain::DataTarget::Store(key) => {
+                        ("dataStoreReference", "dataStoreRef", key.as_ref())
+                    }
+                };
+                self.push(&format!("    <bpmn:{tag}"))?;
                 self.optional("id", Some(id(key)?))?;
                 self.optional("name", name.as_deref())?;
-                self.optional("dataObjectRef", object.as_ref().map(id).transpose()?)?;
+                self.optional(attr, reference.map(id).transpose()?)?;
             }
         }
         self.push("/>\n")
@@ -301,8 +305,13 @@ impl Output {
         for item in items {
             let category = match item {
                 RootDefinition::Category(category) => category,
-                RootDefinition::Message { id: key, name } => {
-                    self.push("  <bpmn:message")?;
+                RootDefinition::Message { id: key, name }
+                | RootDefinition::Store { id: key, name } => {
+                    self.push(if item.store_id().is_some() {
+                        "  <bpmn:dataStore"
+                    } else {
+                        "  <bpmn:message"
+                    })?;
                     self.optional("id", Some(id(key)?))?;
                     self.optional("name", name.as_deref())?;
                     self.push("/>\n")?;

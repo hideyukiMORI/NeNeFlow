@@ -708,7 +708,7 @@ impl Painter {
     ) -> Result<()> {
         for d in e.sheet.process.data_shapes() {
             let flow_domain::DataItem::Reference {
-                object,
+                target,
                 name,
                 bounds,
                 ..
@@ -723,12 +723,16 @@ impl Painter {
                     t + (b - t) * f32::from(y) / 100.,
                 )
             };
-            let inset = if object.is_some() { 0. } else { (b - t) * 0.12 };
+            let inset = if target.is_object() {
+                0.
+            } else {
+                (b - t) * 0.12
+            };
             cmd.fill(
                 &Rect::from_points((l, t + inset), (r, b - inset)),
                 &self.paper,
             );
-            for line in crate::projection::data_mark(object.is_some()) {
+            for line in crate::projection::data_mark(target.is_object()) {
                 for pair in line.windows(2) {
                     cmd.stroke(
                         &mltg::line(at(pair[0]), at(pair[1])),

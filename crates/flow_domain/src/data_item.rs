@@ -12,8 +12,7 @@ pub enum DataItem {
     Reference {
         id: ElementId,
         name: Option<String>,
-        /// Some は同じプロセス内の dataObject、None は無指定のストア。
-        object: Option<ElementId>,
+        target: crate::DataTarget,
         bounds: Bounds,
         label: Option<Label>,
     },

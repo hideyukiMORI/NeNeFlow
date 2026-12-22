@@ -21,6 +21,10 @@ impl ReferenceIndex {
         };
         let text = |k| attribute(tag.attrs, k).map(String::from);
         match (tag.depth, tag.name.local_name.as_str()) {
+            (2, "dataStore") => roots.push(RootDefinition::Store {
+                id: key.clone(),
+                name: text("name"),
+            }),
             (2, "message") => roots.push(RootDefinition::Message {
                 id: key.clone(),
                 name: text("name"),

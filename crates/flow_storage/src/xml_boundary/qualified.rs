@@ -16,6 +16,7 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
             | (Some(BPMNDI), "BPMNLabel", "labelStyle")
             | (Some(MODEL), "participant", "processRef")
             | (Some(MODEL), "group", "categoryValueRef")
+            | (Some(MODEL), "dataStoreReference", "dataStoreRef")
             | (Some(MODEL), super::MESSAGE_EVENT, "messageRef")
             | (
                 Some(MODEL),

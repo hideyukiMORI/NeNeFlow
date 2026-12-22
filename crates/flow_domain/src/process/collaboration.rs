@@ -27,6 +27,7 @@ impl Process {
             )
             .chain(self.categories().flat_map(crate::Category::ids))
             .chain(self.message_ids())
+            .chain(self.store_ids())
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().map(crate::DataItem::id))
             .chain(self.labels().filter_map(|label| label.id.as_ref()))

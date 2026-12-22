@@ -63,7 +63,7 @@ fn lanes(out: &mut String, p: &Process) -> Output<()> {
 
 fn data_shape(out: &mut String, d: &flow_domain::DataItem) -> Output<()> {
     let flow_domain::DataItem::Reference {
-        object,
+        target,
         name,
         bounds,
         ..
@@ -73,7 +73,7 @@ fn data_shape(out: &mut String, d: &flow_domain::DataItem) -> Output<()> {
     };
     let (x, y, w, h) = area(bounds)?;
     out.push_str("<path class='node' stroke-linejoin='round' d='");
-    for line in crate::projection::data_mark(object.is_some()) {
+    for line in crate::projection::data_mark(target.is_object()) {
         out.push('M');
         for (a, b) in *line {
             let u = x + w * f64::from(*a) / 100.;
