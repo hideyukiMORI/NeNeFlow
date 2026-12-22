@@ -99,6 +99,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Condición de borde",
         "Captura condicional",
     ],
+    link_event: ["Recepción de enlace", "Envío de enlace"],
     terminate_end: "Fin de terminación",
     message_start: "Inicio por mensaje",
     message_end: "Fin con mensaje",

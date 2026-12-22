@@ -99,6 +99,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Boundary condition",
         "Conditional catch",
     ],
+    link_event: ["Link catch", "Link throw"],
     terminate_end: "Terminate end event",
     message_start: "Message start",
     message_end: "Message end",

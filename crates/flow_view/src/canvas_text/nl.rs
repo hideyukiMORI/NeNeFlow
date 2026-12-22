@@ -99,6 +99,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Randvoorwaarde",
         "Voorwaarde afwachten",
     ],
+    link_event: ["Link ontvangen", "Link verzenden"],
     terminate_end: "Beëindigend einde",
     message_start: "Berichtstart",
     message_end: "Berichteinde",

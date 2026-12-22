@@ -2246,6 +2246,65 @@ fn event_gateway_protects_incomplete_or_unsupported_waits() -> Result<(), Failur
 }
 
 #[test]
+fn link_event_keeps_definition_name_after_display_rename() -> Result<(), Failure> {
+    let text = sample_file("fixtures/link-events.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.flows().len(), 4);
+    assert_eq!(p.nodes()[3].link_name(), Some("受付 & 続き"));
+    assert_eq!(p.nodes()[4].event_id(), Some(&key("To")?));
+    let changed = p
+        .renamed(&key("Done")?, Some("次のページ"))
+        .map_err(Failure::Edit)?;
+    let bytes = write_bpmn(&changed)?;
+    let saved = core::str::from_utf8(&bytes).map_err(|_| Failure::InvalidText)?;
+    assert_eq!(saved.matches(r#"name="受付 &amp; 続き""#).count(), 2);
+    assert!(saved.contains("次のページ"));
+    assert_eq!(read_bpmn(&bytes)?, changed);
+    Ok(())
+}
+
+#[test]
+fn link_event_protects_orphans_and_direction() -> Result<(), Failure> {
+    let text = sample_file("fixtures/link-events.bpmn")?;
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    for id in ["Send", "Done", "F3", "F5", "Task_3", "End_1"] {
+        assert!(p.removed(&key(id)?).is_err());
+    }
+    let from = key("Send")?;
+    let to = key("Done")?;
+    let end = key("End_1")?;
+    let task = key("Task_3")?;
+    assert!(p.connection_layout(&from, &end).is_err());
+    assert!(p.connection_layout(&task, &to).is_err());
+    assert!(p.connection_layout(&to, &task).is_err());
+    assert!(p.reconnected(&key("F3")?, &task, &end).is_err());
+    assert!(p.reconnected(&key("F5")?, &task, &end).is_err());
+    Ok(())
+}
+
+#[test]
+fn link_event_protects_missing_name_and_unhandled_children() -> Result<(), Failure> {
+    let text = sample_file("fixtures/link-events.bpmn")?;
+    for changed in [
+        text.replacen(r#" name="受付 &amp; 続き""#, "", 1),
+        text.replacen("受付 &amp; 続き", " ", 1),
+        text.replacen("受付 &amp; 続き", "別のリンク", 1),
+        text.replacen(
+            r#"name="受付 &amp; 続き"/>"#,
+            r#"name="受付 &amp; 続き"><bpmn:target>To</bpmn:target></bpmn:linkEventDefinition>"#,
+            1,
+        ),
+    ] {
+        assert_ne!(text, changed);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn conditional_event_read_and_rename() -> Result<(), Failure> {
     use flow_domain::{BoundaryEvent as B, EventExpressionKind as K, IntermediateEvent as E};
     let text = sample_file("fixtures/conditional-events.bpmn")?;

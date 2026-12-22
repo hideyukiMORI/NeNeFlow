@@ -76,6 +76,37 @@ fn error_refs_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn link_event_change_needs_confirmation() -> Result<(), InvalidId> {
+    use flow_domain::{FlowNode, IntermediateEvent, NodeKind};
+    let diagram = |key: &str| -> Result<Process, InvalidId> {
+        let mut node = FlowNode::new(
+            ElementId::parse("e")?,
+            NodeKind::Intermediate(IntermediateEvent::Throw),
+            None,
+        );
+        assert!(node.define_link(None, key));
+        Ok(Process::new(Some(ElementId::parse("p")?), None, vec![]).with_nodes(vec![node]))
+    };
+    let old = diagram("Order")?;
+    let new = diagram("Notice")?;
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(result.is_ok_and(|r| {
+        let text = alloc::format!("{r}");
+        r.pending_count() == 1
+            && text.contains("リンクの定義名")
+            && text.contains("Order")
+            && text.contains("Notice")
+            && !text.contains("所属先")
+    }));
+    Ok(())
+}
+
+#[test]
 fn signal_refs_change_needs_confirmation() -> Result<(), InvalidId> {
     use flow_domain::{FlowNode, IntermediateEvent, NodeKind, RootDefinition};
     let diagram = |key: &str| -> Result<Process, InvalidId> {

@@ -36,7 +36,9 @@ fn event_definition(kind: NodeKind) -> Option<&'static str> {
     if !kind.is_event() {
         return None;
     }
-    if kind.is_conditional_event() {
+    if kind.is_link() {
+        Some(crate::xml_boundary::LINK_EVENT)
+    } else if kind.is_conditional_event() {
         Some(crate::xml_boundary::CONDITIONAL_EVENT)
     } else if kind.is_error_event() {
         Some(crate::xml_boundary::ERROR_EVENT)
@@ -533,6 +535,7 @@ impl Output {
         if let Some(name) = definition {
             self.push(&format!("      <bpmn:{name}"))?;
             self.optional("id", node.event_id().map(id).transpose()?)?;
+            self.optional("name", node.link_name())?;
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
             self.optional("errorRef", node.error_ref().map(id).transpose()?)?;
             self.optional("signalRef", node.signal_ref().map(id).transpose()?)?;

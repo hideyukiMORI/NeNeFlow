@@ -19,6 +19,7 @@ pub(crate) const CATCH: &str = "intermediateCatchEvent";
 pub(crate) const THROW: &str = "intermediateThrowEvent";
 pub(crate) const CONDITIONAL_EVENT: &str = "conditionalEventDefinition";
 pub(crate) const EVENT_CONDITION: &str = "condition";
+pub(crate) const LINK_EVENT: &str = "linkEventDefinition";
 pub(crate) const TIMER_EVENT: &str = "timerEventDefinition";
 pub(crate) const DATE: &str = "timeDate";
 pub(crate) const CYCLE: &str = "timeCycle";

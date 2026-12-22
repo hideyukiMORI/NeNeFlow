@@ -284,6 +284,8 @@ pub(crate) fn kind_label(
             match event {
                 Event::Catch => t.intermediate[0],
                 Event::Throw => t.intermediate[1],
+                Event::LinkCatch => t.link_event[0],
+                Event::LinkThrow => t.link_event[1],
                 Event::ConditionalCatch => t.conditional[2],
                 Event::TimerCatch => t.timer_catch,
                 Event::SignalCatch => t.signal[3],

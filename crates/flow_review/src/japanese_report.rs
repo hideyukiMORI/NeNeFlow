@@ -299,6 +299,9 @@ fn pending_node(
             "   根拠　境界イベントの取り付け先または指定が変わりました。"
         )?;
     }
+    if old.link_name() != new.link_name() {
+        writeln!(f, "   根拠　リンクの定義名が変わりました。")?;
+    }
     if old.event_expression() != new.event_expression() {
         let field = if old.kind().is_conditional_event() {
             "イベント条件式"
@@ -411,6 +414,8 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
             match event {
                 Event::Catch => "中間受信イベント",
                 Event::Throw => "中間送出イベント",
+                Event::LinkCatch => "中間リンク受信",
+                Event::LinkThrow => "中間リンク送出",
                 Event::ConditionalCatch => "中間条件受信",
                 Event::TimerCatch => "中間タイマー",
                 Event::SignalCatch => "中間シグナル受信",
@@ -463,6 +468,12 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
             flag(a.parallel)
         )?;
     }
+    event_details(f, node)?;
+    name_value(f, node.name())?;
+    writeln!(f)
+}
+
+fn event_details(f: &mut Formatter<'_>, node: &flow_domain::FlowNode) -> fmt::Result {
     for (label, target) in [
         ("エラー", node.error_ref()),
         ("シグナル", node.signal_ref()),
@@ -472,6 +483,9 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         if let Some(key) = target {
             write!(f, "{label} {:?}　", key.as_str())?;
         }
+    }
+    if let Some(link) = node.link_name() {
+        write!(f, "リンク {link:?}　")?;
     }
     if let Some(expr) = node.event_expression() {
         let unit = match expr.kind {
@@ -485,8 +499,7 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
             write!(f, "言語 {language:?}　")?;
         }
     }
-    name_value(f, node.name())?;
-    writeln!(f)
+    Ok(())
 }
 
 fn name_value(f: &mut Formatter<'_>, name: Option<&str>) -> fmt::Result {

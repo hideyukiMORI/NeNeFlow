@@ -95,6 +95,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     ],
     error_event: ["Fehlerende", "Angehefteter Fehler"],
     conditional: ["Bedingter Start", "Randbedingung", "Bedingung abwarten"],
+    link_event: ["Link empfangen", "Link senden"],
     terminate_end: "Terminierendes Ende",
     message_start: "Nachrichtenstart",
     message_end: "Nachrichtenende",
