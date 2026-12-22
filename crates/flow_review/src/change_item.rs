@@ -29,7 +29,8 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                     | NodeReview::TypeConflict(..) => Some(ChangeKind::Pending),
                     NodeReview::Matched(old, new, before, after) => {
                         fields[3] =
-                            lane_changed((old, new), *before, *after).then_some(ChangeKind::Lane);
+                            (old.parent().is_none() && new.parent().is_none() && before != after)
+                                .then_some(ChangeKind::Lane);
                         fields[2] = (old.parent() != new.parent()
                             || old.activity_loop() != new.activity_loop()
                             || old.called_element() != new.called_element()
@@ -57,19 +58,6 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             .flatten()
             .map(move |kind| Self { kind, row })
     }
-}
-
-fn lane_changed(
-    nodes: (&flow_domain::FlowNode, &flow_domain::FlowNode),
-    before: Option<&flow_domain::Lane>,
-    after: Option<&flow_domain::Lane>,
-) -> bool {
-    fn identity(lane: &flow_domain::Lane) -> (&flow_domain::ElementId, &str) {
-        (lane.id(), lane.name())
-    }
-    nodes.0.parent().is_none()
-        && nodes.1.parent().is_none()
-        && before.map(identity) != after.map(identity)
 }
 
 fn conditional_gateway(source: &FlowSource) -> bool {

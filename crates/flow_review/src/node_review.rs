@@ -1,4 +1,5 @@
-use flow_domain::{FlowNode, Lane};
+use crate::LaneAssignment;
+use flow_domain::FlowNode;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum NodeReview<'a> {
@@ -8,7 +9,7 @@ pub enum NodeReview<'a> {
     Matched(
         &'a FlowNode,
         &'a FlowNode,
-        Option<&'a Lane>,
-        Option<&'a Lane>,
+        Option<LaneAssignment<'a>>,
+        Option<LaneAssignment<'a>>,
     ),
 }

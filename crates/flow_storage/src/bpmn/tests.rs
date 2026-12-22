@@ -23,6 +23,71 @@ fn lane_report<'a>(
 }
 
 #[test]
+fn parent_lane_review_compares_the_whole_assignment_once() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let sample = sample_file("fixtures/child-lanes.bpmn")?;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    for change in [
+        sample.replace("営業", "管理"),
+        sample.replace("Sales", "Office2"),
+        sample.replace("営業", "管理").replace("審査", "経理"),
+    ] {
+        let (new, _) = super::inspect(change.as_bytes())?;
+        let report = lane_report(&old, &new)?;
+        let text = alloc::format!("{}", report.without_layout());
+        assert_eq!(report.count(ChangeKind::Lane), 2);
+        assert_eq!(report.changes().count(), 2);
+        assert_eq!(text.matches("親レーン ID").count(), 4);
+        assert!(text.contains(r#"旧版　"営業" / "審査"　タスク "承認""#));
+        assert!(
+            text.contains(r#"旧版　親レーン ID "Sales"　レーン ID "Review"　工程 ID "Approve""#)
+        );
+        assert!(text.contains("管理") || text.contains("Office2"));
+    }
+    Ok(())
+}
+
+#[test]
+fn parent_lane_review_shows_added_and_removed_levels() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let flat = sample_file("fixtures/uneven-lanes.bpmn")?;
+    let children = sample_file("fixtures/child-lanes.bpmn")?;
+    let (a, _) = super::inspect(flat.as_bytes())?;
+    let (b, _) = super::inspect(children.as_bytes())?;
+    for report in [lane_report(&a, &b)?, lane_report(&b, &a)?] {
+        let text = alloc::format!("{}", report.without_layout());
+        assert_eq!(report.count(ChangeKind::Lane), 2);
+        assert_eq!(text.matches("親レーン ID").count(), 2);
+        assert_eq!(
+            text.matches(r#"レーン ID "Row"　工程 ID "Check""#).count(),
+            2
+        );
+        assert_eq!(text.matches(r#""準備"　タスク"#).count(), 2);
+    }
+    Ok(())
+}
+
+#[test]
+fn parent_lane_review_excludes_independent_rows_and_columns() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    for file in [
+        "fixtures/sibling-lanes.bpmn",
+        "fixtures/vertical-children.bpmn",
+    ] {
+        let xml = sample_file(file)?;
+        let (a, _) = super::inspect(xml.as_bytes())?;
+        let (b, _) = super::inspect(xml.replace("修理担当", "整備担当").as_bytes())?;
+        let report = lane_report(&a, &b)?;
+        let text = alloc::format!("{}", report.without_layout());
+        assert_eq!(report.count(ChangeKind::Lane), 2);
+        assert!(text.contains("整備担当"));
+        assert!(text.contains("早番") && text.contains("遅番"));
+        assert!(!text.contains("完了確認") && !text.contains("Done"));
+    }
+    Ok(())
+}
+
+#[test]
 fn lane_review_rename_and_assignment_survive_layout_filter() -> Result<(), Failure> {
     use flow_review::{ChangeKind, LayoutVisibility};
     let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
@@ -37,8 +102,13 @@ fn lane_review_rename_and_assignment_survive_layout_filter() -> Result<(), Failu
     assert_eq!(report.visible_changes(LayoutVisibility::Hidden).count(), 1);
     let text = alloc::format!("{}", report.without_layout());
     assert!(text.contains("工程の所属レーン"));
-    assert!(text.contains(r#"レーン ID "Review"　"審査""#));
-    assert!(text.contains(r#"レーン ID "Review"　"経理""#));
+    assert!(text.contains(r#"旧版　"審査"　タスク "承認""#));
+    assert!(text.contains(r#"新版　"経理"　タスク "承認""#));
+    assert_eq!(
+        text.matches(r#"レーン ID "Review"　工程 ID "Approve""#)
+            .count(),
+        2
+    );
     let (shifted, _) = super::inspect(renamed.replace("経理", "審査").as_bytes())?;
     assert_eq!(lane_report(&old, &shifted)?.count(ChangeKind::Lane), 0);
     Ok(())

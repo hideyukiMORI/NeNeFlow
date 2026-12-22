@@ -106,11 +106,11 @@ fn lane_review_marks_task_transfer_in_both_version_views() -> Result<(), &'stati
     assert!(text.full().contains("工程の所属レーン"));
     assert!(text.without_layout().contains("1. 工程の所属レーン"));
     assert!(!text.without_layout().contains("ノードの配置"));
-    assert!(
-        text.without_layout()
-            .contains(r#"レーン ID "Review"　"審査""#)
-    );
-    assert!(text.without_layout().contains(r#"レーン ID "Row"　"準備""#));
+    let filtered = text.without_layout();
+    assert!(filtered.contains(r#"旧版　"審査"　タスク "承認""#));
+    assert!(filtered.contains(r#"新版　"準備"　タスク "承認""#));
+    assert!(filtered.contains(r#"旧版　レーン ID "Review"　工程 ID "Approve""#));
+    assert!(filtered.contains(r#"新版　レーン ID "Row"　工程 ID "Approve""#));
     Ok(())
 }
 
