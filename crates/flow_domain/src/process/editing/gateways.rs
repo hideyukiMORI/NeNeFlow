@@ -76,7 +76,9 @@ impl Process {
                     && matches!(
                         n.kind(),
                         NodeKind::ReceiveTask
-                            | NodeKind::Intermediate(Event::TimerCatch | Event::MessageCatch)
+                            | NodeKind::Intermediate(
+                                Event::SignalCatch | Event::TimerCatch | Event::MessageCatch
+                            )
                     )
             })
             .map(|n| (n.id(), (n.kind(), 0, false)))

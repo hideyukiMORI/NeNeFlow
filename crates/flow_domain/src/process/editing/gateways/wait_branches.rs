@@ -16,7 +16,7 @@ impl WaitBranches {
         self.count
     }
     pub(super) fn add(&mut self, kind: NodeKind) -> Result<(), Reject> {
-        if !kind.is_timer() {
+        if kind.message_direction().is_some() {
             if self.receiver.is_some_and(|prior| prior != kind) {
                 return Err(Reject::InvalidTarget);
             }

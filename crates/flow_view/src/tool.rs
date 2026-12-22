@@ -145,8 +145,10 @@ impl Tool {
             | NodeKind::Inclusive
             | NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
+            | NodeKind::SignalStart
             | NodeKind::MessageStart
             | NodeKind::TimerStart
+            | NodeKind::SignalEnd
             | NodeKind::MessageEnd
             | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd => [0; 4],
@@ -255,6 +257,8 @@ pub(crate) fn kind_label(
     match kind {
         NodeKind::Start => t.start,
         NodeKind::TimerStart => t.timer_start,
+        NodeKind::SignalStart => t.signal[0],
+        NodeKind::SignalEnd => t.signal[1],
         NodeKind::MessageStart => t.message_start,
         NodeKind::MessageEnd => t.message_end,
         NodeKind::EscalationEnd => t.escalation_end,
@@ -265,6 +269,7 @@ pub(crate) fn kind_label(
                 B::Unknown => t.boundary[0],
                 B::Message => t.boundary[1],
                 B::Timer => t.boundary[2],
+                B::Signal => t.signal[2],
                 B::Escalation => t.boundary[3],
             }
         }
@@ -274,6 +279,8 @@ pub(crate) fn kind_label(
                 Event::Catch => t.intermediate[0],
                 Event::Throw => t.intermediate[1],
                 Event::TimerCatch => t.timer_catch,
+                Event::SignalCatch => t.signal[3],
+                Event::SignalThrow => t.signal[4],
                 Event::MessageCatch => t.intermediate[2],
                 Event::EscalationThrow => t.escalation_throw,
                 Event::MessageThrow => t.intermediate[3],

@@ -452,12 +452,8 @@ impl Painter {
         let area = rect([x - 6, y - 6, 12, 12]);
         let point = |a: i32, b: i32| ((x + a) as f32, (y + b) as f32);
         let line = |a, b, c, d| {
-            cmd.stroke(
-                &mltg::line(point(a, b), point(c, d)),
-                &self.control,
-                1.4,
-                None,
-            )
+            let segment = mltg::line(point(a, b), point(c, d));
+            cmd.stroke(&segment, &self.control, 1.4, None)
         };
         if let Tool::Place(kind) = tool {
             match kind {
@@ -484,8 +480,10 @@ impl Painter {
                 NodeKind::CallActivity(_)
                 | NodeKind::Boundary(_)
                 | NodeKind::Intermediate(_)
+                | NodeKind::SignalStart
                 | NodeKind::MessageStart
                 | NodeKind::TimerStart
+                | NodeKind::SignalEnd
                 | NodeKind::MessageEnd
                 | NodeKind::EscalationEnd
                 | NodeKind::TerminateEnd

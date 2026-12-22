@@ -34,8 +34,10 @@ impl Editor {
                 }
                 NodeKind::Boundary(_)
                 | NodeKind::Intermediate(_)
+                | NodeKind::SignalStart
                 | NodeKind::MessageStart
                 | NodeKind::TimerStart
+                | NodeKind::SignalEnd
                 | NodeKind::MessageEnd
                 | NodeKind::EscalationEnd
                 | NodeKind::TerminateEnd

@@ -45,6 +45,7 @@ pub(crate) struct CanvasText {
     pub(crate) timer_start: &'static str,
     pub(crate) timer_catch: &'static str,
     pub(crate) message_start: &'static str,
+    pub(crate) signal: [&'static str; 5],
     pub(crate) escalation_end: &'static str,
     pub(crate) escalation_throw: &'static str,
     pub(crate) terminate_end: &'static str,
@@ -196,6 +197,9 @@ fn every_language_has_unique_metadata_and_nonempty_drawing_text() {
         let t = language.text();
         assert!(tags.insert(t.tag) && names.insert(t.name));
         check_tools(t);
+        for signal in t.signal {
+            assert!(!signal.trim().is_empty());
+        }
         for label in [
             t.title,
             t.intro,
