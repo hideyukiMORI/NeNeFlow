@@ -102,6 +102,9 @@ impl NodeKind {
         (self == Self::Pool && (other == Self::Pool || accepts(other, MessageDirection::Receive)))
             || (other == Self::Pool && accepts(self, MessageDirection::Send))
     }
+    pub fn is_activity(self) -> bool {
+        self.is_task() || self == Self::SubProcess
+    }
     pub fn is_task(self) -> bool {
         match self {
             Self::Task

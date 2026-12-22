@@ -1436,6 +1436,36 @@ fn subprocess_nested_links_round_trip() -> Result<(), Failure> {
 }
 
 #[test]
+fn subprocess_activity_defaults_preserve_omissions() -> Result<(), Failure> {
+    let text = sample_file("fixtures/subprocess.bpmn")?;
+    for attrs in [
+        r#"triggeredByEvent="0" startQuantity="1" completionQuantity="1" isForCompensation="0""#,
+        r#"triggeredByEvent="false""#,
+        r#"completionQuantity="1""#,
+    ] {
+        let input = text.replace(
+            "<bpmn:subProcess ",
+            &alloc::format!("<bpmn:subProcess {attrs} "),
+        );
+        let (doc, access) = super::inspect(input.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let changed = doc.toggled(&key("SubProcess_1")?).map_err(Failure::Edit)?;
+        let saved = xml(&changed)?;
+        assert!(saved.contains(&attrs.replace("\"0\"", "\"false\"")));
+        assert_eq!(
+            saved.matches("triggeredByEvent=").count(),
+            usize::from(attrs.contains("triggeredByEvent"))
+        );
+        assert_eq!(
+            saved.matches("startQuantity=").count(),
+            usize::from(attrs.contains("startQuantity"))
+        );
+        assert_eq!(read_bpmn(saved.as_bytes())?, changed);
+    }
+    Ok(())
+}
+
+#[test]
 fn subprocess_protects_other_scopes_and_event_types() -> Result<(), Failure> {
     let text = sample_file("fixtures/subprocess.bpmn")?;
     for (from, to) in [
@@ -1444,6 +1474,19 @@ fn subprocess_protects_other_scopes_and_event_types() -> Result<(), Failure> {
         (
             "<bpmn:subProcess ",
             "<bpmn:subProcess triggeredByEvent=\"true\" ",
+        ),
+        (
+            "<bpmn:subProcess ",
+            "<bpmn:subProcess triggeredByEvent=\"1\" ",
+        ),
+        (
+            "<bpmn:subProcess ",
+            "<bpmn:subProcess isForCompensation=\"true\" ",
+        ),
+        ("<bpmn:subProcess ", "<bpmn:subProcess startQuantity=\"2\" "),
+        (
+            "<bpmn:serviceTask ",
+            "<bpmn:serviceTask triggeredByEvent=\"false\" ",
         ),
         ("<bpmn:serviceTask ", "<bpmn:subProcess "),
     ] {
@@ -2006,7 +2049,7 @@ fn gateway_direction_defaults_and_mixed_after_reconnect() -> Result<(), Failure>
         p.nodes()
             .iter()
             .filter(|n| n.kind().is_task())
-            .all(|n| n.task_defaults() == [true; 3])
+            .all(|n| n.activity_defaults() == [true; 3])
     );
     let mixed = p
         .reconnected(&key("Flow_4")?, &key("Task_1")?, &key("Gateway_1")?)

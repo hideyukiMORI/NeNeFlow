@@ -37,6 +37,9 @@ fn boolean(name: &OwnedName, key: &str) -> bool {
         (Some(MODEL), super::BOUNDARY) => matches!(key, "cancelActivity" | "parallelMultiple"),
         (Some(MODEL), "dataObject") => key == "isCollection",
         (Some(MODEL), "process") => matches!(key, "isExecutable" | "isClosed"),
+        (Some(MODEL), super::SUB_PROCESS) => {
+            matches!(key, "isForCompensation" | "triggeredByEvent")
+        }
         (Some(MODEL), super::RECEIVE_TASK) => matches!(key, "isForCompensation" | "instantiate"),
         (Some(MODEL), super::SEND_TASK | TASK | USER_TASK | SERVICE_TASK | MANUAL_TASK) => {
             key == "isForCompensation"

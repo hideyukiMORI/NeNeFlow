@@ -422,14 +422,18 @@ impl Output {
         self.push(">\n")
     }
 
-    fn task_attributes(&mut self, node: &FlowNode) -> Written {
+    fn activity_attributes(&mut self, node: &FlowNode) -> Written {
         if node.kind().is_task() {
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
             self.optional("instantiate", node.explicit_non_start().then_some("false"))?;
         }
-        for ((name, value), explicit) in crate::xml_boundary::TASK_DEFAULTS
+        self.optional(
+            "triggeredByEvent",
+            node.explicit_not_triggered().then_some("false"),
+        )?;
+        for ((name, value), explicit) in crate::xml_boundary::ACTIVITY_DEFAULTS
             .into_iter()
-            .zip(node.task_defaults())
+            .zip(node.activity_defaults())
         {
             self.optional(name, explicit.then_some(value))?;
         }
@@ -449,7 +453,7 @@ impl Output {
         self.push(&format!("    <bpmn:{tag} id=\"{}\"", id(node.id())?))?;
         self.optional("name", node.name())?;
         self.optional("default", default)?;
-        self.task_attributes(node)?;
+        self.activity_attributes(node)?;
         self.optional(
             "gatewayDirection",
             node.direction().map(crate::xml_boundary::direction_name),
