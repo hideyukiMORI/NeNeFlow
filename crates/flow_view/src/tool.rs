@@ -40,7 +40,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 40] = [
+    pub(crate) const ACTIONS: [Action; 41] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -61,6 +61,7 @@ impl Tool {
         Action::Draw(Self::Place(NodeKind::Task)),
         Action::Draw(Self::Place(NodeKind::UserTask)),
         Action::Draw(Self::Place(NodeKind::ServiceTask)),
+        Action::Draw(Self::Place(NodeKind::ManualTask)),
         Action::Draw(Self::Place(NodeKind::Exclusive)),
         Action::Draw(Self::Place(NodeKind::Parallel)),
         Action::Draw(Self::Place(NodeKind::End)),
@@ -110,11 +111,11 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    pub(crate) const ROWS: i32 = 11;
+    pub(crate) const ROWS: i32 = 12;
     /// 作図ツールの行高、選択とレーン操作の上端。
     pub(crate) fn palette(h: i32) -> (i32, i32, i32) {
         let available = h - 96 - 28;
-        let pitch = ((available - 106) / Self::ROWS).clamp(17, 24);
+        let pitch = ((available - 104) / Self::ROWS).clamp(16, 24);
         let bottom = 96 + pitch * Self::ROWS;
         if h - 28 - bottom >= 148 {
             (pitch, bottom + 24, bottom + 76)
@@ -122,17 +123,20 @@ impl Tool {
             let pitch = (available - 148) / Self::ROWS;
             (pitch, 120 + pitch * Self::ROWS, 172 + pitch * Self::ROWS)
         } else {
-            (pitch, bottom + 4, bottom + 34)
+            (pitch, bottom + 4, bottom + 32)
         }
     }
-    pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
-        let (left, side) = if w < 960 {
+    fn panel_widths(w: i32) -> (i32, i32) {
+        if w < 960 {
             (124, 200)
         } else if w < 1280 {
             (144, 216)
         } else {
             (166, 236)
-        };
+        }
+    }
+    pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
+        let (left, side) = Self::panel_widths(w);
         let (pitch, select, lanes) = Self::palette(h);
         let row = |i| [4, 96 + pitch * i, left - 8, pitch];
         let right = w - side + 12;
@@ -163,12 +167,13 @@ impl Tool {
             Self::Place(NodeKind::Task) => row(2),
             Self::Place(NodeKind::UserTask) => row(3),
             Self::Place(NodeKind::ServiceTask) => row(4),
-            Self::Place(NodeKind::Exclusive) => row(5),
-            Self::Place(NodeKind::Parallel) => row(6),
-            Self::Place(NodeKind::End) => row(7),
-            Self::Place(NodeKind::Pool) => row(8),
-            Self::Place(NodeKind::SubProcess) => row(9),
-            Self::Connect => row(10),
+            Self::Place(NodeKind::ManualTask) => row(5),
+            Self::Place(NodeKind::Exclusive) => row(6),
+            Self::Place(NodeKind::Parallel) => row(7),
+            Self::Place(NodeKind::End) => row(8),
+            Self::Place(NodeKind::Pool) => row(9),
+            Self::Place(NodeKind::SubProcess) => row(10),
+            Self::Connect => row(11),
             Self::Previous => [8, select, left / 2 - 10, 24],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, 24],
             Self::AddLane => [8, lanes, left - 16, 24],
@@ -238,6 +243,7 @@ pub(crate) fn kind_label(
         NodeKind::Task => t.task,
         NodeKind::UserTask => t.user_task,
         NodeKind::ServiceTask => t.service_task,
+        NodeKind::ManualTask => t.manual_task,
         NodeKind::Exclusive => t.exclusive,
         NodeKind::Parallel => t.parallel,
     }
@@ -260,6 +266,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::Place(NodeKind::Task),
             Tool::Place(NodeKind::UserTask),
             Tool::Place(NodeKind::ServiceTask),
+            Tool::Place(NodeKind::ManualTask),
             Tool::Place(NodeKind::Exclusive),
             Tool::Place(NodeKind::Parallel),
             Tool::Place(NodeKind::End),

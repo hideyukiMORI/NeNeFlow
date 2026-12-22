@@ -317,7 +317,12 @@ fn purchase() -> Result<EditSession, EditRejection> {
 
 #[test]
 fn unnamed_tasks_resume_move_name_and_undo() -> Result<(), EditRejection> {
-    for kind in [NodeKind::Task, NodeKind::UserTask, NodeKind::ServiceTask] {
+    for kind in [
+        NodeKind::Task,
+        NodeKind::UserTask,
+        NodeKind::ServiceTask,
+        NodeKind::ManualTask,
+    ] {
         let task = id("Task")?;
         let blank = EditSession::blank()?;
         assert_eq!(
@@ -365,6 +370,7 @@ fn typed_tasks_share_ids_connections_conditions_and_history() -> Result<(), Edit
     for (kind, name, x) in [
         (NodeKind::UserTask, "承認する", 200.),
         (NodeKind::ServiceTask, "登録する", 400.),
+        (NodeKind::ManualTask, "箱に詰める", 600.),
     ] {
         let place = |name| Edit::Place {
             kind,
@@ -385,6 +391,7 @@ fn typed_tasks_share_ids_connections_conditions_and_history() -> Result<(), Edit
     for (from, to, line) in [
         ("Task_2", "Task_3", "Flow_1"),
         ("Task_3", "Task_1", "Flow_2"),
+        ("Task_4", "Task_3", "Flow_3"),
     ] {
         s = s
             .apply(Edit::Connect {

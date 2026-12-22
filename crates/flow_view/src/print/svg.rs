@@ -141,7 +141,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}'/>"));
             label(out, name, (cx, cy), (w, h))?;
         }
-        NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
+        NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
             out.push_str(&format!(
                 "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='3'/>"
             ));

@@ -208,7 +208,7 @@ impl Painter {
                     cmd.pop_clip();
                 }
             }
-            NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask => {
+            NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
                 self.draw_task(cmd, ((x, y), (r, b)), (kind, name, stroke_color))?;
             }
             NodeKind::Start | NodeKind::End => {

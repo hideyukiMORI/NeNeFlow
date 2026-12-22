@@ -1,6 +1,7 @@
 use super::{Failure, MAX_BYTES};
 use crate::xml_boundary::{
-    BPMNDI, DC, DI, END, GATEWAY, MODEL, PARALLEL, SERVICE_TASK, START, TASK, USER_TASK, VALUE,
+    BPMNDI, DC, DI, END, GATEWAY, MANUAL_TASK, MODEL, PARALLEL, SERVICE_TASK, START, TASK,
+    USER_TASK, VALUE,
 };
 use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use flow_domain::{
@@ -248,6 +249,7 @@ impl Output {
             NodeKind::Task => TASK,
             NodeKind::UserTask => USER_TASK,
             NodeKind::ServiceTask => SERVICE_TASK,
+            NodeKind::ManualTask => MANUAL_TASK,
             NodeKind::Start => START,
             NodeKind::End => END,
             NodeKind::Exclusive => GATEWAY,

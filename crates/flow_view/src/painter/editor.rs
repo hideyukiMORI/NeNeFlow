@@ -448,7 +448,7 @@ impl Painter {
                 NodeKind::Task => {
                     cmd.stroke(&rect([x - 8, y - 5, 16, 10]), &self.control, 1.5, None)
                 }
-                NodeKind::UserTask | NodeKind::ServiceTask => {
+                NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
                     Self::task_symbol(cmd, kind, bounds, &self.control);
                 }

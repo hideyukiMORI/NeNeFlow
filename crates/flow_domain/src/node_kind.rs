@@ -5,6 +5,7 @@ pub enum NodeKind {
     Task,
     UserTask,
     ServiceTask,
+    ManualTask,
     Exclusive,
     Parallel,
     Pool,
@@ -19,7 +20,7 @@ impl NodeKind {
     }
     pub fn is_task(self) -> bool {
         match self {
-            Self::Task | Self::UserTask | Self::ServiceTask => true,
+            Self::Task | Self::UserTask | Self::ServiceTask | Self::ManualTask => true,
             Self::Start
             | Self::End
             | Self::Exclusive
@@ -35,7 +36,9 @@ impl NodeKind {
             Self::Pool => crate::Bounds::new(x, y, 320., 72.),
             Self::Start | Self::End => crate::Bounds::new(x, y, 36., 36.),
             Self::Exclusive | Self::Parallel => crate::Bounds::new(x, y, 64., 64.),
-            Self::Task | Self::UserTask | Self::ServiceTask => crate::Bounds::new(x, y, 138., 76.),
+            Self::Task | Self::UserTask | Self::ServiceTask | Self::ManualTask => {
+                crate::Bounds::new(x, y, 138., 76.)
+            }
         }
     }
     pub fn can_start_flow(self) -> bool {
@@ -44,6 +47,7 @@ impl NodeKind {
             | Self::Task
             | Self::UserTask
             | Self::ServiceTask
+            | Self::ManualTask
             | Self::Exclusive
             | Self::Pool
             | Self::SubProcess
@@ -58,6 +62,7 @@ impl NodeKind {
             | Self::Task
             | Self::UserTask
             | Self::ServiceTask
+            | Self::ManualTask
             | Self::Exclusive
             | Self::Pool
             | Self::SubProcess
@@ -71,6 +76,7 @@ impl NodeKind {
             Self::Task
             | Self::UserTask
             | Self::ServiceTask
+            | Self::ManualTask
             | Self::Exclusive
             | Self::SubProcess => true,
             Self::Start | Self::End | Self::Parallel | Self::Pool => false,

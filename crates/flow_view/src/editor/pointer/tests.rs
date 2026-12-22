@@ -258,6 +258,7 @@ fn typed_tasks_prompt_in_the_active_language_and_hit_like_tasks() -> TestResult 
         for (kind, label) in [
             (NodeKind::UserTask, t.user_task),
             (NodeKind::ServiceTask, t.service_task),
+            (NodeKind::ManualTask, t.manual_task),
         ] {
             e.tool = Tool::Place(kind);
             assert_eq!(e.label(e.tool), label);

@@ -526,6 +526,9 @@ fn typed_tasks_with_same_id_remain_distinct_in_review() -> Result<(), crate::Xml
         ("userTask", "serviceTask"),
         ("task", "userTask"),
         ("task", "serviceTask"),
+        ("task", "manualTask"),
+        ("userTask", "manualTask"),
+        ("serviceTask", "manualTask"),
     ] {
         let old = task(left)?;
         let new = task(right)?;
@@ -541,6 +544,8 @@ fn typed_tasks_with_same_id_remain_distinct_in_review() -> Result<(), crate::Xml
                 && text.contains("種別が異なるため")
                 && text.contains(if right == "userTask" {
                     "ユーザータスク"
+                } else if right == "manualTask" {
+                    "手作業タスク"
                 } else {
                     "サービスタスク"
                 })
