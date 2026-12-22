@@ -120,6 +120,12 @@ impl Viewport {
             .flat_map(|n| n.bounds().into_iter().chain(n.label_bounds()))
             .chain(process.visible_flows().filter_map(|f| f.label_bounds()))
             .chain(process.artifacts().iter().filter_map(|a| a.bounds()))
+            .chain(
+                process
+                    .artifacts()
+                    .iter()
+                    .filter_map(|a| a.label()?.bounds()),
+            )
             .chain(process.data_shapes().flat_map(|d| {
                 d.bounds()
                     .into_iter()

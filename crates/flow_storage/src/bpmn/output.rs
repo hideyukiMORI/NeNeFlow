@@ -85,14 +85,16 @@ impl Output {
             out.artifact(item)?;
         }
         out.push("  </bpmn:process>\n")?;
-        if document.participant().is_some() || document.pools().next().is_some() {
+        let owner = if document.participant().is_some() || document.pools().next().is_some() {
             if !before {
                 out.collaboration(document, process)?;
             }
-            out.diagram(document, Self::collaboration_id(document)?)?;
+            Self::collaboration_id(document)?
         } else {
-            out.diagram(document, process)?;
-        }
+            process
+        };
+        out.categories(document)?;
+        out.diagram(document, owner)?;
         out.push("</bpmn:definitions>\n")?;
         Ok(out.0.into_bytes())
     }
@@ -259,9 +261,31 @@ impl Output {
         Ok(())
     }
 
+    fn categories(&mut self, document: &Process) -> Written {
+        for category in document.categories() {
+            self.push("  <bpmn:category")?;
+            self.optional("id", Some(id(&category.id)?))?;
+            self.optional("name", category.name.as_deref())?;
+            self.push(">\n")?;
+            for (key, value) in &category.values {
+                self.push("    <bpmn:categoryValue")?;
+                self.optional("id", Some(id(key)?))?;
+                self.optional("value", value.as_deref())?;
+                self.push("/>\n")?;
+            }
+            self.push("  </bpmn:category>\n")?;
+        }
+        Ok(())
+    }
     fn artifact(&mut self, item: &flow_domain::Artifact) -> Written {
         use flow_domain::Artifact;
         match item {
+            Artifact::Group { id: key, value, .. } => {
+                self.push("    <bpmn:group")?;
+                self.optional("id", Some(id(key)?))?;
+                self.optional("categoryValueRef", value.as_ref().map(id).transpose()?)?;
+                self.push("/>\n")
+            }
             Artifact::Annotation {
                 id: key,
                 text,
@@ -536,7 +560,9 @@ impl Output {
 
     fn shape_options(n: &FlowNode) -> &'static str {
         if n.kind() == NodeKind::SubProcess {
-            if n.collapsed() {
+            if n.omitted_expansion() {
+                ""
+            } else if n.collapsed() {
                 " isExpanded=\"false\""
             } else {
                 " isExpanded=\"true\""
@@ -576,6 +602,9 @@ impl Output {
     fn artifact_di(&mut self, item: &flow_domain::Artifact) -> Written {
         use flow_domain::Artifact;
         match item {
+            Artifact::Group {
+                id, bounds, label, ..
+            } => self.shape(id, Some(bounds), (label.as_ref(), "")),
             Artifact::Annotation { id, bounds, .. } => self.shape(id, Some(bounds), (None, "")),
             Artifact::Association {
                 id,

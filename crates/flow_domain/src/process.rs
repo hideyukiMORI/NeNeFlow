@@ -1,6 +1,7 @@
 use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
 use alloc::{string::String, sync::Arc, vec::Vec};
 
+mod categories;
 mod collaboration;
 mod directions;
 mod notes;
@@ -17,6 +18,8 @@ pub struct Process {
     definitions: Arc<crate::Definitions>,
     diagram_info: Option<Arc<crate::DiagramInfo>>,
     data: Arc<Vec<crate::DataItem>>,
+    categories: Arc<Vec<crate::Category>>,
+    category_keys: Arc<alloc::collections::BTreeMap<ElementId, (usize, usize)>>,
     artifacts: Arc<Vec<crate::Artifact>>,
     notes: Arc<Notes>,
     styles: Arc<Vec<crate::LabelStyle>>,
@@ -55,6 +58,8 @@ impl Process {
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             diagram_info: None,
             data: Arc::new(Vec::new()),
+            categories: Arc::new(Vec::new()),
+            category_keys: Arc::new(alloc::collections::BTreeMap::new()),
             artifacts: Arc::new(Vec::new()),
             notes: Arc::new(Notes::new()),
             name: None,
@@ -214,7 +219,10 @@ impl Process {
 
     pub fn comparison_limits(&self) -> crate::ComparisonLimits {
         self.limits().excluding(
-            self.artifacts.len() + self.data.len(),
+            self.artifacts.len()
+                + self.data.len()
+                + self.categories.len()
+                + self.category_keys.len(),
             self.artifacts.len() + self.data_shapes().count(),
         )
     }
