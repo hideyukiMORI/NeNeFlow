@@ -26,7 +26,7 @@ impl<'a> Labels<'a> {
                     FlowReview::Node(node) => match node {
                         NodeReview::OldOnly(n)
                         | NodeReview::NewOnly(n)
-                        | NodeReview::Matched(n, _)
+                        | NodeReview::Matched(n, ..)
                         | NodeReview::TypeConflict(n, _) => ElementKey::Node(n.id()),
                     },
                 };

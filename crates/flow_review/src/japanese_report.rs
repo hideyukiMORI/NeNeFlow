@@ -83,6 +83,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
     match kind {
         ChangeKind::Name if matches!(row, FlowReview::Matched(_)) => "経路の名称",
         ChangeKind::Name => "名称",
+        ChangeKind::Lane => "工程の所属レーン",
         ChangeKind::Pending => "対応確認待ち",
         ChangeKind::Condition => "条件式",
         ChangeKind::ConditionId => "条件式ID",
@@ -149,7 +150,7 @@ fn value(
 ) -> fmt::Result {
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
-        ChangeKind::Pending => Err(fmt::Error),
+        ChangeKind::Pending | ChangeKind::Lane => Err(fmt::Error),
         ChangeKind::ConditionId => {
             f.write_str(flow.condition_id().map_or("指定なし", |id| id.as_str()))
         }
@@ -328,6 +329,28 @@ fn pending_node(
     node_name(f, "新版", new)
 }
 
+fn node_lane(
+    f: &mut Formatter<'_>,
+    side: &str,
+    node: &flow_domain::FlowNode,
+    lane: Option<&flow_domain::Lane>,
+) -> fmt::Result {
+    write!(
+        f,
+        "   {side}　{} ID {:?}　",
+        kind_name(node.kind()),
+        node.id().as_str()
+    )?;
+    name_value(f, node.name())?;
+    if let Some(value) = lane {
+        write!(f, "　レーン ID {:?}　", value.id().as_str())?;
+        name_value(f, (!value.name().is_empty()).then_some(value.name()))?;
+        writeln!(f)
+    } else {
+        writeln!(f, "　所属レーンを確認できません")
+    }
+}
+
 fn describe_node(
     f: &mut Formatter<'_>,
     row: &crate::NodeReview<'_>,
@@ -357,8 +380,18 @@ fn describe_node(
             node_name(f, "旧版", old)?;
             node_name(f, "新版", new)
         }
-        NodeReview::Matched(old, new) if kind == ChangeKind::Pending => pending_node(f, old, new),
-        NodeReview::Matched(old, new) if kind == ChangeKind::Layout => {
+        NodeReview::Matched(old, new, before, after) if kind == ChangeKind::Lane => {
+            writeln!(
+                f,
+                "   根拠　同じ ID と種別の工程で、レーンの ID または名称が異なります。内容は未確認。"
+            )?;
+            node_lane(f, "旧版", old, *before)?;
+            node_lane(f, "新版", new, *after)
+        }
+        NodeReview::Matched(old, new, ..) if kind == ChangeKind::Pending => {
+            pending_node(f, old, new)
+        }
+        NodeReview::Matched(old, new, ..) if kind == ChangeKind::Layout => {
             writeln!(
                 f,
                 "   根拠　同じ ID と種別のノードの{}を比較。内容は未確認。",
@@ -373,7 +406,7 @@ fn describe_node(
             node_bounds(f, "旧版", old)?;
             node_bounds(f, "新版", new)
         }
-        NodeReview::Matched(old, new) => {
+        NodeReview::Matched(old, new, ..) => {
             writeln!(
                 f,
                 "   根拠　同じプロセス内で ID と種別が一致。内容は未確認。"

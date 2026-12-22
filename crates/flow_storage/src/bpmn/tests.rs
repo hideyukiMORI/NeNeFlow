@@ -8,6 +8,89 @@ use flow_domain::{
 use std::fs::File;
 use std::io::Read;
 
+fn lane_report<'a>(
+    old: &'a Process,
+    new: &'a Process,
+) -> Result<flow_review::ReviewReport<'a>, Failure> {
+    let mut session = flow_review::ReviewSession::<(), ()>::empty();
+    flow_review::review_flows(
+        &session.begin(),
+        old,
+        new,
+        flow_review::Origin::ConfirmedSame,
+    )
+    .map_err(|_| Failure::RoundTripMismatch)
+}
+
+#[test]
+fn lane_review_rename_and_assignment_survive_layout_filter() -> Result<(), Failure> {
+    use flow_review::{ChangeKind, LayoutVisibility};
+    let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let renamed = sample
+        .replace("審査", "経理")
+        .replace("y=\"300\" width=\"100\"", "y=\"340\" width=\"100\"");
+    let (new, _) = super::inspect(renamed.as_bytes())?;
+    let report = lane_report(&old, &new)?;
+    assert_eq!(report.count(ChangeKind::Layout), 1);
+    assert_eq!(report.count(ChangeKind::Lane), 1);
+    assert_eq!(report.visible_changes(LayoutVisibility::Hidden).count(), 1);
+    let text = alloc::format!("{}", report.without_layout());
+    assert!(text.contains("工程の所属レーン"));
+    assert!(text.contains(r#"レーン ID "Review"　"審査""#));
+    assert!(text.contains(r#"レーン ID "Review"　"経理""#));
+    let (shifted, _) = super::inspect(renamed.replace("経理", "審査").as_bytes())?;
+    assert_eq!(lane_report(&old, &shifted)?.count(ChangeKind::Lane), 0);
+    Ok(())
+}
+
+#[test]
+fn lane_review_distinguishes_equal_names_and_unknown_identity() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let sample = sample_file("fixtures/uneven-lanes.bpmn")?.replace("審査", "準備");
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let (other, _) = super::inspect(sample.replace("Review", "Accounts").as_bytes())?;
+    let report = lane_report(&old, &other)?;
+    assert_eq!(report.count(ChangeKind::Lane), 1);
+    let text = alloc::format!("{report}");
+    assert!(text.contains(r#"レーン ID "Review""#));
+    assert!(text.contains(r#"レーン ID "Accounts""#));
+    let changed = sample
+        .replace("Review", "Accounts")
+        .replace("<task id=\"Approve\"", "<userTask id=\"Approve\"");
+    let (conflict, _) = super::inspect(changed.as_bytes())?;
+    let uncertain = lane_report(&old, &conflict)?;
+    assert_eq!(uncertain.count(ChangeKind::Lane), 0);
+    assert_eq!(uncertain.pending_count(), 1);
+    Ok(())
+}
+
+#[test]
+fn lane_review_keeps_assignments_for_swaps_and_reports_removal() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let free = old
+        .clone()
+        .with_lanes(alloc::vec![])
+        .map_err(|_| Failure::RoundTripMismatch)?;
+    let removed = lane_report(&old, &free)?;
+    assert_eq!(removed.count(ChangeKind::Lane), 2);
+    assert_eq!(lane_report(&free, &old)?.count(ChangeKind::Lane), 2);
+    assert!(alloc::format!("{removed}").contains("所属レーンを確認できません"));
+    let id = key("Approve")?;
+    let moved = old
+        .moved(&id, 310., 80.)
+        .map_err(|_| Failure::RoundTripMismatch)?;
+    let changed = lane_report(&old, &moved)?;
+    assert_eq!(changed.count(ChangeKind::Lane), 1);
+    let reordered = old
+        .shift_lane(&key("Review")?, true)
+        .map_err(|_| Failure::RoundTripMismatch)?;
+    assert_eq!(lane_report(&old, &reordered)?.count(ChangeKind::Lane), 0);
+    Ok(())
+}
+
 #[test]
 fn outer_notes_follow_the_visible_task_without_moving_the_note() -> Result<(), Failure> {
     let input = sample_file("fixtures/outer-notes.bpmn")?;

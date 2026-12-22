@@ -80,6 +80,41 @@ fn hide_layout_preserves_conditions_and_clear_discards_both_views() {
 }
 
 #[test]
+fn lane_review_marks_task_transfer_in_both_version_views() -> Result<(), &'static str> {
+    let doc =
+        flow_storage::DocumentFile::open("../flow_storage/fixtures/uneven-lanes.bpmn".as_ref())
+            .map_err(|_| "レーン図を開けません")?;
+    let old = doc.process();
+    let task = old
+        .nodes()
+        .iter()
+        .find(|n| n.id().as_str() == "Approve")
+        .ok_or("工程がありません")?;
+    let changed = old
+        .moved(task.id(), 310., 80.)
+        .map_err(|_| "移動できません")?;
+    let mut worker = ReviewWorker::idle();
+    worker.submit_versions(flow_storage::ParsedPair::from_processes(
+        old.clone(),
+        changed,
+    ));
+    worker.collect();
+    let ReviewSnapshot::Complete(Ok(text)) = worker.snapshot() else {
+        return Err("比較できません");
+    };
+    assert!(text.full().contains("ノードの配置"));
+    assert!(text.full().contains("工程の所属レーン"));
+    assert!(text.without_layout().contains("1. 工程の所属レーン"));
+    assert!(!text.without_layout().contains("ノードの配置"));
+    assert!(
+        text.without_layout()
+            .contains(r#"レーン ID "Review"　"審査""#)
+    );
+    assert!(text.without_layout().contains(r#"レーン ID "Row"　"準備""#));
+    Ok(())
+}
+
+#[test]
 fn approval_pair_has_one_condition_and_one_layout_change() {
     let mut worker = ReviewWorker::idle();
     worker.submit(
