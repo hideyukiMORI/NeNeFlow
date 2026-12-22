@@ -181,7 +181,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "既定",
     elements: "要素",
     flows: "経路",
-    shortcuts: "1–9/M/I 配置      C  接続      V  選択      Esc  中止",
+    shortcuts: "1–9/M/S/R/I 配置     C  接続     V  選択     Esc  中止",
     grid_title: "グリッド間隔",
     lane: "レーン",
     unassigned: "未所属",

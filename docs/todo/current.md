@@ -16,6 +16,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#226 送信・受信タスクの新規作図](../quality/message-authoring-226.md)　ED-099。開発版で検証。未統合。
+
 - [ ] [#225 ゲートウェイ名と下端の線](../quality/gateway-labels-225.md)　ED-098。開発版で検証。未統合。
 
 - [ ] [#224 協調図の分岐と合流](../quality/partner-gateways-224.md)　ED-097。開発版で検証。未統合。

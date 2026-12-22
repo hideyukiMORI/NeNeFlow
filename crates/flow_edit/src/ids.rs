@@ -64,8 +64,6 @@ impl Ids {
             NodeKind::Pool => issue("Pool", &mut self.pool),
             NodeKind::SubProcess => issue("SubProcess", &mut self.sub),
             NodeKind::CallActivity(_)
-            | NodeKind::ReceiveTask
-            | NodeKind::SendTask
             | NodeKind::EventBased
             | NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
@@ -80,9 +78,12 @@ impl Ids {
             | NodeKind::TerminateEnd => Err(EditRejection::ReadOnly),
             NodeKind::Start => issue("Start", &mut self.start),
             NodeKind::End => issue("End", &mut self.end),
-            NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
-                issue("Task", &mut self.task)
-            }
+            NodeKind::Task
+            | NodeKind::UserTask
+            | NodeKind::ServiceTask
+            | NodeKind::ManualTask
+            | NodeKind::SendTask
+            | NodeKind::ReceiveTask => issue("Task", &mut self.task),
             NodeKind::Exclusive | NodeKind::Parallel | NodeKind::Inclusive => {
                 issue("Gateway", &mut self.gateway)
             }

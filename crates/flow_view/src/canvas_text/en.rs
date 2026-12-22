@@ -185,7 +185,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "Default",
     elements: "Shapes",
     flows: "Flows",
-    shortcuts: "1–9/M/I Place    C Connect    V Select    Esc Cancel",
+    shortcuts: "1–9/M/S/R/I Place   C Connect   V Select   Esc Cancel",
     grid_title: "Grid spacing",
     lane: "Lane",
     unassigned: "Unassigned",

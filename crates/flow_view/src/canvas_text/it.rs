@@ -185,7 +185,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "Predefinito",
     elements: "Forme",
     flows: "Flussi",
-    shortcuts: "1–9/M/I Inserisci    C Collega    V Seleziona    Esc Annulla",
+    shortcuts: "1–9/M/S/R/I Inserisci   C Collega   V Seleziona   Esc Annulla",
     grid_title: "Passo della griglia",
     lane: "Corsia",
     unassigned: "Nessuna",

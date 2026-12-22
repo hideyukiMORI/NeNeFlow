@@ -181,7 +181,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "기본",
     elements: "요소",
     flows: "흐름",
-    shortcuts: "1–9/M/I 배치    C 연결    V 선택    Esc 취소",
+    shortcuts: "1–9/M/S/R/I 배치   C 연결   V 선택   Esc 취소",
     grid_title: "격자 간격",
     lane: "레인",
     unassigned: "미지정",

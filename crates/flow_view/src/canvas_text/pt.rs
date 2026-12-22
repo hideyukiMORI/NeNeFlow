@@ -185,7 +185,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "Padrão",
     elements: "Formas",
     flows: "Fluxos",
-    shortcuts: "1–9/M/I Inserir    C Conectar    V Selecionar    Esc Cancelar",
+    shortcuts: "1–9/M/S/R/I Inserir   C Conectar   V Selecionar   Esc Cancelar",
     grid_title: "Espaçamento da grade",
     lane: "Raia",
     unassigned: "Sem raia",

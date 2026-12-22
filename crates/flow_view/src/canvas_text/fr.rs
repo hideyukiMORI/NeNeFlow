@@ -185,7 +185,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "Par défaut",
     elements: "Formes",
     flows: "Flux",
-    shortcuts: "1–9/M/I Placer    C Relier    V Sélection    Esc Annuler",
+    shortcuts: "1–9/M/S/R/I Placer   C Relier   V Sélection   Esc Annuler",
     grid_title: "Pas de la grille",
     lane: "Couloir",
     unassigned: "Non affecté",
