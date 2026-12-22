@@ -16,7 +16,7 @@ impl Editor {
     pub(super) fn node_at(&self, at: (i32, i32)) -> Option<&flow_domain::FlowNode> {
         let p = (at.0 as f32, at.1 as f32);
         let headings = crate::projection::HeadingLimits::new(&self.sheet.process);
-        for n in self.sheet.process.visible_nodes().rev() {
+        for n in crate::projection::paint_order(&self.sheet.process).rev() {
             let Some(bounds) = n.bounds() else {
                 continue;
             };

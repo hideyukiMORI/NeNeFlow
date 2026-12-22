@@ -32,7 +32,7 @@ pub(super) fn draw(
     for d in p.data_shapes() {
         data_shape(out, d)?;
     }
-    for node in p.visible_nodes() {
+    for node in crate::projection::paint_order(p) {
         shape(out, node)?;
     }
     routes(out, p, true)?;

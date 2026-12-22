@@ -4,6 +4,18 @@ mod heading_limits;
 use flow_domain::{BranchRole, Condition, FlowSource, SequenceFlow, Waypoint};
 pub(crate) use heading_limits::HeadingLimits;
 
+// 境界イベントは取付先より後に描く。選択はこの逆順。XML と巡回順は変えない。
+pub(crate) fn paint_order(
+    p: &flow_domain::Process,
+) -> impl DoubleEndedIterator<Item = &flow_domain::FlowNode> {
+    let visible = p.visible_nodes();
+    let attached = |n: &&flow_domain::FlowNode| n.attachment().is_some();
+    visible
+        .clone()
+        .filter(move |n| !attached(n))
+        .chain(visible.filter(attached))
+}
+
 pub(crate) fn lane_headers(
     p: &flow_domain::Process,
 ) -> impl Iterator<Item = (&flow_domain::Lane, f64, bool)> {
