@@ -23,12 +23,12 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             }
             FlowReview::Execution { .. } => fields[0] = Some(ChangeKind::Execution),
             FlowReview::Names(change) => fields[0] = Some(change.kind()),
-            FlowReview::Trigger { old, new, .. } => {
+            FlowReview::Definition { old, new, .. } => {
                 fields[0] = Some(match (old, new) {
                     (Some(a), Some(b))
                         if core::mem::discriminant(a) == core::mem::discriminant(b) =>
                     {
-                        ChangeKind::Trigger
+                        ChangeKind::Definition
                     }
                     (Some(_), Some(_)) | (None, None) | (None, Some(_)) | (Some(_), None) => {
                         ChangeKind::Pending

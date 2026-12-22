@@ -1,8 +1,11 @@
 use crate::{ElementId, RootDefinition};
 
-/// 起動・通知に使う共通定義。各図形の参照先の比較とは独立に照合する。
+/// 文書内で共有する定義。各図形の参照先の比較とは独立に照合する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TriggerValue<'a> {
+pub enum DefinitionValue<'a> {
+    GlobalTask(Option<&'a str>),
+    GlobalUserTask(Option<&'a str>),
+    Store(Option<&'a str>),
     Message(Option<&'a str>),
     Signal(Option<&'a str>),
     Error {
@@ -15,7 +18,7 @@ pub enum TriggerValue<'a> {
     },
 }
 
-impl<'a> TriggerValue<'a> {
+impl<'a> DefinitionValue<'a> {
     pub fn project(item: &'a RootDefinition) -> Option<(&'a ElementId, Self)> {
         use RootDefinition as Root;
         match item {
@@ -35,10 +38,10 @@ impl<'a> TriggerValue<'a> {
                     code: code.as_deref(),
                 },
             )),
-            Root::GlobalTask { .. }
-            | Root::GlobalUserTask { .. }
-            | Root::Category(_)
-            | Root::Store { .. } => None,
+            Root::GlobalTask { id, name } => Some((id, Self::GlobalTask(name.as_deref()))),
+            Root::GlobalUserTask { id, name } => Some((id, Self::GlobalUserTask(name.as_deref()))),
+            Root::Store { id, name } => Some((id, Self::Store(name.as_deref()))),
+            Root::Category(_) => None,
         }
     }
 }

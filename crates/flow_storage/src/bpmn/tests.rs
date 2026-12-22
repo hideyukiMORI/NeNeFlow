@@ -5985,6 +5985,57 @@ fn shipping_sample() -> Result<String, Failure> {
 }
 
 #[test]
+fn definition_review_calls_and_store() -> Result<(), Failure> {
+    for (file, from, kind, remaining) in [
+        ("global-calls", "承認 &amp; 確認", "共通ユーザータスク", 0),
+        ("global-calls", "記録", "共通タスク", 0),
+        // ADR 0128 の注釈と関連の入力診断2件、データ要素3件。共通定義は含めない。
+        ("store-refs", "配送データベース", "データストア", 5),
+    ] {
+        let sample = sample_file(&alloc::format!("fixtures/{file}.bpmn"))?
+            .replace(r#"calledElement="Archive""#, r#"calledElement="Approval""#);
+        let changed = sample.replace(&alloc::format!(r#"name="{from}""#), r#"name="改訂後""#);
+        let (old, _) = super::inspect(sample.as_bytes())?;
+        let (new, access) = super::inspect(changed.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(new, read_bpmn(&write_bpmn(&new)?)?);
+        let report = comparison_report(&old, &new)?;
+        assert_eq!(
+            report.count(flow_review::ChangeKind::Definition),
+            1,
+            "{kind}"
+        );
+        assert_eq!(report.new_limits().unsupported_model(), remaining, "{kind}");
+        assert_eq!(report.changes().count(), 1);
+        let text = alloc::format!("{}", report.without_layout());
+        assert!(text.contains(&alloc::format!("新版　{kind}　")));
+        assert!(text.contains("共通タスク・データストアの定義"));
+        assert!(text.contains("改訂後"));
+    }
+    Ok(())
+}
+
+#[test]
+fn definition_review_unused_and_reordered() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/global-calls.bpmn")?
+        .replace(r#"calledElement="Archive""#, r#"calledElement="Approval""#);
+    let tag = r#"<bpmn:globalTask id="Archive" name="記録"/>"#;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let moved = sample
+        .replace(tag, "")
+        .replace("<bpmn:process ", &alloc::format!("{tag}<bpmn:process "));
+    let (reordered, _) = super::inspect(moved.as_bytes())?;
+    assert_eq!(comparison_report(&old, &reordered)?.changes().count(), 0);
+    for other in ["", r#"<bpmn:globalUserTask id="Archive" name="記録"/>"#] {
+        let (new, _) = super::inspect(sample.replace(tag, other).as_bytes())?;
+        let report = comparison_report(&old, &new)?;
+        assert_eq!(report.pending_count(), 1);
+        assert_eq!(report.changes().count(), 1);
+    }
+    Ok(())
+}
+
+#[test]
 fn trigger_review_reports_shared_definition_once() -> Result<(), Failure> {
     for (file, from, to, kind, value) in [
         (
@@ -6015,7 +6066,11 @@ fn trigger_review_reports_shared_definition_once() -> Result<(), Failure> {
         let (old, _) = super::inspect(src.as_bytes())?;
         let (new, _) = super::inspect(src.replace(from, to).as_bytes())?;
         let report = comparison_report(&old, &new)?;
-        assert_eq!(report.count(flow_review::ChangeKind::Trigger), 1, "{file}");
+        assert_eq!(
+            report.count(flow_review::ChangeKind::Definition),
+            1,
+            "{file}"
+        );
         let remaining = if file == "message-refs" { 2 } else { 0 };
         assert_eq!(report.new_limits().unsupported_model(), remaining, "{file}");
         assert_eq!(report.changes().count(), 1, "{file}");
@@ -6073,7 +6128,7 @@ fn trigger_review_distinguishes_reference_from_definition() -> Result<(), Failur
         );
     let (new, _) = super::inspect(changed.as_bytes())?;
     let report = comparison_report(&old, &new)?;
-    assert_eq!(report.count(ChangeKind::Trigger), 1);
+    assert_eq!(report.count(ChangeKind::Definition), 1);
     assert_eq!(report.count(ChangeKind::MessageRef), 1);
     assert_eq!(report.changes().count(), 2);
     let def = old.root_definitions().0[0].clone();
@@ -6081,7 +6136,7 @@ fn trigger_review_distinguishes_reference_from_definition() -> Result<(), Failur
     let mut session = ReviewSession::<(), ()>::empty();
     assert_eq!(
         review_flows(&session.begin(), &old, &duplicate, Origin::ConfirmedSame),
-        Err(ReviewRejection::DuplicateTriggerId)
+        Err(ReviewRejection::DuplicateDefinitionId)
     );
     Ok(())
 }

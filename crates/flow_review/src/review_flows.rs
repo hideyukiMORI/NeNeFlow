@@ -4,7 +4,7 @@ use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
 use alloc::collections::BTreeMap;
 use flow_domain::{ElementId, Process};
 
-/// 経路、対応ノード、説明文、注釈・関連、起動に使う共通定義の比較。
+/// 経路、対応ノード、説明文、注釈・関連、共通定義の比較。
 pub fn review_flows<'a>(
     request: &crate::ReviewRequest,
     old: &'a Process,
@@ -40,7 +40,7 @@ pub fn review_flows<'a>(
                 | FlowReview::Node(_)
                 | FlowReview::Names(_)
                 | FlowReview::Execution { .. }
-                | FlowReview::Trigger { .. }
+                | FlowReview::Definition { .. }
                 | FlowReview::Annotation { .. }
                 | FlowReview::Documentation { .. },
             ) => {
@@ -147,13 +147,13 @@ fn with_notes<'a>(
         before
             .iter()
             .chain(after)
-            .map(flow_domain::TriggerValue::project)
+            .map(flow_domain::DefinitionValue::project)
     });
     changed_pairs(
         request,
         definitions,
-        ReviewRejection::DuplicateTriggerId,
-        |id, old, new| result.push(FlowReview::Trigger { id, old, new }),
+        ReviewRejection::DuplicateDefinitionId,
+        |id, old, new| result.push(FlowReview::Definition { id, old, new }),
     )?;
     Ok(result.into_boxed_slice())
 }
@@ -175,7 +175,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::Node(_)
         | FlowReview::Names(_)
         | FlowReview::Execution { .. }
-        | FlowReview::Trigger { .. }
+        | FlowReview::Definition { .. }
         | FlowReview::Annotation { .. }
         | FlowReview::Documentation { .. } => None,
     }
