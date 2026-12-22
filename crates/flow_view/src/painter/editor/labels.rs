@@ -1,6 +1,60 @@
 pub(super) type Area = ((f32, f32), (f32, f32));
 const GAP: f32 = 4.;
 
+/// 端で折り返す幅を絞り、同じ高さの隣の工程に文字を寄せ過ぎない。
+pub(super) fn implicit_width(((l, _), (r, _)): Area, [x, _, w, _]: [i32; 4]) -> f32 {
+    let left = x as f32;
+    let right = left + w as f32;
+    if l < left || r > right {
+        return 112.;
+    }
+    let center = (l + r) * 0.5;
+    (2. * ((center - left).min(right - center) - GAP)).clamp(96., 112.)
+}
+
+/// 図形を横にスクロールしたとき、画面の端に名称だけを残さない。
+pub(super) fn implicit_origin(
+    ((l, _), (r, b)): Area,
+    width: f32,
+    [x, _, w, _]: [i32; 4],
+) -> (f32, f32) {
+    let start = x as f32;
+    let end = start + w as f32;
+    let center = (l + r - width) * 0.5;
+    let left = if l >= start && r <= end && w as f32 >= width + 2. * GAP {
+        center.clamp(start + GAP, end - GAP - width)
+    } else {
+        center
+    };
+    (left, b + GAP)
+}
+
+#[test]
+fn implicit_width_tracks_available_space() {
+    let clip = [120, 70, 360, 320];
+    let width = |x| implicit_width(((x, 240.), (x + 22., 262.)), clip);
+    assert_eq!(width(433.), 96.);
+    assert_eq!(width(145.), 96.);
+    assert_eq!(width(250.), 112.);
+    assert_eq!(width(510.), 112.);
+}
+
+#[test]
+fn implicit_origin_keeps_visible_edges_and_follows_pan() {
+    let clip = [120, 70, 360, 320];
+    let at = |x| implicit_origin(((x, 240.), (x + 22., 262.)), 90., clip);
+    assert_eq!(at(124.), (124., 266.));
+    assert_eq!(at(430.), (386., 266.));
+    assert_eq!(at(250.), (216., 266.));
+    assert_eq!(at(10.), (-24., 266.));
+    assert_eq!(at(560.), (526., 266.));
+    assert_eq!(at(119.), (85., 266.));
+    assert_eq!(
+        implicit_origin(((5., 4.), (15., 14.)), 40., [0, 0, 18, 20]),
+        (-10., 18.)
+    );
+}
+
 pub(super) fn centered((x, y): (f32, f32), text: &mltg::TextLayout) -> Area {
     let (w, h) = (text.size().width * 0.5 + 6., text.size().height * 0.5 + 2.);
     ((x - w, y - h), (x + w, y + h))
