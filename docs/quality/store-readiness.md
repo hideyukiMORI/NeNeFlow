@@ -6,6 +6,7 @@
 
 | 項目 | 状況 | 残る確認 |
 | --- | --- | --- |
+| 初回申請の機能範囲 | **未達・申請保留** | [#206 Process Modeling 受入表](process-modeling-206.md) の PM-001・002 を満たした統合版を提出候補にする。既存の試験用 MSIX は梱包手順の検証用。 |
 | 製品情報 | 正式値の確認待ち | Partner Center の予約名、Name、Publisher、PublisherDisplayName を正確に照合。登録・本人確認・契約は発行者が確認 |
 | 版、対象機種 | flow_app の Cargo.toml を版の入力とし、初回候補 1.0.0 から 1.0.0.0 を生成。Windows 11 Desktop x64、最小ビルド22000 | [パッケージ要件](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)と既存提出版との前後関係を照合 |
 | 権限 | [手動パッケージ化](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion)に従って runFullTrust のみ | デスクトップの Win32 アプリとして利用者指定ファイルと関連資料を扱う理由を申告 |

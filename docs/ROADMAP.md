@@ -2,6 +2,8 @@
 
 [製品構想](VISION.md)を実現する順序。2026-12-21 改訂、[計画 #67](https://github.com/hideyukiMORI/NeNeFlow/issues/67)。期限は未設定。各段階は下記の利用場面を実機で確認し、該当 Issue に結果を残して閉じる。機能の実装と配布版の公開は別に管理する。
 
+**初回 Store 申請までの優先順**　[#206](https://github.com/hideyukiMORI/NeNeFlow/issues/206) で [PM-001・002](../SPECIFICATION.md) を設定。M1〜M5 の上に外部 BPMN の相互運用と作図・編集を記法ごとに広げ、[全範囲の受入](quality/process-modeling-206.md)を経て [#120 の提出確認](quality/store-readiness.md)へ進む。M6・M7 の翻訳は別に進捗を管理する。
+
 | 節目 | 利用者ができること・完了条件 | 実装範囲 |
 | --- | --- | --- |
 | [M1 白紙から作成して保存・再開](https://github.com/hideyukiMORI/NeNeFlow/milestone/1) | 2ファイルを要求せず、新規の購買申請を作図・修正・取消できる。BPMN XML と DI を保存し、再起動後に開いて編集を続けられる。失敗時に原本と作業を失わない。 | ED-001、ED-002、ED-003、ED-004、ED-005 |

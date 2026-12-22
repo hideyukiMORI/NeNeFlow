@@ -2,6 +2,12 @@
 
 主機能は BPMN 2.0 XML を用いた業務フローの新規作成・編集・運用。以下は目標仕様。[現在地](docs/todo/current.md)と[ロードマップ](docs/ROADMAP.md)で実装状態と順序を確認する。
 
+## 初回 Microsoft Store 申請の条件
+
+**PM-001**　[#206](https://github.com/hideyukiMORI/NeNeFlow/issues/206) の目標は [OMG BPMN 2.0.2 §2.2](https://www.omg.org/spec/BPMN/2.0.2/PDF#page=32) の Process Modeling 全範囲。プロセス、協調、会話と相関を含む。実行エンジン、BPEL 実行、コレオグラフィー作図は別区分。現状は未達。
+
+**PM-002**　各対象を白紙から作成、編集、保存、再読込、比較、印刷できること。外部図との相互運用と制約の検証を含め、[受入表](docs/quality/process-modeling-206.md)に未達・未確認が残る間は初回申請を行わない。
+
 ## 作成・編集・運用の受入条件
 
 | ID | 要求 | 判定例 |
