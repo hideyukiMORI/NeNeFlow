@@ -49,6 +49,57 @@ fn vertical_pool_disables_only_horizontal_lane_creation() -> TestResult {
 }
 
 #[test]
+fn subprocess_heading_limits_follow_zoom_and_child_scope() -> TestResult {
+    use crate::projection::HeadingLimits;
+    let mut e = editor()?;
+    let outer = FlowNode::new(id("outer")?, NodeKind::SubProcess, None)
+        .with_bounds(flow_domain::Bounds::new(0., 0., 400., 240.).map_err(|_| "bounds")?);
+    let inner = FlowNode::new(id("inner")?, NodeKind::SubProcess, None)
+        .with_parent(Some(outer.id().clone()))
+        .with_bounds(flow_domain::Bounds::new(50., 36., 260., 160.).map_err(|_| "bounds")?);
+    let task = e.sheet.process.nodes()[0]
+        .clone()
+        .with_parent(Some(inner.id().clone()))
+        .with_bounds(flow_domain::Bounds::new(70., 72., 138., 76.).map_err(|_| "bounds")?);
+    e.sheet.process = Process::new(None, None, alloc::vec![])
+        .with_nodes(alloc::vec![outer.clone(), inner.clone(), task])
+        .into_review_only();
+    let limits = HeadingLimits::new(&e.sheet.process);
+    assert_eq!(limits.height(&outer, 1.), 27.);
+    assert_eq!(limits.height(&inner, 0.5), 18.);
+    assert_eq!(limits.height(&inner.with_collapsed(true), 0.5), 27.);
+    Ok(())
+}
+
+#[test]
+fn subprocess_heading_does_not_mask_call_target_declared_first() -> TestResult {
+    let mut e = editor()?;
+    let target = id("target")?;
+    let mut outer = FlowNode::new(
+        id("outer")?,
+        NodeKind::CallActivity(flow_domain::CallKind::Process),
+        None,
+    )
+    .with_bounds(flow_domain::Bounds::new(0., 0., 400., 240.).map_err(|_| "bounds")?);
+    outer.set_call(flow_domain::CallKind::Process, target.clone());
+    let mut task = e.sheet.process.nodes()[0]
+        .clone()
+        .with_bounds(flow_domain::Bounds::new(70., 36., 138., 76.).map_err(|_| "bounds")?);
+    task.set_process_scope(Some(alloc::sync::Arc::new(target)));
+    e.sheet.process = Process::new(None, None, alloc::vec![])
+        .with_nodes(alloc::vec![task, outer])
+        .into_review_only();
+    e.view.zoom = 50;
+    let select = |y| {
+        let (x, y) = e.view.screen(120., y);
+        e.node_at((x as i32, y as i32)).map(FlowNode::id)
+    };
+    assert_eq!(select(10.), Some(&id("outer")?));
+    assert_eq!(select(40.), Some(&id("a")?));
+    Ok(())
+}
+
+#[test]
 fn lane_heading_clears_first_task_and_shares_hit_area() -> TestResult {
     use flow_domain::{Bounds, Lane};
     let mut e = editor()?;

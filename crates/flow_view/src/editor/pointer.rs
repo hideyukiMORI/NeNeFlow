@@ -15,6 +15,7 @@ fn near(point: (f32, f32), a: (f32, f32), b: (f32, f32)) -> bool {
 impl Editor {
     pub(super) fn node_at(&self, at: (i32, i32)) -> Option<&flow_domain::FlowNode> {
         let p = (at.0 as f32, at.1 as f32);
+        let headings = crate::projection::HeadingLimits::new(&self.sheet.process);
         for n in self.sheet.process.visible_nodes().rev() {
             let Some(bounds) = n.bounds() else {
                 continue;
@@ -26,7 +27,7 @@ impl Editor {
                 NodeKind::CallActivity(flow_domain::CallKind::Process) | NodeKind::SubProcess => {
                     u.max(v) <= 1.
                         && (n.collapsed()
-                            || p.1 - y <= 24.
+                            || p.1 - y <= headings.height(n, self.view.scale()).clamp(2., 24.)
                             || b - p.1 <= 10.
                             || p.0 - x <= 7.
                             || r - p.0 <= 7.)

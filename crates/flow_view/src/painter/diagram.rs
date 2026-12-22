@@ -177,7 +177,7 @@ impl Painter {
         let h = if collapsed {
             b - y - 22.
         } else {
-            (b - y).min(27.)
+            (b - y).min(symbol.heading_height)
         };
         if h >= 14. {
             let text = self.task_layout(name, r - x, h)?;
