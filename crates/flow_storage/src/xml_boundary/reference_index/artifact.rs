@@ -21,6 +21,21 @@ impl ReferenceIndex {
         };
         let text = |k| attribute(tag.attrs, k).map(String::from);
         match (tag.depth, tag.name.local_name.as_str()) {
+            (2, kind @ ("globalTask" | "globalUserTask")) => {
+                let item = if kind == "globalTask" {
+                    RootDefinition::GlobalTask {
+                        id: key.clone(),
+                        name: text("name"),
+                    }
+                } else {
+                    RootDefinition::GlobalUserTask {
+                        id: key.clone(),
+                        name: text("name"),
+                    }
+                };
+                self.calls.register_global(&item);
+                roots.push(item);
+            }
             (2, "dataStore") => roots.push(RootDefinition::Store {
                 id: key.clone(),
                 name: text("name"),

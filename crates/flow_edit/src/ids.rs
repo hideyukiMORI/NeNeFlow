@@ -108,6 +108,25 @@ fn sequence_attributes_reserve_condition_id() -> Result<(), EditRejection> {
 }
 
 #[test]
+fn global_calls_reserve_ids_on_resume() -> Result<(), EditRejection> {
+    use flow_domain::RootDefinition;
+    let task = ElementId::parse("Task_1").map_err(EditRejection::InvalidId)?;
+    let user = ElementId::parse("Task_2").map_err(EditRejection::InvalidId)?;
+    let p = flow_domain::Process::new(None, None, alloc::vec![]).with_roots(
+        alloc::vec![RootDefinition::GlobalTask {
+            id: task,
+            name: None
+        }],
+        alloc::vec![RootDefinition::GlobalUserTask {
+            id: user,
+            name: None
+        }],
+    );
+    assert_eq!(Ids::resume(&p).node(NodeKind::Task)?.as_str(), "Task_3");
+    Ok(())
+}
+
+#[test]
 fn intermediate_event_ids_are_reserved() -> Result<(), EditRejection> {
     let kind = NodeKind::Intermediate(flow_domain::IntermediateEvent::Catch);
     let mut node = flow_domain::FlowNode::new(

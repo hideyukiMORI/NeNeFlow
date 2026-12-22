@@ -45,6 +45,20 @@ impl Process {
         self.roots[i].category()?.values[j].1.as_deref()
     }
 
+    pub(super) fn global_calls(&self) -> impl Iterator<Item = (&ElementId, crate::CallKind)> {
+        self.roots.iter().filter_map(RootDefinition::global_call)
+    }
+
+    pub(super) fn valid_calls(&self) -> bool {
+        let targets: alloc::collections::BTreeMap<_, _> = self.global_calls().collect();
+        self.nodes().iter().all(|node| {
+            if let crate::NodeKind::CallActivity(kind) = node.kind() {
+                return node.called_element().and_then(|id| targets.get(id)) == Some(&kind);
+            }
+            true
+        })
+    }
+
     pub(super) fn valid_messages(&self) -> bool {
         let ids: alloc::collections::BTreeSet<_> = self.message_ids().collect();
         self.nodes()

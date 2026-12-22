@@ -15,6 +15,11 @@ impl Calls {
             pending: BTreeMap::new(),
         }
     }
+    pub(super) fn register_global(&mut self, root: &flow_domain::RootDefinition) {
+        if let Some((id, kind)) = root.global_call() {
+            self.targets.insert(id.clone(), kind);
+        }
+    }
     pub(super) fn record(
         &mut self,
         tag: &StartTag<'_>,
@@ -25,8 +30,6 @@ impl Calls {
         };
         let kind = match (tag.depth, tag.name.local_name.as_str()) {
             (2, "process") => CallKind::Process,
-            (2, "globalTask") => CallKind::Task,
-            (2, "globalUserTask") => CallKind::UserTask,
             (_, "callActivity") => {
                 if let Some(value) = attribute(tag.attrs, "calledElement") {
                     let key = ElementId::parse(value).map_err(|_| XmlRejection::InvalidTarget)?;

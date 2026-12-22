@@ -169,6 +169,7 @@ impl ReferenceIndex {
                 | "collaboration"
                 | "participant"
                 | "messageFlow"
+                | "callActivity"
                 | super::BOUNDARY
                 | super::CATCH
                 | super::THROW

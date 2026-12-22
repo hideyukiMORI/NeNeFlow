@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:example:calls">
+  <bpmn:globalUserTask id="Approval" name="承認 &amp; 確認"/>
+  <bpmn:process id="Main" isExecutable="false">
+    <bpmn:task id="Run" name="発送手配"/>
+    <bpmn:callActivity id="Confirm" calledElement="Approval" name="申請内容を確認"/>
+    <bpmn:callActivity id="Record" calledElement="Archive" name="記録を保管"/>
+    <bpmn:sequenceFlow id="Verify" sourceRef="Confirm" targetRef="Run"/>
+    <bpmn:sequenceFlow id="Save" sourceRef="Run" targetRef="Record"/>
+  </bpmn:process>
+  <bpmn:globalTask id="Archive" name="記録"/>
+  <bpmndi:BPMNDiagram id="Overview">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Main">
+      <bpmndi:BPMNShape id="RunShape" bpmnElement="Run">
+        <dc:Bounds x="295" y="95" width="170" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ConfirmShape" bpmnElement="Confirm">
+        <dc:Bounds x="80" y="95" width="160" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordShape" bpmnElement="Record">
+        <dc:Bounds x="520" y="95" width="160" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="VerifyEdge" bpmnElement="Verify">
+        <di:waypoint x="240" y="143"/>
+        <di:waypoint x="295" y="143"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SaveEdge" bpmnElement="Save">
+        <di:waypoint x="465" y="143"/>
+        <di:waypoint x="520" y="143"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -195,7 +195,7 @@ impl Process {
         if self.vertical_pool() && !self.lanes().is_empty() {
             return Err(Reject::InvalidLane);
         }
-        if !self.valid_groups() || !self.valid_messages() {
+        if !self.valid_groups() || !self.valid_messages() || !self.valid_calls() {
             return Err(Reject::InvalidTarget);
         }
         self.check_directions()?;
@@ -203,9 +203,6 @@ impl Process {
         let mut kinds = BTreeMap::new();
         for node in self.nodes() {
             node.check_stored_name()?;
-            if node.kind().is_call() {
-                return Err(Reject::InvalidTarget);
-            }
             if matches!(
                 node.kind(),
                 NodeKind::Intermediate(crate::IntermediateEvent::Catch)
