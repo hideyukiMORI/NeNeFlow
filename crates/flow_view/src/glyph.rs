@@ -1,9 +1,9 @@
+use crate::node_symbol::NodeSymbol;
 use alloc::{string::String, vec::Vec};
-use flow_domain::NodeKind;
 pub(crate) enum Glyph {
     Route(Vec<[f64; 2]>, bool, [crate::mark::Mark; 2]),
     Node(
-        (NodeKind, bool),
+        NodeSymbol,
         [f64; 2],
         [f64; 2],
         String,

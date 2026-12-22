@@ -685,10 +685,12 @@ impl Output {
             }
         } else if n.kind() == NodeKind::Pool {
             horizontal(Some(true))
-        } else if n.explicit_marker() {
-            " isMarkerVisible=\"true\""
         } else {
-            ""
+            match n.explicit_marker() {
+                Some(true) => " isMarkerVisible=\"true\"",
+                Some(false) => " isMarkerVisible=\"false\"",
+                None => "",
+            }
         }
     }
 

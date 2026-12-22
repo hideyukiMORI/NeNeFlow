@@ -157,6 +157,7 @@ mod tests {
             gateway("並列", NodeKind::Parallel, 0.)?,
             gateway("排他", NodeKind::Exclusive, 100.)?,
             gateway("包含", NodeKind::Inclusive, 200.)?,
+            gateway("非表示", NodeKind::Exclusive, 300.)?.with_explicit_marker(Some(false)),
         ]);
         let sheet = Sheet::new(p, false, false);
         let html = print_preview(&sheet, Theme::NAVY, Language::Ja);
@@ -165,6 +166,8 @@ mod tests {
                 && doc.contains("M125 25L145 45 M125 45L145 25")
                 && doc.contains("並列")
                 && doc.contains("包含")
+                && doc.contains("M335 0L370 35L335 70L300 35Z'")
+                && !doc.contains("M325 25L345 45")
                 && doc.contains("<circle cx='235' cy='35' r='16.8' fill='none'")
                 && doc.contains("排他"))
         );

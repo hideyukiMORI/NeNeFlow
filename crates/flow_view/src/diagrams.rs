@@ -101,7 +101,7 @@ impl Diagrams {
                     .take(96)
                     .collect::<String>();
                 self.sides[index].push(Glyph::Node(
-                    (node.kind(), node.collapsed()),
+                    node.into(),
                     a,
                     b,
                     name,

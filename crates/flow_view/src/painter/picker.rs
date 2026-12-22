@@ -80,7 +80,7 @@ impl Painter {
             self.node(
                 cmd,
                 ((x + cx - 13., y - 13.), (x + cx + 13., y + 13.)),
-                (kind, false, "", &self.muted),
+                (crate::node_symbol::NodeSymbol::plain(kind), "", &self.muted),
             )?;
         }
         for (cx, name, stroke) in [
@@ -90,7 +90,11 @@ impl Painter {
             self.node(
                 cmd,
                 ((x + cx - 46., y - 25.), (x + cx + 46., y + 25.)),
-                (NodeKind::Task, false, name, stroke),
+                (
+                    crate::node_symbol::NodeSymbol::plain(NodeKind::Task),
+                    name,
+                    stroke,
+                ),
             )?;
         }
         Ok(())

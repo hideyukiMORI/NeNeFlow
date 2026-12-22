@@ -34,6 +34,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                         .then_some(ChangeKind::Pending);
                         fields[1] = (old.bounds() != new.bounds()
                             || old.collapsed() != new.collapsed()
+                            || old.marker_visible() != new.marker_visible()
                             || old.label_bounds() != new.label_bounds())
                         .then_some(ChangeKind::Layout);
                         (old.name() != new.name()).then_some(ChangeKind::Name)

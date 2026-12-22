@@ -74,7 +74,7 @@ impl Painter {
                         }
                     }
                     Glyph::Node(kind, a, b, name, _numbers) => {
-                        self.node(cmd, (map(*a), map(*b)), (kind.0, kind.1, name, &self.muted))?;
+                        self.node(cmd, (map(*a), map(*b)), (*kind, name, &self.muted))?;
                         self.badge(cmd, map(*a), (mark.label(), &brush))?;
                     }
                 }
@@ -270,7 +270,7 @@ impl Painter {
     fn gateway(
         cmd: &DrawCommand,
         ((x, y), (r, b)): ((f32, f32), (f32, f32)),
-        (kind, stroke_color): (NodeKind, &mltg::Brush),
+        (symbol, stroke_color): (crate::node_symbol::NodeSymbol, &mltg::Brush),
     ) {
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
         let unit_size = (r - x).min(b - y);
@@ -282,6 +282,7 @@ impl Painter {
         ] {
             cmd.stroke(&mltg::line(a, b), stroke_color, 1.6, None);
         }
+        let kind = symbol.kind;
         if kind == NodeKind::Inclusive {
             let radius = unit_size * crate::projection::INCLUSIVE_RADIUS as f32;
             let area = Rect::from_points((cx - radius, cy - radius), (cx + radius, cy + radius));
@@ -297,7 +298,7 @@ impl Painter {
         }
         let unit = unit_size / 14.;
         let point = |a: i32, b: i32| (cx + unit * a as f32, cy + unit * b as f32);
-        for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
+        for &[a, b, c, d] in crate::projection::gateway_mark(kind, symbol.marker_visible) {
             cmd.stroke(
                 &mltg::line(point(a, b), point(c, d)),
                 stroke_color,
@@ -310,16 +311,19 @@ impl Painter {
         &self,
         cmd: &DrawCommand,
         ((x, y), (r, b)): ((f32, f32), (f32, f32)),
-        (kind, collapsed, name, stroke_color): (NodeKind, bool, &str, &mltg::Brush),
+        (symbol, name, stroke_color): (crate::node_symbol::NodeSymbol, &str, &mltg::Brush),
     ) -> Result<()> {
+        let kind = symbol.kind;
         let area = Rect::from_points((x, y), (r, b));
         let w = r - x;
         let h = b - y;
         let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
         match kind {
-            NodeKind::SubProcess => {
-                self.subprocess(cmd, ((x, y), (r, b)), (collapsed, name, stroke_color))?
-            }
+            NodeKind::SubProcess => self.subprocess(
+                cmd,
+                ((x, y), (r, b)),
+                (symbol.collapsed, name, stroke_color),
+            )?,
             NodeKind::Pool => {
                 cmd.fill(&area, &self.panel);
                 cmd.stroke(&area, stroke_color, 1.6, None);
@@ -358,7 +362,7 @@ impl Painter {
             | NodeKind::EventBased
             | NodeKind::Exclusive
             | NodeKind::Parallel => {
-                Self::gateway(cmd, ((x, y), (r, b)), (kind, stroke_color));
+                Self::gateway(cmd, ((x, y), (r, b)), (symbol, stroke_color));
             }
         }
         Ok(())

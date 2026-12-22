@@ -2765,7 +2765,7 @@ fn mixed_plane() -> Result<Process, Failure> {
 #[test]
 fn plane_order_is_independent_of_gateway_priority() -> Result<(), Failure> {
     let p = mixed_plane()?;
-    assert!(p.nodes()[1].explicit_marker());
+    assert_eq!(p.nodes()[1].explicit_marker(), Some(true));
     assert!(p.plane().map(|element| element.id().as_str()).eq([
         "submit", "regular", "enter", "limit", "normal", "route", "approve"
     ]));
@@ -2807,10 +2807,36 @@ fn plane_order_survives_cascade_and_append() -> Result<(), Failure> {
 }
 
 #[test]
+fn exclusive_marker_preserves_omission_and_visibility() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/mixed-plane.bpmn")?;
+    for (attr, expected) in [
+        ("", None),
+        (" isMarkerVisible=\"0\"", Some(false)),
+        (" isMarkerVisible=\"false\"", Some(false)),
+        (" isMarkerVisible=\"1\"", Some(true)),
+    ] {
+        let changed = sample.replace(" isMarkerVisible=\"true\"", attr);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let node = &p.nodes()[1];
+        assert_eq!(node.kind(), NodeKind::Exclusive);
+        assert_eq!(node.explicit_marker(), expected);
+        assert_eq!(node.marker_visible(), expected != Some(false));
+        let edit = p.renamed(node.id(), Some("判定")).map_err(Failure::Edit)?;
+        assert_eq!(read_bpmn(&write_bpmn(&edit)?)?, edit);
+    }
+    Ok(())
+}
+
+#[test]
 fn plane_order_protects_wrong_markers_and_references() -> Result<(), Failure> {
     let sample = sample_file("fixtures/mixed-plane.bpmn")?;
     for (a, b) in [
-        ("isMarkerVisible=\"true\"", "isMarkerVisible=\"false\""),
+        ("isMarkerVisible=\"true\"", "isMarkerVisible=\"no\""),
+        (
+            "bpmnElement=\"normal\"",
+            "bpmnElement=\"normal\" isMarkerVisible=\"false\"",
+        ),
         (
             "bpmnElement=\"normal\"",
             "bpmnElement=\"normal\" isMarkerVisible=\"true\"",

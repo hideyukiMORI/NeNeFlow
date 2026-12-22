@@ -10,6 +10,7 @@ mod controls;
 mod diagrams;
 mod element_key;
 mod glyph;
+mod node_symbol;
 mod presentation;
 pub use diagrams::Diagrams;
 pub use presentation::Presentation;

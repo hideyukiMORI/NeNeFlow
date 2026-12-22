@@ -443,7 +443,7 @@ impl Painter {
         for (x, y) in [(0, -7), (7, 0), (0, 7), (-7, 0)] {
             line(x, y, -y, x);
         }
-        for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
+        for &[a, b, c, d] in crate::projection::gateway_mark(kind, true) {
             line(a, b, c, d);
         }
     }
@@ -1007,7 +1007,7 @@ impl Painter {
             } else {
                 &self.muted
             };
-            self.node(cmd, area, (n.kind(), n.collapsed(), name, stroke))?;
+            self.node(cmd, area, (n.into(), name, stroke))?;
             if n.kind().external_label() && n.label_bounds().is_none() && !name.is_empty() {
                 let width = labels::implicit_width(area, clip);
                 let text = self.implicit_caption(
