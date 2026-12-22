@@ -936,6 +936,58 @@ fn process_names_do_not_assume_renamed_participant() -> Result<(), Failure> {
 }
 
 #[test]
+fn execution_review_normalizes_boolean_and_retains_protection() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/inclusive.bpmn")?;
+    let flag = r#"isExecutable="false""#;
+    let read = |value: &str| super::inspect(xml.replace(flag, value).as_bytes());
+    let (enabled, access) = read(r#"isExecutable="1""#)?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(write_bpmn(&enabled), Err(Failure::ReviewOnly));
+    let (same, _) = read(r#"isExecutable="true""#)?;
+    assert_eq!(comparison_report(&enabled, &same)?.changes().count(), 0);
+    let (old, _) = read("")?;
+    for value in [flag, r#"isExecutable="0""#] {
+        let (p, _) = read(value)?;
+        assert_eq!(comparison_report(&old, &p)?.changes().count(), 0);
+    }
+    let (invalid, _) = read(r#"isExecutable="unknown""#)?;
+    let report = comparison_report(&invalid, &enabled)?;
+    assert_eq!(report.count(flow_review::ChangeKind::Execution), 1);
+    assert!(alloc::format!("{report}").contains("真偽値として解釈できない指定"));
+    Ok(())
+}
+
+#[test]
+fn execution_review_matches_reordered_collaboration_by_process_id() -> Result<(), Failure> {
+    let src = sample_file("fixtures/partners.bpmn")?;
+    let (old, _) = super::inspect(src.as_bytes())?;
+    let start = src.find("<bpmn:process ").ok_or(Failure::MissingDiagram)?;
+    let second = src
+        .find(r#"<bpmn:process id="Repairs""#)
+        .ok_or(Failure::MissingDiagram)?;
+    let end = src
+        .find("<bpmndi:BPMNDiagram")
+        .ok_or(Failure::MissingDiagram)?;
+    let reordered = alloc::format!(
+        "{}{}{}{}",
+        &src[..start],
+        &src[second..end],
+        &src[start..second],
+        &src[end..]
+    );
+    let changed = reordered.replacen(r#"isExecutable="false""#, r#"isExecutable="true""#, 1);
+    let (new, _) = super::inspect(changed.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.changes().count(), 1);
+    assert_eq!(report.count(flow_review::ChangeKind::Execution), 1);
+    let text = alloc::format!("{}", report.without_layout());
+    assert!(text.contains("実行指定") && text.contains("Repairs") && text.contains("isExecutable"));
+    assert!(!text.contains("Requests"));
+    assert_eq!(write_bpmn(&new), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
 fn process_names_use_process_keys_not_declaration_order() -> Result<(), Failure> {
     let src = sample_file("fixtures/partners.bpmn")?;
     let (old, _) = super::inspect(src.as_bytes())?;

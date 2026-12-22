@@ -8,6 +8,11 @@ pub enum FlowReview<'a> {
     NewOnly(&'a SequenceFlow),
     Node(crate::NodeReview<'a>),
     Names(crate::NameReview<'a>),
+    Execution {
+        id: &'a flow_domain::ElementId,
+        old: flow_domain::ExecutionFlag,
+        new: flow_domain::ExecutionFlag,
+    },
     Annotation {
         id: &'a flow_domain::ElementId,
         old: Option<crate::AnnotationValue<'a>>,

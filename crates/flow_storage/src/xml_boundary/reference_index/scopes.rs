@@ -9,6 +9,7 @@ use process_start::ProcessStart;
 /// 宣言順の範囲で所有プロセスを決める。参加者は前方参照できる。
 pub(super) struct Scopes {
     pub(super) review: Option<flow_domain::CollaborationScope>,
+    pub(super) execution: BTreeMap<ElementId, flow_domain::ExecutionFlag>,
     starts: Vec<ProcessStart>,
     parties: Vec<(FlowNode, Option<ElementId>)>,
     plane: Option<ElementId>,
@@ -21,6 +22,7 @@ impl Scopes {
     pub(super) fn new() -> Self {
         Self {
             review: None,
+            execution: BTreeMap::new(),
             starts: Vec::new(),
             parties: Vec::new(),
             plane: None,
@@ -100,6 +102,14 @@ impl ReferenceIndex {
         self.process = Some(tag.depth);
         if let Some(key) = &id {
             self.owners.insert(tag.depth, key.clone());
+            let flag = match attribute(tag.attrs, "isExecutable") {
+                Some("true") => Some(flow_domain::ExecutionFlag::Enabled),
+                None | Some("false") => None,
+                Some(_) => Some(flow_domain::ExecutionFlag::Invalid),
+            };
+            if let Some(value) = flag {
+                self.scopes.execution.insert(key.clone(), value);
+            }
         }
         self.process_id = id;
         Ok(())

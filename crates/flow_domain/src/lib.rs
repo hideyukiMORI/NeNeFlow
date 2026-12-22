@@ -110,6 +110,7 @@ pub use flow_source::FlowSource;
 pub use intermediate_event::IntermediateEvent;
 pub use message_direction::MessageDirection;
 pub use node_kind::NodeKind;
+mod execution_flag;
 mod expression;
 mod invalid_id;
 pub use invalid_id::InvalidId;
@@ -118,6 +119,7 @@ mod sequence_flow;
 
 pub use condition::Condition;
 pub use element_id::ElementId;
+pub use execution_flag::ExecutionFlag;
 pub use expression::Expression;
 pub use process::Process;
 pub use sequence_flow::SequenceFlow;
