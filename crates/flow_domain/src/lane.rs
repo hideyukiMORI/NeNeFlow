@@ -19,11 +19,12 @@ impl Lane {
     pub fn unnamed(id: ElementId, bounds: Bounds) -> Result<Self, Reject> {
         Self::checked(id, "", bounds)
     }
-    pub(crate) fn at(&self, bounds: &Bounds) -> Result<Self, Reject> {
-        let dx = bounds.origin().x() - self.bounds.origin().x();
-        let dy = bounds.origin().y() - self.bounds.origin().y();
-        let label = self.label.as_ref().map(|l| l.shifted(dx, dy)).transpose()?;
-        Ok(Self::checked(self.id.clone(), &self.name, bounds.clone())?.with_label(label))
+    pub(crate) fn at_y(&self, y: f64) -> Result<Self, Reject> {
+        let b = &self.bounds;
+        let bounds = Bounds::new(b.origin().x(), y, b.width(), b.height())?;
+        let dy = y - b.origin().y();
+        let label = self.label.as_ref().map(|l| l.shifted(0., dy)).transpose()?;
+        Ok(Self::checked(self.id.clone(), &self.name, bounds)?.with_label(label))
     }
     fn checked(id: ElementId, name: &str, bounds: Bounds) -> Result<Self, Reject> {
         if bounds.origin().y() + bounds.height() <= bounds.origin().y()

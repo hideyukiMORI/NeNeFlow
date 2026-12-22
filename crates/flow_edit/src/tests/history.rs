@@ -691,6 +691,52 @@ fn names_and_membership_survive_undo_for_every_kind() -> Result<(), EditRejectio
 }
 
 #[test]
+fn uneven_lane_history_and_gap() -> Result<(), EditRejection> {
+    use flow_domain::{Bounds, Lane};
+    let row = id("Row")?;
+    let lanes = alloc::vec![
+        Lane::new(
+            row.clone(),
+            "上",
+            Bounds::new(0., 0., 500., 120.).map_err(EditRejection::InvalidLayout)?
+        )?,
+        Lane::new(
+            id("Review")?,
+            "下",
+            Bounds::new(0., 180., 500., 240.).map_err(EditRejection::InvalidLayout)?
+        )?,
+    ];
+    let p = EditSession::blank()?.process().clone().with_lanes(lanes)?;
+    let start = EditSession::resume(p).ok_or(EditRejection::ReadOnly)?;
+    let changed = start.apply(Edit::ShiftLane {
+        id: &row,
+        up: false,
+    })?;
+    let undo = changed.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(undo.process(), start.process());
+    assert_eq!(undo.redo().as_ref(), Some(&changed));
+    let added = changed.apply(Edit::AddLane("追加"))?;
+    assert_eq!(added.process().lanes()[2].bounds().height(), 120.);
+    let removed = added.apply(Edit::Remove(&row))?;
+    assert_eq!(removed.process().lanes().len(), 2);
+    let gap = start.apply(Edit::Place {
+        kind: NodeKind::Task,
+        name: Some("外"),
+        x: 160.,
+        y: 120.,
+    })?;
+    assert_eq!(gap.process().lane_of(&gap.process().nodes()[0]), None);
+    assert_eq!(
+        gap.apply(Edit::ShiftLane {
+            id: &row,
+            up: false
+        }),
+        Err(EditRejection::Diagram(Reject::InvalidLane))
+    );
+    Ok(())
+}
+
+#[test]
 fn transfer_and_lane_reorder_are_individually_reversible() -> Result<(), EditRejection> {
     let original = purchase()?
         .apply(Edit::AddLane("申請者"))?

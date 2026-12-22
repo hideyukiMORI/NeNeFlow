@@ -12,6 +12,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### 次版の作図機能
 
+- [ ] [#140 高さが異なる横レーンの入替](../quality/uneven-lanes-140.md)　ED-026。開発ブランチで検証。未統合。
+
 - [ ] [#139 Camunda Modeler の実行先属性](../quality/modeler-attributes-139.md)　ED-025。開発ブランチで検証。未統合。
 
 - [ ] [#138 矩形を省略したラベルと識別子](../quality/optional-label-138.md)　ED-024。開発ブランチで検証。未統合。

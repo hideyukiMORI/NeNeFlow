@@ -6,6 +6,20 @@ use alloc::{
     vec::Vec,
 };
 
+fn check_rows(lanes: &[Lane]) -> Result<(), Reject> {
+    for pair in lanes.windows(2) {
+        let a = pair[0].bounds();
+        let b = pair[1].bounds();
+        if a.origin().x() != b.origin().x()
+            || a.width() != b.width()
+            || a.origin().y() + a.height() > b.origin().y()
+        {
+            return Err(Reject::InvalidLane);
+        }
+    }
+    Ok(())
+}
+
 impl Process {
     pub fn lane_set_id(&self) -> Option<&ElementId> {
         self.lane_set.as_ref()
@@ -40,17 +54,7 @@ impl Process {
                 return Err(Reject::DuplicateId(crate::DuplicateId));
             }
         }
-        for pair in lanes.windows(2) {
-            let a = pair[0].bounds();
-            let b = pair[1].bounds();
-            if a.origin().x() != b.origin().x()
-                || a.width() != b.width()
-                || a.height() != b.height()
-                || a.origin().y() + a.height() > b.origin().y()
-            {
-                return Err(Reject::InvalidLane);
-            }
-        }
+        check_rows(&lanes)?;
         if lanes.is_empty() {
             self.lane_set = None;
         }
@@ -87,21 +91,26 @@ impl Process {
         } else {
             i + 1
         };
-        let a = &self.lanes[i];
-        let b = self.lanes.get(j).ok_or(Reject::InvalidLane)?;
-        let dy = b.bounds().origin().y() - a.bounds().origin().y();
+        let top = i.min(j);
+        let bottom = i.max(j);
+        let a = &self.lanes[top];
+        let b = self.lanes.get(bottom).ok_or(Reject::InvalidLane)?;
+        let y = a.bounds().origin().y();
+        let z = b.bounds().origin().y();
+        let lower = z + (b.bounds().height() - a.bounds().height());
         let mut next = self.clone();
         let lanes = Arc::make_mut(&mut next.lanes);
-        lanes[i] = b.at(a.bounds())?;
-        lanes[j] = a.at(b.bounds())?;
+        lanes[top] = b.at_y(y)?;
+        lanes[bottom] = a.at_y(lower)?;
+        check_rows(lanes)?;
         let mut offsets = BTreeMap::new();
         for node in self.nodes.iter() {
             match self.lane_of(node) {
                 Some(l) if l.id() == a.id() => {
-                    offsets.insert(node.id(), dy);
+                    offsets.insert(node.id(), lower - y);
                 }
                 Some(l) if l.id() == b.id() => {
-                    offsets.insert(node.id(), -dy);
+                    offsets.insert(node.id(), y - z);
                 }
                 Some(_) | None => {}
             }
@@ -145,7 +154,7 @@ impl Process {
         offsets: &BTreeMap<&ElementId, f64>,
         carry: bool,
     ) -> Result<(), Reject> {
-        if offsets.is_empty() {
+        if offsets.is_empty() && !carry {
             return Ok(());
         }
         let mut offsets = offsets.clone();
