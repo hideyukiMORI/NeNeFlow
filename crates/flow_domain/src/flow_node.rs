@@ -12,6 +12,7 @@ pub struct FlowNode {
     task_defaults: [bool; 3],
     kind: NodeKind,
     name: Option<String>,
+    omitted_task_name: bool,
     bounds: Option<crate::Bounds>,
 }
 
@@ -27,8 +28,15 @@ impl FlowNode {
             task_defaults: [false; 3],
             kind,
             name,
+            omitted_task_name: false,
             bounds: None,
         }
+    }
+    /// 既存文書で名前属性を省略したタスクのみ、未命名のまま保存できる。
+    pub fn from_bpmn(id: ElementId, kind: NodeKind, name: Option<String>) -> Self {
+        let mut node = Self::new(id, kind, name);
+        node.omitted_task_name = kind.is_task() && node.name.is_none();
+        node
     }
     pub fn direction(&self) -> Option<crate::GatewayDirection> {
         self.direction
@@ -77,10 +85,18 @@ impl FlowNode {
     pub(crate) fn set_name(&mut self, name: Option<&str>) -> Result<(), crate::DiagramRejection> {
         self.check_name(name)?;
         self.name = name.map(Into::into);
+        self.omitted_task_name = false;
         Ok(())
     }
 
-    pub(crate) fn check_name(&self, name: Option<&str>) -> Result<(), crate::DiagramRejection> {
+    pub(crate) fn check_stored_name(&self) -> Result<(), crate::DiagramRejection> {
+        if self.omitted_task_name && self.name.is_none() {
+            return Ok(());
+        }
+        self.check_name(self.name())
+    }
+
+    fn check_name(&self, name: Option<&str>) -> Result<(), crate::DiagramRejection> {
         if self.kind.is_task() && name.is_none_or(|text| text.trim().is_empty()) {
             return Err(crate::DiagramRejection::TaskNameRequired);
         }

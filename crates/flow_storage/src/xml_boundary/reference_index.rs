@@ -311,7 +311,7 @@ impl ReferenceIndex {
             if let Element::Node(node_kind) = kind {
                 self.links.enter(&id, tag.depth);
                 self.nodes.push(
-                    FlowNode::new(
+                    FlowNode::from_bpmn(
                         id.clone(),
                         node_kind,
                         attribute(tag.attrs, "name").map(String::from),

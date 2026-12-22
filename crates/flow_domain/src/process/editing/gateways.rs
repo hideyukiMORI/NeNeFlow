@@ -129,7 +129,7 @@ impl Process {
         self.check_directions()?;
         let mut kinds = BTreeMap::new();
         for node in self.nodes() {
-            node.check_name(node.name())?;
+            node.check_stored_name()?;
             kinds.insert(node.id(), node.kind());
         }
         for flow in self.flows() {
