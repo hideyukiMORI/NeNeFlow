@@ -23,6 +23,7 @@ impl<'a> Labels<'a> {
                 let id = match item.row() {
                     FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => ElementKey::Flow(f.id()),
                     FlowReview::Matched(pair) => ElementKey::Flow(pair.old_flow().id()),
+                    FlowReview::TaskIo { id, .. } => ElementKey::Node(id),
                     FlowReview::Execution { .. }
                     | FlowReview::Names(_)
                     | FlowReview::DataLink { .. }
@@ -55,6 +56,61 @@ impl<'a> Labels<'a> {
             .unwrap_or([None, None])
             .map(Mark::new)
     }
+}
+
+#[test]
+fn task_io_numbers_follow_their_own_node() -> Result<(), flow_domain::InvalidId> {
+    use alloc::{string::ToString, vec};
+    use flow_domain::{
+        Bounds, ElementId, FlowNode, IoParameter, IoSet, IoSpecification, NodeKind, Process,
+    };
+    use flow_review::{Origin, ReviewSession, review_flows};
+    let process = ElementId::parse("P")?;
+    let task = ElementId::parse("A")?;
+    let next = ElementId::parse("B")?;
+    let field = ElementId::parse("field")?;
+    let model = |name: &str, x: f64| {
+        let mut node = FlowNode::new(task.clone(), NodeKind::Task, Some(name.into()));
+        if let Ok(bounds) = Bounds::new(x, 0., 80., 60.) {
+            node = node.with_bounds(bounds);
+        }
+        let item = IoParameter {
+            id: field.clone(),
+            name: Some(name.into()),
+            collection: None,
+        };
+        let empty = IoSet {
+            id: None,
+            name: None,
+            members: vec![],
+        };
+        let inputs = IoSet {
+            members: vec![field.clone()],
+            ..empty.clone()
+        };
+        let spec = IoSpecification::new(None, (vec![item], vec![inputs]), (vec![], vec![empty]));
+        Process::new(Some(process.clone()), None, vec![])
+            .with_nodes(vec![
+                node,
+                FlowNode::new(next.clone(), NodeKind::Task, Some(name.into())),
+            ])
+            .with_task_io(spec.into_iter().map(|s| (task.clone(), s)).collect())
+    };
+    let old = model("申請", 0.);
+    let new = model("承認", 20.);
+    let mut session = ReviewSession::<(), ()>::empty();
+    assert!(
+        review_flows(&session.begin(), &old, &new, Origin::ConfirmedSame).is_ok_and(|report| {
+            let labels = Labels::new(&report);
+            let numbers = |id| {
+                labels
+                    .numbers(ElementKey::Node(id))
+                    .map(|m| m.label().to_string())
+            };
+            numbers(&task) == ["1–3", "1–2"] && numbers(&next) == ["4", "3"]
+        })
+    );
+    Ok(())
 }
 
 #[test]

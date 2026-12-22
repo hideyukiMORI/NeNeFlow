@@ -5,6 +5,7 @@ pub enum ChangeKind {
     Documentation,
     Annotation,
     DataLink,
+    TaskIo,
     Data,
     Definition,
     Lane,

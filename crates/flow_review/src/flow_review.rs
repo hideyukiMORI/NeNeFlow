@@ -13,6 +13,11 @@ pub enum FlowReview<'a> {
         old: flow_domain::ExecutionFlag,
         new: flow_domain::ExecutionFlag,
     },
+    TaskIo {
+        id: &'a flow_domain::ElementId,
+        old: Option<&'a flow_domain::IoSpecification>,
+        new: Option<&'a flow_domain::IoSpecification>,
+    },
     DataLink {
         id: &'a flow_domain::ElementId,
         old: Option<&'a flow_domain::DataLink>,
