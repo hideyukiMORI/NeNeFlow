@@ -12,7 +12,7 @@ use xml::{
     reader::{EventReader, XmlEvent},
 };
 
-use crate::xml_boundary::XSI;
+use crate::xml_boundary::{MODELER, XSI};
 type Check = Result<(), Limit>;
 
 pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
@@ -34,7 +34,7 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
             let XmlEvent::StartElement {
                 name: other,
                 attributes: canonical,
-                ..
+                namespace: output_namespace,
             } = expected
             else {
                 return Err(Limit::Structure);
@@ -44,9 +44,8 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
             }
             validate_ids(&attributes, &mut ids)?;
             qualified.attributes(&name, &namespace, &mut attributes);
-            check_namespaces(&namespace, &qualified)?;
-            scoped_expression = name.local_name == "conditionExpression"
-                && namespace.iter().any(|(_, uri)| qualified.owns(uri));
+            let scoped = check_namespaces(&namespace, &output_namespace, &qualified)?;
+            scoped_expression = name.local_name == "conditionExpression" && scoped;
             attributes_match(&name, &namespace, attributes, canonical)?;
             text = matches!(
                 name.local_name.as_str(),
@@ -138,16 +137,23 @@ fn attributes_match(
     Ok(())
 }
 
-fn check_namespaces(ns: &Namespace, qualified: &crate::xml_boundary::Qualified) -> Check {
+fn check_namespaces(
+    ns: &Namespace,
+    output: &Namespace,
+    qualified: &crate::xml_boundary::Qualified,
+) -> Result<bool, Limit> {
     if ns.iter().any(|(_, uri)| {
         !matches!(
             uri,
             "" | NS_XML_URI | NS_XMLNS_URI | MODEL | BPMNDI | DC | DI | XSI
         ) && !qualified.owns(uri)
+            && !(uri == MODELER && output.get("modeler") == Some(MODELER))
     }) {
         return Err(Limit::Extension);
     }
-    Ok(())
+    Ok(ns.iter().any(|(prefix, uri)| {
+        qualified.owns(uri) || (uri == MODELER && output.get(prefix) != Some(uri))
+    }))
 }
 
 fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target: &str) -> Check {

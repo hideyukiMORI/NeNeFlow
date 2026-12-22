@@ -250,12 +250,25 @@ impl ReferenceIndex {
         }
         if tag.depth == 1 {
             let value = |key| attribute(tag.attrs, key).map(String::from);
+            let modeler = |key: &str| {
+                tag.attrs
+                    .iter()
+                    .find(|a| {
+                        a.name.namespace.as_deref() == Some(super::MODELER)
+                            && a.name.local_name == key
+                    })
+                    .map(|a| a.value.clone())
+            };
             self.default_language = value("expressionLanguage");
             self.definitions = flow_domain::Definitions::new(
                 id.clone(),
                 value("name"),
                 value("exporter"),
                 value("exporterVersion"),
+            )
+            .with_execution_platform(
+                modeler("executionPlatform"),
+                modeler("executionPlatformVersion"),
             );
         }
         if local == "process" {
