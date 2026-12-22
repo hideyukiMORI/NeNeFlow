@@ -63,6 +63,7 @@ impl Process {
             next.edit_flows().remove(index);
             next.refresh_orders()?;
         }
+        next.refresh_members();
         next.prune_documentation();
         next.refresh_model();
         next.refresh_plane();

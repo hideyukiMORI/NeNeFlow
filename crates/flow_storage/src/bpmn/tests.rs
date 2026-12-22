@@ -1030,6 +1030,61 @@ fn optional_label_no_invented_position() -> Result<(), Failure> {
     Ok(())
 }
 
+fn ordered_lane() -> Result<Process, Failure> {
+    let sample = sample_file("fixtures/uneven-lanes.bpmn")?
+        .replace("<flowNodeRef>Check", "<flowNodeRef>Copy</flowNodeRef><flowNodeRef>Check")
+        .replace("<task id=\"Approve\"", "<task id=\"Copy\" name=\"写し\"/><task id=\"Approve\"")
+        .replace("</bpmndi:BPMNPlane>", "<bpmndi:BPMNShape id=\"copy_di\" bpmnElement=\"Copy\"><dc:Bounds x=\"340\" y=\"80\" width=\"100\" height=\"60\"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>");
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(p)
+}
+
+#[test]
+fn lane_member_order_survives_swap_and_deletion() -> Result<(), Failure> {
+    let p = ordered_lane()?;
+    let row = key("Row")?;
+    let copy = key("Copy")?;
+    let check = key("Check")?;
+    assert_eq!(p.nodes()[0].id(), &check);
+    assert_eq!(p.lane_refs(&row), &[copy.clone(), check.clone()]);
+    let swapped = p.shift_lane(&row, false).map_err(Failure::Edit)?;
+    assert_eq!(swapped.lane_refs(&row), p.lane_refs(&row));
+    let removed = swapped.removed(&copy).map_err(Failure::Edit)?;
+    assert_eq!(removed.lane_refs(&row), &[check]);
+    assert_eq!(read_bpmn(&write_bpmn(&removed)?)?, removed);
+    Ok(())
+}
+
+#[test]
+fn lane_member_order_appends_transfer_and_placement() -> Result<(), Failure> {
+    let p = ordered_lane()?;
+    let row = key("Row")?;
+    let review = key("Review")?;
+    let copy = key("Copy")?;
+    let check = key("Check")?;
+    let moved = p.moved(&check, 340., 300.).map_err(Failure::Edit)?;
+    assert_eq!(moved.lane_refs(&review), &[key("Approve")?, check.clone()]);
+    assert_eq!(moved.lane_refs(&row), core::slice::from_ref(&copy));
+    let back = moved.moved(&check, 170., 80.).map_err(Failure::Edit)?;
+    assert_eq!(back, p);
+    let new = FlowNode::placed(
+        key("New")?,
+        NodeKind::Task,
+        Some("手続"),
+        NodeKind::Task
+            .initial_bounds(340., 300.)
+            .map_err(|_| Failure::InvalidText)?,
+    )
+    .map_err(Failure::Edit)?;
+    let added = p.with_added_node(new).map_err(|_| Failure::InvalidId)?;
+    assert_eq!(added.lane_refs(&review), &[key("Approve")?, key("New")?]);
+    assert_eq!(added.lane_refs(&row), p.lane_refs(&row));
+    assert_eq!(read_bpmn(&write_bpmn(&added)?)?, added);
+    Ok(())
+}
+
 #[test]
 fn edge_refs_follow_reconnection_and_lane_set_removal() -> Result<(), Failure> {
     let sample = sample_file("fixtures/edge-references.bpmn")?;

@@ -27,6 +27,10 @@ fn updated(
                 .push(flow.id().clone());
         }
     }
+    ordered(grouped, old)
+}
+
+fn ordered(mut grouped: Order, old: &Order) -> Order {
     for (key, routes) in &mut grouped {
         if let Some(prior) = old.get(key) {
             let mut remaining: BTreeSet<_> = routes.iter().collect();
@@ -43,6 +47,35 @@ fn updated(
 }
 
 impl Process {
+    pub fn lane_refs(&self, lane: &ElementId) -> &[ElementId] {
+        self.members.get(lane).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn with_lane_refs(mut self, refs: Order) -> Result<Self, crate::DiagramRejection> {
+        let current = Arc::unwrap_or_clone(self.members);
+        if ordered(current, &refs) != refs {
+            return Err(crate::DiagramRejection::InvalidLane);
+        }
+        self.members = Arc::new(refs);
+        Ok(self)
+    }
+
+    pub(super) fn refresh_members(&mut self) {
+        if self.lanes.is_empty() && self.members.is_empty() {
+            return;
+        }
+        let mut grouped = Order::new();
+        for node in self.nodes() {
+            if let Some(lane) = self.lane_of(node) {
+                grouped
+                    .entry(lane.id().clone())
+                    .or_default()
+                    .push(node.id().clone());
+            }
+        }
+        self.members = Arc::new(ordered(grouped, &self.members));
+    }
+
     pub fn incoming_refs(&self, node: &ElementId) -> &[ElementId] {
         self.incoming.get(node).map_or(&[], Vec::as_slice)
     }
