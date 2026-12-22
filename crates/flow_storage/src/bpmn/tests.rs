@@ -1699,6 +1699,71 @@ fn escalation_example() -> Result<alloc::string::String, Failure> {
 }
 
 #[test]
+fn escalation_throw_kinds_roundtrip_after_rename() -> Result<(), Failure> {
+    let text = sample_file("fixtures/escalation.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    for (index, event, definition) in [
+        (
+            3,
+            NodeKind::Intermediate(flow_domain::IntermediateEvent::EscalationThrow),
+            "Raise",
+        ),
+        (5, NodeKind::EscalationEnd, "Finish"),
+    ] {
+        let node = &p.nodes()[index];
+        assert_eq!(node.kind(), event);
+        assert!(event.is_escalation() && event.is_throwing() && event.can_end_flow());
+        assert_eq!(event.can_start_flow(), index == 3);
+        assert!(!event.message_to(NodeKind::Pool));
+        assert_eq!(node.event_id(), Some(&key(definition)?));
+        assert_eq!(node.escalation_ref(), Some(&key("Attention")?));
+    }
+    let changed = p
+        .renamed(&key("Send")?, Some("報告"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn escalation_throw_without_reference_roundtrips() -> Result<(), Failure> {
+    let text = sample_file("fixtures/escalation.bpmn")?;
+    let anonymous = text.replace(r#" escalationRef="Attention""#, "");
+    let (p, access) = super::inspect(anonymous.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.nodes()[3].escalation_ref().is_none());
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn escalation_throw_rejects_catch_start_and_multiple_definitions() -> Result<(), Failure> {
+    let text = sample_file("fixtures/escalation.bpmn")?;
+    for changed in [
+        text.replace("messageEventDefinition", "escalationEventDefinition"),
+        text.replace(
+            "</bpmn:startEvent>",
+            "<bpmn:escalationEventDefinition/></bpmn:startEvent>",
+        ),
+        text.replace(
+            "</bpmn:endEvent>",
+            "<bpmn:terminateEventDefinition/></bpmn:endEvent>",
+        ),
+        text.replace(
+            "</bpmn:intermediateThrowEvent>",
+            "<bpmn:escalationEventDefinition/></bpmn:intermediateThrowEvent>",
+        ),
+    ] {
+        assert_ne!(text, changed);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn escalation_refs_follow_host_after_edit() -> Result<(), Failure> {
     let (p, access) = super::inspect(escalation_example()?.as_bytes())?;
     assert_eq!(access, crate::DocumentAccess::Import);

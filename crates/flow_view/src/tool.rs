@@ -148,6 +148,7 @@ impl Tool {
             | NodeKind::MessageStart
             | NodeKind::TimerStart
             | NodeKind::MessageEnd
+            | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd => [0; 4],
             NodeKind::Task => row(2),
             NodeKind::UserTask => row(3),
@@ -256,6 +257,7 @@ pub(crate) fn kind_label(
         NodeKind::TimerStart => t.timer_start,
         NodeKind::MessageStart => t.message_start,
         NodeKind::MessageEnd => t.message_end,
+        NodeKind::EscalationEnd => t.escalation_end,
         NodeKind::TerminateEnd => t.terminate_end,
         NodeKind::Boundary(event) => {
             use flow_domain::BoundaryEvent as B;
@@ -273,6 +275,7 @@ pub(crate) fn kind_label(
                 Event::Throw => t.intermediate[1],
                 Event::TimerCatch => t.timer_catch,
                 Event::MessageCatch => t.intermediate[2],
+                Event::EscalationThrow => t.escalation_throw,
                 Event::MessageThrow => t.intermediate[3],
             }
         }

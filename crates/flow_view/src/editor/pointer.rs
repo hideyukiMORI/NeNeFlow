@@ -37,6 +37,7 @@ impl Editor {
                 | NodeKind::MessageStart
                 | NodeKind::TimerStart
                 | NodeKind::MessageEnd
+                | NodeKind::EscalationEnd
                 | NodeKind::TerminateEnd
                 | NodeKind::Start
                 | NodeKind::End => u * u + v * v <= 1.,

@@ -73,6 +73,7 @@ impl Ids {
             | NodeKind::MessageStart
             | NodeKind::TimerStart
             | NodeKind::MessageEnd
+            | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd => Err(EditRejection::ReadOnly),
             NodeKind::Start => issue("Start", &mut self.start),
             NodeKind::End => issue("End", &mut self.end),

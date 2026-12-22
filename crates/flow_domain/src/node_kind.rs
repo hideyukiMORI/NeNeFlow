@@ -5,6 +5,7 @@ pub enum NodeKind {
     TimerStart,
     MessageStart,
     MessageEnd,
+    EscalationEnd,
     TerminateEnd,
     Start,
     End,
@@ -27,6 +28,17 @@ impl NodeKind {
     pub fn is_conditional_gateway(self) -> bool {
         matches!(self, Self::Exclusive | Self::Inclusive)
     }
+    pub fn is_escalation(self) -> bool {
+        matches!(
+            self,
+            Self::EscalationEnd
+                | Self::Intermediate(crate::IntermediateEvent::EscalationThrow)
+                | Self::Boundary(crate::BoundaryEvent::Escalation)
+        )
+    }
+    pub fn is_throwing(self) -> bool {
+        self.is_end() || matches!(self,Self::Intermediate(event) if !event.catching())
+    }
     pub fn is_timer(self) -> bool {
         matches!(
             self,
@@ -36,7 +48,10 @@ impl NodeKind {
         )
     }
     pub fn is_end(self) -> bool {
-        matches!(self, Self::End | Self::MessageEnd | Self::TerminateEnd)
+        matches!(
+            self,
+            Self::End | Self::MessageEnd | Self::EscalationEnd | Self::TerminateEnd
+        )
     }
     pub fn message_direction(self) -> Option<crate::MessageDirection> {
         use crate::{IntermediateEvent as Event, MessageDirection};
@@ -48,14 +63,17 @@ impl NodeKind {
             Self::SendTask | Self::MessageEnd | Self::Intermediate(Event::MessageThrow) => {
                 Some(MessageDirection::Send)
             }
-            Self::TerminateEnd
+            Self::EscalationEnd
+            | Self::TerminateEnd
             | Self::TimerStart
             | Self::Boundary(
                 crate::BoundaryEvent::Unknown
                 | crate::BoundaryEvent::Timer
                 | crate::BoundaryEvent::Escalation,
             )
-            | Self::Intermediate(Event::Throw | Event::Catch | Event::TimerCatch)
+            | Self::Intermediate(
+                Event::Throw | Event::EscalationThrow | Event::Catch | Event::TimerCatch,
+            )
             | Self::Start
             | Self::End
             | Self::Pool
@@ -82,6 +100,7 @@ impl NodeKind {
                 | Self::TimerStart
                 | Self::End
                 | Self::MessageEnd
+                | Self::EscalationEnd
                 | Self::TerminateEnd
                 | Self::Boundary(_)
                 | Self::Intermediate(_)
@@ -131,6 +150,7 @@ impl NodeKind {
             | Self::TimerStart
             | Self::End
             | Self::MessageEnd
+            | Self::EscalationEnd
             | Self::TerminateEnd
             | Self::Exclusive
             | Self::Inclusive
@@ -153,6 +173,7 @@ impl NodeKind {
             | Self::TimerStart
             | Self::End
             | Self::MessageEnd
+            | Self::EscalationEnd
             | Self::TerminateEnd => crate::Bounds::new(x, y, 36., 36.),
             Self::Exclusive | Self::Inclusive | Self::Parallel | Self::EventBased => {
                 crate::Bounds::new(x, y, 64., 64.)
@@ -185,7 +206,7 @@ impl NodeKind {
             | Self::SubProcess
             | Self::Parallel
             | Self::EventBased => true,
-            Self::End | Self::MessageEnd | Self::TerminateEnd => false,
+            Self::End | Self::MessageEnd | Self::EscalationEnd | Self::TerminateEnd => false,
         }
     }
 
@@ -194,6 +215,7 @@ impl NodeKind {
             Self::Intermediate(_)
             | Self::End
             | Self::MessageEnd
+            | Self::EscalationEnd
             | Self::TerminateEnd
             | Self::Task
             | Self::UserTask
@@ -231,6 +253,7 @@ impl NodeKind {
             | Self::TimerStart
             | Self::End
             | Self::MessageEnd
+            | Self::EscalationEnd
             | Self::TerminateEnd
             | Self::Parallel
             | Self::EventBased

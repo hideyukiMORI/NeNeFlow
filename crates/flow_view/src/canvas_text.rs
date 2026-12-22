@@ -45,6 +45,8 @@ pub(crate) struct CanvasText {
     pub(crate) timer_start: &'static str,
     pub(crate) timer_catch: &'static str,
     pub(crate) message_start: &'static str,
+    pub(crate) escalation_end: &'static str,
+    pub(crate) escalation_throw: &'static str,
     pub(crate) terminate_end: &'static str,
     pub(crate) message_end: &'static str,
     pub(crate) start: &'static str,
@@ -248,6 +250,8 @@ fn every_language_has_unique_metadata_and_nonempty_drawing_text() {
 #[cfg(test)]
 fn check_feedback(t: &CanvasText) {
     for label in [
+        t.escalation_end,
+        t.escalation_throw,
         t.grid_place,
         t.lane_reorder,
         t.lane_connect,

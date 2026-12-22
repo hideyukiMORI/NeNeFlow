@@ -38,7 +38,7 @@ fn event_definition(kind: NodeKind) -> Option<&'static str> {
     }
     if kind.is_timer() {
         Some(crate::xml_boundary::TIMER_EVENT)
-    } else if kind == NodeKind::Boundary(flow_domain::BoundaryEvent::Escalation) {
+    } else if kind.is_escalation() {
         Some(crate::xml_boundary::ESCALATION_EVENT)
     } else if kind == NodeKind::TerminateEnd {
         Some(crate::xml_boundary::TERMINATE_EVENT)
@@ -68,7 +68,9 @@ fn node_tag(kind: NodeKind) -> &'static str {
             }
         }
         NodeKind::Start | NodeKind::MessageStart | NodeKind::TimerStart => START,
-        NodeKind::End | NodeKind::MessageEnd | NodeKind::TerminateEnd => END,
+        NodeKind::End | NodeKind::MessageEnd | NodeKind::EscalationEnd | NodeKind::TerminateEnd => {
+            END
+        }
         NodeKind::Exclusive => GATEWAY,
         NodeKind::Inclusive => crate::xml_boundary::INCLUSIVE,
         NodeKind::EventBased => crate::xml_boundary::EVENT_GATEWAY,
