@@ -39,6 +39,28 @@ impl Process {
     pub fn lanes(&self) -> &[Lane] {
         &self.lanes
     }
+    /// 宣言順の各位置がどの行を指すかを保持し、上下入替では行の中身を交換する。
+    pub fn declared_lanes(&self) -> impl Iterator<Item = &Lane> {
+        self.lane_order.iter().map(|&row| &self.lanes[row])
+    }
+
+    pub(super) fn remove_row(&mut self, row: usize) {
+        Arc::make_mut(&mut self.lanes).remove(row);
+        Arc::make_mut(&mut self.lane_order).retain_mut(|i| {
+            if *i == row {
+                return false;
+            }
+            if *i > row {
+                *i -= 1;
+            }
+            true
+        });
+        if self.lanes.is_empty() {
+            self.lane_set = None;
+            self.lane_set_name = None;
+        }
+    }
+
     pub fn lane_of(&self, node: &FlowNode) -> Option<&Lane> {
         if node.parent().is_some() || node.kind() == crate::NodeKind::Pool {
             return None;
@@ -62,7 +84,21 @@ impl Process {
                 return Err(Reject::DuplicateId(crate::DuplicateId));
             }
         }
+        let mut indexed: Vec<_> = lanes.into_iter().enumerate().collect();
+        indexed.sort_unstable_by(|(_, a), (_, b)| {
+            a.bounds().origin().y().total_cmp(&b.bounds().origin().y())
+        });
+        let mut order = alloc::vec![0; indexed.len()];
+        let lanes: Vec<_> = indexed
+            .into_iter()
+            .enumerate()
+            .map(|(row, (slot, lane))| {
+                order[slot] = row;
+                lane
+            })
+            .collect();
         check_rows(&lanes)?;
+        self.lane_order = Arc::new(order);
         if lanes.is_empty() {
             self.lane_set = None;
             self.lane_set_name = None;
@@ -86,6 +122,7 @@ impl Process {
         };
         let mut next = self.clone();
         Arc::make_mut(&mut next.lanes).push(Lane::new(id, name, area)?);
+        Arc::make_mut(&mut next.lane_order).push(self.lanes.len());
         next.refresh_members();
         next.refresh_plane();
         Ok(next)

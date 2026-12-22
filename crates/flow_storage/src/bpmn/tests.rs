@@ -1328,6 +1328,65 @@ fn edge_refs_protect_unresolved_reversed_and_unknown_types() -> Result<(), Failu
     Ok(())
 }
 
+fn reversed_lanes() -> Result<Process, Failure> {
+    let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
+    let top = sample
+        .find("<lane id=\"Row\"")
+        .ok_or(Failure::InvalidText)?;
+    let lower = sample
+        .find("<lane id=\"Review\"")
+        .ok_or(Failure::InvalidText)?;
+    let end = sample.find("</laneSet>").ok_or(Failure::InvalidText)?;
+    let reversed = [
+        &sample[..top],
+        &sample[lower..end],
+        &sample[top..lower],
+        &sample[end..],
+    ]
+    .concat();
+    let (p, access) = super::inspect(reversed.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(p)
+}
+
+fn lane_ids(p: &Process) -> Vec<&str> {
+    p.declared_lanes().map(|l| l.id().as_str()).collect()
+}
+
+#[test]
+fn lane_declaration_order_is_independent_of_geometry() -> Result<(), Failure> {
+    let p = reversed_lanes()?;
+    assert_eq!(lane_ids(&p), ["Review", "Row"]);
+    assert_eq!(p.lanes()[0].id().as_str(), "Row");
+    assert_eq!(p.lane_of(&p.nodes()[0]), Some(&p.lanes()[0]));
+    let row = key("Row")?;
+    let swapped = p.shift_lane(&row, false).map_err(Failure::Edit)?;
+    assert_eq!(lane_ids(&swapped), ["Row", "Review"]);
+    let loaded = read_bpmn(&write_bpmn(&swapped)?)?;
+    assert_eq!(loaded, swapped);
+    assert_eq!(loaded.shift_lane(&row, true).map_err(Failure::Edit)?, p);
+    Ok(())
+}
+
+#[test]
+fn lane_declaration_order_after_add_and_removal() -> Result<(), Failure> {
+    let p = reversed_lanes()?
+        .add_lane(key("Extra")?, "追加")
+        .map_err(Failure::Edit)?;
+    assert_eq!(lane_ids(&p), ["Review", "Row", "Extra"]);
+    for (drop, expected) in [
+        ("Row", ["Review", "Extra"]),
+        ("Review", ["Row", "Extra"]),
+        ("Extra", ["Review", "Row"]),
+    ] {
+        let removed = p.removed(&key(drop)?).map_err(Failure::Edit)?;
+        assert_eq!(lane_ids(&removed), expected);
+        assert_eq!(read_bpmn(&write_bpmn(&removed)?)?, removed);
+    }
+    Ok(())
+}
+
 #[test]
 fn uneven_lane_shift_keeps_gap_members_and_labels() -> Result<(), Failure> {
     let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
