@@ -691,6 +691,7 @@ impl ReferenceIndex {
             let node = node.with_label(label);
             nodes.push(match self.shapes.remove(node.id()) {
                 Some(shape) => node
+                    .with_pool_horizontal(shape.horizontal)
                     .with_explicit_marker(shape.marker)
                     .with_expansion(shape.expanded)
                     .with_bounds(

@@ -812,7 +812,7 @@ impl Output {
                 " isExpanded=\"true\""
             }
         } else if n.internal_pool() {
-            ""
+            horizontal(n.pool_horizontal())
         } else if n.kind() == NodeKind::Pool {
             horizontal(Some(true))
         } else {

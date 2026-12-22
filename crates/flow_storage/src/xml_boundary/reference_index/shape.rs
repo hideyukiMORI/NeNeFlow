@@ -27,7 +27,7 @@ impl Shape {
             position: tag.position,
             marker: attribute(tag.attrs, "isMarkerVisible").and_then(|v| v.parse().ok()),
             depth: tag.depth,
-            horizontal: attribute(tag.attrs, "isHorizontal").map(|value| value == "true"),
+            horizontal: attribute(tag.attrs, "isHorizontal").and_then(|value| value.parse().ok()),
             expanded: attribute(tag.attrs, "isExpanded").map(|v| v == "true"),
             bounds: None,
         })
