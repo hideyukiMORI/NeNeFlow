@@ -763,8 +763,10 @@ impl Painter {
             .map(|bounds| view.area(bounds))
             .collect();
         for n in e.sheet.process.visible_nodes() {
-            if !n.kind().is_task()
-                && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
+            if matches!(
+                n.kind(),
+                NodeKind::Start | NodeKind::End | NodeKind::Exclusive | NodeKind::Parallel
+            ) && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
                 && !name.is_empty()
             {
                 let text = self.node_caption(name, view.zoom)?;

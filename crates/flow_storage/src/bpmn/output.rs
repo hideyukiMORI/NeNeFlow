@@ -366,15 +366,15 @@ impl Output {
         Ok(())
     }
 
-    fn label(
-        &mut self,
-        bounds: Option<&flow_domain::Bounds>,
-        style: Option<&ElementId>,
-    ) -> Written {
-        if let Some(b) = bounds {
-            self.push("        <bpmndi:BPMNLabel")?;
-            self.optional("labelStyle", style.map(id).transpose()?)?;
+    fn label(&mut self, label: Option<&flow_domain::Label>) -> Written {
+        let Some(label) = label else { return Ok(()) };
+        self.push("        <bpmndi:BPMNLabel")?;
+        self.optional("id", label.id.as_ref().map(id).transpose()?)?;
+        self.optional("labelStyle", label.style.as_ref().map(id).transpose()?)?;
+        if let Some(b) = &label.bounds {
             self.push(&format!(">\n          <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n        </bpmndi:BPMNLabel>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
+        } else {
+            self.push("/>\n")?;
         }
         Ok(())
     }
@@ -387,11 +387,7 @@ impl Output {
             self.shape(
                 &local.id,
                 Some(&local.bounds),
-                (
-                    local.label.as_ref(),
-                    local.style.as_ref(),
-                    " isHorizontal=\"true\"",
-                ),
+                (local.label.as_ref(), " isHorizontal=\"true\""),
             )?;
         } else if let Some(b) = document.local_pool() {
             self.push(&format!("      <bpmndi:BPMNShape id=\"FlowDI_S_FlowDI_Local\" bpmnElement=\"FlowDI_Local\" isHorizontal=\"true\">\n        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n      </bpmndi:BPMNShape>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
@@ -402,13 +398,11 @@ impl Output {
                 PlaneItem::Lane(l) => self.shape(
                     l.id(),
                     Some(l.bounds()),
-                    (None, None, " isHorizontal=\"true\""),
+                    (l.label(), " isHorizontal=\"true\""),
                 )?,
-                PlaneItem::Node(n) => self.shape(
-                    n.id(),
-                    n.bounds(),
-                    (n.label_bounds(), n.label_style(), Self::shape_options(n)),
-                )?,
+                PlaneItem::Node(n) => {
+                    self.shape(n.id(), n.bounds(), (n.label(), Self::shape_options(n)))?
+                }
                 PlaneItem::Edge(flow) => self.edge(flow)?,
             }
         }
@@ -437,7 +431,7 @@ impl Output {
         &mut self,
         element: &ElementId,
         bounds: Option<&flow_domain::Bounds>,
-        (label, style, orientation): (Option<&flow_domain::Bounds>, Option<&ElementId>, &str),
+        (label, orientation): (Option<&flow_domain::Label>, &str),
     ) -> Written {
         let key = id(element)?;
         let b = bounds.ok_or(Failure::MissingDiagram)?;
@@ -451,7 +445,7 @@ impl Output {
             b.width(),
             b.height()
         ))?;
-        self.label(label, style)?;
+        self.label(label)?;
         self.push("      </bpmndi:BPMNShape>\n")?;
         Ok(())
     }
@@ -468,7 +462,7 @@ impl Output {
                 point.y()
             ))?;
         }
-        self.label(flow.label_bounds(), flow.label_style())?;
+        self.label(flow.label())?;
         self.push("      </bpmndi:BPMNEdge>\n")?;
         Ok(())
     }

@@ -4,8 +4,7 @@ use crate::{Condition, ElementId, Expression, FlowSource};
 pub struct SequenceFlow {
     id: ElementId,
     parent: Option<ElementId>,
-    label: Option<crate::Bounds>,
-    style: Option<ElementId>,
+    label: Option<crate::Label>,
     message: bool,
     source: FlowSource,
     target: ElementId,
@@ -25,7 +24,6 @@ impl SequenceFlow {
             id,
             parent: None,
             label: None,
-            style: None,
             message: false,
             source,
             target,
@@ -59,18 +57,25 @@ impl SequenceFlow {
     pub fn layout(&self) -> Option<&crate::EdgeLayout> {
         self.layout.as_ref()
     }
-    pub fn label_style(&self) -> Option<&ElementId> {
-        self.style.as_ref()
-    }
-    pub fn with_label_style(mut self, style: Option<ElementId>) -> Self {
-        self.style = style;
-        self
-    }
-    pub fn label_bounds(&self) -> Option<&crate::Bounds> {
+    pub fn label(&self) -> Option<&crate::Label> {
         self.label.as_ref()
     }
-    pub fn with_label_bounds(mut self, label: Option<crate::Bounds>) -> Self {
+    pub fn with_label(mut self, label: Option<crate::Label>) -> Self {
         self.label = label;
+        self
+    }
+    pub fn label_style(&self) -> Option<&ElementId> {
+        self.label()?.style.as_ref()
+    }
+    pub fn label_bounds(&self) -> Option<&crate::Bounds> {
+        self.label()?.bounds.as_ref()
+    }
+    pub fn with_label_bounds(mut self, bounds: Option<crate::Bounds>) -> Self {
+        if let Some(label) = &mut self.label {
+            label.bounds = bounds;
+        } else {
+            self.label = bounds.map(crate::Label::positioned);
+        }
         self
     }
     pub(crate) fn shift_label(&mut self, dx: f64, dy: f64) -> Result<(), crate::LayoutRejection> {

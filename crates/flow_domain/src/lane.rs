@@ -6,6 +6,7 @@ pub struct Lane {
     id: ElementId,
     name: String,
     bounds: Bounds,
+    label: Option<crate::Label>,
 }
 
 impl Lane {
@@ -19,7 +20,10 @@ impl Lane {
         Self::checked(id, "", bounds)
     }
     pub(crate) fn at(&self, bounds: &Bounds) -> Result<Self, Reject> {
-        Self::checked(self.id.clone(), &self.name, bounds.clone())
+        let dx = bounds.origin().x() - self.bounds.origin().x();
+        let dy = bounds.origin().y() - self.bounds.origin().y();
+        let label = self.label.as_ref().map(|l| l.shifted(dx, dy)).transpose()?;
+        Ok(Self::checked(self.id.clone(), &self.name, bounds.clone())?.with_label(label))
     }
     fn checked(id: ElementId, name: &str, bounds: Bounds) -> Result<Self, Reject> {
         if bounds.origin().y() + bounds.height() <= bounds.origin().y()
@@ -32,8 +36,16 @@ impl Lane {
         Ok(Self {
             id,
             name: name.into(),
+            label: None,
             bounds,
         })
+    }
+    pub fn with_label(mut self, label: Option<crate::Label>) -> Self {
+        self.label = label;
+        self
+    }
+    pub fn label(&self) -> Option<&crate::Label> {
+        self.label.as_ref()
     }
     pub fn id(&self) -> &ElementId {
         &self.id

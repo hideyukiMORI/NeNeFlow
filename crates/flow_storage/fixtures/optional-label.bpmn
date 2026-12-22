@@ -1,0 +1,35 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+ xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+ xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace=""
+ xsi:schemaLocation="http://www.omg.org/spec/BPMN/20100524/MODEL http://www.omg.org/spec/BPMN/2.0/20100501/BPMN20.xsd">
+  <collaboration id="Office">
+    <participant id="Desk" name="受付" processRef="Order"/>
+  </collaboration>
+  <process id="Order" processType="None" isClosed="false" isExecutable="false">
+    <extensionElements/>
+    <laneSet id="Team">
+      <lane id="Row"><flowNodeRef>Check</flowNodeRef></lane>
+    </laneSet>
+    <task id="Check" name="注文&#10;確認"/>
+  </process>
+  <bpmndi:BPMNDiagram id="Diagram">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Office">
+      <bpmndi:BPMNShape id="pool_di" bpmnElement="Desk" isHorizontal="true">
+        <dc:Bounds x="20" y="40" width="460" height="160"/>
+        <bpmndi:BPMNLabel id="OwnerLabel" labelStyle="Caption">
+          <dc:Bounds x="28" y="70" width="16" height="40"/>
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_di" bpmnElement="Row" isHorizontal="true">
+        <dc:Bounds x="50" y="40" width="430" height="160"/>
+        <bpmndi:BPMNLabel/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_di" bpmnElement="Check">
+        <dc:Bounds x="170" y="80" width="100" height="60"/>
+        <bpmndi:BPMNLabel id="Task_3" labelStyle="Caption"/>
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+    <bpmndi:BPMNLabelStyle id="Caption"><dc:Font name="Arial" size="12"/></bpmndi:BPMNLabelStyle>
+  </bpmndi:BPMNDiagram>
+</definitions>

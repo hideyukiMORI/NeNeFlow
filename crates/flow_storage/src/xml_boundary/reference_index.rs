@@ -57,9 +57,8 @@ pub(super) struct ReferenceIndex {
     plane: Vec<ElementId>,
     style: Option<ElementId>,
     styles: Vec<flow_domain::LabelStyle>,
-    label_styles: BTreeMap<ElementId, ElementId>,
     label: Option<(usize, ElementId)>,
-    labels: BTreeMap<ElementId, flow_domain::Bounds>,
+    labels: BTreeMap<ElementId, flow_domain::Label>,
     edges: BTreeMap<ElementId, Edge>,
     gateways: BTreeMap<ElementId, Gateway>,
     open_gateway: Option<ElementId>,
@@ -100,7 +99,6 @@ impl ReferenceIndex {
             plane: Vec::new(),
             style: None,
             styles: Vec::new(),
-            label_styles: BTreeMap::new(),
             label: None,
             labels: BTreeMap::new(),
             edges: BTreeMap::new(),
@@ -152,7 +150,8 @@ impl ReferenceIndex {
             && kind == (Some(super::DC), "Bounds")
         {
             let bounds = Shape::rectangle(tag)?;
-            if self.labels.insert(id.clone(), bounds).is_some() {
+            let label = self.labels.get_mut(id).ok_or(XmlRejection::InvalidBounds)?;
+            if label.bounds.replace(bounds).is_some() {
                 return Err(XmlRejection::InvalidBounds);
             }
             return Ok(true);
@@ -168,14 +167,21 @@ impl ReferenceIndex {
         if let Some((depth, id)) = owner
             && tag.depth == depth + 1
         {
-            if self.labels.contains_key(id) {
+            let key = id.clone();
+            let style = attribute(tag.attrs, "labelStyle")
+                .map(ElementId::parse)
+                .transpose()
+                .map_err(|_| XmlRejection::InvalidId)?;
+            let id = self.register(tag.attrs, Element::Other)?;
+            let label = flow_domain::Label {
+                id,
+                bounds: None,
+                style,
+            };
+            if self.labels.insert(key.clone(), label).is_some() {
                 return Err(XmlRejection::InvalidBounds);
             }
-            if let Some(value) = attribute(tag.attrs, "labelStyle") {
-                let style = ElementId::parse(value).map_err(|_| XmlRejection::InvalidId)?;
-                self.label_styles.insert(id.clone(), style);
-            }
-            self.label = Some((tag.depth, id.clone()));
+            self.label = Some((tag.depth, key));
             return Ok(true);
         }
         Ok(false)
@@ -410,11 +416,7 @@ impl ReferenceIndex {
         if depth == 2 {
             self.collaborating = false;
         }
-        if let Some((_, id)) = self.label.take_if(|(level, _)| *level == depth)
-            && !self.labels.contains_key(&id)
-        {
-            self.diagram += 1;
-        }
+        self.label.take_if(|(level, _)| *level == depth);
         if depth == 3 && self.style.take().is_some() {
             self.diagram += 1;
         }
@@ -463,17 +465,8 @@ impl ReferenceIndex {
         let mut nodes = Vec::with_capacity(self.nodes.len());
         for node in self.nodes.drain(..) {
             check_request(cancelled, position)?;
-            let node = if node.kind().is_task()
-                || matches!(
-                    node.kind(),
-                    NodeKind::Start | NodeKind::End | NodeKind::Exclusive | NodeKind::Parallel
-                ) {
-                let label = self.labels.remove(node.id());
-                let style = self.label_styles.remove(node.id());
-                node.with_label_bounds(label).with_label_style(style)
-            } else {
-                node
-            };
+            let label = self.labels.remove(node.id());
+            let node = node.with_label(label);
             nodes.push(match self.shapes.remove(node.id()) {
                 Some(shape) => node
                     .with_explicit_marker(shape.marker)
@@ -510,7 +503,7 @@ impl ReferenceIndex {
         }
         self.pending
             .sort_by_key(|f| (f.message, f.parent.is_none()));
-        let lanes = self.lanes.resolve(&mut self.shapes);
+        let lanes = self.lanes.resolve(&mut self.shapes, &mut self.labels);
         let nodes = self.resolve_nodes(cancelled, position)?;
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
@@ -519,8 +512,7 @@ impl ReferenceIndex {
             let gateway = self.gateways.get_mut(&flow.source);
             let parsed = flow.into_flow(gateway)?;
             let label = self.labels.remove(parsed.id());
-            let style = self.label_styles.remove(parsed.id());
-            let parsed = parsed.with_label_bounds(label).with_label_style(style);
+            let parsed = parsed.with_label(label);
             flows.push(match self.edges.remove(parsed.id()) {
                 Some(edge) => parsed.with_layout(edge.layout()?),
                 None => parsed,
@@ -548,7 +540,7 @@ impl ReferenceIndex {
         Ok(document.with_plane_order(self.plane).with_unsupported(
             self.model,
             self.extensions,
-            self.diagram + self.labels.len() + self.label_styles.len(),
+            self.diagram + self.labels.len(),
         ))
     }
 }

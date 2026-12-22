@@ -9,15 +9,20 @@ impl Process {
         self.styles = Arc::new(styles);
         self
     }
+    pub(super) fn labels(&self) -> impl Iterator<Item = &crate::Label> {
+        self.nodes()
+            .iter()
+            .filter_map(FlowNode::label)
+            .chain(self.flows().iter().filter_map(SequenceFlow::label))
+            .chain(self.lanes().iter().filter_map(crate::Lane::label))
+            .chain(self.participant().and_then(|p| p.label.as_ref()))
+    }
     pub fn valid_styles(&self) -> bool {
         let ids: BTreeSet<_> = self.styles().iter().map(LabelStyle::id).collect();
         ids.len() == self.styles().len()
             && self
-                .nodes()
-                .iter()
-                .filter_map(FlowNode::label_style)
-                .chain(self.flows().iter().filter_map(SequenceFlow::label_style))
-                .chain(self.participant().and_then(|p| p.style.as_ref()))
+                .labels()
+                .filter_map(|label| label.style.as_ref())
                 .all(|id| ids.contains(id))
     }
 }

@@ -5,8 +5,7 @@ use alloc::string::String;
 pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
-    label: Option<crate::Bounds>,
-    style: Option<ElementId>,
+    label: Option<crate::Label>,
     collapsed: bool,
     marker: bool,
     direction: Option<crate::GatewayDirection>,
@@ -22,7 +21,6 @@ impl FlowNode {
             id,
             parent: None,
             label: None,
-            style: None,
             collapsed: false,
             marker: false,
             direction: None,
@@ -96,18 +94,25 @@ impl FlowNode {
     pub fn bounds(&self) -> Option<&crate::Bounds> {
         self.bounds.as_ref()
     }
-    pub fn label_style(&self) -> Option<&ElementId> {
-        self.style.as_ref()
-    }
-    pub fn with_label_style(mut self, style: Option<ElementId>) -> Self {
-        self.style = style;
-        self
-    }
-    pub fn label_bounds(&self) -> Option<&crate::Bounds> {
+    pub fn label(&self) -> Option<&crate::Label> {
         self.label.as_ref()
     }
-    pub fn with_label_bounds(mut self, label: Option<crate::Bounds>) -> Self {
+    pub fn with_label(mut self, label: Option<crate::Label>) -> Self {
         self.label = label;
+        self
+    }
+    pub fn label_style(&self) -> Option<&ElementId> {
+        self.label()?.style.as_ref()
+    }
+    pub fn label_bounds(&self) -> Option<&crate::Bounds> {
+        self.label()?.bounds.as_ref()
+    }
+    pub fn with_label_bounds(mut self, bounds: Option<crate::Bounds>) -> Self {
+        if let Some(label) = &mut self.label {
+            label.bounds = bounds;
+        } else {
+            self.label = bounds.map(crate::Label::positioned);
+        }
         self
     }
     pub(crate) fn move_to(&mut self, b: crate::Bounds) -> Result<(), crate::LayoutRejection> {
