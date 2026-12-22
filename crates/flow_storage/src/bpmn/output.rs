@@ -158,6 +158,7 @@ impl Output {
             || p.declares(Declaration::ProcessTypeNone)
             || p.declares(Declaration::OpenProcess)
             || p.declares(Declaration::EmptyExtensions)
+            || p.declares(Declaration::EmptyLaneSet)
         {
             return Err(Failure::UnsupportedFormat);
         }
@@ -494,12 +495,15 @@ impl Output {
     }
 
     fn lanes(&mut self, document: &Process) -> Written {
-        if document.lanes().is_empty() {
+        if document.lanes().is_empty() && !document.declares(Declaration::EmptyLaneSet) {
             return Ok(());
         }
         self.push("    <bpmn:laneSet")?;
         self.optional("id", document.lane_set_id().map(id).transpose()?)?;
         self.optional("name", document.lane_set_name())?;
+        if document.lanes().is_empty() {
+            return self.push("/>\n");
+        }
         self.push(">\n")?;
         if let Some(parent) = document.lane_parent() {
             self.lane_start(&parent.lane)?;

@@ -16,6 +16,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#231 内側の境界と空のレーン集合](../quality/nested-boundaries-231.md)　ED-104。開発版で検証。未統合。
+
 - [ ] [#230 多段のサブプロセスと内部注釈](../quality/nested-roundtrip-230.md)　ED-103。開発版で検証。未統合。
 
 - [ ] [#229 通信線のメッセージ参照](../quality/message-flow-ref-229.md)　ED-102。開発版で検証。未統合。

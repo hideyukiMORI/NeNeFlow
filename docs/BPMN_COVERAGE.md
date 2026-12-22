@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜230）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜231）を区別する。
 
 初回 Store 申請の目標と残る検証は [Process Modeling 受入表](quality/process-modeling-206.md) にまとめる。
 
@@ -86,7 +86,7 @@
 | データオブジェクト、データストア参照 | 未対応 | 一部 | プロセス直下の単一データ定義と参照、参照先未指定または[文書内のストア](../crates/flow_storage/fixtures/store-refs.bpmn)を表示・印刷・保持。新規作図とデータ関連は未対応 |
 | 注釈、関連 | 未対応 | 一部 | プロセス直下のプレーン注釈と工程から注釈への無向関連を表示・印刷・保存する。[サブプロセス内](../crates/flow_storage/fixtures/inner-annotations.bpmn)は親の開閉に連動して閲覧。新規作図と本文変更は未対応 |
 | データ関連 | 未対応 | 未対応 | 関連線があっても対応する工程のみ閲覧可能な場合がある |
-| 境界イベント | 未対応 | 取込のみ | [取り付け先と割込み](../crates/flow_storage/fixtures/boundary.bpmn)。メッセージ、タイマー、エスカレーションを表示。レーンなしの直下で単一定義を取り付け先と移動・保存。比較時には[既定値の省略](quality/boundary-defaults-205.md)だけで変更としない |
+| 境界イベント | 未対応 | 取込のみ | [取り付け先と割込み](../crates/flow_storage/fixtures/boundary.bpmn)。メッセージ、タイマー、エスカレーションを表示。レーンなしの直下で単一定義を取り付け先と移動・保存。[内側に境界がある図と空のレーン集合](quality/nested-boundaries-231.md)の改名・保存を確認。比較時には[既定値の省略](quality/boundary-defaults-205.md)だけで変更としない |
 | 通常の開始・終了イベント | 可 | 可 | 種別指定のない開始・終了。ID と名称を保持 |
 | 中間イベント | 未対応 | 取込のみ | [受信・通知の図](../crates/flow_storage/fixtures/intermediate.bpmn)のようにメッセージ受信・送出と定義なしの送出を編集できる。[同じ文書のメッセージ宣言](../crates/flow_storage/fixtures/message-refs.bpmn)を共有可能 |
 | メッセージ開始・終了 | 未対応 | 取込のみ | [注文書と集荷依頼](../crates/flow_storage/fixtures/message-events.bpmn)。開始は外部から受信し、終了は外部へ送出。中間のメッセージイベントも方向に従い接続 |

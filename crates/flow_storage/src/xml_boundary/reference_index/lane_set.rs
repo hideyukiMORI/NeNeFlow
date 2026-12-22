@@ -127,7 +127,7 @@ impl LaneSet {
         shapes: &mut BTreeMap<ElementId, Shape>,
         labels: &mut BTreeMap<ElementId, flow_domain::Label>,
     ) -> Option<Vec<Lane>> {
-        if !self.supported || self.entries.is_empty() {
+        if !self.supported || self.sets == 0 {
             return None;
         }
         self.entries
@@ -161,6 +161,14 @@ impl LaneSet {
         mut lanes: Vec<Lane>,
         unsupported: &mut usize,
     ) -> Option<Process> {
+        if lanes.is_empty()
+            && self.sets == 1
+            && process.id().is_some()
+            && self.owner.as_deref() == process.id()
+        {
+            *unsupported -= 1;
+            return Some(process.clone().with_lane_set(self.id, self.name));
+        }
         let vertical = lanes.first()?.vertical();
         if !vertical && self.sets > 1 {
             return None;

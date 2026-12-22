@@ -65,8 +65,7 @@ impl crate::Process {
             if let NodeKind::Boundary(event) = node.kind() {
                 let a = node.attachment().ok_or(Reject::InvalidTarget)?;
                 let host = hosts.get(&a.activity).ok_or(Reject::InvalidTarget)?;
-                if node.parent().is_some()
-                    || host.parent().is_some()
+                if node.parent() != host.parent()
                     || event == crate::BoundaryEvent::Unknown
                     || (event == crate::BoundaryEvent::Error && node.non_interrupting())
                     || a.parallel_multiple()
