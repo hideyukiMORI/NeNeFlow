@@ -39,19 +39,19 @@ impl Shape {
             if self.bounds.is_some() {
                 return Err(XmlRejection::InvalidBounds);
             }
-            self.bounds = Some(Self::rectangle(tag)?);
+            let [x, y, w, h] = Self::dimensions(tag)?;
+            self.bounds = Some(Bounds::new(x, y, w, h).map_err(|_| XmlRejection::InvalidBounds)?);
         }
         Ok(())
     }
 
-    pub(super) fn rectangle(tag: &StartTag<'_>) -> Result<Bounds, XmlRejection> {
+    pub(super) fn dimensions(tag: &StartTag<'_>) -> Result<[f64; 4], XmlRejection> {
         let number = |key| edge::coordinate(tag, key).map_err(|_| XmlRejection::InvalidBounds);
-        Bounds::new(
+        Ok([
             number("x")?,
             number("y")?,
             number("width")?,
             number("height")?,
-        )
-        .map_err(|_| XmlRejection::InvalidBounds)
+        ])
     }
 }

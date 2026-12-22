@@ -149,9 +149,11 @@ impl ReferenceIndex {
             && tag.depth == depth + 1
             && kind == (Some(super::DC), "Bounds")
         {
-            let bounds = Shape::rectangle(tag)?;
+            let [x, y, w, h] = Shape::dimensions(tag)?;
+            let position = flow_domain::LabelPosition::new(x, y, w, h)
+                .map_err(|_| XmlRejection::InvalidBounds)?;
             let label = self.labels.get_mut(id).ok_or(XmlRejection::InvalidBounds)?;
-            if label.bounds.replace(bounds).is_some() {
+            if label.position.replace(position).is_some() {
                 return Err(XmlRejection::InvalidBounds);
             }
             return Ok(true);
@@ -175,7 +177,7 @@ impl ReferenceIndex {
             let id = self.register(tag.attrs, Element::Other)?;
             let label = flow_domain::Label {
                 id,
-                bounds: None,
+                position: None,
                 style,
             };
             if self.labels.insert(key.clone(), label).is_some() {
