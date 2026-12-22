@@ -22,16 +22,12 @@ impl ReferenceIndex {
         let text = |k| attribute(tag.attrs, k).map(String::from);
         match (tag.depth, tag.name.local_name.as_str()) {
             (2, kind @ ("globalTask" | "globalUserTask")) => {
+                let id = key.clone();
+                let name = text("name");
                 let item = if kind == "globalTask" {
-                    RootDefinition::GlobalTask {
-                        id: key.clone(),
-                        name: text("name"),
-                    }
+                    RootDefinition::GlobalTask { id, name }
                 } else {
-                    RootDefinition::GlobalUserTask {
-                        id: key.clone(),
-                        name: text("name"),
-                    }
+                    RootDefinition::GlobalUserTask { id, name }
                 };
                 self.calls.register_global(&item);
                 roots.push(item);
@@ -43,6 +39,11 @@ impl ReferenceIndex {
             (2, "signal") => roots.push(RootDefinition::Signal {
                 id: key.clone(),
                 name: text("name"),
+            }),
+            (2, "error") => roots.push(RootDefinition::Error {
+                id: key.clone(),
+                name: text("name"),
+                code: text("errorCode"),
             }),
             (2, "escalation") => roots.push(RootDefinition::Escalation {
                 id: key.clone(),

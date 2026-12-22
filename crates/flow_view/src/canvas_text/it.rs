@@ -93,6 +93,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Ricezione segnale",
         "Invio segnale",
     ],
+    error_event: ["Fine con errore", "Errore di confine"],
     terminate_end: "Fine di terminazione",
     message_start: "Inizio con messaggio",
     message_end: "Fine con messaggio",

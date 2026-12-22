@@ -91,6 +91,23 @@ impl FlowNode {
     pub fn non_interrupting(&self) -> bool {
         self.attachment().is_some_and(|a| a.cancel == Some(false))
     }
+    pub fn error_ref(&self) -> Option<&ElementId> {
+        self.trigger_ref
+            .as_ref()
+            .filter(|_| self.kind.is_error_event())
+    }
+    pub fn define_error(&mut self, id: Option<ElementId>, reference: Option<ElementId>) -> bool {
+        if self.kind == NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
+            self.kind = NodeKind::Boundary(crate::BoundaryEvent::Error);
+        } else if self.kind == NodeKind::End {
+            self.kind = NodeKind::ErrorEnd;
+        } else {
+            return false;
+        }
+        self.event_id = id;
+        self.trigger_ref = reference;
+        true
+    }
     pub fn signal_ref(&self) -> Option<&ElementId> {
         self.trigger_ref.as_ref().filter(|_| self.kind.is_signal())
     }
@@ -200,6 +217,7 @@ impl FlowNode {
             )
             | NodeKind::Boundary(
                 crate::BoundaryEvent::Timer
+                | crate::BoundaryEvent::Error
                 | crate::BoundaryEvent::Signal
                 | crate::BoundaryEvent::Escalation
                 | crate::BoundaryEvent::Message,
@@ -209,6 +227,7 @@ impl FlowNode {
             | NodeKind::TimerStart
             | NodeKind::SignalEnd
             | NodeKind::MessageEnd
+            | NodeKind::ErrorEnd
             | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd
             | NodeKind::Pool

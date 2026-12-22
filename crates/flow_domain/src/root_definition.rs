@@ -16,6 +16,11 @@ pub enum RootDefinition {
         id: ElementId,
         name: Option<String>,
     },
+    Error {
+        id: ElementId,
+        name: Option<String>,
+        code: Option<String>,
+    },
     Escalation {
         id: ElementId,
         name: Option<String>,
@@ -37,6 +42,7 @@ impl RootDefinition {
             Self::GlobalTask { id, .. } => Some((id, crate::CallKind::Task)),
             Self::GlobalUserTask { id, .. } => Some((id, crate::CallKind::UserTask)),
             Self::Signal { .. }
+            | Self::Error { .. }
             | Self::Escalation { .. }
             | Self::Category(_)
             | Self::Message { .. }
@@ -50,6 +56,7 @@ impl RootDefinition {
             | Self::Store { .. }
             | Self::GlobalTask { .. }
             | Self::Signal { .. }
+            | Self::Error { .. }
             | Self::Escalation { .. }
             | Self::GlobalUserTask { .. } => None,
         }
@@ -61,8 +68,21 @@ impl RootDefinition {
             | Self::Category(_)
             | Self::GlobalTask { .. }
             | Self::Signal { .. }
+            | Self::Error { .. }
             | Self::Escalation { .. }
             | Self::GlobalUserTask { .. } => None,
+        }
+    }
+    pub fn error_id(&self) -> Option<&ElementId> {
+        match self {
+            Self::Error { id, .. } => Some(id),
+            Self::Category(_)
+            | Self::Escalation { .. }
+            | Self::GlobalTask { .. }
+            | Self::GlobalUserTask { .. }
+            | Self::Message { .. }
+            | Self::Signal { .. }
+            | Self::Store { .. } => None,
         }
     }
     pub fn signal_id(&self) -> Option<&ElementId> {
@@ -70,6 +90,7 @@ impl RootDefinition {
             Self::Signal { id, .. } => Some(id),
             Self::Category(_)
             | Self::Message { .. }
+            | Self::Error { .. }
             | Self::Escalation { .. }
             | Self::Store { .. }
             | Self::GlobalTask { .. }
@@ -79,7 +100,8 @@ impl RootDefinition {
     pub fn escalation_id(&self) -> Option<&ElementId> {
         match self {
             Self::Escalation { id, .. } => Some(id),
-            Self::Signal { .. }
+            Self::Error { .. }
+            | Self::Signal { .. }
             | Self::Category(_)
             | Self::Message { .. }
             | Self::Store { .. }
@@ -93,6 +115,7 @@ impl RootDefinition {
             | Self::Store { .. }
             | Self::GlobalTask { .. }
             | Self::Signal { .. }
+            | Self::Error { .. }
             | Self::Escalation { .. }
             | Self::GlobalUserTask { .. } => None,
             Self::Message { id, .. } => Some(id),

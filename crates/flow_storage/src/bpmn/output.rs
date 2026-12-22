@@ -36,7 +36,9 @@ fn event_definition(kind: NodeKind) -> Option<&'static str> {
     if !kind.is_event() {
         return None;
     }
-    if kind.is_signal() {
+    if kind.is_error_event() {
+        Some(crate::xml_boundary::ERROR_EVENT)
+    } else if kind.is_signal() {
         Some(crate::xml_boundary::SIGNAL_EVENT)
     } else if kind.is_timer() {
         Some(crate::xml_boundary::TIMER_EVENT)
@@ -75,6 +77,7 @@ fn node_tag(kind: NodeKind) -> &'static str {
         NodeKind::End
         | NodeKind::SignalEnd
         | NodeKind::MessageEnd
+        | NodeKind::ErrorEnd
         | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd => END,
         NodeKind::Exclusive => GATEWAY,
@@ -333,6 +336,7 @@ impl Output {
                     self.category(category)?;
                     continue;
                 }
+                RootDefinition::Error { id, name, .. } => ("error", id, name),
                 RootDefinition::Escalation { id, name, .. } => ("escalation", id, name),
                 RootDefinition::Signal { id, name } => ("signal", id, name),
                 RootDefinition::Message { id, name } => ("message", id, name),
@@ -343,6 +347,9 @@ impl Output {
             self.push(&format!("  <bpmn:{tag}"))?;
             self.optional("id", Some(id(key)?))?;
             self.optional("name", name.as_deref())?;
+            if let RootDefinition::Error { code, .. } = item {
+                self.optional("errorCode", code.as_deref())?;
+            }
             if let RootDefinition::Escalation { code, .. } = item {
                 self.optional("escalationCode", code.as_deref())?;
             }
@@ -523,6 +530,7 @@ impl Output {
             self.push(&format!("      <bpmn:{name}"))?;
             self.optional("id", node.event_id().map(id).transpose()?)?;
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
+            self.optional("errorRef", node.error_ref().map(id).transpose()?)?;
             self.optional("signalRef", node.signal_ref().map(id).transpose()?)?;
             self.optional("escalationRef", node.escalation_ref().map(id).transpose()?)?;
             self.event_body(name, node.timer())?;

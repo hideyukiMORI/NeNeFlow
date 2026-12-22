@@ -7,6 +7,7 @@ pub enum NodeKind {
     SignalEnd,
     MessageStart,
     MessageEnd,
+    ErrorEnd,
     EscalationEnd,
     TerminateEnd,
     Start,
@@ -29,6 +30,12 @@ pub enum NodeKind {
 impl NodeKind {
     pub fn is_conditional_gateway(self) -> bool {
         matches!(self, Self::Exclusive | Self::Inclusive)
+    }
+    pub fn is_error_event(self) -> bool {
+        matches!(
+            self,
+            Self::ErrorEnd | Self::Boundary(crate::BoundaryEvent::Error)
+        )
     }
     pub fn is_signal(self) -> bool {
         matches!(
@@ -66,6 +73,7 @@ impl NodeKind {
             Self::End
                 | Self::SignalEnd
                 | Self::MessageEnd
+                | Self::ErrorEnd
                 | Self::EscalationEnd
                 | Self::TerminateEnd
         )
@@ -82,11 +90,13 @@ impl NodeKind {
             }
             Self::SignalStart
             | Self::SignalEnd
+            | Self::ErrorEnd
             | Self::EscalationEnd
             | Self::TerminateEnd
             | Self::TimerStart
             | Self::Boundary(
-                crate::BoundaryEvent::Signal
+                crate::BoundaryEvent::Error
+                | crate::BoundaryEvent::Signal
                 | crate::BoundaryEvent::Unknown
                 | crate::BoundaryEvent::Timer
                 | crate::BoundaryEvent::Escalation,
@@ -127,6 +137,7 @@ impl NodeKind {
                 | Self::End
                 | Self::SignalEnd
                 | Self::MessageEnd
+                | Self::ErrorEnd
                 | Self::EscalationEnd
                 | Self::TerminateEnd
                 | Self::Boundary(_)
@@ -179,6 +190,7 @@ impl NodeKind {
             | Self::End
             | Self::SignalEnd
             | Self::MessageEnd
+            | Self::ErrorEnd
             | Self::EscalationEnd
             | Self::TerminateEnd
             | Self::Exclusive
@@ -204,6 +216,7 @@ impl NodeKind {
             | Self::End
             | Self::SignalEnd
             | Self::MessageEnd
+            | Self::ErrorEnd
             | Self::EscalationEnd
             | Self::TerminateEnd => crate::Bounds::new(x, y, 36., 36.),
             Self::Exclusive | Self::Inclusive | Self::Parallel | Self::EventBased => {
@@ -241,6 +254,7 @@ impl NodeKind {
             Self::End
             | Self::SignalEnd
             | Self::MessageEnd
+            | Self::ErrorEnd
             | Self::EscalationEnd
             | Self::TerminateEnd => false,
         }
@@ -252,6 +266,7 @@ impl NodeKind {
             | Self::End
             | Self::SignalEnd
             | Self::MessageEnd
+            | Self::ErrorEnd
             | Self::EscalationEnd
             | Self::TerminateEnd
             | Self::Task
@@ -296,6 +311,7 @@ impl NodeKind {
             | Self::End
             | Self::SignalEnd
             | Self::MessageEnd
+            | Self::ErrorEnd
             | Self::EscalationEnd
             | Self::TerminateEnd
             | Self::Parallel

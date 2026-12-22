@@ -40,6 +40,7 @@ impl Process {
             .chain(self.message_ids())
             .chain(self.escalation_ids())
             .chain(self.signal_ids())
+            .chain(self.error_ids())
             .chain(self.store_ids())
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().map(crate::DataItem::id))

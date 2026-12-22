@@ -93,6 +93,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Penerimaan sinyal",
         "Pengiriman sinyal",
     ],
+    error_event: ["Akhir kesalahan", "Kesalahan batas"],
     terminate_end: "Akhir terminasi",
     message_start: "Awal pesan",
     message_end: "Akhir pesan",

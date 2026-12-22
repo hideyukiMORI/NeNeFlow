@@ -93,6 +93,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Nhận tín hiệu",
         "Phát tín hiệu",
     ],
+    error_event: ["Kết thúc do lỗi", "Lỗi ở biên"],
     terminate_end: "Kết thúc bắt buộc",
     message_start: "Bắt đầu bằng tin nhắn",
     message_end: "Kết thúc bằng tin nhắn",

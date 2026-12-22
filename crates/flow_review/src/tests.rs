@@ -39,6 +39,43 @@ use alloc::vec;
 use flow_domain::{ElementId, InvalidId, Process, SequenceFlow};
 
 #[test]
+fn error_refs_change_needs_confirmation() -> Result<(), InvalidId> {
+    use flow_domain::{FlowNode, NodeKind, RootDefinition};
+    let diagram = |key: &str| -> Result<Process, InvalidId> {
+        let id = ElementId::parse(key)?;
+        let mut node = FlowNode::new(ElementId::parse("e")?, NodeKind::End, None);
+        assert!(node.define_error(None, Some(id.clone())));
+        Ok(Process::new(Some(ElementId::parse("p")?), None, vec![])
+            .with_nodes(vec![node])
+            .with_roots(
+                vec![RootDefinition::Error {
+                    id,
+                    name: None,
+                    code: None,
+                }],
+                vec![],
+            ))
+    };
+    let old = diagram("Order")?;
+    let new = diagram("Notice")?;
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(result.is_ok_and(|r| {
+        let text = alloc::format!("{r}");
+        r.pending_count() == 1
+            && text.contains("エラーの参照先")
+            && text.contains("Order")
+            && text.contains("Notice")
+            && !text.contains("所属先")
+    }));
+    Ok(())
+}
+
+#[test]
 fn signal_refs_change_needs_confirmation() -> Result<(), InvalidId> {
     use flow_domain::{FlowNode, IntermediateEvent, NodeKind, RootDefinition};
     let diagram = |key: &str| -> Result<Process, InvalidId> {

@@ -417,6 +417,7 @@ fn shape(out: &mut String, node: &FlowNode, insets: [f64; 4]) -> Output<()> {
         | NodeKind::TimerStart
         | NodeKind::SignalEnd
         | NodeKind::MessageEnd
+        | NodeKind::ErrorEnd
         | NodeKind::EscalationEnd
         | NodeKind::TerminateEnd
         | NodeKind::Start

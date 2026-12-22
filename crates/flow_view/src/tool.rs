@@ -150,6 +150,7 @@ impl Tool {
             | NodeKind::TimerStart
             | NodeKind::SignalEnd
             | NodeKind::MessageEnd
+            | NodeKind::ErrorEnd
             | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd => [0; 4],
             NodeKind::Task => row(2),
@@ -258,6 +259,7 @@ pub(crate) fn kind_label(
         NodeKind::Start => t.start,
         NodeKind::TimerStart => t.timer_start,
         NodeKind::SignalStart => t.signal[0],
+        NodeKind::ErrorEnd => t.error_event[0],
         NodeKind::SignalEnd => t.signal[1],
         NodeKind::MessageStart => t.message_start,
         NodeKind::MessageEnd => t.message_end,
@@ -269,6 +271,7 @@ pub(crate) fn kind_label(
                 B::Unknown => t.boundary[0],
                 B::Message => t.boundary[1],
                 B::Timer => t.boundary[2],
+                B::Error => t.error_event[1],
                 B::Signal => t.signal[2],
                 B::Escalation => t.boundary[3],
             }
