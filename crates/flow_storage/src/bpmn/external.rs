@@ -45,13 +45,7 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
             validate_ids(&attributes, &mut ids)?;
             qualified.attributes(&name, &namespace, &mut attributes);
             let scoped = check_namespaces(&namespace, &output_namespace, &qualified)?;
-            let expression = matches!(
-                name.local_name.as_str(),
-                "conditionExpression"
-                    | crate::xml_boundary::DATE
-                    | crate::xml_boundary::DURATION
-                    | crate::xml_boundary::CYCLE
-            );
+            let expression = expression_tag(name.local_name.as_str());
             scoped_expression = expression && scoped;
             attributes_match(&name, &namespace, attributes, canonical)?;
             text = expression
@@ -213,14 +207,7 @@ fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target:
         (Some(BPMNDI), _, "id") => {}
         // 元の図形 ID と両端の一致は ReferenceIndex が検査済み。
         (Some(BPMNDI), "BPMNEdge", "sourceElement" | "targetElement") => {}
-        (
-            Some(MODEL),
-            "conditionExpression"
-            | crate::xml_boundary::DATE
-            | crate::xml_boundary::DURATION
-            | crate::xml_boundary::CYCLE,
-            "type",
-        ) => {
+        (Some(MODEL), tag, "type") if expression_tag(tag) => {
             if !typed(ns, value, MODEL, "tFormalExpression") {
                 return Err(Limit::Attribute);
             }
@@ -235,4 +222,12 @@ fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target:
         _ => return Err(Limit::Attribute),
     }
     Ok(())
+}
+
+fn expression_tag(tag: &str) -> bool {
+    use crate::xml_boundary::{CYCLE, DATE, DURATION, EVENT_CONDITION};
+    matches!(
+        tag,
+        "conditionExpression" | DATE | DURATION | CYCLE | EVENT_CONDITION
+    )
 }

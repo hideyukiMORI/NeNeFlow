@@ -10,7 +10,7 @@ pub struct FlowNode {
     event_id: Option<ElementId>,
     attachment: Option<alloc::boxed::Box<crate::Attachment>>,
     activity_loop: Option<alloc::boxed::Box<crate::ActivityLoop>>,
-    timer: Option<alloc::boxed::Box<crate::TimerExpression>>,
+    event_expression: Option<alloc::boxed::Box<crate::EventExpression>>,
     trigger_ref: Option<ElementId>,
     label: Option<crate::Label>,
     collapsed: bool,
@@ -37,7 +37,7 @@ impl FlowNode {
             event_id: None,
             attachment: None,
             activity_loop: None,
-            timer: None,
+            event_expression: None,
             trigger_ref: None,
             collapsed: false,
             omitted_expansion: false,
@@ -162,6 +162,20 @@ impl FlowNode {
             .as_ref()
             .filter(|_| self.kind.message_direction().is_some())
     }
+    pub fn define_conditional(&mut self, id: Option<ElementId>) -> bool {
+        use crate::IntermediateEvent as Event;
+        if self.kind == NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
+            self.kind = NodeKind::Boundary(crate::BoundaryEvent::Conditional);
+        } else if self.kind == NodeKind::Start {
+            self.kind = NodeKind::ConditionalStart;
+        } else if self.kind == NodeKind::Intermediate(Event::Catch) {
+            self.kind = NodeKind::Intermediate(Event::ConditionalCatch);
+        } else {
+            return false;
+        }
+        self.event_id = id;
+        true
+    }
     pub fn define_timer(&mut self, id: Option<ElementId>) -> bool {
         use crate::IntermediateEvent as Event;
         if self.kind == NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
@@ -176,17 +190,22 @@ impl FlowNode {
         self.event_id = id;
         true
     }
-    pub fn timer(&self) -> Option<&crate::TimerExpression> {
-        self.timer.as_deref()
+    pub fn event_expression(&self) -> Option<&crate::EventExpression> {
+        self.event_expression.as_deref()
     }
-    pub fn set_timer(&mut self, value: crate::TimerExpression) -> bool {
-        if !self.kind.is_timer()
-            || self.timer.is_some()
+    pub fn set_event_expression(&mut self, value: crate::EventExpression) -> bool {
+        use crate::EventExpressionKind as K;
+        let supported = match value.kind {
+            K::Condition => self.kind.is_conditional_event(),
+            K::Cycle | K::Duration | K::Date => self.kind.is_timer(),
+        };
+        if !supported
+            || self.event_expression.is_some()
             || (!value.formal && value.language.is_some())
         {
             return false;
         }
-        self.timer = Some(alloc::boxed::Box::new(value));
+        self.event_expression = Some(alloc::boxed::Box::new(value));
         true
     }
     pub fn define_terminate(&mut self, id: Option<ElementId>) -> bool {
@@ -213,10 +232,12 @@ impl FlowNode {
                 | Event::MessageCatch
                 | Event::MessageThrow
                 | Event::EscalationThrow
+                | Event::ConditionalCatch
                 | Event::TimerCatch,
             )
             | NodeKind::Boundary(
-                crate::BoundaryEvent::Timer
+                crate::BoundaryEvent::Conditional
+                | crate::BoundaryEvent::Timer
                 | crate::BoundaryEvent::Error
                 | crate::BoundaryEvent::Signal
                 | crate::BoundaryEvent::Escalation
@@ -224,6 +245,7 @@ impl FlowNode {
             )
             | NodeKind::SignalStart
             | NodeKind::MessageStart
+            | NodeKind::ConditionalStart
             | NodeKind::TimerStart
             | NodeKind::SignalEnd
             | NodeKind::MessageEnd

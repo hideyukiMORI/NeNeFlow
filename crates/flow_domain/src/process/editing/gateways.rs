@@ -77,7 +77,10 @@ impl Process {
                         n.kind(),
                         NodeKind::ReceiveTask
                             | NodeKind::Intermediate(
-                                Event::SignalCatch | Event::TimerCatch | Event::MessageCatch
+                                Event::ConditionalCatch
+                                    | Event::SignalCatch
+                                    | Event::TimerCatch
+                                    | Event::MessageCatch
                             )
                     )
             })
@@ -210,6 +213,9 @@ impl Process {
         let mut kinds = BTreeMap::new();
         for node in self.nodes() {
             node.check_stored_name()?;
+            if node.kind().is_conditional_event() && node.event_expression().is_none() {
+                return Err(Reject::InvalidTarget);
+            }
             if matches!(
                 node.kind(),
                 NodeKind::Intermediate(crate::IntermediateEvent::Catch)

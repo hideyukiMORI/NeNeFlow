@@ -299,20 +299,27 @@ fn pending_node(
             "   根拠　境界イベントの取り付け先または指定が変わりました。"
         )?;
     }
-    if old.timer() != new.timer() {
-        writeln!(f, "   根拠　タイマー式またはその指定が変わりました。")?;
+    if old.event_expression() != new.event_expression() {
+        let field = if old.kind().is_conditional_event() {
+            "イベント条件式"
+        } else {
+            "タイマー式"
+        };
+        writeln!(f, "   根拠　{field}またはその指定が変わりました。")?;
     }
-    if old.error_ref() != new.error_ref() {
-        writeln!(f, "   根拠　エラーの参照先が変わりました。")?;
-    }
-    if old.signal_ref() != new.signal_ref() {
-        writeln!(f, "   根拠　シグナルの参照先が変わりました。")?;
-    }
-    if old.escalation_ref() != new.escalation_ref() {
-        writeln!(f, "   根拠　エスカレーションの参照先が変わりました。")?;
-    }
-    if old.message_ref() != new.message_ref() {
-        writeln!(f, "   根拠　メッセージの参照先が変わりました。")?;
+    for (name, prior, current) in [
+        ("エラー", old.error_ref(), new.error_ref()),
+        ("シグナル", old.signal_ref(), new.signal_ref()),
+        (
+            "エスカレーション",
+            old.escalation_ref(),
+            new.escalation_ref(),
+        ),
+        ("メッセージ", old.message_ref(), new.message_ref()),
+    ] {
+        if prior != current {
+            writeln!(f, "   根拠　{name}の参照先が変わりました。")?;
+        }
     }
     node_name(f, "旧版", old)?;
     node_name(f, "新版", new)
@@ -378,6 +385,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
     use flow_domain::NodeKind;
     match kind {
         NodeKind::Start => "開始イベント",
+        NodeKind::ConditionalStart => "条件開始",
         NodeKind::TimerStart => "タイマー開始",
         NodeKind::SignalStart => "シグナル開始",
         NodeKind::ErrorEnd => "エラー終了",
@@ -391,6 +399,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
             match event {
                 B::Unknown => "境界イベント",
                 B::Message => "境界メッセージ",
+                B::Conditional => "境界条件",
                 B::Timer => "境界タイマー",
                 B::Error => "境界エラー",
                 B::Signal => "境界シグナル",
@@ -402,6 +411,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
             match event {
                 Event::Catch => "中間受信イベント",
                 Event::Throw => "中間送出イベント",
+                Event::ConditionalCatch => "中間条件受信",
                 Event::TimerCatch => "中間タイマー",
                 Event::SignalCatch => "中間シグナル受信",
                 Event::SignalThrow => "中間シグナル送出",
@@ -463,11 +473,12 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
             write!(f, "{label} {:?}　", key.as_str())?;
         }
     }
-    if let Some(expr) = node.timer() {
+    if let Some(expr) = node.event_expression() {
         let unit = match expr.kind {
-            flow_domain::TimerKind::Date => "日時",
-            flow_domain::TimerKind::Duration => "期間",
-            flow_domain::TimerKind::Cycle => "周期",
+            flow_domain::EventExpressionKind::Condition => "条件式",
+            flow_domain::EventExpressionKind::Date => "日時",
+            flow_domain::EventExpressionKind::Duration => "期間",
+            flow_domain::EventExpressionKind::Cycle => "周期",
         };
         write!(f, "{unit} {:?}　", expr.text)?;
         if let Some(language) = &expr.language {

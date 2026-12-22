@@ -36,7 +36,9 @@ fn event_definition(kind: NodeKind) -> Option<&'static str> {
     if !kind.is_event() {
         return None;
     }
-    if kind.is_error_event() {
+    if kind.is_conditional_event() {
+        Some(crate::xml_boundary::CONDITIONAL_EVENT)
+    } else if kind.is_error_event() {
         Some(crate::xml_boundary::ERROR_EVENT)
     } else if kind.is_signal() {
         Some(crate::xml_boundary::SIGNAL_EVENT)
@@ -71,9 +73,11 @@ fn node_tag(kind: NodeKind) -> &'static str {
                 crate::xml_boundary::THROW
             }
         }
-        NodeKind::Start | NodeKind::SignalStart | NodeKind::MessageStart | NodeKind::TimerStart => {
-            START
-        }
+        NodeKind::Start
+        | NodeKind::SignalStart
+        | NodeKind::MessageStart
+        | NodeKind::ConditionalStart
+        | NodeKind::TimerStart => START,
         NodeKind::End
         | NodeKind::SignalEnd
         | NodeKind::MessageEnd
@@ -533,7 +537,7 @@ impl Output {
             self.optional("errorRef", node.error_ref().map(id).transpose()?)?;
             self.optional("signalRef", node.signal_ref().map(id).transpose()?)?;
             self.optional("escalationRef", node.escalation_ref().map(id).transpose()?)?;
-            self.event_body(name, node.timer())?;
+            self.event_body(name, node.event_expression())?;
         }
         if node.kind() == NodeKind::SubProcess {
             return Ok(());
@@ -562,16 +566,17 @@ impl Output {
     fn event_body(
         &mut self,
         definition: &str,
-        expr: Option<&flow_domain::TimerExpression>,
+        expr: Option<&flow_domain::EventExpression>,
     ) -> Written {
-        use flow_domain::TimerKind;
+        use flow_domain::EventExpressionKind;
         let Some(expr) = expr else {
             return self.push("/>\n");
         };
         let tag = match expr.kind {
-            TimerKind::Date => crate::xml_boundary::DATE,
-            TimerKind::Duration => crate::xml_boundary::DURATION,
-            TimerKind::Cycle => crate::xml_boundary::CYCLE,
+            EventExpressionKind::Condition => crate::xml_boundary::EVENT_CONDITION,
+            EventExpressionKind::Date => crate::xml_boundary::DATE,
+            EventExpressionKind::Duration => crate::xml_boundary::DURATION,
+            EventExpressionKind::Cycle => crate::xml_boundary::CYCLE,
         };
         self.push(&format!(">\n        <bpmn:{tag}"))?;
         self.optional("id", expr.id.as_ref().map(id).transpose()?)?;

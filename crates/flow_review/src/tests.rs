@@ -185,14 +185,48 @@ fn escalation_refs_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn conditional_event_expression_change_needs_confirmation() -> Result<(), InvalidId> {
+    use flow_domain::{EventExpression, EventExpressionKind, FlowNode, NodeKind};
+    let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let id = ElementId::parse("wait")?;
+    let diagram = |value: &str| {
+        let mut n = FlowNode::new(id.clone(), NodeKind::ConditionalStart, None);
+        assert!(n.set_event_expression(EventExpression {
+            kind: EventExpressionKind::Condition,
+            text: value.into(),
+            id: None,
+            formal: true,
+            language: None
+        }));
+        process.clone().with_nodes(vec![n])
+    };
+    let old = diagram("x > 1");
+    let new = diagram("x > 2");
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(result.is_ok_and(|r| {
+        let text = alloc::format!("{r}");
+        r.pending_count() == 1
+            && text.contains("x > 1")
+            && text.contains("x > 2")
+            && text.contains("イベント条件式")
+    }));
+    Ok(())
+}
+
+#[test]
 fn timer_event_expression_change_needs_confirmation() -> Result<(), InvalidId> {
-    use flow_domain::{FlowNode, NodeKind, TimerExpression, TimerKind};
+    use flow_domain::{EventExpression, EventExpressionKind, FlowNode, NodeKind};
     let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);
     let id = ElementId::parse("wait")?;
     let diagram = |value: &str| {
         let mut n = FlowNode::new(id.clone(), NodeKind::TimerStart, None);
-        assert!(n.set_timer(TimerExpression {
-            kind: TimerKind::Duration,
+        assert!(n.set_event_expression(EventExpression {
+            kind: EventExpressionKind::Duration,
             text: value.into(),
             id: None,
             formal: true,

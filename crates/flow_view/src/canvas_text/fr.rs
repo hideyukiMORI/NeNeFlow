@@ -94,6 +94,11 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Émission de signal",
     ],
     error_event: ["Fin par erreur", "Erreur de bordure"],
+    conditional: [
+        "Début conditionnel",
+        "Condition de bordure",
+        "Attente de condition",
+    ],
     terminate_end: "Fin par terminaison",
     message_start: "Début par message",
     message_end: "Fin par message",
