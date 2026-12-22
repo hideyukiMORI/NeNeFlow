@@ -50,7 +50,13 @@ impl Process {
                 {
                     return false;
                 }
-            } else if !n.kind().is_task() && !matches!(n.kind(), NodeKind::Start | NodeKind::End) {
+            } else if !n.kind().is_task()
+                && !n.kind().is_conditional_gateway()
+                && !matches!(
+                    n.kind(),
+                    NodeKind::Start | NodeKind::End | NodeKind::Parallel
+                )
+            {
                 return false;
             }
         }

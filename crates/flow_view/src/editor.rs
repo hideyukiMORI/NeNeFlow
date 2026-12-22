@@ -126,7 +126,7 @@ impl Editor {
         if self.sheet.read_only() && matches!(tool, Tool::Grid | Tool::Spacing) {
             return false;
         }
-        if self.sheet.read_only() && tool == Tool::Condition {
+        if tool == Tool::Condition && !self.available(Tool::Condition) {
             return self.flow().is_some() && !self.condition().is_empty();
         }
         if tool == Tool::Name {
@@ -268,9 +268,6 @@ impl Editor {
             }
             Tool::Name if self.sheet.read_only() => {
                 format!("{}　{}", self.text().name_label, self.name())
-            }
-            Tool::Condition if self.sheet.read_only() => {
-                format!("{}　{}", self.text().condition, self.condition())
             }
             Tool::DefaultFlow if self.is_default() => self.text().unset_default.into(),
             Tool::Grid => self.grid_label().into(),
