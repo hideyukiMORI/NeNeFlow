@@ -213,12 +213,6 @@ impl Output {
         }
         self.lanes(document)?;
         self.model(document, items)?;
-        for item in document.artifacts() {
-            if item.parent().is_some() {
-                return Err(Failure::UnsupportedFormat);
-            }
-            self.artifact(item)?;
-        }
         self.push("  </bpmn:process>\n")
     }
 
@@ -314,17 +308,21 @@ impl Output {
                     .push((*rank, id(flow.id())?));
             }
         }
-        let mut active = false;
+        let mut artifacts: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for artifact in document.artifacts() {
+            artifacts
+                .entry(artifact.parent())
+                .or_default()
+                .push(artifact);
+        }
+        let mut active = Vec::new();
         for item in items {
-            if active && item.parent().is_none() {
-                self.push("    </bpmn:subProcess>\n")?;
-                active = false;
-            }
+            self.close_scopes(&mut active, item.parent(), &mut artifacts)?;
             match item {
                 flow_domain::ModelItem::Data(d) => self.data(d)?,
                 flow_domain::ModelItem::Node(node) => {
                     if node.kind() == NodeKind::SubProcess {
-                        active = true;
+                        active.push(node.id());
                     }
                     let mut order = orders.remove(node.id()).unwrap_or_default();
                     order.sort_unstable();
@@ -335,7 +333,27 @@ impl Output {
                 }
             }
         }
-        if active {
+        self.close_scopes(&mut active, None, &mut artifacts)?;
+        for item in artifacts.remove(&None).unwrap_or_default() {
+            self.artifact(item)?;
+        }
+        if !artifacts.is_empty() {
+            return Err(Failure::UnsupportedFormat);
+        }
+        Ok(())
+    }
+
+    fn close_scopes<'a>(
+        &mut self,
+        active: &mut Vec<&'a ElementId>,
+        parent: Option<&ElementId>,
+        artifacts: &mut BTreeMap<Option<&'a ElementId>, Vec<&flow_domain::Artifact>>,
+    ) -> Written {
+        while active.last().copied() != parent {
+            let id = active.pop().ok_or(Failure::UnsupportedFormat)?;
+            for item in artifacts.remove(&Some(id)).unwrap_or_default() {
+                self.artifact(item)?;
+            }
             self.push("    </bpmn:subProcess>\n")?;
         }
         Ok(())

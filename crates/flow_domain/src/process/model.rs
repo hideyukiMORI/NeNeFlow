@@ -34,10 +34,12 @@ impl Process {
             }
         }
         let mut result = Vec::new();
-        for item in groups.remove(&None).unwrap_or_default() {
+        let mut pending = groups.remove(&None).unwrap_or_default();
+        pending.reverse();
+        while let Some(item) = pending.pop() {
             result.push(item);
             if let Some(children) = groups.remove(&Some(item.id())) {
-                result.extend(children);
+                pending.extend(children.into_iter().rev());
             }
         }
         result

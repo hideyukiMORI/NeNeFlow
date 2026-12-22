@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜229）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜230）を区別する。
 
 初回 Store 申請の目標と残る検証は [Process Modeling 受入表](quality/process-modeling-206.md) にまとめる。
 
@@ -80,7 +80,7 @@
 | ユーザータスク、サービスタスク | 未対応 | 可 | 名称・種類・接続・配置を保持。担当候補や実装先を指定した外部図の例は読取専用 |
 | 手作業タスク | 未対応 | 可 | 手の記号で区別。新規配置は M。既存の名前省略も保持 |
 | 送信タスク・受信タスク | 未対応 | 一部 | [新規作図は S と R](quality/message-authoring-226.md)。既存図の非起動タスク、同一文書のメッセージ参照と送受信方向を保持 |
-| 展開・折りたたみサブプロセス | 未対応 | 一部 | 編集は通常の埋め込み1段と[4種の開始によるイベント起動](quality/event-starts-217.md)の一部。[多段の図](../crates/flow_storage/fixtures/nested.bpmn)は閲覧のみ。同一平面は開閉可能。折りたたみの独立した内訳図1枚は座標と順序を保持し、直接展開は未対応 |
+| 展開・折りたたみサブプロセス | 未対応 | 一部 | 編集は通常の埋め込み1段と[4種の開始によるイベント起動](quality/event-starts-217.md)の一部。[多段・内部注釈](quality/nested-roundtrip-230.md)を含む対応図は改名・別名保存に限定。通常の1段は同一平面で開閉可能。折りたたみの独立した内訳図1枚は座標と順序を保持し、直接展開は未対応 |
 | 呼出アクティビティ | 未対応 | 一部 | [同じ文書の共通タスク・共通ユーザータスク](../crates/flow_storage/fixtures/global-calls.bpmn)への呼出工程を単一プロセスで編集・保存。[プロセス呼出](../crates/flow_storage/fixtures/calls.bpmn)は閲覧のみ。実行・呼出先の編集は未対応 |
 | 反復・複数インスタンス | 未対応 | 一部 | [標準反復、逐次・並列](../crates/flow_storage/fixtures/loops.bpmn)を画面と印刷で区別。単純な指定は保存。反復条件や件数、実行、設定変更は未対応 |
 | データオブジェクト、データストア参照 | 未対応 | 一部 | プロセス直下の単一データ定義と参照、参照先未指定または[文書内のストア](../crates/flow_storage/fixtures/store-refs.bpmn)を表示・印刷・保持。新規作図とデータ関連は未対応 |

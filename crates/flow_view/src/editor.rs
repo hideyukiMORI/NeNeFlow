@@ -141,12 +141,15 @@ impl Editor {
         true
     }
     pub(crate) fn available(&self, tool: Tool) -> bool {
-        if self.sheet.process.collaboration_names_only()
-            && matches!(tool, Tool::Straighten | Tool::Condition | Tool::DefaultFlow)
+        if self.sheet.process.names_only()
+            && matches!(
+                tool,
+                Tool::Straighten | Tool::Condition | Tool::DefaultFlow | Tool::ToggleSub
+            )
         {
             return false;
         }
-        if self.sheet.process.collaboration_scope().is_some()
+        if (self.sheet.process.collaboration_scope().is_some() || self.sheet.process.names_only())
             && matches!(
                 tool,
                 Tool::Place(_) | Tool::Connect | Tool::AddLane | Tool::Delete
@@ -258,9 +261,7 @@ impl Editor {
             Tool::Choose(lang) => lang.text().name.into(),
             Tool::Library => self.text().library.into(),
             Tool::Book(b) => self.library.label(&self.sheet, b),
-            Tool::Select
-                if self.sheet.read_only() || self.sheet.process.collaboration_names_only() =>
-            {
+            Tool::Select if self.sheet.read_only() || self.sheet.process.names_only() => {
                 self.text().select_only.into()
             }
             Tool::Canvas if self.sheet.read_only() => {
@@ -426,7 +427,7 @@ impl Editor {
         if self.sheet.read_only() {
             return self.text().read_hint;
         }
-        if self.sheet.process.collaboration_names_only() {
+        if self.sheet.process.names_only() {
             return self.text().idle;
         }
         if self.flow().is_some() {

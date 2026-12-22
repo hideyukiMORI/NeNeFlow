@@ -131,7 +131,9 @@ impl Painter {
             let rename;
             let guide = if e.sheet.read_only() {
                 e.text().read_tools
-            } else if e.sheet.process.collaboration_scope().is_some() {
+            } else if e.sheet.process.collaboration_scope().is_some()
+                || e.sheet.process.names_only()
+            {
                 rename = format!("F2  {}", e.text().rename);
                 &rename
             } else {
@@ -961,7 +963,7 @@ impl Painter {
                 );
             }
             self.route_start(cmd, (f.into(), brush), points.iter().map(screen))?;
-            if selected && !e.sheet.read_only() && !e.sheet.process.collaboration_names_only() {
+            if selected && !e.sheet.read_only() && !e.sheet.process.names_only() {
                 for p in &points[1..points.len() - 1] {
                     let (x, y) = screen(p);
                     let handle = Rect::new((x - 4., y - 4.), (8_f32, 8_f32));

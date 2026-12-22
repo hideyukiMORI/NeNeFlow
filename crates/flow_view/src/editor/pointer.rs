@@ -223,7 +223,7 @@ impl Editor {
             || !drag.moved()
             || self.tool != Tool::Select
             || self.sheet.read_only()
-            || self.sheet.process.collaboration_names_only()
+            || self.sheet.process.names_only()
         {
             return None;
         }
@@ -307,7 +307,7 @@ impl Editor {
         }
     }
     pub(super) fn nudge(&mut self, delta: (i32, i32)) {
-        if self.sheet.read_only() || self.sheet.process.collaboration_names_only() {
+        if self.sheet.read_only() || self.sheet.process.names_only() {
             return;
         }
         let Some(node) = self.node() else {
