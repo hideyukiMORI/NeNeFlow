@@ -170,6 +170,9 @@ impl Process {
             .iter()
             .position(|node| node.id() == id)
             .ok_or(Reject::UnknownNode)?;
+        if self.nodes[index].attachment().is_some() {
+            return Err(Reject::InvalidTarget);
+        }
         let old = self.nodes[index].bounds().ok_or(Reject::MissingBounds)?;
         let bounds = Bounds::new(x, y, old.width(), old.height())?;
         let mut next = self.clone();
@@ -180,21 +183,19 @@ impl Process {
             return Err(Reject::InvalidTarget);
         }
         Arc::make_mut(&mut next.nodes)[index].move_to(bounds)?;
-        if self.nodes[index].kind() == crate::NodeKind::SubProcess && self.subplane() != Some(id) {
-            for (n, child) in Arc::make_mut(&mut next.nodes)
-                .iter_mut()
-                .zip(self.nodes())
-                .filter(|(_, c)| c.parent() == Some(id))
-            {
-                let b = child.bounds().ok_or(Reject::MissingBounds)?;
-                n.move_to(Bounds::new(
-                    b.origin().x() + dx,
-                    b.origin().y() + dy,
-                    b.width(),
-                    b.height(),
-                )?)?;
-                offsets.insert(child.id(), dy);
-            }
+        let carry_children = self.subplane() != Some(id);
+        for (n, child) in Arc::make_mut(&mut next.nodes)
+            .iter_mut()
+            .zip(self.nodes())
+            .filter(|(_, c)| c.attached_to(id) || (carry_children && c.parent() == Some(id)))
+        {
+            n.move_to(
+                child
+                    .bounds()
+                    .ok_or(Reject::MissingBounds)?
+                    .shifted(dx, dy)?,
+            )?;
+            offsets.insert(child.id(), dy);
         }
         next.refresh_members();
         next.reroute(&offsets, offsets.len() > 1, dx)?;

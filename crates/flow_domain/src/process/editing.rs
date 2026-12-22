@@ -53,6 +53,9 @@ impl Process {
             }
             next.remove_row(i);
         } else if self.nodes.iter().any(|node| node.id() == id) {
+            if self.nodes().iter().any(|n| n.attached_to(id)) {
+                return Err(Reject::InvalidTarget);
+            }
             if next.subplane() == Some(id) {
                 next.subplane = None;
             }

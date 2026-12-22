@@ -20,6 +20,7 @@ impl Process {
         let mut parent = None;
         for n in self.nodes().iter().filter(|n| {
             n.id() != node.id()
+                && !n.attached_to(node.id())
                 && n.parent().is_none()
                 && (n.kind() == NodeKind::SubProcess || node.kind() == NodeKind::SubProcess)
         }) {

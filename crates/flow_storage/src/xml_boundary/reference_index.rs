@@ -162,6 +162,7 @@ impl ReferenceIndex {
                 | "collaboration"
                 | "participant"
                 | "messageFlow"
+                | super::BOUNDARY
                 | super::CATCH
                 | super::THROW
                 | START
@@ -691,7 +692,10 @@ impl ReferenceIndex {
             .sort_by_key(|f| (f.message, f.parent.is_none()));
         let lanes = self.lanes.resolve(&mut self.shapes, &mut self.labels);
         let nodes = self.resolve_nodes(cancelled, position)?;
-        check_hosts(&nodes).map_err(|reason| XmlFailure::at(reason, position))?;
+        if nodes.iter().any(|n| n.attachment().is_some()) {
+            flow_domain::Attachment::check_hosts(&nodes)
+                .map_err(|_| XmlFailure::at(XmlRejection::InvalidTarget, position))?;
+        };
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
             check_request(cancelled, position)?;
@@ -769,23 +773,4 @@ fn attachment(tag: &StartTag<'_>) -> Result<Option<flow_domain::Attachment>, Xml
         cancel: flag("cancelActivity")?,
         parallel: flag("parallelMultiple")?,
     }))
-}
-
-fn check_hosts(nodes: &[FlowNode]) -> Result<(), XmlRejection> {
-    if !nodes.iter().any(|n| n.attachment().is_some()) {
-        return Ok(());
-    }
-    let owners: BTreeMap<_, _> = nodes
-        .iter()
-        .filter(|n| n.kind().is_activity())
-        .map(|n| (n.id(), n.parent()))
-        .collect();
-    for n in nodes {
-        if let Some(a) = n.attachment()
-            && owners.get(&a.activity) != Some(&n.parent())
-        {
-            return Err(XmlRejection::InvalidTarget);
-        }
-    }
-    Ok(())
 }

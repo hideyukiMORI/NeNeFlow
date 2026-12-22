@@ -134,7 +134,7 @@ impl Process {
             .is_some_and(|p| p.horizontal == Some(false))
     }
     pub fn can_add_lane(&self) -> bool {
-        self.lane_parent.is_none() && !self.vertical_pool()
+        self.lane_parent.is_none() && !self.vertical_pool() && !self.has_boundaries()
     }
     pub fn add_lane(&self, id: ElementId, name: &str) -> Result<Self, Reject> {
         if !self.can_add_lane() {

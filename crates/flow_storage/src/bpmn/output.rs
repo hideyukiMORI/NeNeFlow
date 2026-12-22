@@ -38,6 +38,8 @@ fn event_definition(kind: NodeKind) -> Option<&'static str> {
     }
     if kind.is_timer() {
         Some(crate::xml_boundary::TIMER_EVENT)
+    } else if kind == NodeKind::Boundary(flow_domain::BoundaryEvent::Escalation) {
+        Some(crate::xml_boundary::ESCALATION_EVENT)
     } else if kind == NodeKind::TerminateEnd {
         Some(crate::xml_boundary::TERMINATE_EVENT)
     } else {
@@ -422,7 +424,16 @@ impl Output {
         self.push(">\n")
     }
 
+    fn optional_bool(&mut self, key: &str, value: Option<bool>) -> Written {
+        self.optional(key, value.map(|v| if v { "true" } else { "false" }))
+    }
+
     fn activity_attributes(&mut self, node: &FlowNode) -> Written {
+        if let Some(a) = node.attachment() {
+            self.optional("attachedToRef", Some(id(&a.activity)?))?;
+            self.optional_bool("cancelActivity", a.cancel)?;
+            self.optional_bool("parallelMultiple", a.parallel)?;
+        }
         if node.kind().is_task() {
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
             self.optional("instantiate", node.explicit_non_start().then_some("false"))?;
@@ -531,10 +542,7 @@ impl Output {
             id(flow.target())?
         ))?;
         self.optional("name", flow.name())?;
-        self.optional(
-            "isImmediate",
-            flow.immediate().map(|v| if v { "true" } else { "false" }),
-        )?;
+        self.optional_bool("isImmediate", flow.immediate())?;
         if notes.is_empty() && flow.condition() == Condition::Absent {
             return self.push("/>\n");
         }
