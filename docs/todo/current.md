@@ -16,6 +16,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#228 取引先の返信と期限を待つ協調図](../quality/partner-waits-228.md)　ED-101。開発版で検証。未統合。
+
 - [ ] [#227 プール側の通信の接続点](../quality/pool-ports-227.md)　ED-100。開発版で検証。未統合。
 
 - [ ] [#226 送信・受信タスクの新規作図](../quality/message-authoring-226.md)　ED-099。開発版で検証。未統合。
