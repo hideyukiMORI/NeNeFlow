@@ -1,6 +1,8 @@
-# 現在地　2026-12-22
+# 現在地　2026-12-23
 
-[#240 までの日報](daily-2026-12-21.md) · [停止時の引き継ぎ](handoff-2026-12-22.md)
+[最新の日報](daily-2026-12-23.md) · [引き継ぎ](handoff-2026-12-23.md) · [統合記録](integration-123-240.md) · [開発時の日報](daily-2026-12-21.md)
+
+**#123〜#240 は全118件を main に統合済み。** 12月23日 05:25 に全 Issue の終了と開発版との内容一致を確認した。次版の公開・Store 提出は別管理。
 
 Flow は業務フローを作成・編集し、現行版と担当資料を管理する Windows アプリ。**[M1〜M5](../ROADMAP.md) の実装と検証を完了。配布版の公開は別管理**。白紙からの作図、保存、再起動後の編集、外部図の別名保存と比較を利用できる。[実機で保存した購買申請](../design/購買申請.bpmn)で試せる。
 
@@ -8,252 +10,253 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ## 初回申請までの最優先目標
 
-- [ ] [#206](https://github.com/hideyukiMORI/NeNeFlow/issues/206)　[Process Modeling 全範囲](../quality/process-modeling-206.md)の作図・編集・保存・再読込・比較・印刷。外部図の互換性から進める。読取専用・保持のみ・未検証の項目が残り、提出は保留中。
+- [x] [#206](https://github.com/hideyukiMORI/NeNeFlow/issues/206) で初回申請の受入条件を決定し、main に統合した。
+- [ ] [Process Modeling 全範囲](../quality/process-modeling-206.md)の作図・編集・保存・再読込・比較・印刷を検証する。外部図の互換性から進める。読取専用・保持のみ・未検証の項目が残り、提出は保留中。
 
 ## 配布準備
 
 - [ ] [#120 Microsoft Store 提出準備](../quality/store-readiness.md)　Windows 11 x64 の試験用 MSIX を生成し展開照合。正式な製品情報、クリーン環境の受入、掲載・認定の確認が残る。
 
-## 実装 TODO
+## 実装と検証の記録
 
 ### Process Modeling の作図と相互運用
 
-- [ ] [#240 単純なデータ入出力を持つ外部図の別名保存](../quality/data-link-import-240.md)　ED-113。開発版で検証。未統合。
+- [x] [#240 単純なデータ入出力を持つ外部図の別名保存](../quality/data-link-import-240.md)　ED-113。
 
-- [ ] [#239 データ関連の両端と経路の比較](../quality/data-link-review-239.md)　ED-112。開発版で検証。未統合。
+- [x] [#239 データ関連の両端と経路の比較](../quality/data-link-review-239.md)　ED-112。
 
-- [ ] [#238 データオブジェクトの集合指定を保持・表示](../quality/data-collection-238.md)　ED-111。開発版で検証。未統合。
+- [x] [#238 データオブジェクトの集合指定を保持・表示](../quality/data-collection-238.md)　ED-111。
 
-- [ ] [#237 データの名称・参照先と配置を比較](../quality/data-review-237.md)　ED-110。開発版で検証。未統合。
+- [x] [#237 データの名称・参照先と配置を比較](../quality/data-review-237.md)　ED-110。
 
-- [ ] [#236 共通タスクとデータストアの定義を比較](../quality/definition-review-236.md)　ED-109。開発版で検証。未統合。
+- [x] [#236 共通タスクとデータストアの定義を比較](../quality/definition-review-236.md)　ED-109。
 
-- [ ] [#235 スクリプトタスクの取込・比較](../quality/script-task-235.md)　ED-108。開発版で検証。未統合。
+- [x] [#235 スクリプトタスクの取込・比較](../quality/script-task-235.md)　ED-108。
 
-- [ ] [#234 タスクの種類別に実装方式を比較](../quality/task-implementation-234.md)　ED-107。開発版で検証。未統合。
+- [x] [#234 タスクの種類別に実装方式を比較](../quality/task-implementation-234.md)　ED-107。
 
-- [ ] [#233 業務ルールタスクの取込と改名](../quality/business-rule-233.md)　ED-106。開発版で検証。未統合。
+- [x] [#233 業務ルールタスクの取込と改名](../quality/business-rule-233.md)　ED-106。
 
-- [ ] [#232 メッセージなどの共通定義の比較](../quality/trigger-review-232.md)　ED-105。開発版で検証。未統合。
+- [x] [#232 メッセージなどの共通定義の比較](../quality/trigger-review-232.md)　ED-105。
 
-- [ ] [#231 内側の境界と空のレーン集合](../quality/nested-boundaries-231.md)　ED-104。開発版で検証。未統合。
+- [x] [#231 内側の境界と空のレーン集合](../quality/nested-boundaries-231.md)　ED-104。
 
-- [ ] [#230 多段のサブプロセスと内部注釈](../quality/nested-roundtrip-230.md)　ED-103。開発版で検証。未統合。
+- [x] [#230 多段のサブプロセスと内部注釈](../quality/nested-roundtrip-230.md)　ED-103。
 
-- [ ] [#229 通信線のメッセージ参照](../quality/message-flow-ref-229.md)　ED-102。開発版で検証。未統合。
+- [x] [#229 通信線のメッセージ参照](../quality/message-flow-ref-229.md)　ED-102。
 
-- [ ] [#228 取引先の返信と期限を待つ協調図](../quality/partner-waits-228.md)　ED-101。開発版で検証。未統合。
+- [x] [#228 取引先の返信と期限を待つ協調図](../quality/partner-waits-228.md)　ED-101。
 
-- [ ] [#227 プール側の通信の接続点](../quality/pool-ports-227.md)　ED-100。開発版で検証。未統合。
+- [x] [#227 プール側の通信の接続点](../quality/pool-ports-227.md)　ED-100。
 
-- [ ] [#226 送信・受信タスクの新規作図](../quality/message-authoring-226.md)　ED-099。開発版で検証。未統合。
+- [x] [#226 送信・受信タスクの新規作図](../quality/message-authoring-226.md)　ED-099。
 
-- [ ] [#225 ゲートウェイ名と下端の線](../quality/gateway-labels-225.md)　ED-098。開発版で検証。未統合。
+- [x] [#225 ゲートウェイ名と下端の線](../quality/gateway-labels-225.md)　ED-098。
 
-- [ ] [#224 協調図の分岐と合流](../quality/partner-gateways-224.md)　ED-097。開発版で検証。未統合。
+- [x] [#224 協調図の分岐と合流](../quality/partner-gateways-224.md)　ED-097。
 
-- [ ] [#223 工程を含む協調図の改名](../quality/partner-tasks-223.md)　ED-096。開発版で検証。未統合。
+- [x] [#223 工程を含む協調図の改名](../quality/partner-tasks-223.md)　ED-096。
 
-- [ ] [#222 内部プールの向き](../quality/pool-orientation-222.md)　ED-095。開発版で検証。未統合。
+- [x] [#222 内部プールの向き](../quality/pool-orientation-222.md)　ED-095。
 
-- [ ] [#221 内部プールの見出しと種類](../quality/pool-labels-221.md)　ED-094。開発版で検証。未統合。
+- [x] [#221 内部プールの見出しと種類](../quality/pool-labels-221.md)　ED-094。
 
-- [ ] [#220 複数の内部プール間の通信図を保存](../quality/pool-roundtrip-220.md)　ED-093。開発版で検証。未統合。
+- [x] [#220 複数の内部プール間の通信図を保存](../quality/pool-roundtrip-220.md)　ED-093。
 
-- [ ] [#219 協調図のプロセス宣言](../quality/process-declarations-219.md)　ED-092。開発版で検証。未統合。
+- [x] [#219 協調図のプロセス宣言](../quality/process-declarations-219.md)　ED-092。
 
-- [ ] [#217 タイマー・条件・シグナルでのイベント起動](../quality/event-starts-217.md)　ED-091。開発版で検証。未統合。
+- [x] [#217 タイマー・条件・シグナルでのイベント起動](../quality/event-starts-217.md)　ED-091。
 
-- [ ] [#216 イベント起動時の割込](../quality/start-interruption-216.md)　ED-090、FR-018。開発版で検証。未統合。
+- [x] [#216 イベント起動時の割込](../quality/start-interruption-216.md)　ED-090、FR-018。
 
-- [ ] [#215 メッセージ開始のイベントサブプロセスの往復](../quality/event-roundtrip-215.md)　ED-089。開発版で検証。未統合。
+- [x] [#215 メッセージ開始のイベントサブプロセスの往復](../quality/event-roundtrip-215.md)　ED-089。
 
-- [ ] [#214 イベントサブプロセスの枠と開始記号](../quality/event-outline-214.md)　ED-088。開発版で検証。未統合。
+- [x] [#214 イベントサブプロセスの枠と開始記号](../quality/event-outline-214.md)　ED-088。
 
-- [ ] [#212 縮小した活動の条件選択](../quality/activity-labels-212.md)　ED-087。開発版で検証。未統合。
+- [x] [#212 縮小した活動の条件選択](../quality/activity-labels-212.md)　ED-087。
 
-- [ ] [#210 活動の既定経路](../quality/activity-defaults-210.md)　ED-086、FR-015。開発版で検証。未統合。
+- [x] [#210 活動の既定経路](../quality/activity-defaults-210.md)　ED-086、FR-015。
 
-- [ ] [#208 順序フローの始点記号](../quality/sequence-markers-208.md)　ED-085。開発版で検証。未統合。
+- [x] [#208 順序フローの始点記号](../quality/sequence-markers-208.md)　ED-085。
 
-- [ ] [#207 包含ゲートウェイの新規作図](../quality/inclusive-authoring-207.md)　ED-084。開発版で検証。未統合。
+- [x] [#207 包含ゲートウェイの新規作図](../quality/inclusive-authoring-207.md)　ED-084。
 
 ### 外部図から台帳への引継ぎ
 
-- [ ] [#218 折畳み時の開始記号の変更番号](../quality/start-badges-218.md)　FR-019。開発版で検証。未統合。
+- [x] [#218 折畳み時の開始記号の変更番号](../quality/start-badges-218.md)　FR-019。
 
-- [ ] [#213 サブプロセスの起動指定の比較](../quality/event-trigger-213.md)　FR-017、ED-006。開発版で検証。未統合。
+- [x] [#213 サブプロセスの起動指定の比較](../quality/event-trigger-213.md)　FR-017、ED-006。
 
-- [ ] [#211 プロセスの実行指定の比較](../quality/execution-review-211.md)　FR-016、ED-033。開発版で検証。未統合。
+- [x] [#211 プロセスの実行指定の比較](../quality/execution-review-211.md)　FR-016、ED-033。
 
-- [ ] [#209 縮小比較の変更番号](../quality/comparison-badges-209.md)　FR-014。開発版で検証。未統合。
+- [x] [#209 縮小比較の変更番号](../quality/comparison-badges-209.md)　FR-014。
 
-- [ ] [#205 境界イベントの既定値による誤差分を解消](../quality/boundary-defaults-205.md)　FR-003〜007 / 013、ED-060 / 062。開発ブランチで検証。未統合。
+- [x] [#205 境界イベントの既定値による誤差分を解消](../quality/boundary-defaults-205.md)　FR-003〜007 / 013、ED-060 / 062。
 
-- [ ] [#204 外部図のプロセス名と内部参加者名を比較](../quality/process-names-204.md)　FR-001〜012、ED-006 / 062。開発ブランチで検証。未統合。
+- [x] [#204 外部図のプロセス名と内部参加者名を比較](../quality/process-names-204.md)　FR-001〜012、ED-006 / 062。
 
-- [ ] [#203 同じ協調図の改訂を所属確認付きで比較](../quality/collaboration-comparison-203.md)　FR-001〜011、ED-062 / 070 / 083。開発ブランチで検証。未統合。
+- [x] [#203 同じ協調図の改訂を所属確認付きで比較](../quality/collaboration-comparison-203.md)　FR-001〜011、ED-062 / 070 / 083。
 
-- [ ] [#202 図上の注釈と関連を比較](../quality/annotation-review-202.md)　FR-001〜008 / 010、ED-036 / 069 / 083。開発ブランチで検証。未統合。
+- [x] [#202 図上の注釈と関連を比較](../quality/annotation-review-202.md)　FR-001〜008 / 010、ED-036 / 069 / 083。
 
-- [ ] [#201 外部図の説明文の改訂を比較](../quality/documentation-review-201.md)　FR-001〜009、ED-023、OP-001〜002。開発ブランチで検証。未統合。
+- [x] [#201 外部図の説明文の改訂を比較](../quality/documentation-review-201.md)　FR-001〜009、ED-023、OP-001〜002。
 
-- [ ] [#200 子レーンの所属先も含めて比較](../quality/parent-review-200.md)　FR-003〜007。開発ブランチで検証。未統合。
+- [x] [#200 子レーンの所属先も含めて比較](../quality/parent-review-200.md)　FR-003〜007。
 
-- [ ] [#199 工程の所属レーン変更を比較](../quality/lane-review-199.md)　FR-003〜007。開発ブランチで検証。未統合。
+- [x] [#199 工程の所属レーン変更を比較](../quality/lane-review-199.md)　FR-003〜007。
 
-- [ ] [#198 購買申請と公開図で改訂から復元までを検証](../quality/external-ledger-198.md)　ED-006、OP-001〜005。開発ブランチで検証。未統合。
+- [x] [#198 購買申請と公開図で改訂から復元までを検証](../quality/external-ledger-198.md)　ED-006、OP-001〜005。
 
 ### 次版の作図機能
 
-- [ ] [#197 プロセス直下の注釈と内部タスクの関連線を安全に表示する](../quality/outer-notes-197.md)　ED-083。開発ブランチで検証。未統合。
+- [x] [#197 プロセス直下の注釈と内部タスクの関連線を安全に表示する](../quality/outer-notes-197.md)　ED-083。
 
-- [ ] [#196 外部図のタスクとデータ参照を結ぶ入出力関連線を復元する](../quality/data-links-196.md)　ED-082。開発ブランチで検証。未統合。
+- [x] [#196 外部図のタスクとデータ参照を結ぶ入出力関連線を復元する](../quality/data-links-196.md)　ED-082。
 
-- [ ] [#195 同じ階層の名前付きリンクイベントを送出・受信別に往復する](../quality/link-events-195.md)　ED-081。開発ブランチで検証。未統合。
+- [x] [#195 同じ階層の名前付きリンクイベントを送出・受信別に往復する](../quality/link-events-195.md)　ED-081。
 
-- [ ] [#194 条件イベントの開始・中間受信・境界を条件式ごと往復する](../quality/conditional-events-194.md)　ED-080。開発ブランチで検証。未統合。
+- [x] [#194 条件イベントの開始・中間受信・境界を条件式ごと往復する](../quality/conditional-events-194.md)　ED-080。
 
-- [ ] [#193 エラー終了と割り込み境界エラーの定義と参照を保持する](../quality/error-events-193.md)　ED-079。開発ブランチで検証。未統合。
+- [x] [#193 エラー終了と割り込み境界エラーの定義と参照を保持する](../quality/error-events-193.md)　ED-079。
 
-- [ ] [#192 境界イベントと取付先タスク名の重なりを縮小表示でも避ける](../quality/boundary-insets-192.md)　ED-078。開発ブランチで検証。未統合。
+- [x] [#192 境界イベントと取付先タスク名の重なりを縮小表示でも避ける](../quality/boundary-insets-192.md)　ED-078。
 
-- [ ] [#191 シグナルイベント5種と同一文書の signalRef を往復する](../quality/signal-events-191.md)　ED-077。開発ブランチで検証。未統合。
+- [x] [#191 シグナルイベント5種と同一文書の signalRef を往復する](../quality/signal-events-191.md)　ED-077。
 
-- [ ] [#190 中間送出・終了のエスカレーションを外部図と往復する](../quality/escalation-throw-190.md)　ED-076。開発ブランチで検証。未統合。
+- [x] [#190 中間送出・終了のエスカレーションを外部図と往復する](../quality/escalation-throw-190.md)　ED-076。
 
-- [ ] [#189 境界イベントの escalationRef と同一文書の escalation を保持する](../quality/escalation-refs-189.md)　ED-075。開発ブランチで検証。未統合。
+- [x] [#189 境界イベントの escalationRef と同一文書の escalation を保持する](../quality/escalation-refs-189.md)　ED-075。
 
-- [ ] [#188 工程より先に宣言された境界イベントが隠れるのを防ぐ](../quality/boundary-order-188.md)　ED-074。開発ブランチで検証。未統合。
+- [x] [#188 工程より先に宣言された境界イベントが隠れるのを防ぐ](../quality/boundary-order-188.md)　ED-074。
 
-- [ ] [#187 横の親子レーンと同階層の独立行を閲覧する](../quality/sibling-lanes-187.md)　ED-073。開発ブランチで検証。未統合。
+- [x] [#187 横の親子レーンと同階層の独立行を閲覧する](../quality/sibling-lanes-187.md)　ED-073。
 
-- [ ] [#186 縦レーンの親子と同じ階層の別列を表示する](../quality/vertical-children-186.md)　ED-072。開発ブランチで検証。未統合。
+- [x] [#186 縦レーンの親子と同じ階層の別列を表示する](../quality/vertical-children-186.md)　ED-072。
 
-- [ ] [#185 複数プロセスの縦レーンをプール別に閲覧する](../quality/vertical-lanes-185.md)　ED-071。開発ブランチで検証。未統合。
+- [x] [#185 複数プロセスの縦レーンをプール別に閲覧する](../quality/vertical-lanes-185.md)　ED-071。
 
-- [ ] [#184 展開呼出を含む複数プロセス図でレーンの所属と表示を復元する](../quality/lane-scope-184.md)　ED-070。開発ブランチで検証。未統合。
+- [x] [#184 展開呼出を含む複数プロセス図でレーンの所属と表示を復元する](../quality/lane-scope-184.md)　ED-070。
 
-- [ ] [#183 サブプロセス内のテキスト注釈と関連線を所属先に合わせて表示する](../quality/inner-annotations-183.md)　ED-069。開発ブランチで検証。未統合。
+- [x] [#183 サブプロセス内のテキスト注釈と関連線を所属先に合わせて表示する](../quality/inner-annotations-183.md)　ED-069。
 
-- [ ] [#182 外部図の標準反復・逐次と並列の複数インスタンスを区別して保持する](../quality/loop-markers-182.md)　ED-068。開発ブランチで検証。未統合。
+- [x] [#182 外部図の標準反復・逐次と並列の複数インスタンスを区別して保持する](../quality/loop-markers-182.md)　ED-068。
 
-- [ ] [#181 同一文書のグローバルタスクを呼ぶ工程を編集・再保存する](../quality/global-calls-181.md)　ED-067。開発ブランチで検証。未統合。
+- [x] [#181 同一文書のグローバルタスクを呼ぶ工程を編集・再保存する](../quality/global-calls-181.md)　ED-067。
 
-- [ ] [#180 展開したサブプロセスの見出しを内訳に重ねず表示する](../quality/subprocess-headings-180.md)　ED-066。開発ブランチで検証。未統合。
+- [x] [#180 展開したサブプロセスの見出しを内訳に重ねず表示する](../quality/subprocess-headings-180.md)　ED-066。
 
-- [ ] [#179 多段の埋め込みサブプロセスを閲覧](../quality/nested-review-179.md)　ED-065。開発ブランチで検証。未統合。
+- [x] [#179 多段の埋め込みサブプロセスを閲覧](../quality/nested-review-179.md)　ED-065。
 
-- [ ] [#178 呼出アクティビティの閲覧](../quality/call-review-178.md)　ED-064。開発ブランチで検証。未統合。
+- [x] [#178 呼出アクティビティの閲覧](../quality/call-review-178.md)　ED-064。
 
-- [ ] [#177 左端の工程とレーン見出しの重なりを避ける](../quality/lane-headings-177.md)　ED-063。開発ブランチで検証。未統合。
+- [x] [#177 左端の工程とレーン見出しの重なりを避ける](../quality/lane-headings-177.md)　ED-063。
 
-- [ ] [#176 単一平面の複数プロセスの閲覧](../quality/collaboration-review-176.md)　ED-062。開発ブランチで検証。未統合。
+- [x] [#176 単一平面の複数プロセスの閲覧](../quality/collaboration-review-176.md)　ED-062。
 
-- [ ] [#175 境界イベント名と折りたたみ記号の干渉を減らす](../quality/boundary-labels-175.md)　ED-061。開発ブランチで検証。未統合。
+- [x] [#175 境界イベント名と折りたたみ記号の干渉を減らす](../quality/boundary-labels-175.md)　ED-061。
 
-- [ ] [#174 取り付け先と境界イベントの一体移動と保存](../quality/boundary-edit-174.md)　ED-060。開発ブランチで検証。未統合。
+- [x] [#174 取り付け先と境界イベントの一体移動と保存](../quality/boundary-edit-174.md)　ED-060。
 
-- [ ] [#173 サブプロセスの既定属性を保持](../quality/subprocess-defaults-173.md)　ED-059。開発ブランチで検証。未統合。
+- [x] [#173 サブプロセスの既定属性を保持](../quality/subprocess-defaults-173.md)　ED-059。
 
-- [ ] [#172 境界イベントの参照と割込み表示](../quality/boundary-review-172.md)　ED-058。開発ブランチで検証。未統合。
+- [x] [#172 境界イベントの参照と割込み表示](../quality/boundary-review-172.md)　ED-058。
 
-- [ ] [#171 縮小時のゲートウェイ名の重なりを補正](../quality/gateway-labels-171.md)　ED-057。開発ブランチで検証。未統合。
+- [x] [#171 縮小時のゲートウェイ名の重なりを補正](../quality/gateway-labels-171.md)　ED-057。
 
-- [ ] [#170 排他ゲートウェイの記号の非表示](../quality/exclusive-marker-170.md)　ED-056。開発ブランチで検証。未統合。
+- [x] [#170 排他ゲートウェイの記号の非表示](../quality/exclusive-marker-170.md)　ED-056。
 
-- [ ] [#169 MIWG 基本図の BPSim 名前空間宣言](../quality/miwg-reference-169.md)　ED-055。開発ブランチで検証。未統合。
+- [x] [#169 MIWG 基本図の BPSim 名前空間宣言](../quality/miwg-reference-169.md)　ED-055。
 
-- [ ] [#168 順序フローの即時指定と条件式ID](../quality/flow-attributes-168.md)　ED-054。開発ブランチで検証。未統合。
+- [x] [#168 順序フローの即時指定と条件式ID](../quality/flow-attributes-168.md)　ED-054。
 
-- [ ] [#167 包含ゲートウェイの分岐と合流](../quality/inclusive-gateway-167.md)　ED-053。開発ブランチで検証。未統合。
+- [x] [#167 包含ゲートウェイの分岐と合流](../quality/inclusive-gateway-167.md)　ED-053。
 
-- [ ] [#166 送信・受信タスクと受信待ちの分岐](../quality/message-tasks-166.md)　ED-052。開発ブランチで検証。未統合。
+- [x] [#166 送信・受信タスクと受信待ちの分岐](../quality/message-tasks-166.md)　ED-052。
 
-- [ ] [#165 返信または時間を待つイベントベース分岐](../quality/event-gateway-165.md)　ED-051。開発ブランチで検証。未統合。
+- [x] [#165 返信または時間を待つイベントベース分岐](../quality/event-gateway-165.md)　ED-051。
 
-- [ ] [#164 レーンのない内部プールの縦向き指定を保持する](../quality/pool-orientation-164.md)　ED-050。開発ブランチで検証。未統合。
+- [x] [#164 レーンのない内部プールの縦向き指定を保持する](../quality/pool-orientation-164.md)　ED-050。
 
-- [ ] [#163 データストア宣言と図形の参照先を保持する](../quality/data-store-refs-163.md)　ED-049。開発ブランチで検証。未統合。
+- [x] [#163 データストア宣言と図形の参照先を保持する](../quality/data-store-refs-163.md)　ED-049。
 
-- [ ] [#162 開始と中間受信のタイマー式を取り込む](../quality/timer-events-162.md)　ED-048。開発ブランチで検証。未統合。
+- [x] [#162 開始と中間受信のタイマー式を取り込む](../quality/timer-events-162.md)　ED-048。
 
-- [ ] [#161 位置指定のないイベント名を表示範囲に収める](../quality/implicit-labels-161.md)　ED-047。開発ブランチで検証。未統合。
+- [x] [#161 位置指定のないイベント名を表示範囲に収める](../quality/implicit-labels-161.md)　ED-047。
 
-- [ ] [#160 強制終了を識別して取り込む](../quality/terminate-event-160.md)　ED-046。開発ブランチで検証。未統合。
+- [x] [#160 強制終了を識別して取り込む](../quality/terminate-event-160.md)　ED-046。
 
-- [ ] [#159 メッセージ開始・終了と外部プールの接続](../quality/message-events-159.md)　ED-045。開発ブランチで検証。未統合。
+- [x] [#159 メッセージ開始・終了と外部プールの接続](../quality/message-events-159.md)　ED-045。
 
-- [ ] [#158 メッセージの宣言と参照先を保持する](../quality/message-refs-158.md)　ED-044。開発ブランチで検証。未統合。
+- [x] [#158 メッセージの宣言と参照先を保持する](../quality/message-refs-158.md)　ED-044。
 
-- [ ] [#157 中間イベントの受信・送出を取り込む](../quality/intermediate-events-157.md)　ED-043。開発ブランチで検証。未統合。
+- [x] [#157 中間イベントの受信・送出を取り込む](../quality/intermediate-events-157.md)　ED-043。
 
-- [ ] [#156 外部図の複数行名を一行欄に表示](../quality/property-labels-156.md)　ED-042。開発ブランチで検証。未統合。
+- [x] [#156 外部図の複数行名を一行欄に表示](../quality/property-labels-156.md)　ED-042。
 
-- [ ] [#155 単一親と子レーンの保持](../quality/child-lanes-155.md)　ED-041。開発ブランチで検証。未統合。
+- [x] [#155 単一親と子レーンの保持](../quality/child-lanes-155.md)　ED-041。
 
-- [ ] [#154 グループと分類値、折りたたみ指定の省略](../quality/groups-154.md)　ED-040。開発ブランチで検証。未統合。
+- [x] [#154 グループと分類値、折りたたみ指定の省略](../quality/groups-154.md)　ED-040。
 
-- [ ] [#153 折りたたみサブプロセスの独立した内訳図](../quality/subprocess-plane-153.md)　ED-039。開発ブランチで検証。未統合。
+- [x] [#153 折りたたみサブプロセスの独立した内訳図](../quality/subprocess-plane-153.md)　ED-039。
 
-- [ ] [#152 内部プールと横レーンの向きの省略](../quality/optional-orientation-152.md)　ED-038。開発ブランチで検証。未統合。
+- [x] [#152 内部プールと横レーンの向きの省略](../quality/optional-orientation-152.md)　ED-038。
 
-- [ ] [#151 データオブジェクトとストア参照の保持](../quality/data-references-151.md)　ED-037。開発ブランチで検証。未統合。
+- [x] [#151 データオブジェクトとストア参照の保持](../quality/data-references-151.md)　ED-037。
 
-- [ ] [#150 外部図のテキスト注釈と無向の関連](../quality/text-annotations-150.md)　ED-036。開発ブランチで検証。未統合。
+- [x] [#150 外部図のテキスト注釈と無向の関連](../quality/text-annotations-150.md)　ED-036。
 
-- [ ] [#149 未対応の関連線がある図の部分閲覧](../quality/association-review-149.md)　ED-035。開発ブランチで検証。未統合。
+- [x] [#149 未対応の関連線がある図の部分閲覧](../quality/association-review-149.md)　ED-035。
 
-- [ ] [#148 レーン宣言順と上下順の分離](../quality/lane-declaration-order-148.md)　ED-034。開発ブランチで検証。未統合。
+- [x] [#148 レーン宣言順と上下順の分離](../quality/lane-declaration-order-148.md)　ED-034。
 
-- [ ] [#147 真偽値属性の数値表記](../quality/boolean-attributes-147.md)　ED-033。開発ブランチで検証。未統合。
+- [x] [#147 真偽値属性の数値表記](../quality/boolean-attributes-147.md)　ED-033。
 
-- [ ] [#146 図面名・説明・解像度の保持](../quality/diagram-attributes-146.md)　ED-032。開発ブランチで検証。未統合。
+- [x] [#146 図面名・説明・解像度の保持](../quality/diagram-attributes-146.md)　ED-032。
 
-- [ ] [#145 手作業タスクの作図・取込](../quality/manual-task-145.md)　ED-031。開発ブランチで検証。未統合。
+- [x] [#145 手作業タスクの作図・取込](../quality/manual-task-145.md)　ED-031。
 
-- [ ] [#144 既存のタスクで省略された名称](../quality/unnamed-tasks-144.md)　ED-030。開発ブランチで検証。未統合。
+- [x] [#144 既存のタスクで省略された名称](../quality/unnamed-tasks-144.md)　ED-030。
 
-- [ ] [#143 幅と高さがゼロのラベル位置](../quality/point-labels-143.md)　ED-029。開発ブランチで検証。未統合。
+- [x] [#143 幅と高さがゼロのラベル位置](../quality/point-labels-143.md)　ED-029。
 
-- [ ] [#142 レーン内の工程参照順の保持](../quality/lane-member-order-142.md)　ED-028。開発ブランチで検証。未統合。
+- [x] [#142 レーン内の工程参照順の保持](../quality/lane-member-order-142.md)　ED-028。
 
-- [ ] [#141 図形を参照する接続線とレーン集合名](../quality/edge-references-141.md)　ED-027。開発ブランチで検証。未統合。
+- [x] [#141 図形を参照する接続線とレーン集合名](../quality/edge-references-141.md)　ED-027。
 
-- [ ] [#140 高さが異なる横レーンの入替](../quality/uneven-lanes-140.md)　ED-026。開発ブランチで検証。未統合。
+- [x] [#140 高さが異なる横レーンの入替](../quality/uneven-lanes-140.md)　ED-026。
 
-- [ ] [#139 Camunda Modeler の実行先属性](../quality/modeler-attributes-139.md)　ED-025。開発ブランチで検証。未統合。
+- [x] [#139 Camunda Modeler の実行先属性](../quality/modeler-attributes-139.md)　ED-025。
 
-- [ ] [#138 矩形を省略したラベルと識別子](../quality/optional-label-138.md)　ED-024。開発ブランチで検証。未統合。
+- [x] [#138 矩形を省略したラベルと識別子](../quality/optional-label-138.md)　ED-024。
 
-- [ ] [#137 外部図のプレーンテキストの説明文](../quality/documentation-137.md)　ED-023。開発ブランチで検証。未統合。
+- [x] [#137 外部図のプレーンテキストの説明文](../quality/documentation-137.md)　ED-023。
 
-- [ ] [#136 同一文書の名前空間を指す参照](../quality/qualified-refs-136.md)　ED-022。開発ブランチで検証。未統合。
+- [x] [#136 同一文書の名前空間を指す参照](../quality/qualified-refs-136.md)　ED-022。
 
-- [ ] [#135 外部ゲートウェイの方向と明示既定値](../quality/gateway-direction-135.md)　ED-021。開発ブランチで検証。未統合。
+- [x] [#135 外部ゲートウェイの方向と明示既定値](../quality/gateway-direction-135.md)　ED-021。
 
-- [ ] [#134 工程と順序フローの混在した宣言順](../quality/model-order-134.md)　ED-020。開発ブランチで検証。未統合。
+- [x] [#134 工程と順序フローの混在した宣言順](../quality/model-order-134.md)　ED-020。
 
-- [ ] [#133 外部図の工程名とイベントの表示](../quality/external-text-133.md)　ED-019。開発ブランチで検証。未統合。
+- [x] [#133 外部図の工程名とイベントの表示](../quality/external-text-133.md)　ED-019。
 
-- [ ] [#132 外部の単一参加者と無名レーン](../quality/starter-collaboration-132.md)　ED-018。開発ブランチで検証。未統合。
+- [x] [#132 外部の単一参加者と無名レーン](../quality/starter-collaboration-132.md)　ED-018。
 
-- [ ] [#131 外部図のラベル書式とタスクのラベル位置](../quality/label-styles-131.md)　ED-017。開発ブランチで検証。未統合。
+- [x] [#131 外部図のラベル書式とタスクのラベル位置](../quality/label-styles-131.md)　ED-017。
 
-- [ ] [#130 図形と経路が混在する平面の記載順を保持する](../quality/plane-order-130.md)　ED-016。開発ブランチで検証。未統合。
+- [x] [#130 図形と経路が混在する平面の記載順を保持する](../quality/plane-order-130.md)　ED-016。
 
-- [ ] [#129 外部ラベルの位置・大きさを保持する](../quality/label-bounds-129.md)　ED-015。開発ブランチで検証。未統合。
+- [x] [#129 外部ラベルの位置・大きさを保持する](../quality/label-bounds-129.md)　ED-015。
 
-- [ ] [#128 外部BPMNの標準文書属性を保持する](../quality/document-attributes-128.md)　ED-014。開発ブランチで検証。未統合。
+- [x] [#128 外部BPMNの標準文書属性を保持する](../quality/document-attributes-128.md)　ED-014。
 
-- [ ] [#127 埋め込みサブプロセス](../quality/subprocess-127.md)　ED-013。開発ブランチで検証。未統合。
+- [x] [#127 埋め込みサブプロセス](../quality/subprocess-127.md)　ED-013。
 
-- [ ] [#126 外部プールとメッセージフロー](../quality/message-flows-126.md)　ED-012。開発ブランチで検証。未統合。
+- [x] [#126 外部プールとメッセージフロー](../quality/message-flows-126.md)　ED-012。
 
-- [ ] [#125 外部図の入出力参照を保持する](../quality/flow-references-125.md)　ED-011。開発ブランチで検証。未統合。
+- [x] [#125 外部図の入出力参照を保持する](../quality/flow-references-125.md)　ED-011。
 
-- [ ] [#123 並列分岐・合流](https://github.com/hideyukiMORI/NeNeFlow/issues/123)　ED-009。v1.0.0 からの変更を開発ブランチで検証。[BPMNの対応範囲と出荷例](../BPMN_COVERAGE.md)・[試験記録](../quality/parallel-123.md)。統合と次版公開は未実施。
-- [ ] [#124 ユーザータスク・サービスタスク](https://github.com/hideyukiMORI/NeNeFlow/issues/124)　ED-010。#123 を前提に[タスク3種を混在させた出荷図](../../crates/flow_storage/fixtures/task-shipping.bpmn)の作図・取込・原本保護を[開発ブランチで検証](../quality/task-types-124.md)。未統合。
+- [x] [#123 並列分岐・合流](https://github.com/hideyukiMORI/NeNeFlow/issues/123)　ED-009。v1.0.0 からの変更を開発ブランチで検証。[BPMNの対応範囲と出荷例](../BPMN_COVERAGE.md)・[試験記録](../quality/parallel-123.md)。
+- [x] [#124 ユーザータスク・サービスタスク](https://github.com/hideyukiMORI/NeNeFlow/issues/124)　ED-010。#123 を前提に[タスク3種を混在させた出荷図](../../crates/flow_storage/fixtures/task-shipping.bpmn)の作図・取込・原本保護を[開発ブランチで検証](../quality/task-types-124.md)。
 
 ### 表示言語
 
