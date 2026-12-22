@@ -1,6 +1,54 @@
 use super::Process;
 use crate::{Bounds, FlowNode, NodeKind};
 impl Process {
+    /// 工程のないプロセスと内部参加者が一対一で、通信だけを持つ協調図。
+    pub fn pool_communication(&self) -> bool {
+        let Some(scope) = self.collaboration_scope() else {
+            return false;
+        };
+        if self.id().is_some()
+            || self.participant().is_some()
+            || self.subplane().is_some()
+            || !self.lanes().is_empty()
+            || !self.data().is_empty()
+            || !self.artifacts().is_empty()
+            || !self.data_links().is_empty()
+            || self.nodes().len() != scope.processes().len()
+            || self.flows().is_empty()
+            || scope.declarations().len() != self.nodes().len()
+            || scope.position() > self.nodes().len()
+        {
+            return false;
+        }
+        let mut owners = alloc::collections::BTreeSet::new();
+        for n in self.nodes() {
+            let Some(owner) = n.process_scope() else {
+                return false;
+            };
+            if !n.internal_pool()
+                || n.bounds().is_none()
+                || !scope.processes().contains_key(owner)
+                || scope.owner(n.id()) != Some(owner)
+                || !owners.insert(owner)
+                || self.execution_flag(owner) != crate::ExecutionFlag::NotEnabled
+            {
+                return false;
+            }
+        }
+        self.flows().iter().all(|f| {
+            f.is_message()
+                && f.layout().is_some()
+                && scope.owner(f.id()) == Some(scope.id())
+                && scope
+                    .owner(f.source())
+                    .is_some_and(|id| owners.contains(id))
+                && scope
+                    .owner(f.target())
+                    .is_some_and(|id| owners.contains(id))
+                && f.source() != f.target()
+        })
+    }
+
     pub fn pools(&self) -> impl Iterator<Item = &FlowNode> {
         self.nodes().iter().filter(|n| n.kind() == NodeKind::Pool)
     }

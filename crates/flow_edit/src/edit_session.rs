@@ -28,7 +28,7 @@ impl EditSession {
 
     /// 単一文書として検証済みの図から新しい編集履歴を開始する。
     pub fn resume(process: Process) -> Option<Self> {
-        if process.is_review_only() || process.id().is_none() {
+        if process.is_review_only() || (process.id().is_none() && !process.pool_communication()) {
             return None;
         }
         Some(Self {
@@ -85,7 +85,17 @@ impl EditSession {
 
     /// 中止と差分なしは、やり直しを含めて元の履歴を保つ。
     pub fn apply(&self, edit: Edit<'_>) -> Result<Self, EditRejection> {
-        if self.process.is_review_only() {
+        if self.process.is_review_only()
+            || (self.process.collaboration_scope().is_some()
+                && !matches!(
+                    edit,
+                    Edit::Rename { .. }
+                        | Edit::Move { .. }
+                        | Edit::SetBends { .. }
+                        | Edit::Reconnect { .. }
+                        | Edit::Cancel
+                ))
+        {
             return Err(EditRejection::ReadOnly);
         }
         let mut ids = self.ids.clone();
