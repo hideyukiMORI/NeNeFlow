@@ -212,7 +212,7 @@ impl Editor {
             Tool::Next | Tool::Previous => {
                 !self.sheet.process.nodes().is_empty() || !self.sheet.process.lanes().is_empty()
             }
-            Tool::AddLane => self.sheet.process.lane_parent().is_none(),
+            Tool::AddLane => self.sheet.process.can_add_lane(),
             Tool::LaneUp => {
                 self.lane().is_some() && self.lane() != self.sheet.process.lanes().first()
             }

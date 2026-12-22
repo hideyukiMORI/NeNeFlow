@@ -113,7 +113,7 @@ impl LaneSet {
                 }
                 .ok()
                 .map(|lane| {
-                    lane.with_horizontal(shape.explicit_horizontal)
+                    lane.with_horizontal(shape.horizontal.is_some())
                         .with_label(labels.remove(id))
                 })
             })

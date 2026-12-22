@@ -126,6 +126,9 @@ impl Process {
     /// 参照の整合性は読取境界で検査する。ここでは編集固有の名称と条件を確認する。
     pub fn check_edit_rules(&self) -> Result<(), Reject> {
         self.check_scopes()?;
+        if self.vertical_pool() && !self.lanes().is_empty() {
+            return Err(Reject::InvalidLane);
+        }
         if !self.valid_groups() || !self.valid_messages() {
             return Err(Reject::InvalidTarget);
         }

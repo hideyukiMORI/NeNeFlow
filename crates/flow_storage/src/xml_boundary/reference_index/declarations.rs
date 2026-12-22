@@ -55,7 +55,7 @@ impl ReferenceIndex {
         Some(Participant {
             collaboration,
             before_process,
-            explicit_horizontal: shape.explicit_horizontal,
+            horizontal: shape.horizontal,
             bounds,
             name: self.local_name.take(),
             label: self.labels.remove(&id),
