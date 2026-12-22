@@ -3,6 +3,8 @@ pub enum ChangeKind {
     Pending,
     Name,
     Condition,
+    ConditionId,
+    Immediate,
     Language,
     Source,
     SourceType,

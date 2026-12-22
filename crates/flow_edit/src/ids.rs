@@ -91,6 +91,21 @@ impl Ids {
 }
 
 #[test]
+fn sequence_attributes_reserve_condition_id() -> Result<(), EditRejection> {
+    let key = |s| ElementId::parse(s).map_err(EditRejection::InvalidId);
+    let flow = flow_domain::SequenceFlow::new(
+        key("line")?,
+        flow_domain::FlowSource::Node(key("from")?),
+        key("to")?,
+        Some(flow_domain::Expression::new("x".into(), None)),
+    )
+    .with_sequence_attributes(None, Some(key("Task_9")?));
+    let p = flow_domain::Process::new(None, None, alloc::vec![flow]);
+    assert_eq!(Ids::resume(&p).node(NodeKind::Task)?.as_str(), "Task_10");
+    Ok(())
+}
+
+#[test]
 fn intermediate_event_ids_are_reserved() -> Result<(), EditRejection> {
     let kind = NodeKind::Intermediate(flow_domain::IntermediateEvent::Catch);
     let mut node = flow_domain::FlowNode::new(

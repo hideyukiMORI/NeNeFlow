@@ -836,6 +836,63 @@ fn message_tasks_pool_direction() -> Result<(), Failure> {
     Ok(())
 }
 
+fn sequence_attributes_sample() -> Result<String, Failure> {
+    Ok(sample_file("fixtures/inclusive.bpmn")?
+        .replace(
+            r#"id="Flow_2" sourceRef"#,
+            r#"id="Flow_2" isImmediate="1" sourceRef"#,
+        )
+        .replace(
+            r#"id="Flow_3" sourceRef"#,
+            r#"id="Flow_3" isImmediate="0" sourceRef"#,
+        )
+        .replace(
+            "<bpmn:conditionExpression>mail",
+            r#"<bpmn:conditionExpression id="Task_9">mail"#,
+        ))
+}
+
+#[test]
+fn sequence_attributes_edit_and_delete() -> Result<(), Failure> {
+    let text = sequence_attributes_sample()?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.flows()[0].immediate(), None);
+    assert_eq!(p.flows()[1].immediate(), Some(true));
+    assert_eq!(p.flows()[2].immediate(), Some(false));
+    let expr = flow_domain::Expression::new("new".into(), Some("urn:test".into()));
+    let flow = key("Flow_2")?;
+    let changed = p.with_condition(&flow, Some(expr)).map_err(Failure::Edit)?;
+    assert_eq!(changed.flows()[1].condition_id(), Some(&key("Task_9")?));
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    let removed = changed.with_condition(&flow, None).map_err(Failure::Edit)?;
+    assert_eq!(removed.flows()[1].condition_id(), None);
+    assert_eq!(removed.flows()[1].immediate(), Some(true));
+    assert_eq!(read_bpmn(&write_bpmn(&removed)?)?, removed);
+    Ok(())
+}
+
+#[test]
+fn sequence_attributes_conflicts_and_bad_boolean() -> Result<(), Failure> {
+    let text = sequence_attributes_sample()?;
+    let duplicate = text.replace("Task_9", "Gateway_1");
+    assert!(super::inspect(duplicate.as_bytes()).is_err());
+    let messages = sample_file("fixtures/messages.bpmn")?;
+    for changed in [
+        text.replace("isImmediate=\"1\"", "isImmediate=\"yes\""),
+        text.replace("isImmediate=\"1\"", "isImmediate=\"TRUE\""),
+        messages.replace(
+            "<bpmn:messageFlow ",
+            r#"<bpmn:messageFlow isImmediate="false" "#,
+        ),
+    ] {
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
 #[test]
 fn inclusive_gateway_preserves_independent_orders() -> Result<(), Failure> {
     use flow_domain::FlowSource;

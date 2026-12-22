@@ -394,6 +394,34 @@ fn stable_order_and_reversal() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn sequence_attributes_distinguish_omission_and_ids() -> Result<(), InvalidId> {
+    let id = ElementId::parse("p")?;
+    let base = route("a", "end", Some("x"), None)?;
+    let old = Process::new(Some(id.clone()), None, vec![base.clone()]);
+    let new = Process::new(
+        Some(id),
+        None,
+        vec![base.with_sequence_attributes(Some(false), Some(ElementId::parse("Expr_1")?))],
+    );
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(result.is_ok_and(|r| {
+        let text = alloc::format!("{r}");
+        r.changes().count() == 2
+            && text.contains("条件式ID")
+            && text.contains("Expr_1")
+            && text.contains("即時指定")
+            && text.contains("false")
+            && text.contains("指定なし")
+    }));
+    Ok(())
+}
+
+#[test]
 fn distinguish_inherited_and_explicit_languages() -> Result<(), InvalidId> {
     let id = ElementId::parse("p")?;
     let old = Process::new(

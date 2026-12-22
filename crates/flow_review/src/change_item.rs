@@ -16,7 +16,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
     }
 
     pub(crate) fn project(row: &'row FlowReview<'data>) -> impl Iterator<Item = Self> {
-        let mut fields = [None; 10];
+        let mut fields = [None; 12];
         match row {
             FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
                 fields[0] = Some(ChangeKind::Pending)
@@ -40,35 +40,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                     }
                 };
             }
-            FlowReview::Matched(pair) => {
-                fields[0] = pair.condition_changed().then_some(ChangeKind::Condition);
-                fields[1] = (pair.explicit_language_changed() || pair.effective_language_changed())
-                    .then_some(ChangeKind::Language);
-                fields[2] = pair.source_changed().then_some(ChangeKind::Source);
-                fields[3] = (conditional_gateway(pair.old_flow().origin())
-                    != conditional_gateway(pair.new_flow().origin()))
-                .then_some(ChangeKind::SourceType);
-                fields[4] = pair.target_changed().then_some(ChangeKind::Target);
-                if let Some(branch) = pair.branch_change() {
-                    fields[5] = branch
-                        .default_changed()
-                        .then_some(ChangeKind::DefaultBranch);
-                    fields[6] = branch
-                        .document_order_changed()
-                        .then_some(ChangeKind::DocumentOrder);
-                    fields[7] = branch
-                        .outgoing_order_changed()
-                        .then_some(ChangeKind::OutgoingOrder);
-                }
-                fields[8] =
-                    (pair.old_flow().name() != pair.new_flow().name()).then_some(ChangeKind::Name);
-                fields[9] = match pair.changes() {
-                    ChangeSet::Unchanged | ChangeSet::ConditionOnly => None,
-                    ChangeSet::LayoutOnly | ChangeSet::ConditionAndLayout => {
-                        Some(ChangeKind::Layout)
-                    }
-                };
-            }
+            FlowReview::Matched(pair) => matched_fields(pair, &mut fields),
         }
         fields
             .into_iter()
@@ -82,4 +54,35 @@ fn conditional_gateway(source: &FlowSource) -> bool {
         FlowSource::Node(_) => false,
         FlowSource::Branch { .. } => true,
     }
+}
+
+fn matched_fields(pair: &crate::MatchedFlow<'_>, fields: &mut [Option<ChangeKind>; 12]) {
+    fields[0] = pair.condition_changed().then_some(ChangeKind::Condition);
+    fields[1] = (pair.explicit_language_changed() || pair.effective_language_changed())
+        .then_some(ChangeKind::Language);
+    fields[2] = pair.source_changed().then_some(ChangeKind::Source);
+    fields[3] = (conditional_gateway(pair.old_flow().origin())
+        != conditional_gateway(pair.new_flow().origin()))
+    .then_some(ChangeKind::SourceType);
+    fields[4] = pair.target_changed().then_some(ChangeKind::Target);
+    if let Some(branch) = pair.branch_change() {
+        fields[5] = branch
+            .default_changed()
+            .then_some(ChangeKind::DefaultBranch);
+        fields[6] = branch
+            .document_order_changed()
+            .then_some(ChangeKind::DocumentOrder);
+        fields[7] = branch
+            .outgoing_order_changed()
+            .then_some(ChangeKind::OutgoingOrder);
+    }
+    fields[8] = (pair.old_flow().name() != pair.new_flow().name()).then_some(ChangeKind::Name);
+    fields[10] = (pair.old_flow().immediate() != pair.new_flow().immediate())
+        .then_some(ChangeKind::Immediate);
+    fields[11] = (pair.old_flow().condition_id() != pair.new_flow().condition_id())
+        .then_some(ChangeKind::ConditionId);
+    fields[9] = match pair.changes() {
+        ChangeSet::Unchanged | ChangeSet::ConditionOnly => None,
+        ChangeSet::LayoutOnly | ChangeSet::ConditionAndLayout => Some(ChangeKind::Layout),
+    };
 }

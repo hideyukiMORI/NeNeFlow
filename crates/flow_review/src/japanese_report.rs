@@ -85,6 +85,8 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Name => "名称",
         ChangeKind::Pending => "対応確認待ち",
         ChangeKind::Condition => "条件式",
+        ChangeKind::ConditionId => "条件式ID",
+        ChangeKind::Immediate => "即時指定",
         ChangeKind::Language => "式言語",
         ChangeKind::Source => "接続元",
         ChangeKind::SourceType => "接続元の種別",
@@ -148,6 +150,14 @@ fn value(
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
         ChangeKind::Pending => Err(fmt::Error),
+        ChangeKind::ConditionId => {
+            f.write_str(flow.condition_id().map_or("指定なし", |id| id.as_str()))
+        }
+        ChangeKind::Immediate => f.write_str(match flow.immediate() {
+            Some(true) => "true",
+            Some(false) => "false",
+            None => "指定なし",
+        }),
         ChangeKind::Condition => match flow.condition() {
             Condition::Absent => f.write_str("条件なし"),
             Condition::Expression(text) => write!(f, "{text:?}"),

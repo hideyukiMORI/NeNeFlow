@@ -523,6 +523,10 @@ impl Output {
             id(flow.target())?
         ))?;
         self.optional("name", flow.name())?;
+        self.optional(
+            "isImmediate",
+            flow.immediate().map(|v| if v { "true" } else { "false" }),
+        )?;
         if notes.is_empty() && flow.condition() == Condition::Absent {
             return self.push("/>\n");
         }
@@ -532,6 +536,7 @@ impl Output {
             Condition::Absent => {}
             Condition::Expression(text) => {
                 self.push("      <bpmn:conditionExpression xsi:type=\"bpmn:tFormalExpression\"")?;
+                self.optional("id", flow.condition_id().map(id).transpose()?)?;
                 self.optional("language", flow.language())?;
                 self.push(">")?;
                 self.value(text)?;

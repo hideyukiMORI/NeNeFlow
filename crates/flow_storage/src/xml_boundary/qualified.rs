@@ -32,6 +32,7 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
 fn boolean(name: &OwnedName, key: &str) -> bool {
     use super::{DC, MANUAL_TASK, SERVICE_TASK, TASK, USER_TASK};
     match (name.namespace.as_deref(), name.local_name.as_str()) {
+        (Some(MODEL), "sequenceFlow") => key == "isImmediate",
         (Some(MODEL), "dataObject") => key == "isCollection",
         (Some(MODEL), "process") => matches!(key, "isExecutable" | "isClosed"),
         (Some(MODEL), super::RECEIVE_TASK) => matches!(key, "isForCompensation" | "instantiate"),

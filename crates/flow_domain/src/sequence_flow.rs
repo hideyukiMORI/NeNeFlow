@@ -6,6 +6,8 @@ pub struct SequenceFlow {
     parent: Option<ElementId>,
     label: Option<crate::Label>,
     message: bool,
+    immediate: Option<bool>,
+    condition_id: Option<ElementId>,
     source_shape: bool,
     target_shape: bool,
     source: FlowSource,
@@ -27,6 +29,8 @@ impl SequenceFlow {
             parent: None,
             label: None,
             message: false,
+            immediate: None,
+            condition_id: None,
             source_shape: false,
             target_shape: false,
             source,
@@ -48,11 +52,32 @@ impl SequenceFlow {
             self.target_shape.then_some(self.target()),
         )
     }
+    pub fn immediate(&self) -> Option<bool> {
+        self.immediate
+    }
+    pub fn condition_id(&self) -> Option<&ElementId> {
+        self.condition_id.as_ref()
+    }
+    pub fn with_sequence_attributes(
+        mut self,
+        immediate: Option<bool>,
+        condition_id: Option<ElementId>,
+    ) -> Self {
+        if !self.message {
+            self.immediate = immediate;
+            if self.expression.is_some() {
+                self.condition_id = condition_id;
+            }
+        }
+        self
+    }
     pub fn is_message(&self) -> bool {
         self.message
     }
     pub fn as_message(mut self) -> Self {
         self.message = true;
+        self.immediate = None;
+        self.condition_id = None;
         self
     }
     pub fn with_name(mut self, name: Option<alloc::string::String>) -> Self {
@@ -144,6 +169,9 @@ impl SequenceFlow {
     }
 
     pub(crate) fn set_expression(&mut self, expression: Option<Expression>) {
+        if expression.is_none() {
+            self.condition_id = None;
+        }
         self.expression = expression;
     }
 
