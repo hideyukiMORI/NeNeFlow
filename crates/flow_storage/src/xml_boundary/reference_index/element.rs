@@ -1,5 +1,6 @@
 use crate::xml_boundary::{
-    END, GATEWAY, MANUAL_TASK, PARALLEL, SERVICE_TASK, START, TASK, USER_TASK,
+    END, GATEWAY, MANUAL_TASK, PARALLEL, RECEIVE_TASK, SEND_TASK, SERVICE_TASK, START, TASK,
+    USER_TASK,
 };
 use flow_domain::NodeKind;
 
@@ -32,6 +33,8 @@ impl Element {
             TASK => Self::Node(NodeKind::Task),
             USER_TASK => Self::Node(NodeKind::UserTask),
             SERVICE_TASK => Self::Node(NodeKind::ServiceTask),
+            SEND_TASK => Self::Node(NodeKind::SendTask),
+            RECEIVE_TASK => Self::Node(NodeKind::ReceiveTask),
             MANUAL_TASK => Self::Node(NodeKind::ManualTask),
             GATEWAY => Self::Node(NodeKind::Exclusive),
             crate::xml_boundary::EVENT_GATEWAY => Self::Node(NodeKind::EventBased),

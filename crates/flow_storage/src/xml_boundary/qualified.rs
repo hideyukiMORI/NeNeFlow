@@ -17,7 +17,11 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
             | (Some(MODEL), "participant", "processRef")
             | (Some(MODEL), "group", "categoryValueRef")
             | (Some(MODEL), "dataStoreReference", "dataStoreRef")
-            | (Some(MODEL), super::MESSAGE_EVENT, "messageRef")
+            | (
+                Some(MODEL),
+                super::MESSAGE_EVENT | super::SEND_TASK | super::RECEIVE_TASK,
+                "messageRef"
+            )
             | (
                 Some(MODEL),
                 "messageFlow" | "association",
@@ -30,7 +34,10 @@ fn boolean(name: &OwnedName, key: &str) -> bool {
     match (name.namespace.as_deref(), name.local_name.as_str()) {
         (Some(MODEL), "dataObject") => key == "isCollection",
         (Some(MODEL), "process") => matches!(key, "isExecutable" | "isClosed"),
-        (Some(MODEL), TASK | USER_TASK | SERVICE_TASK | MANUAL_TASK) => key == "isForCompensation",
+        (Some(MODEL), super::RECEIVE_TASK) => matches!(key, "isForCompensation" | "instantiate"),
+        (Some(MODEL), super::SEND_TASK | TASK | USER_TASK | SERVICE_TASK | MANUAL_TASK) => {
+            key == "isForCompensation"
+        }
         (Some(BPMNDI), "BPMNShape") => {
             matches!(key, "isHorizontal" | "isExpanded" | "isMarkerVisible")
         }

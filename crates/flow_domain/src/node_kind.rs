@@ -11,6 +11,8 @@ pub enum NodeKind {
     UserTask,
     ServiceTask,
     ManualTask,
+    SendTask,
+    ReceiveTask,
     Exclusive,
     Parallel,
     EventBased,
@@ -31,10 +33,10 @@ impl NodeKind {
     pub fn message_direction(self) -> Option<crate::MessageDirection> {
         use crate::{IntermediateEvent as Event, MessageDirection};
         match self {
-            Self::MessageStart | Self::Intermediate(Event::MessageCatch) => {
+            Self::ReceiveTask | Self::MessageStart | Self::Intermediate(Event::MessageCatch) => {
                 Some(MessageDirection::Receive)
             }
-            Self::MessageEnd | Self::Intermediate(Event::MessageThrow) => {
+            Self::SendTask | Self::MessageEnd | Self::Intermediate(Event::MessageThrow) => {
                 Some(MessageDirection::Send)
             }
             Self::TerminateEnd
@@ -73,17 +75,22 @@ impl NodeKind {
     }
     /// 外部参加者との接続は、送受信を担える工程または別の参加者に限る。
     pub fn message_to(self, other: Self) -> bool {
-        (self == Self::Pool
-            && (other.is_task()
-                || other == Self::Pool
-                || other.message_direction() == Some(crate::MessageDirection::Receive)))
-            || (other == Self::Pool
-                && (self.is_task()
-                    || self.message_direction() == Some(crate::MessageDirection::Send)))
+        use crate::MessageDirection;
+        let accepts = |kind: Self, direction| {
+            kind.message_direction()
+                .map_or_else(|| kind.is_task(), |actual| actual == direction)
+        };
+        (self == Self::Pool && (other == Self::Pool || accepts(other, MessageDirection::Receive)))
+            || (other == Self::Pool && accepts(self, MessageDirection::Send))
     }
     pub fn is_task(self) -> bool {
         match self {
-            Self::Task | Self::UserTask | Self::ServiceTask | Self::ManualTask => true,
+            Self::Task
+            | Self::UserTask
+            | Self::ServiceTask
+            | Self::ManualTask
+            | Self::SendTask
+            | Self::ReceiveTask => true,
             Self::Intermediate(_)
             | Self::Start
             | Self::MessageStart
@@ -113,9 +120,12 @@ impl NodeKind {
             Self::Exclusive | Self::Parallel | Self::EventBased => {
                 crate::Bounds::new(x, y, 64., 64.)
             }
-            Self::Task | Self::UserTask | Self::ServiceTask | Self::ManualTask => {
-                crate::Bounds::new(x, y, 138., 76.)
-            }
+            Self::Task
+            | Self::UserTask
+            | Self::ServiceTask
+            | Self::ManualTask
+            | Self::SendTask
+            | Self::ReceiveTask => crate::Bounds::new(x, y, 138., 76.),
         }
     }
     pub fn can_start_flow(self) -> bool {
@@ -128,6 +138,8 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::SendTask
+            | Self::ReceiveTask
             | Self::Exclusive
             | Self::Pool
             | Self::SubProcess
@@ -147,6 +159,8 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::SendTask
+            | Self::ReceiveTask
             | Self::Exclusive
             | Self::Pool
             | Self::SubProcess
@@ -162,6 +176,8 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::SendTask
+            | Self::ReceiveTask
             | Self::Exclusive
             | Self::SubProcess => true,
             Self::Intermediate(_)

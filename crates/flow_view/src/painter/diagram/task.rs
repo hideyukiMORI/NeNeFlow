@@ -16,11 +16,10 @@ impl Painter {
         let size = crate::projection::task_mark_size(kind, w.into(), h.into()) as f32;
         let inset = size * 1.25;
         if size >= 5. {
-            Self::task_symbol(
+            self.task_symbol(
                 cmd,
-                kind,
                 (x + size / 4., y + size / 4., size),
-                stroke_color,
+                (kind, stroke_color),
             );
         }
         if h >= 18. && w - inset >= 18. {
@@ -34,11 +33,15 @@ impl Painter {
     }
 
     pub(in crate::painter) fn task_symbol(
+        &self,
         cmd: &mltg::DrawCommand,
-        kind: flow_domain::NodeKind,
         (x, y, size): (f32, f32, f32),
-        ink: &mltg::Brush,
+        (kind, ink): (flow_domain::NodeKind, &mltg::Brush),
     ) {
+        if kind.message_direction().is_some() {
+            self.envelope(cmd, (x + size / 2., y + size / 2., size / 20.), (kind, ink));
+            return;
+        }
         let point =
             |(a, b): (u8, u8)| (x + f32::from(a) * size / 20., y + f32::from(b) * size / 20.);
         for outline in crate::projection::task_mark(kind) {

@@ -138,7 +138,9 @@ impl Tool {
     fn placement(kind: NodeKind, row: impl Fn(i32) -> [i32; 4]) -> [i32; 4] {
         match kind {
             NodeKind::Start => row(1),
-            NodeKind::EventBased
+            NodeKind::ReceiveTask
+            | NodeKind::SendTask
+            | NodeKind::EventBased
             | NodeKind::Intermediate(_)
             | NodeKind::MessageStart
             | NodeKind::TimerStart
@@ -269,6 +271,8 @@ pub(crate) fn kind_label(
         NodeKind::UserTask => t.user_task,
         NodeKind::ServiceTask => t.service_task,
         NodeKind::ManualTask => t.manual_task,
+        NodeKind::ReceiveTask => t.receive_task,
+        NodeKind::SendTask => t.send_task,
         NodeKind::Exclusive => t.exclusive,
         NodeKind::EventBased => t.event_based,
         NodeKind::Parallel => t.parallel,

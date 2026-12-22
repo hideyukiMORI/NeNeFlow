@@ -104,6 +104,8 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "배타적 게이트웨이",
     parallel: "병렬 게이트웨이",
     event_based: "이벤트 기반 게이트웨이",
+    send_task: "송신 작업",
+    receive_task: "수신 작업",
     end: "종료 이벤트",
     connect: "연결",
     previous: "이전",

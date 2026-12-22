@@ -13,6 +13,7 @@ pub struct FlowNode {
     omitted_expansion: bool,
     marker: bool,
     direction: Option<crate::GatewayDirection>,
+    explicit_non_start: bool,
     task_defaults: [bool; 3],
     kind: NodeKind,
     name: Option<String>,
@@ -33,6 +34,7 @@ impl FlowNode {
             omitted_expansion: false,
             marker: false,
             direction: None,
+            explicit_non_start: false,
             task_defaults: [false; 3],
             kind,
             name,
@@ -104,6 +106,8 @@ impl FlowNode {
             | NodeKind::UserTask
             | NodeKind::ServiceTask
             | NodeKind::ManualTask
+            | NodeKind::SendTask
+            | NodeKind::ReceiveTask
             | NodeKind::Exclusive
             | NodeKind::Parallel
             | NodeKind::EventBased
@@ -129,6 +133,20 @@ impl FlowNode {
         }
     }
     /// 開始数量1、完了数量1、補償対象外の順に明示の有無を記録。
+    pub fn explicit_non_start(&self) -> bool {
+        self.explicit_non_start
+    }
+    pub fn with_task_message(
+        mut self,
+        reference: Option<ElementId>,
+        explicit_non_start: bool,
+    ) -> Self {
+        if matches!(self.kind, NodeKind::SendTask | NodeKind::ReceiveTask) {
+            self.message_ref = reference;
+            self.explicit_non_start = self.kind == NodeKind::ReceiveTask && explicit_non_start;
+        }
+        self
+    }
     pub fn task_defaults(&self) -> [bool; 3] {
         self.task_defaults
     }

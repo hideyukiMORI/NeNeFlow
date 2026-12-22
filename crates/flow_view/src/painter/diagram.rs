@@ -223,10 +223,18 @@ impl Painter {
             let area = Rect::from_points((cx - radius, cy - radius), (cx + radius, cy + radius));
             cmd.fill(&mltg::rounded_rect(area, (radius, radius)), color);
         }
+        self.envelope(cmd, (cx, cy, w.min(h) / 36.), (kind, color));
+    }
+
+    fn envelope(
+        &self,
+        cmd: &DrawCommand,
+        (cx, cy, u): (f32, f32, f32),
+        (kind, color): (NodeKind, &mltg::Brush),
+    ) {
         let Some(direction) = kind.message_direction() else {
             return;
         };
-        let u = w.min(h) / 36.;
         let left = (cx - 9. * u, cy - 6. * u);
         let right = (cx + 9. * u, cy - 6. * u);
         let envelope = Rect::from_points(left, (right.0, cy + 6. * u));
@@ -312,7 +320,12 @@ impl Painter {
                     cmd.pop_clip();
                 }
             }
-            NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
+            NodeKind::Task
+            | NodeKind::UserTask
+            | NodeKind::ServiceTask
+            | NodeKind::ManualTask
+            | NodeKind::SendTask
+            | NodeKind::ReceiveTask => {
                 self.draw_task(cmd, ((x, y), (r, b)), (kind, name, stroke_color))?;
             }
             NodeKind::Intermediate(_)

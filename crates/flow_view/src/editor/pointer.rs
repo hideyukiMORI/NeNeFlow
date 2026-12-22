@@ -43,7 +43,9 @@ impl Editor {
                 | NodeKind::Task
                 | NodeKind::UserTask
                 | NodeKind::ServiceTask
-                | NodeKind::ManualTask => u.max(v) <= 1.,
+                | NodeKind::ManualTask
+                | NodeKind::SendTask
+                | NodeKind::ReceiveTask => u.max(v) <= 1.,
             };
             if inside {
                 return Some(n);

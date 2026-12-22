@@ -33,6 +33,9 @@ fn id(value: &ElementId) -> Result<&str, Failure> {
 }
 
 fn event_definition(kind: NodeKind) -> Option<&'static str> {
+    if !kind.is_event() {
+        return None;
+    }
     if kind.is_timer() {
         Some(crate::xml_boundary::TIMER_EVENT)
     } else if kind == NodeKind::TerminateEnd {
@@ -50,6 +53,8 @@ fn node_tag(kind: NodeKind) -> &'static str {
         NodeKind::Task => TASK,
         NodeKind::UserTask => USER_TASK,
         NodeKind::ServiceTask => SERVICE_TASK,
+        NodeKind::ReceiveTask => crate::xml_boundary::RECEIVE_TASK,
+        NodeKind::SendTask => crate::xml_boundary::SEND_TASK,
         NodeKind::ManualTask => MANUAL_TASK,
         NodeKind::Intermediate(event) => {
             if event.catching() {
@@ -412,6 +417,20 @@ impl Output {
         self.push(">\n")
     }
 
+    fn task_attributes(&mut self, node: &FlowNode) -> Written {
+        if node.kind().is_task() {
+            self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
+            self.optional("instantiate", node.explicit_non_start().then_some("false"))?;
+        }
+        for ((name, value), explicit) in crate::xml_boundary::TASK_DEFAULTS
+            .into_iter()
+            .zip(node.task_defaults())
+        {
+            self.optional(name, explicit.then_some(value))?;
+        }
+        Ok(())
+    }
+
     fn node(
         &mut self,
         node: &FlowNode,
@@ -425,16 +444,12 @@ impl Output {
         self.push(&format!("    <bpmn:{tag} id=\"{}\"", id(node.id())?))?;
         self.optional("name", node.name())?;
         self.optional("default", default)?;
+        self.task_attributes(node)?;
         self.optional(
             "gatewayDirection",
             node.direction().map(crate::xml_boundary::direction_name),
         )?;
-        for ((name, value), explicit) in crate::xml_boundary::TASK_DEFAULTS
-            .into_iter()
-            .zip(node.task_defaults())
-        {
-            self.optional(name, explicit.then_some(value))?;
-        }
+
         let notes = document.documentation(node.id());
         let inputs = document.incoming_refs(node.id());
         let outputs = document.outgoing_refs(node.id());
