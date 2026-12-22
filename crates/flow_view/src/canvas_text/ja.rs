@@ -94,6 +94,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "中間メッセージ送出",
     ],
     task: "タスク",
+    call_activity: "呼出アクティビティ",
     subprocess: "サブプロセス",
     toggle_sub: "展開・折りたたみ  0",
     pool: "外部プール",

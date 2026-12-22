@@ -202,7 +202,12 @@ const MANUAL_MARK: &[&[(u8, u8)]] = &[
 pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8, u8)]] {
     use flow_domain::NodeKind;
     match kind {
-        NodeKind::UserTask => USER_MARK,
+        NodeKind::UserTask | NodeKind::CallActivity(flow_domain::CallKind::UserTask) => USER_MARK,
+        NodeKind::CallActivity(
+            flow_domain::CallKind::Task
+            | flow_domain::CallKind::Process
+            | flow_domain::CallKind::Unspecified,
+        ) => &[],
         NodeKind::ServiceTask => SERVICE_MARK,
         NodeKind::ManualTask => MANUAL_MARK,
         NodeKind::ReceiveTask | NodeKind::SendTask => &[],
@@ -241,7 +246,8 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind, visible: bool) -> &'stat
         NodeKind::Exclusive => &[[-2, -2, 2, 2], [-2, 2, 2, -2]],
         NodeKind::EventBased | NodeKind::Inclusive => &[],
         NodeKind::Parallel => &[[-3, 0, 3, 0], [0, -3, 0, 3]],
-        NodeKind::Pool
+        NodeKind::CallActivity(_)
+        | NodeKind::Pool
         | NodeKind::SubProcess
         | NodeKind::Start
         | NodeKind::Boundary(_)

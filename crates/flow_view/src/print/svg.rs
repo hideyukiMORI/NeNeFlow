@@ -329,9 +329,13 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let (rx, ry) = (w / 2., h / 2.);
     let (cx, cy) = (x + rx, y + ry);
     let name = node.name().unwrap_or("");
-    out.push_str("<g class='node'>");
+    out.push_str(if node.kind().is_call() {
+        "<g class='node' style='stroke-width:3.5'>"
+    } else {
+        "<g class='node'>"
+    });
     match node.kind() {
-        NodeKind::SubProcess => {
+        NodeKind::CallActivity(flow_domain::CallKind::Process) | NodeKind::SubProcess => {
             out.push_str(&format!(
                 "<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='7' fill='none'/>"
             ));
@@ -346,7 +350,12 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}'/>"));
             label(out, name, (cx, cy), (w, h))?;
         }
-        NodeKind::Task
+        NodeKind::CallActivity(
+            flow_domain::CallKind::Unspecified
+            | flow_domain::CallKind::Task
+            | flow_domain::CallKind::UserTask,
+        )
+        | NodeKind::Task
         | NodeKind::UserTask
         | NodeKind::ServiceTask
         | NodeKind::ManualTask

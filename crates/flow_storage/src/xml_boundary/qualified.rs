@@ -15,6 +15,7 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
         ) | (Some(BPMNDI), "BPMNEdge", "sourceElement" | "targetElement")
             | (Some(BPMNDI), "BPMNLabel", "labelStyle")
             | (Some(MODEL), super::BOUNDARY, "attachedToRef")
+            | (Some(MODEL), "callActivity", "calledElement")
             | (Some(MODEL), "participant", "processRef")
             | (Some(MODEL), "group", "categoryValueRef")
             | (Some(MODEL), "dataStoreReference", "dataStoreRef")

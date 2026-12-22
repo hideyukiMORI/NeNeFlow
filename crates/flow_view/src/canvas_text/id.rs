@@ -94,6 +94,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Kirim pesan",
     ],
     task: "Tugas",
+    call_activity: "Aktivitas panggilan",
     subprocess: "Subproses",
     toggle_sub: "Buka / tutup  0",
     pool: "Pool eksternal",

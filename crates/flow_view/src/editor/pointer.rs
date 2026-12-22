@@ -23,7 +23,7 @@ impl Editor {
             let u = ((2. * p.0 - x - r) / (r - x).max(1.)).abs();
             let v = ((2. * p.1 - y - b) / (b - y).max(1.)).abs();
             let inside = match n.kind() {
-                NodeKind::SubProcess => {
+                NodeKind::CallActivity(flow_domain::CallKind::Process) | NodeKind::SubProcess => {
                     u.max(v) <= 1.
                         && (n.collapsed()
                             || p.1 - y <= 24.
@@ -46,7 +46,12 @@ impl Editor {
                 NodeKind::Pool if n.internal_pool() => {
                     u.max(v) <= 1. && (p.1 - y).min(b - p.1).min(p.0 - x).min(r - p.0) <= 6.
                 }
-                NodeKind::Pool
+                NodeKind::CallActivity(
+                    flow_domain::CallKind::Unspecified
+                    | flow_domain::CallKind::Task
+                    | flow_domain::CallKind::UserTask,
+                )
+                | NodeKind::Pool
                 | NodeKind::Task
                 | NodeKind::UserTask
                 | NodeKind::ServiceTask

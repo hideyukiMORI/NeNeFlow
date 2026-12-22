@@ -50,6 +50,7 @@ fn event_definition(kind: NodeKind) -> Option<&'static str> {
 
 fn node_tag(kind: NodeKind) -> &'static str {
     match kind {
+        NodeKind::CallActivity(_) => "callActivity",
         NodeKind::SubProcess => crate::xml_boundary::SUB_PROCESS,
         NodeKind::Pool => "participant",
         NodeKind::Task => TASK,

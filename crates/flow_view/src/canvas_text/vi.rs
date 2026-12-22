@@ -94,6 +94,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Gửi tin nhắn",
     ],
     task: "Tác vụ",
+    call_activity: "Hoạt động gọi",
     subprocess: "Quy trình con",
     toggle_sub: "Mở / thu gọn  0",
     pool: "Bể bên ngoài",

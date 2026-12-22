@@ -1,4 +1,5 @@
 mod artifact;
+mod calls;
 mod data;
 mod declarations;
 mod lane_set;
@@ -28,6 +29,7 @@ use element::Element;
 use xml::{attribute::OwnedAttribute, common::TextPosition};
 
 pub(super) struct ReferenceIndex {
+    calls: calls::Calls,
     scopes: scopes::Scopes,
     lanes: LaneSet,
     owners: BTreeMap<usize, ElementId>,
@@ -83,6 +85,7 @@ pub(super) struct ReferenceIndex {
 impl ReferenceIndex {
     pub(super) fn new() -> Self {
         Self {
+            calls: calls::Calls::new(),
             scopes: scopes::Scopes::new(),
             lanes: LaneSet::new(),
             owners: BTreeMap::new(),
@@ -314,6 +317,7 @@ impl ReferenceIndex {
         }
         let kind = Element::named(local);
         let id = self.register(tag.attrs, kind)?;
+        self.calls.record(&tag, id.as_ref())?;
         if local == "collaboration" && tag.depth == 2 {
             self.collaborating = true;
             self.collaboration = id.clone().map(|key| (key, !self.seen));
@@ -669,6 +673,8 @@ impl ReferenceIndex {
         cancelled: &dyn Fn() -> bool,
         position: TextPosition,
     ) -> Result<Process, XmlFailure> {
+        self.calls
+            .resolve(&mut self.nodes, &mut self.ids, position)?;
         self.resolve_scopes(position)?;
         self.check_edge_shapes();
         let data = self.take_data(cancelled, position)?;

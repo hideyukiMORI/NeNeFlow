@@ -94,6 +94,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "Throw message",
     ],
     task: "Task",
+    call_activity: "Call activity",
     subprocess: "Subprocess",
     toggle_sub: "Expand / collapse  0",
     pool: "External pool",

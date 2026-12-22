@@ -5,6 +5,7 @@ use alloc::string::String;
 pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
+    called_element: Option<ElementId>,
     process_scope: Option<alloc::sync::Arc<ElementId>>,
     event_id: Option<ElementId>,
     attachment: Option<alloc::boxed::Box<crate::Attachment>>,
@@ -29,6 +30,7 @@ impl FlowNode {
         Self {
             id,
             parent: None,
+            called_element: None,
             process_scope: None,
             label: None,
             event_id: None,
@@ -48,7 +50,15 @@ impl FlowNode {
             bounds: None,
         }
     }
-    /// 既存文書で名前属性を省略したタスクのみ、未命名のまま保存できる。
+    pub fn called_element(&self) -> Option<&ElementId> {
+        self.called_element.as_ref()
+    }
+    pub fn set_call(&mut self, kind: crate::CallKind, reference: ElementId) {
+        if self.kind.is_call() {
+            self.kind = NodeKind::CallActivity(kind);
+            self.called_element = Some(reference);
+        }
+    }
     pub fn process_scope(&self) -> Option<&ElementId> {
         self.process_scope.as_deref()
     }
@@ -58,6 +68,7 @@ impl FlowNode {
     pub fn internal_pool(&self) -> bool {
         self.kind == NodeKind::Pool && self.process_scope.is_some()
     }
+    /// 既存文書で名前属性を省略したタスクのみ、未命名のまま保存できる。
     pub fn from_bpmn(id: ElementId, kind: NodeKind, name: Option<String>) -> Self {
         let mut node = Self::new(id, kind, name);
         node.omitted_task_name = kind.is_task() && node.name.is_none();
@@ -160,6 +171,7 @@ impl FlowNode {
             | NodeKind::Parallel
             | NodeKind::EventBased
             | NodeKind::Inclusive
+            | NodeKind::CallActivity(_)
             | NodeKind::SubProcess => return false,
         };
         self.event_id = id;
@@ -313,12 +325,12 @@ impl FlowNode {
     }
     pub fn with_expansion(mut self, expanded: Option<bool>) -> Self {
         self = self.with_collapsed(!expanded.unwrap_or(false));
-        self.omitted_expansion = self.kind == NodeKind::SubProcess && expanded.is_none();
+        self.omitted_expansion = self.kind.process_container() && expanded.is_none();
         self
     }
     pub fn with_collapsed(mut self, collapsed: bool) -> Self {
         self.omitted_expansion = false;
-        self.collapsed = self.kind == NodeKind::SubProcess && collapsed;
+        self.collapsed = self.kind.process_container() && collapsed;
         self
     }
     pub(crate) fn contains_child(&self, b: &crate::Bounds) -> bool {

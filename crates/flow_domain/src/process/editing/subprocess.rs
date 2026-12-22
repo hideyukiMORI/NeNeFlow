@@ -66,12 +66,14 @@ impl Process {
         let hidden = self.collapsed_ids();
         self.nodes()
             .iter()
+            .filter(move |n| !self.is_review_only() || n.bounds().is_some())
             .filter(move |n| n.parent().is_none_or(|p| !hidden.contains(p)))
     }
     pub fn visible_flows(&self) -> impl DoubleEndedIterator<Item = &SequenceFlow> + Clone {
         let hidden = self.collapsed_ids();
         self.flows()
             .iter()
+            .filter(move |f| !self.is_review_only() || f.layout().is_some())
             .filter(move |f| f.parent().is_none_or(|p| !hidden.contains(p)))
     }
     pub(super) fn inner_flow_end(&self, id: &ElementId) -> usize {

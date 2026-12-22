@@ -94,6 +94,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
         "中间消息抛出",
     ],
     task: "任务",
+    call_activity: "调用活动",
     subprocess: "子流程",
     toggle_sub: "展开 / 折叠  0",
     pool: "外部池",

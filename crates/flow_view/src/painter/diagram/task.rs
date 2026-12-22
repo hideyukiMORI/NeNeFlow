@@ -12,7 +12,12 @@ impl Painter {
         let (w, h, cx) = (r - x, b - y, (r + x) / 2.);
         let shape = mltg::rounded_rect(area, (2_f32, 2_f32));
         cmd.fill(&shape, &self.panel);
-        cmd.stroke(&shape, stroke_color, 1.5, None);
+        cmd.stroke(
+            &shape,
+            stroke_color,
+            if kind.is_call() { 3.5 } else { 1.5 },
+            None,
+        );
         let size = crate::projection::task_mark_size(kind, w.into(), h.into()) as f32;
         let inset = size * 1.25;
         if size >= 5. {
