@@ -195,7 +195,7 @@ impl Process {
         if self
             .lanes()
             .iter()
-            .any(|l| l.process_scope().is_some() || l.vertical())
+            .any(|l| l.process_scope().is_some() || l.vertical() || l.review_child())
             || (self.vertical_pool() && !self.lanes().is_empty())
         {
             return Err(Reject::InvalidLane);

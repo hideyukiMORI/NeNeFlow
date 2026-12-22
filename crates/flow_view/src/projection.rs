@@ -10,7 +10,7 @@ pub(crate) fn lane_headers(
     let left = p.lanes().first().map_or(0., |l| l.bounds().origin().x());
     let parent = p.lane_parent().map(|owner| {
         let size = owner
-            .column_header(p.lanes())
+            .review_header(p.lanes())
             .unwrap_or(left - owner.lane.bounds().origin().x());
         (&owner.lane, size, true)
     });
@@ -29,9 +29,9 @@ pub(crate) fn lane_headers(
     } else {
         p.nodes()
             .iter()
-            .filter(|n| p.lane_of(n).is_some())
-            .filter_map(|n| n.bounds())
-            .map(|b| b.origin().x() - left - 8.)
+            .filter_map(|n| {
+                Some(n.bounds()?.origin().x() - p.lane_of(n)?.bounds().origin().x() - 8.)
+            })
             .fold(96., f64::min)
             .max(1.)
     };

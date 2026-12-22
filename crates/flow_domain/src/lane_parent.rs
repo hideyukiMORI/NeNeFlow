@@ -10,8 +10,8 @@ pub struct LaneParent {
 }
 impl LaneParent {
     pub fn encloses(&self, children: &[Lane]) -> bool {
-        if self.lane.vertical() {
-            return self.encloses_columns(children);
+        if self.lane.vertical() || children.iter().any(Lane::review_child) {
+            return self.encloses_review_lanes(children);
         }
         let (Some(first), Some(last)) = (children.first(), children.last()) else {
             return false;
@@ -25,39 +25,36 @@ impl LaneParent {
             && bottom.origin().y() + bottom.height() == outer.origin().y() + outer.height()
     }
 
-    fn encloses_columns(&self, lanes: &[Lane]) -> bool {
-        let outer = self.lane.bounds();
-        let left = outer.origin().x();
-        let right = left + outer.width();
-        let top = outer.origin().y();
-        let bottom = top + outer.height();
-        let Some(height) = self.column_header(lanes) else {
+    fn encloses_review_lanes(&self, lanes: &[Lane]) -> bool {
+        let [start, end, head, tail] = self.lane.extents();
+        let Some(size) = self.review_header(lanes) else {
             return false;
         };
-        let mut edge = left;
+        let overlap = if self.lane.vertical() { 0. } else { 1. };
+        let mut edge = None;
         for lane in lanes {
-            let b = lane.bounds();
-            if !lane.vertical()
+            let [a, b, h, t] = lane.extents();
+            if lane.vertical() != self.lane.vertical()
                 || lane.process_scope() != self.lane.process_scope()
-                || b.origin().y() + b.height() != bottom
+                || t != tail
             {
                 return false;
             }
-            let x = b.origin().x();
-            if lane.child_column() {
-                if x != edge || b.origin().y() - top != height {
+            if lane.review_child() {
+                let aligned = edge.map_or(a == start, |prev: f64| a <= prev && prev - a <= overlap);
+                if !aligned || h - head != size {
                     return false;
                 }
-                edge = x + b.width();
-            } else if b.origin().y() != top || (x < right && x + b.width() > left) {
+                edge = Some(b);
+            } else if h != head || (a < end - overlap && b > start + overlap) {
                 return false;
             }
         }
-        height > 0. && edge == right
+        size > 0. && edge == Some(end)
     }
 
-    pub fn column_header(&self, lanes: &[Lane]) -> Option<f64> {
-        let first = lanes.iter().find(|l| l.child_column())?;
-        Some(first.bounds().origin().y() - self.lane.bounds().origin().y())
+    pub fn review_header(&self, lanes: &[Lane]) -> Option<f64> {
+        let first = lanes.iter().find(|l| l.review_child())?;
+        Some(first.extents()[2] - self.lane.extents()[2])
     }
 }

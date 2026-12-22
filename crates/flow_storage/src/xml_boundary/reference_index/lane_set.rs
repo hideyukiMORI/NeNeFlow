@@ -143,9 +143,12 @@ impl LaneSet {
                 .ok()
                 .map(|lane| {
                     lane.with_layout(shape.horizontal, self.owners.get(id).cloned())
-                        .with_child_column(
-                            self.parent
-                                .is_some_and(|parent| i > parent && i <= parent + self.children),
+                        .with_review_child(
+                            (shape.horizontal == Some(false)
+                                || self.entries.len() > self.children + 1)
+                                && self.parent.is_some_and(|parent| {
+                                    i > parent && i <= parent + self.children
+                                }),
                         )
                         .with_label(labels.remove(id))
                 })
@@ -162,12 +165,12 @@ impl LaneSet {
         if !vertical && self.sets > 1 {
             return None;
         }
+        let mixed = self.parent.is_some() && lanes.len() > self.children + 1;
         let parent = if let Some(index) = self.parent {
             let lane = lanes.remove(index);
             if self.children == 0
                 || vertical != lane.vertical()
-                || (!vertical
-                    && (lanes.len() != self.children || self.members.contains_key(lane.id())))
+                || (!vertical && !mixed && self.members.contains_key(lane.id()))
             {
                 return None;
             }
@@ -188,7 +191,7 @@ impl LaneSet {
             + self.entries.len()
             + self.members.values().map(Vec::len).sum::<usize>();
         let document = document.with_lane_refs(self.members).ok()?;
-        if vertical {
+        if vertical || mixed {
             return Some(document);
         }
         *unsupported -= count;
