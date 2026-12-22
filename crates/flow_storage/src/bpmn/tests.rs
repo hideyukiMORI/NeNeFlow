@@ -6513,6 +6513,63 @@ fn unnamed_tasks_without_xml_are_invalid_drafts() -> Result<(), Failure> {
 }
 
 #[test]
+fn task_implementation_keeps_default_presence_and_effective_value() -> Result<(), Failure> {
+    for (file, tag, default) in [
+        ("task-shipping", "userTask", "##unspecified"),
+        ("task-shipping", "serviceTask", "##WebService"),
+        ("message-tasks", "sendTask", "##WebService"),
+        ("message-tasks", "receiveTask", "##WebService"),
+    ] {
+        let src = sample_file(&alloc::format!("fixtures/{file}.bpmn"))?;
+        let (old, _) = super::inspect(src.as_bytes())?;
+        for value in ["##WebService", "##unspecified", "urn:example:stock"] {
+            let attr = alloc::format!(r#"implementation="{value}""#);
+            let text = src.replacen(
+                &alloc::format!("<bpmn:{tag} "),
+                &alloc::format!("<bpmn:{tag} {attr} "),
+                1,
+            );
+            let (new, access) = super::inspect(text.as_bytes())?;
+            assert_eq!(access, crate::DocumentAccess::Import);
+            assert_eq!(xml(&new)?.matches(&attr).count(), 1);
+            assert_eq!(read_bpmn(&write_bpmn(&new)?)?, new);
+            verify_implementation_change(&old, &new, default, value)?;
+        }
+    }
+    Ok(())
+}
+
+fn verify_implementation_change(
+    old: &Process,
+    new: &Process,
+    default: &str,
+    value: &str,
+) -> Result<(), Failure> {
+    let report = comparison_report(old, new)?;
+    assert_eq!(report.changes().count(), usize::from(default != value));
+    if default != value {
+        let text = alloc::format!("{}", report.without_layout());
+        assert!(text.contains(default) && text.contains(value));
+        assert_eq!(report.pending_count(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn task_implementation_protects_non_applicable_types() -> Result<(), Failure> {
+    let src = sample_file("fixtures/manual-shipping.bpmn")?;
+    for tag in ["manualTask", "task", "parallelGateway"] {
+        let text = src.replace(
+            "<bpmn:manualTask ",
+            &alloc::format!(r#"<bpmn:{tag} implementation="urn:example:stock" "#),
+        );
+        let (p, _) = super::inspect(text.as_bytes())?;
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn typed_tasks_protect_external_details_and_require_shapes() -> Result<(), Failure> {
     use crate::{DocumentAccess, ImportLimit as L};
     let sample = sample_file("fixtures/task-shipping.bpmn")?
@@ -6520,7 +6577,7 @@ fn typed_tasks_protect_external_details_and_require_shapes() -> Result<(), Failu
     for (from, to, reason) in [
         (
             "<bpmn:serviceTask ",
-            r#"<bpmn:serviceTask implementation="urn:example:stock" "#,
+            r#"<bpmn:serviceTask operationRef="Service" "#,
             L::Attribute,
         ),
         (
