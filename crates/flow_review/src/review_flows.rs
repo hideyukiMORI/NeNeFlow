@@ -40,6 +40,7 @@ pub fn review_flows<'a>(
                 | FlowReview::Node(_)
                 | FlowReview::Names(_)
                 | FlowReview::Execution { .. }
+                | FlowReview::TaskIo { .. }
                 | FlowReview::DataLink { .. }
                 | FlowReview::Data { .. }
                 | FlowReview::Definition { .. }
@@ -140,13 +141,54 @@ fn with_notes<'a>(
     for row in rows {
         check_request(request)?;
         let note = owner_of(&row).and_then(change);
+        let io = task_io_change(&row, old, new);
         result.push(row);
         result.extend(note);
+        result.extend(io);
     }
     crate::AnnotationValue::append_changes(request, old, new, &mut result)?;
     crate::DataValue::append_changes(request, old, new, &mut result)?;
     append_definitions_and_links(request, old, new, &mut result)?;
     Ok(result.into_boxed_slice())
+}
+
+fn task_io_change<'a>(
+    row: &FlowReview<'a>,
+    old: &'a Process,
+    new: &'a Process,
+) -> Option<FlowReview<'a>> {
+    let FlowReview::Node(NodeReview::Matched(a, b, ..)) = row else {
+        return None;
+    };
+    if !a.kind().is_task() || a.parent() != b.parent() || a.process_scope() != b.process_scope() {
+        return None;
+    }
+    let id = a.id();
+    let (old, new) = (old.task_io(id), new.task_io(id));
+    match (old, new) {
+        (None, None) => None,
+        (Some(x), Some(y)) if same_task_io(x, y) => None,
+        (Some(_), Some(_)) | (None, Some(_)) | (Some(_), None) => {
+            Some(FlowReview::TaskIo { id, old, new })
+        }
+    }
+}
+
+fn same_task_io(a: &flow_domain::IoSpecification, b: &flow_domain::IoSpecification) -> bool {
+    let parameter = |p: &flow_domain::IoParameter| p.collection.unwrap_or(false);
+    let same = |x: &[flow_domain::IoParameter], y: &[flow_domain::IoParameter]| {
+        x.len() == y.len()
+            && x.iter().zip(y).all(|(left, right)| {
+                left.id == right.id
+                    && left.name == right.name
+                    && parameter(left) == parameter(right)
+            })
+    };
+    a.id() == b.id()
+        && a.input_sets() == b.input_sets()
+        && a.output_sets() == b.output_sets()
+        && same(a.inputs(), b.inputs())
+        && same(a.outputs(), b.outputs())
 }
 
 fn append_definitions_and_links<'a>(
@@ -194,6 +236,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::Node(_)
         | FlowReview::Names(_)
         | FlowReview::Execution { .. }
+        | FlowReview::TaskIo { .. }
         | FlowReview::DataLink { .. }
         | FlowReview::Data { .. }
         | FlowReview::Definition { .. }

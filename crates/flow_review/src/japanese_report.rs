@@ -60,6 +60,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     let mut annotations = "";
     let mut execution = "";
     let mut links = "";
+    let mut io = "";
     let mut data = "";
     let mut definitions = "";
     for row in report.rows() {
@@ -74,6 +75,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
             FlowReview::Annotation { .. } => annotations = "、図上の注釈・関連（配置を除く）",
             FlowReview::Execution { .. } => execution = "、実行指定",
             FlowReview::DataLink { .. } => links = "、解決済みのデータ関連（変換は除く）",
+            FlowReview::TaskIo { .. } => io = "、タスクの基本入出力仕様",
             FlowReview::Data { .. } => data = "、データオブジェクト・データ参照",
             FlowReview::Definition { .. } => {
                 definitions = "、メッセージ・シグナル・エラー・エスカレーション・共通タスク・データストアの定義"
@@ -88,14 +90,14 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     if let Some(c) = report.collaboration() {
         return writeln!(
             f,
-            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{definitions}。文書全体の一致は判定しません。",
+            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{io}{definitions}。文書全体の一致は判定しません。",
             c.id().as_str(),
             c.processes().len()
         );
     }
     writeln!(
         f,
-        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{definitions}。文書全体の一致は判定しません。"
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{io}{definitions}。文書全体の一致は判定しません。"
     )
 }
 
@@ -124,6 +126,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Execution => "プロセスの実行指定",
         ChangeKind::Annotation => "図上の注釈・関連",
         ChangeKind::DataLink => "データ関連の受渡先",
+        ChangeKind::TaskIo => "タスクの入出力仕様",
         ChangeKind::Data => "データの名称・集合指定・参照先",
         ChangeKind::Definition => "共通定義の変更",
         ChangeKind::Documentation => match row {
@@ -131,6 +134,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
             FlowReview::Names(_)
             | FlowReview::Execution { .. }
             | FlowReview::DataLink { .. }
+            | FlowReview::TaskIo { .. }
             | FlowReview::Data { .. }
             | FlowReview::Definition { .. }
             | FlowReview::Annotation { .. }
@@ -156,6 +160,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
             FlowReview::Execution { .. } => "実行指定",
             FlowReview::Names(_) => "名称",
             FlowReview::DataLink { .. } => "データ関連の配置",
+            FlowReview::TaskIo { .. } => "タスクの入出力仕様",
             FlowReview::Data { .. } => "データ参照の配置",
             FlowReview::Definition { .. } => "共通定義",
             FlowReview::Annotation { .. } => "図上の注釈・関連",
@@ -172,6 +177,7 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
     match item.row() {
         FlowReview::Execution { id, old, new } => describe_execution(f, id, *old, *new),
         FlowReview::Names(names) => describe_names(f, names),
+        FlowReview::TaskIo { id, old, new } => describe_task_io(f, id, *old, *new),
         FlowReview::Data { id, old, new } => {
             identity_reason(f, "データ要素", id, item.kind())?;
             let layout = item.kind() == ChangeKind::Layout;
@@ -248,6 +254,65 @@ fn describe_execution(
     )?;
     writeln!(f, "   旧版　isExecutable　{}", execution_value(old))?;
     writeln!(f, "   新版　isExecutable　{}", execution_value(new))
+}
+
+fn describe_task_io(
+    f: &mut Formatter<'_>,
+    id: &flow_domain::ElementId,
+    old: Option<&flow_domain::IoSpecification>,
+    new: Option<&flow_domain::IoSpecification>,
+) -> fmt::Result {
+    writeln!(
+        f,
+        "   根拠　タスク ID {:?}、種類、所属が一致。入出力仕様を照合。",
+        id.as_str()
+    )?;
+    task_io(f, "旧版", old)?;
+    task_io(f, "新版", new)
+}
+
+fn task_io(
+    f: &mut Formatter<'_>,
+    side: &str,
+    spec: Option<&flow_domain::IoSpecification>,
+) -> fmt::Result {
+    let Some(spec) = spec else {
+        return writeln!(f, "   {side}　解決済みの入出力仕様なし");
+    };
+    write!(f, "   {side}　入出力仕様")?;
+    if let Some(id) = spec.id() {
+        write!(f, " ID {:?}", id.as_str())?;
+    }
+    writeln!(f)?;
+    for (label, items, sets) in [
+        ("入力", spec.inputs(), spec.input_sets()),
+        ("出力", spec.outputs(), spec.output_sets()),
+    ] {
+        for item in items {
+            let kind = if item.collection.unwrap_or(false) {
+                "集合"
+            } else {
+                "単体"
+            };
+            write!(f, "     {label}項目 {:?}　{kind}　", item.id.as_str())?;
+            name_value(f, item.name.as_deref())?;
+            writeln!(f)?;
+        }
+        for (i, set) in sets.iter().enumerate() {
+            write!(f, "     {label}集合 {}", i + 1)?;
+            if let Some(id) = &set.id {
+                write!(f, " ID {:?}", id.as_str())?;
+            }
+            write!(f, "　")?;
+            name_value(f, set.name.as_deref())?;
+            write!(f, "　参照 {}件", set.members.len())?;
+            for key in &set.members {
+                write!(f, " {:?}", key.as_str())?;
+            }
+            writeln!(f)?;
+        }
+    }
+    Ok(())
 }
 
 fn link_value(
@@ -539,6 +604,7 @@ fn value(
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
         ChangeKind::Execution
+        | ChangeKind::TaskIo
         | ChangeKind::DataLink
         | ChangeKind::Data
         | ChangeKind::Definition

@@ -2470,6 +2470,67 @@ fn check_io_spec(spec: &flow_domain::IoSpecification) -> Result<(), Failure> {
 }
 
 #[test]
+fn task_io_review_compares_sets_values_and_order() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let pair = "<bpmn:dataInputRefs>field</bpmn:dataInputRefs><bpmn:dataInputRefs>extra</bpmn:dataInputRefs>";
+    let input = task_io_sample(INPUT_ONLY)?
+        .replace(
+            "<bpmn:inputSet>",
+            r#"<bpmn:dataInput id="extra"/><bpmn:inputSet name="申請">"#,
+        )
+        .replace("<bpmn:dataInputRefs>field</bpmn:dataInputRefs>", pair);
+    let (old, _) = super::inspect(input.as_bytes())?;
+    for changed in [
+        input.replace("name=\"申請\"","name=\"再申請\""),
+        input.replace("id=\"extra\"","id=\"extra\" name=\"追加\""),
+        input.replace("id=\"extra\"","id=\"extra\" isCollection=\"true\""),
+        input.replace("<bpmn:ioSpecification>","<bpmn:ioSpecification id=\"spec\">"),
+        input.replace(pair,"<bpmn:dataInputRefs>extra</bpmn:dataInputRefs><bpmn:dataInputRefs>field</bpmn:dataInputRefs>"),
+        input.replace("<bpmn:outputSet/>","<bpmn:inputSet/><bpmn:outputSet/>"),
+    ] {
+        let (new,access)=super::inspect(changed.as_bytes())?;
+        assert_eq!(access,crate::DocumentAccess::Import);
+        let report=comparison_report(&old,&new)?;
+        assert_eq!(report.count(ChangeKind::TaskIo),1);
+        assert_eq!(report.changes().count(),1);
+        let text=alloc::format!("{}",report.without_layout());
+        assert!(text.contains("1. タスクの入出力仕様"));
+        assert!(text.contains("入力集合 1　\"申請\"　参照 2件 \"field\" \"extra\""));
+    }
+    Ok(())
+}
+
+#[test]
+fn task_io_review_default_pending_and_layout() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let input = task_io_sample(INPUT_ONLY)?;
+    let (old, _) = super::inspect(input.as_bytes())?;
+    let (explicit, _) = super::inspect(
+        input
+            .replace("id=\"field\"", "id=\"field\" isCollection=\"false\"")
+            .as_bytes(),
+    )?;
+    assert_ne!(old, explicit);
+    assert_eq!(comparison_report(&old, &explicit)?.changes().count(), 0);
+    let source = sample_file("fixtures/data-links.bpmn")?;
+    let (without, _) = super::inspect(source.as_bytes())?;
+    for (a, b) in [(&old, &without), (&without, &old)] {
+        let report = comparison_report(a, b)?;
+        assert_eq!(report.pending_count(), 1);
+        assert!(alloc::format!("{report}").contains("解決済みの入出力仕様なし"));
+    }
+    let changed = input
+        .replace("<bpmn:outputSet/>", "<bpmn:outputSet name=\"通知\"/>")
+        .replace("x=\"220\"", "x=\"224\"");
+    let (new, _) = super::inspect(changed.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.count(ChangeKind::Layout), 1);
+    assert_eq!(report.count(ChangeKind::TaskIo), 1);
+    assert!(alloc::format!("{}", report.without_layout()).contains("出力集合 1　\"通知\""));
+    Ok(())
+}
+
+#[test]
 fn task_io_rejects_members_of_another_task() -> Result<(), Failure> {
     let other = INPUT_ONLY.replace("field", "foreign");
     let sample=task_io_sample(INPUT_ONLY)?

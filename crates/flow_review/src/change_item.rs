@@ -23,6 +23,13 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             }
             FlowReview::Execution { .. } => fields[0] = Some(ChangeKind::Execution),
             FlowReview::Names(change) => fields[0] = Some(change.kind()),
+            FlowReview::TaskIo { old, new, .. } => {
+                fields[0] = Some(if old.is_some() && new.is_some() {
+                    ChangeKind::TaskIo
+                } else {
+                    ChangeKind::Pending
+                });
+            }
             FlowReview::DataLink { old, new, .. } => {
                 [fields[0], fields[1]] = link_changes(*old, *new);
             }
@@ -30,16 +37,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                 [fields[0], fields[1]] = crate::DataValue::changes(*old, *new);
             }
             FlowReview::Definition { old, new, .. } => {
-                fields[0] = Some(match (old, new) {
-                    (Some(a), Some(b))
-                        if core::mem::discriminant(a) == core::mem::discriminant(b) =>
-                    {
-                        ChangeKind::Definition
-                    }
-                    (Some(_), Some(_)) | (None, None) | (None, Some(_)) | (Some(_), None) => {
-                        ChangeKind::Pending
-                    }
-                })
+                fields[0] = Some(definition_change(*old, *new))
             }
             FlowReview::Annotation { old, new, .. } => {
                 fields[0] = Some(crate::AnnotationValue::kind(*old, *new))
@@ -74,6 +72,20 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             .into_iter()
             .flatten()
             .map(move |kind| Self { kind, row })
+    }
+}
+
+fn definition_change(
+    old: Option<flow_domain::DefinitionValue<'_>>,
+    new: Option<flow_domain::DefinitionValue<'_>>,
+) -> ChangeKind {
+    match (old, new) {
+        (Some(a), Some(b)) if core::mem::discriminant(&a) == core::mem::discriminant(&b) => {
+            ChangeKind::Definition
+        }
+        (Some(_), Some(_)) | (None, None) | (None, Some(_)) | (Some(_), None) => {
+            ChangeKind::Pending
+        }
     }
 }
 
