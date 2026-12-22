@@ -465,10 +465,14 @@ impl Output {
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
             self.optional("instantiate", node.explicit_non_start().then_some("false"))?;
         }
-        self.optional(
-            "triggeredByEvent",
-            node.explicit_not_triggered().then_some("false"),
-        )?;
+        use flow_domain::SubprocessTrigger;
+        match node.trigger() {
+            SubprocessTrigger::Implicit => {}
+            SubprocessTrigger::Normal => self.optional("triggeredByEvent", Some("false"))?,
+            SubprocessTrigger::Event | SubprocessTrigger::Invalid => {
+                return Err(Failure::ReviewOnly);
+            }
+        }
         for ((name, value), explicit) in crate::xml_boundary::ACTIVITY_DEFAULTS
             .into_iter()
             .zip(node.activity_defaults())

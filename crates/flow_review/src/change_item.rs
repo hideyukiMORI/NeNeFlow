@@ -37,17 +37,9 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                         fields[3] =
                             (old.parent().is_none() && new.parent().is_none() && before != after)
                                 .then_some(ChangeKind::Lane);
-                        fields[2] = (old.parent() != new.parent()
-                            || old.activity_loop() != new.activity_loop()
-                            || old.called_element() != new.called_element()
-                            || !old.same_attachment(new)
-                            || old.error_ref() != new.error_ref()
-                            || old.link_name() != new.link_name()
-                            || old.signal_ref() != new.signal_ref()
-                            || old.escalation_ref() != new.escalation_ref()
-                            || old.message_ref() != new.message_ref()
-                            || old.event_expression() != new.event_expression())
-                        .then_some(ChangeKind::Pending);
+                        fields[2] = crate::node_change::NodeChange::between(old, new)
+                            .next()
+                            .map(|_| ChangeKind::Pending);
                         fields[1] = (old.bounds() != new.bounds()
                             || old.collapsed() != new.collapsed()
                             || old.marker_visible() != new.marker_visible()

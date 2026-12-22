@@ -535,45 +535,28 @@ fn pending_node(
     old: &flow_domain::FlowNode,
     new: &flow_domain::FlowNode,
 ) -> fmt::Result {
-    if old.parent() != new.parent() {
-        writeln!(f, "   根拠　同じ ID の工程で所属先が変わりました。")?;
-    }
-    if old.activity_loop() != new.activity_loop() {
-        writeln!(f, "   根拠　反復の種類・指定または識別子が変わりました。")?;
-    }
-    if old.called_element() != new.called_element() {
-        writeln!(f, "   根拠　呼出先が変わりました。")?;
-    }
-    if !old.same_attachment(new) {
-        writeln!(
-            f,
-            "   根拠　境界イベントの取り付け先または指定が変わりました。"
-        )?;
-    }
-    if old.link_name() != new.link_name() {
-        writeln!(f, "   根拠　リンクの定義名が変わりました。")?;
-    }
-    if old.event_expression() != new.event_expression() {
-        let field = if old.kind().is_conditional_event() {
-            "イベント条件式"
-        } else {
-            "タイマー式"
+    use crate::node_change::NodeChange;
+    for change in NodeChange::between(old, new) {
+        let field = match change {
+            NodeChange::Parent => "同じ ID の工程で所属先",
+            NodeChange::Trigger => "サブプロセスの起動指定",
+            NodeChange::Loop => "反復の種類・指定または識別子",
+            NodeChange::Call => "呼出先",
+            NodeChange::Attachment => "境界イベントの取り付け先または指定",
+            NodeChange::Link => "リンクの定義名",
+            NodeChange::Expression => {
+                if old.kind().is_conditional_event() {
+                    "イベント条件式またはその指定"
+                } else {
+                    "タイマー式またはその指定"
+                }
+            }
+            NodeChange::Error => "エラーの参照先",
+            NodeChange::Signal => "シグナルの参照先",
+            NodeChange::Escalation => "エスカレーションの参照先",
+            NodeChange::Message => "メッセージの参照先",
         };
-        writeln!(f, "   根拠　{field}またはその指定が変わりました。")?;
-    }
-    for (name, prior, current) in [
-        ("エラー", old.error_ref(), new.error_ref()),
-        ("シグナル", old.signal_ref(), new.signal_ref()),
-        (
-            "エスカレーション",
-            old.escalation_ref(),
-            new.escalation_ref(),
-        ),
-        ("メッセージ", old.message_ref(), new.message_ref()),
-    ] {
-        if prior != current {
-            writeln!(f, "   根拠　{name}の参照先が変わりました。")?;
-        }
+        writeln!(f, "   根拠　{field}が変わりました。")?;
     }
     node_name(f, "旧版", old)?;
     node_name(f, "新版", new)
@@ -759,6 +742,14 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
         kind_name(node.kind())
     };
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
+    if node.kind() == flow_domain::NodeKind::SubProcess {
+        let trigger = match node.trigger().event_triggered() {
+            Some(true) => "イベント起動",
+            Some(false) => "通常起動",
+            None => "起動指定を解釈できません",
+        };
+        write!(f, "triggeredByEvent {trigger}　")?;
+    }
     if let Some(value) = node.activity_loop() {
         loop_description(f, value)?;
     }
