@@ -63,7 +63,7 @@ pub(crate) const BPSIM: &str = "http://www.bpsim.org/schemas/1.0";
 pub(crate) const VALUE: usize = 1024 * 1024;
 
 impl InputPair {
-    /// 単一プロセスの構文と順序フローの参照を確認する。業務上の妥当性は保証しない。
+    /// 構文と順序フローの参照を確認する。複数プロセスは単一平面の協調図だけを部分表示する。
     pub fn parse_bpmn(
         &self,
         request: &flow_review::ReviewRequest,

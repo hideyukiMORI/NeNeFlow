@@ -63,6 +63,7 @@ impl Connection {
     pub(super) fn validate(
         &self,
         ids: &alloc::collections::BTreeMap<ElementId, super::Element>,
+        multiple: bool,
     ) -> Result<(), XmlFailure> {
         use flow_domain::NodeKind;
         let Some(super::Element::Node(a)) = ids.get(&self.source) else {
@@ -75,7 +76,9 @@ impl Connection {
             return Err(XmlFailure::at(XmlRejection::InvalidSource, self.position));
         }
         let valid = if self.message {
-            a.message_to(*b) && self.source != self.target
+            self.source != self.target
+                && (a.message_to(*b)
+                    || (multiple && a.message_to(NodeKind::Pool) && NodeKind::Pool.message_to(*b)))
         } else {
             *a != NodeKind::Pool && *b != NodeKind::Pool && b.can_end_flow()
         };

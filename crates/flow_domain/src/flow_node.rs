@@ -5,6 +5,7 @@ use alloc::string::String;
 pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
+    process_scope: Option<alloc::sync::Arc<ElementId>>,
     event_id: Option<ElementId>,
     attachment: Option<alloc::boxed::Box<crate::Attachment>>,
     timer: Option<alloc::boxed::Box<crate::TimerExpression>>,
@@ -28,6 +29,7 @@ impl FlowNode {
         Self {
             id,
             parent: None,
+            process_scope: None,
             label: None,
             event_id: None,
             attachment: None,
@@ -47,6 +49,15 @@ impl FlowNode {
         }
     }
     /// 既存文書で名前属性を省略したタスクのみ、未命名のまま保存できる。
+    pub fn process_scope(&self) -> Option<&ElementId> {
+        self.process_scope.as_deref()
+    }
+    pub fn set_process_scope(&mut self, owner: Option<alloc::sync::Arc<ElementId>>) {
+        self.process_scope = owner;
+    }
+    pub fn internal_pool(&self) -> bool {
+        self.kind == NodeKind::Pool && self.process_scope.is_some()
+    }
     pub fn from_bpmn(id: ElementId, kind: NodeKind, name: Option<String>) -> Self {
         let mut node = Self::new(id, kind, name);
         node.omitted_task_name = kind.is_task() && node.name.is_none();

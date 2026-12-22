@@ -107,6 +107,28 @@ fn timer_event_expression_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn collaboration_review_keeps_process_identity_guard() -> Result<(), InvalidId> {
+    let mut task = flow_domain::FlowNode::new(
+        ElementId::parse("Activity")?,
+        flow_domain::NodeKind::Task,
+        None,
+    );
+    let doc = Process::new(None, None, vec![]);
+    task.set_process_scope(Some(alloc::sync::Arc::new(ElementId::parse("A")?)));
+    let old = doc.clone().with_nodes(vec![task.clone()]);
+    task.set_process_scope(Some(alloc::sync::Arc::new(ElementId::parse("B")?)));
+    let new = doc.with_nodes(vec![task]);
+    let review = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert_eq!(review, Err(crate::ReviewRejection::MissingProcessId));
+    Ok(())
+}
+
+#[test]
 fn boundary_event_interrupt_change_needs_confirmation() -> Result<(), InvalidId> {
     use flow_domain::{Attachment, BoundaryEvent, FlowNode, NodeKind};
     let n = FlowNode::new(

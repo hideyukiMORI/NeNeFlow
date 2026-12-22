@@ -4,6 +4,7 @@ mod declarations;
 mod lane_set;
 mod links;
 mod note;
+mod scopes;
 mod styles;
 use lane_set::LaneSet;
 pub(crate) use styles::FLAGS;
@@ -27,6 +28,7 @@ use element::Element;
 use xml::{attribute::OwnedAttribute, common::TextPosition};
 
 pub(super) struct ReferenceIndex {
+    scopes: scopes::Scopes,
     lanes: LaneSet,
     owners: BTreeMap<usize, ElementId>,
     notes: BTreeMap<ElementId, Vec<flow_domain::Documentation>>,
@@ -81,6 +83,7 @@ pub(super) struct ReferenceIndex {
 impl ReferenceIndex {
     pub(super) fn new() -> Self {
         Self {
+            scopes: scopes::Scopes::new(),
             lanes: LaneSet::new(),
             owners: BTreeMap::new(),
             notes: BTreeMap::new(),
@@ -153,6 +156,7 @@ impl ReferenceIndex {
         }
     }
     fn count_unsupported(&mut self, tag: &StartTag<'_>) {
+        self.scopes.record(tag);
         let name = tag.name;
         match (name.namespace.as_deref(), name.local_name.as_str()) {
             (
@@ -341,17 +345,7 @@ impl ReferenceIndex {
             );
         }
         if local == "process" {
-            if self.seen || tag.depth != 2 {
-                return Err(XmlRejection::ProcessCount);
-            }
-            self.seen = true;
-            self.process = Some(tag.depth);
-            if let Some(key) = &id {
-                self.owners.insert(tag.depth, key.clone());
-            }
-            self.process_id = id;
-            self.process_name = attribute(tag.attrs, "name").map(String::from);
-            return Ok(());
+            return self.begin_process(&tag, id);
         }
         if local == "conditionExpression" {
             return self.begin_condition(tag);
@@ -498,10 +492,7 @@ impl ReferenceIndex {
             let id = self
                 .register(tag.attrs, Element::Other)?
                 .ok_or(XmlRejection::InvalidId)?;
-            self.local_name = attribute(tag.attrs, "name").map(String::from);
-            if self.local.replace(id).is_some() {
-                return Err(XmlRejection::ProcessCount);
-            }
+            self.internal_pool(tag, id);
         } else {
             let id = self
                 .register(tag.attrs, Element::Node(NodeKind::Pool))?
@@ -678,9 +669,7 @@ impl ReferenceIndex {
         cancelled: &dyn Fn() -> bool,
         position: TextPosition,
     ) -> Result<Process, XmlFailure> {
-        if !self.seen {
-            return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
-        }
+        self.resolve_scopes(position)?;
         self.check_edge_shapes();
         let data = self.take_data(cancelled, position)?;
         let artifacts = self.take_artifacts(cancelled, position)?;
@@ -699,7 +688,7 @@ impl ReferenceIndex {
         let mut flows = Vec::with_capacity(self.pending.len());
         for flow in self.pending {
             check_request(cancelled, position)?;
-            flow.validate(&self.ids)?;
+            flow.validate(&self.ids, self.scopes.multiple())?;
             let gateway = self.gateways.get_mut(&flow.source);
             let parsed = flow.into_flow(gateway)?;
             let label = self.labels.remove(parsed.id());

@@ -55,6 +55,9 @@ impl Process {
             return Some(p.bounds.clone());
         }
         self.pools().next()?;
+        if self.pools().any(FlowNode::internal_pool) {
+            return None;
+        }
         let mut left = f64::INFINITY;
         let mut top = f64::INFINITY;
         let mut right = f64::NEG_INFINITY;
