@@ -478,6 +478,7 @@ impl Output {
         let outputs = document.outgoing_refs(node.id());
         let definition = event_definition(node.kind());
         if node.kind() != NodeKind::SubProcess
+            && node.activity_loop().is_none()
             && definition.is_none()
             && notes.is_empty()
             && order.is_empty()
@@ -499,6 +500,9 @@ impl Output {
         for (_, route) in order {
             self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
         }
+        if let Some(value) = node.activity_loop() {
+            self.activity_loop(value)?;
+        }
         if let Some(name) = definition {
             self.push(&format!("      <bpmn:{name}"))?;
             self.optional("id", node.event_id().map(id).transpose()?)?;
@@ -509,6 +513,24 @@ impl Output {
             return Ok(());
         }
         self.push(&format!("    </bpmn:{tag}>\n"))
+    }
+
+    fn activity_loop(&mut self, value: &flow_domain::ActivityLoop) -> Written {
+        use flow_domain::LoopKind;
+        let (tag, key, flag) = match value.kind {
+            LoopKind::Standard { test_before } => (
+                crate::xml_boundary::STANDARD_LOOP,
+                "testBefore",
+                test_before,
+            ),
+            LoopKind::MultiInstance { sequential } => {
+                (crate::xml_boundary::MULTI_LOOP, "isSequential", sequential)
+            }
+        };
+        self.push(&format!("      <bpmn:{tag}"))?;
+        self.optional("id", value.id.as_ref().map(id).transpose()?)?;
+        self.optional_bool(key, flag)?;
+        self.push("/>\n")
     }
 
     fn event_body(

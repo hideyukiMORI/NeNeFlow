@@ -391,7 +391,7 @@ impl ReferenceIndex {
             self.model -= 1;
         }
     }
-    fn record_event(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) {
+    fn record_node_child(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) {
         if self.timer_depth == Some(tag.depth - 1) {
             self.start_timer_text(tag, id);
             return;
@@ -403,6 +403,9 @@ impl ReferenceIndex {
             return;
         }
         let recognized = match tag.name.local_name.as_str() {
+            super::STANDARD_LOOP | super::MULTI_LOOP => {
+                activity_loop(tag, id).is_some_and(|value| node.define_loop(value))
+            }
             super::ESCALATION_EVENT => node.define_escalation(id.cloned()),
             super::TIMER_EVENT => node.define_timer(id.cloned()),
             super::TERMINATE_EVENT => node.define_terminate(id.cloned()),
@@ -428,7 +431,7 @@ impl ReferenceIndex {
         kind: Element,
         id: Option<ElementId>,
     ) -> Result<(), XmlRejection> {
-        self.record_event(&tag, id.as_ref());
+        self.record_node_child(&tag, id.as_ref());
         if kind.is_flow_element() {
             if self.process.is_none() || tag.depth != 3 + self.sub.len() {
                 return Err(XmlRejection::OutsideProcess);
@@ -767,4 +770,22 @@ fn attachment(tag: &StartTag<'_>) -> Result<Option<flow_domain::Attachment>, Xml
         cancel: flag("cancelActivity")?,
         parallel: flag("parallelMultiple")?,
     }))
+}
+
+fn activity_loop(tag: &StartTag<'_>, id: Option<&ElementId>) -> Option<flow_domain::ActivityLoop> {
+    use flow_domain::LoopKind;
+    let flag = |name| attribute(tag.attrs, name).map(str::parse).transpose().ok();
+    let kind = match tag.name.local_name.as_str() {
+        super::STANDARD_LOOP => LoopKind::Standard {
+            test_before: flag("testBefore")?,
+        },
+        super::MULTI_LOOP => LoopKind::MultiInstance {
+            sequential: flag("isSequential")?,
+        },
+        _ => return None,
+    };
+    Some(flow_domain::ActivityLoop {
+        id: id.cloned(),
+        kind,
+    })
 }

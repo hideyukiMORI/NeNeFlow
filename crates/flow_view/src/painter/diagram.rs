@@ -174,8 +174,15 @@ impl Painter {
         }
         cmd.push_clip(area);
         let cx = (x + r) * 0.5;
+        let layout = crate::projection::LoopLayout::new(
+            symbol.repeat,
+            collapsed,
+            (r - x).into(),
+            (b - y).into(),
+        );
+        let scale = layout.as_ref().map_or(1., |l| l.scale as f32);
         let h = if collapsed {
-            b - y - 22.
+            b - y - 22. * scale
         } else {
             (b - y).min(symbol.heading_height)
         };
@@ -184,19 +191,57 @@ impl Painter {
             cmd.fill(&text.position((cx - text.size().width / 2., y)), &self.ink);
         }
         if collapsed {
-            let cy = b - 13.;
+            let cx = cx - layout.as_ref().map_or(0., |l| l.dx as f32);
+            let cy = b - 13. * scale;
             cmd.stroke(
-                &Rect::new((cx - 7., cy - 7.), (14_f32, 14_f32)),
+                &Rect::new(
+                    (cx - 7. * scale, cy - 7. * scale),
+                    (14. * scale, 14. * scale),
+                ),
                 brush,
                 1.5,
                 None,
             );
-            cmd.stroke(&mltg::line((cx - 4., cy), (cx + 4., cy)), brush, 1.6, None);
-            cmd.stroke(&mltg::line((cx, cy - 4.), (cx, cy + 4.)), brush, 1.6, None);
+            cmd.stroke(
+                &mltg::line((cx - 4. * scale, cy), (cx + 4. * scale, cy)),
+                brush,
+                1.6,
+                None,
+            );
+            cmd.stroke(
+                &mltg::line((cx, cy - 4. * scale), (cx, cy + 4. * scale)),
+                brush,
+                1.6,
+                None,
+            );
         }
         cmd.pop_clip();
         Ok(())
     }
+    fn repeat_mark(
+        cmd: &DrawCommand,
+        (cx, b, w, h): (f32, f32, f32, f32),
+        (symbol, brush): (crate::node_symbol::NodeSymbol, &mltg::Brush),
+    ) {
+        let Some(layout) =
+            crate::projection::LoopLayout::new(symbol.repeat, symbol.collapsed, w.into(), h.into())
+        else {
+            return;
+        };
+        let scale = layout.scale as f32;
+        let cx = cx + layout.dx as f32;
+        let cy = b - 13. * scale;
+        let point = |x: i32, y: i32| (cx + x as f32 * scale, cy + y as f32 * scale);
+        for &[x, y, u, v] in layout.lines() {
+            cmd.stroke(
+                &mltg::line(point(x, y), point(u, v)),
+                brush,
+                (1.8 * scale).max(1.1),
+                None,
+            );
+        }
+    }
+
     fn clock(cmd: &DrawCommand, (cx, cy, u): (f32, f32, f32), color: &mltg::Brush) {
         let r = crate::projection::CLOCK_RADIUS as f32 * u;
         let area = Rect::from_points((cx - r, cy - r), (cx + r, cy + r));
@@ -385,7 +430,7 @@ impl Painter {
             | NodeKind::ManualTask
             | NodeKind::SendTask
             | NodeKind::ReceiveTask => {
-                self.draw_task(cmd, ((x, y), (r, b)), (kind, name, stroke_color))?;
+                self.draw_task(cmd, ((x, y), (r, b)), (symbol, name, stroke_color))?;
             }
             NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
@@ -404,6 +449,7 @@ impl Painter {
                 Self::gateway(cmd, ((x, y), (r, b)), (symbol, stroke_color));
             }
         }
+        Self::repeat_mark(cmd, (cx, b, w, h), (symbol, stroke_color));
         Ok(())
     }
 }

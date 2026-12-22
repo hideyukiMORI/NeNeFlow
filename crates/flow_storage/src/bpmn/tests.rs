@@ -85,6 +85,85 @@ fn nested_review_refuses_cross_scope_connections() -> Result<(), Failure> {
 }
 
 #[test]
+fn loop_markers_survive_edit_and_fold() -> Result<(), Failure> {
+    use flow_domain::{LoopKind, LoopMarker};
+    let input = sample_file("fixtures/loops.bpmn")?
+        .replace(r#"isSequential="true""#, r#"isSequential="1""#);
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let values: Vec<_> = p
+        .nodes()
+        .iter()
+        .filter_map(FlowNode::activity_loop)
+        .collect();
+    assert_eq!(values[0].kind, LoopKind::MultiInstance { sequential: None });
+    assert_eq!(values[0].kind.marker(), LoopMarker::Parallel);
+    assert_eq!(values[1].kind.marker(), LoopMarker::Sequential);
+    assert_eq!(
+        values[2].kind,
+        LoopKind::Standard {
+            test_before: Some(true)
+        }
+    );
+    assert_eq!(values[2].kind.marker(), LoopMarker::Standard);
+    for name in ["Batch", "Items", "Check"] {
+        assert!(p.document_ids().any(|id| id.as_str() == name));
+    }
+    let edited = p
+        .renamed(&key("Task_1")?, Some("箱を検品"))
+        .map_err(Failure::Edit)?;
+    let folded = edited
+        .toggled(&key("SubProcess_1")?)
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&folded)?)?, folded);
+    Ok(())
+}
+
+#[test]
+fn loop_markers_preserve_explicit_false_and_omitted_flags() -> Result<(), Failure> {
+    let input = sample_file("fixtures/loops.bpmn")?
+        .replace(r#"isSequential="true""#, r#"isSequential="0""#)
+        .replace(r#"testBefore="true""#, r#"testBefore="false""#);
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let bytes = write_bpmn(&p)?;
+    let xml = core::str::from_utf8(&bytes).map_err(|_| Failure::InvalidText)?;
+    assert_eq!(xml.matches(r#"isSequential="false""#).count(), 1);
+    assert!(xml.contains(r#"testBefore="false""#));
+    assert_eq!(read_bpmn(&bytes)?, p);
+    Ok(())
+}
+
+#[test]
+fn loop_markers_keep_conditions_and_conflicts_read_only() -> Result<(), Failure> {
+    let input = sample_file("fixtures/loops.bpmn")?;
+    for (from, to) in [
+        (r#"isSequential="true""#, r#"isSequential="bad""#),
+        (r#"testBefore="true""#, r#"loopMaximum="3""#),
+        (
+            r#"id="Batch"/>"#,
+            r#"id="Batch"/><bpmn:standardLoopCharacteristics/>"#,
+        ),
+        (
+            r#"id="Batch"/>"#,
+            r#"id="Batch"><bpmn:loopCardinality>3</bpmn:loopCardinality></bpmn:multiInstanceLoopCharacteristics>"#,
+        ),
+        (
+            r#"id="Start_1"/>"#,
+            r#"id="Start_1"><bpmn:standardLoopCharacteristics/></bpmn:startEvent>"#,
+        ),
+    ] {
+        let xml = input.replace(from, to);
+        assert_ne!(xml, input);
+        let (p, access) = super::inspect(xml.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    assert!(super::inspect(input.replace(r#"id="Batch""#, r#"id="Items""#).as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
 fn global_calls_edit_and_round_trip_local_references() -> Result<(), Failure> {
     use flow_domain::CallKind;
     let text = sample_file("fixtures/global-calls.bpmn")?

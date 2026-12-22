@@ -402,6 +402,53 @@ mod tests {
     }
 
     #[test]
+    fn loop_markers_print_apart_from_caption_and_plus() -> Result<(), DiagramRejection> {
+        use flow_domain::{ActivityLoop, LoopKind};
+        let mut nodes = alloc::vec![];
+        for (id, x, k, kind) in [
+            (
+                "multi",
+                0.,
+                NodeKind::SubProcess,
+                LoopKind::MultiInstance { sequential: None },
+            ),
+            (
+                "single",
+                600.,
+                NodeKind::Task,
+                LoopKind::MultiInstance {
+                    sequential: Some(true),
+                },
+            ),
+            (
+                "repeat",
+                800.,
+                NodeKind::Task,
+                LoopKind::Standard { test_before: None },
+            ),
+        ] {
+            let key = ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode)?;
+            let mut node = FlowNode::placed(key, k, Some(id), k.initial_bounds(x, 0.)?)?;
+            assert!(node.define_loop(ActivityLoop { id: None, kind }));
+            nodes.push(node);
+        }
+        let key = nodes[0].id().clone();
+        let p = Process::new(None, None, alloc::vec![])
+            .with_nodes(nodes)
+            .toggled(&key)?;
+        let sheet = Sheet::new(p, false, false);
+        let html = print_preview(&sheet, Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::UnknownNode)?;
+        assert_eq!(html.matches("class='loop'").count(), 3);
+        assert!(html.contains("M-4 0H4M0 -4V4"));
+        assert!(html.contains("M-4 -6L-4 6"));
+        assert!(html.contains("M-6 -4L6 -4"));
+        assert!(html.contains("M-5 3L-1 3"));
+        assert!(html.contains("data-h='54'>repeat</text>"));
+        Ok(())
+    }
+
+    #[test]
     fn subprocess_preview_shows_only_visible_steps() -> Result<(), DiagramRejection> {
         let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let parent = id("sub")?;

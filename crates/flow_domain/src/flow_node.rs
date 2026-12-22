@@ -9,6 +9,7 @@ pub struct FlowNode {
     process_scope: Option<alloc::sync::Arc<ElementId>>,
     event_id: Option<ElementId>,
     attachment: Option<alloc::boxed::Box<crate::Attachment>>,
+    activity_loop: Option<alloc::boxed::Box<crate::ActivityLoop>>,
     timer: Option<alloc::boxed::Box<crate::TimerExpression>>,
     message_ref: Option<ElementId>,
     label: Option<crate::Label>,
@@ -35,6 +36,7 @@ impl FlowNode {
             label: None,
             event_id: None,
             attachment: None,
+            activity_loop: None,
             timer: None,
             message_ref: None,
             collapsed: false,
@@ -214,6 +216,16 @@ impl FlowNode {
     pub fn with_explicit_not_triggered(mut self, present: bool) -> Self {
         self.explicit_not_triggered = self.kind == NodeKind::SubProcess && present;
         self
+    }
+    pub fn activity_loop(&self) -> Option<&crate::ActivityLoop> {
+        self.activity_loop.as_deref()
+    }
+    pub fn define_loop(&mut self, value: crate::ActivityLoop) -> bool {
+        if !self.kind.is_activity() || self.activity_loop.is_some() {
+            return false;
+        }
+        self.activity_loop = Some(alloc::boxed::Box::new(value));
+        true
     }
     pub fn activity_defaults(&self) -> [bool; 3] {
         self.activity_defaults

@@ -2,6 +2,12 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+mod activity_loop;
+mod loop_kind;
+mod loop_marker;
+pub use activity_loop::ActivityLoop;
+pub use loop_kind::LoopKind;
+pub use loop_marker::LoopMarker;
 mod attachment;
 mod call_kind;
 pub use call_kind::CallKind;

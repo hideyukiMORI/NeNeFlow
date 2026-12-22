@@ -1,3 +1,5 @@
+mod loop_layout;
+pub(crate) use loop_layout::LoopLayout;
 mod heading_limits;
 use flow_domain::{BranchRole, Condition, FlowSource, SequenceFlow, Waypoint};
 pub(crate) use heading_limits::HeadingLimits;

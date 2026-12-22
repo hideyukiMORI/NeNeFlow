@@ -13,6 +13,8 @@ use xml::name::OwnedName;
 use xml::namespace::Namespace;
 use xml::reader::{ParserConfig, XmlEvent};
 
+pub(crate) const STANDARD_LOOP: &str = "standardLoopCharacteristics";
+pub(crate) const MULTI_LOOP: &str = "multiInstanceLoopCharacteristics";
 pub(crate) const CATCH: &str = "intermediateCatchEvent";
 pub(crate) const THROW: &str = "intermediateThrowEvent";
 pub(crate) const TIMER_EVENT: &str = "timerEventDefinition";

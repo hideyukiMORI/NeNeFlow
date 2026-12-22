@@ -287,6 +287,9 @@ fn pending_node(
     if old.parent() != new.parent() {
         writeln!(f, "   根拠　同じ ID の工程で所属先が変わりました。")?;
     }
+    if old.activity_loop() != new.activity_loop() {
+        writeln!(f, "   根拠　反復の種類・指定または識別子が変わりました。")?;
+    }
     if old.called_element() != new.called_element() {
         writeln!(f, "   根拠　呼出先が変わりました。")?;
     }
@@ -409,6 +412,9 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
 fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) -> fmt::Result {
     let kind = kind_name(node.kind());
     write!(f, "   {side}　{kind} ID {:?}　", node.id().as_str())?;
+    if let Some(value) = node.activity_loop() {
+        loop_description(f, value)?;
+    }
     if let Some(target) = node.called_element() {
         write!(f, "呼出先 {:?}　", target.as_str())?;
     }
@@ -497,4 +503,29 @@ fn node_bounds(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) 
             rect.height()
         ),
     }
+}
+
+fn loop_description(f: &mut Formatter<'_>, value: &flow_domain::ActivityLoop) -> fmt::Result {
+    use flow_domain::LoopKind;
+    let name = match value.kind {
+        LoopKind::Standard {
+            test_before: Some(true),
+        } => "標準反復（前判定）",
+        LoopKind::Standard {
+            test_before: Some(false),
+        } => "標準反復（後判定）",
+        LoopKind::Standard { test_before: None } => "標準反復（判定時点の指定なし）",
+        LoopKind::MultiInstance {
+            sequential: Some(true),
+        } => "複数インスタンス（逐次）",
+        LoopKind::MultiInstance {
+            sequential: Some(false),
+        } => "複数インスタンス（並列）",
+        LoopKind::MultiInstance { sequential: None } => "複数インスタンス（既定の並列）",
+    };
+    write!(f, "{name}　")?;
+    if let Some(id) = &value.id {
+        write!(f, "反復 ID {:?}　", id.as_str())?;
+    }
+    Ok(())
 }
