@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" id="D" targetNamespace="urn:example:data">
+  <bpmn:process id="P">
+    <bpmn:userTask id="Task_1" name="申請を登録">
+      <bpmn:property id="field" name="__targetRef_placeholder"/>
+      <bpmn:dataInputAssociation id="load">
+        <bpmn:sourceRef>form</bpmn:sourceRef>
+        <bpmn:targetRef>field</bpmn:targetRef>
+      </bpmn:dataInputAssociation>
+      <bpmn:dataOutputAssociation id="send">
+        <bpmn:targetRef>store</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+    <bpmn:dataObject id="formData"/>
+    <bpmn:dataObjectReference id="form" name="申請書" dataObjectRef="formData"/>
+    <bpmn:dataStoreReference id="store" name="申請台帳"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="P">
+      <bpmndi:BPMNShape id="task_di" bpmnElement="Task_1"><dc:Bounds x="220" y="160" width="120" height="80"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="form_di" bpmnElement="form"><dc:Bounds x="50" y="40" width="40" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="store_di" bpmnElement="store"><dc:Bounds x="460" y="40" width="60" height="50"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="read_di" bpmnElement="load" sourceElement="form_di" targetElement="task_di">
+        <di:waypoint x="90" y="65"/><di:waypoint x="250" y="65"/><di:waypoint x="250" y="160"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="write_di" bpmnElement="send" sourceElement="task_di" targetElement="store_di">
+        <di:waypoint x="310" y="160"/><di:waypoint x="310" y="65"/><di:waypoint x="460" y="65"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

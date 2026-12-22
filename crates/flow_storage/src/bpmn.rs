@@ -93,7 +93,7 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<(Process, DocumentAccess), Failure
                 Err(limit) => limit,
             }
         }
-        Err(Failure::UnsupportedFormat) => {
+        Err(Failure::UnsupportedFormat | Failure::ReviewOnly) => {
             let limits = process.limits();
             if limits.extensions() > 0 {
                 ImportLimit::Extension

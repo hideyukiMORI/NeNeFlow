@@ -18,6 +18,7 @@ pub struct Process {
     definitions: Arc<crate::Definitions>,
     diagram_info: Option<Arc<crate::DiagramInfo>>,
     data: Arc<Vec<crate::DataItem>>,
+    data_links: Arc<Vec<crate::DataLink>>,
     roots: Arc<Vec<crate::RootDefinition>>,
     preceding_roots: usize,
     category_keys: Arc<alloc::collections::BTreeMap<ElementId, (usize, usize)>>,
@@ -60,6 +61,7 @@ impl Process {
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             diagram_info: None,
             data: Arc::new(Vec::new()),
+            data_links: Arc::new(Vec::new()),
             roots: Arc::new(Vec::new()),
             preceding_roots: 0,
             category_keys: Arc::new(alloc::collections::BTreeMap::new()),
@@ -198,6 +200,18 @@ impl Process {
 
     pub fn data(&self) -> &[crate::DataItem] {
         &self.data
+    }
+
+    pub fn data_links(&self) -> &[crate::DataLink] {
+        &self.data_links
+    }
+
+    pub fn with_data_links(mut self, links: Vec<crate::DataLink>) -> Self {
+        if !links.is_empty() {
+            self = self.into_review_only();
+        }
+        self.data_links = Arc::new(links);
+        self
     }
 
     pub fn data_shapes(&self) -> impl Iterator<Item = &crate::DataItem> {

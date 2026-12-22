@@ -72,6 +72,17 @@ impl Process {
             .filter(move |n| !self.is_review_only() || n.bounds().is_some())
             .filter(move |n| n.parent().is_none_or(|p| !hidden.contains(p)))
     }
+    pub fn visible_data_links(&self) -> impl Iterator<Item = &crate::DataLink> {
+        let tasks: BTreeSet<_> = if self.data_links().is_empty() {
+            BTreeSet::new()
+        } else {
+            self.visible_nodes().map(FlowNode::id).collect()
+        };
+        self.data_links()
+            .iter()
+            .filter(move |link| tasks.contains(&link.task))
+    }
+
     pub fn visible_artifacts(&self) -> impl Iterator<Item = &crate::Artifact> + Clone {
         let hidden = if self.artifacts().iter().any(|a| a.parent().is_some()) {
             self.collapsed_ids()

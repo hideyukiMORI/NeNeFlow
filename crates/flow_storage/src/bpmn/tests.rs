@@ -1294,6 +1294,117 @@ fn annotation_invalid_or_unsupported_content_cannot_be_saved() -> Result<(), Fai
 }
 
 #[test]
+fn data_links_keep_direction_and_waypoints_in_review() -> Result<(), Failure> {
+    let input = sample_file("fixtures/data-links.bpmn")?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(
+        access,
+        crate::DocumentAccess::ReadOnly(crate::ImportLimit::Structure)
+    );
+    assert_eq!(p.limits().unsupported_diagram(), 0);
+    assert!(p.flows().is_empty());
+    assert_eq!(p.visible_data_links().count(), 2);
+    assert!(p.is_review_only());
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    assert!(read_bpmn(input.as_bytes()).is_err());
+    check_data_paths(&p)
+}
+
+fn check_data_paths(p: &Process) -> Result<(), Failure> {
+    let [a, b] = p.data_links() else {
+        return Err(Failure::RoundTripMismatch);
+    };
+    assert!(a.input && !b.input);
+    assert_eq!((&a.data, &a.task), (&key("form")?, &key("Task_1")?));
+    assert_eq!((&b.data, &b.task), (&key("store")?, &a.task));
+    assert_eq!(a.layout.points().len(), 3);
+    assert_eq!(a.layout.points()[1].x().to_bits(), 250_f64.to_bits());
+    assert_eq!(b.layout.points()[2].x().to_bits(), 460_f64.to_bits());
+    Ok(())
+}
+
+#[test]
+fn data_links_check_slots_and_owner() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/data-links.bpmn")?;
+    let property = r#"<bpmn:property id="field" name="__targetRef_placeholder"/>"#;
+    let slots = r#"<bpmn:ioSpecification><bpmn:dataInput id="field"/><bpmn:dataOutput id="result"/><bpmn:inputSet/><bpmn:outputSet/></bpmn:ioSpecification>"#;
+    let valid = sample.replace(property, slots).replace(
+        "<bpmn:targetRef>store",
+        "<bpmn:sourceRef>result</bpmn:sourceRef><bpmn:targetRef>store",
+    );
+    assert_eq!(super::inspect(valid.as_bytes())?.0.data_links().len(), 2);
+    let foreign=sample.replace(property,"")
+        .replace("</bpmn:process>",&alloc::format!(r#"<bpmn:task id="B">{property}</bpmn:task></bpmn:process>"#))
+        .replace("</bpmndi:BPMNPlane>",r#"<bpmndi:BPMNShape bpmnElement="B"><dc:Bounds x="20" y="360" width="100" height="80"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>"#);
+    for changed in [
+        foreign,
+        valid.replace(">field<", ">result<"),
+        valid.replace(">result<", ">field<"),
+    ] {
+        let (p, _) = super::inspect(changed.as_bytes())?;
+        assert_eq!(p.data_links().len(), 1);
+        assert_eq!(p.limits().unsupported_diagram(), 1);
+        assert!(p.is_review_only());
+    }
+    Ok(())
+}
+
+#[test]
+fn data_links_do_not_guess_ambiguous_inputs() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/data-links.bpmn")?;
+    for (a, b) in [
+        (">form<", ">unknown<"),
+        (">field<", ">missing<"),
+        (
+            "</bpmn:sourceRef>",
+            "</bpmn:sourceRef><bpmn:sourceRef>store</bpmn:sourceRef>",
+        ),
+        (">form<", "><bpmn:other/>form<"),
+        (">form<", ">form</bpmn:sourceRef><bpmn:sourceRef><"),
+        (
+            "</bpmn:dataInputAssociation>",
+            "<bpmn:transformation/></bpmn:dataInputAssociation>",
+        ),
+        (
+            "</bpmn:dataInputAssociation>",
+            "<bpmn:assignment/></bpmn:dataInputAssociation>",
+        ),
+        (r#"sourceElement="form_di""#, r#"sourceElement="store_di""#),
+        (r#"dataObjectRef="formData""#, r#"dataObjectRef="unknown""#),
+    ] {
+        let (p, _) = super::inspect(sample.replace(a, b).as_bytes())?;
+        assert_eq!(p.data_links().len(), 1, "{b}");
+        assert_eq!(p.data_links()[0].id, key("send")?);
+        assert!(p.is_review_only());
+    }
+    Ok(())
+}
+
+#[test]
+fn data_links_protect_scopes_and_routes() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/data-links.bpmn")?;
+    let split=sample.replace("<bpmn:dataObject ",r#"</bpmn:process><bpmn:process id="Q"><bpmn:dataObject "#)
+        .replace("<bpmn:process id=\"P\">",r#"<bpmn:collaboration id="C"><bpmn:participant id="X" processRef="P"/></bpmn:collaboration><bpmn:process id="P">"#)
+        .replace(r#"bpmnElement="P""#,r#"bpmnElement="C""#)
+        .replace("</bpmndi:BPMNPlane>",r#"<bpmndi:BPMNShape bpmnElement="X"><dc:Bounds x="10" y="10" width="500" height="300"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>"#);
+    let (p, _) = super::inspect(split.as_bytes())?;
+    assert!(p.data_links().is_empty());
+    assert_eq!(p.limits().unsupported_diagram(), 2);
+    let bad = sample.replace(
+        r#"<di:waypoint x="90" y="65"/><di:waypoint x="250" y="65"/>"#,
+        "",
+    );
+    let duplicate = sample.replace(r#"bpmnElement="send""#, r#"bpmnElement="load""#);
+    for (s, reason) in [
+        (bad, XmlRejection::InvalidWaypoint),
+        (duplicate, XmlRejection::DuplicateEdge),
+    ] {
+        assert!(matches!(super::inspect(s.as_bytes()),Err(Failure::Xml(e)) if *e.reason()==reason));
+    }
+    Ok(())
+}
+
+#[test]
 fn association_review_preserves_only_supported_connections() -> Result<(), Failure> {
     let input = association_sample()?;
     for kind in [

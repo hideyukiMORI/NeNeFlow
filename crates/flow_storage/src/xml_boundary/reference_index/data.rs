@@ -40,11 +40,32 @@ impl ReferenceIndex {
             _ => return None,
         };
         self.declaration_order.push(id.clone());
+        if matches!(data, Pending::Reference(..)) {
+            self.data_links.reference(id, self.scopes.ordinal());
+        }
         self.data.push(data);
         Some(())
     }
 
     pub(super) fn take_data(
+        &mut self,
+        cancelled: &dyn Fn() -> bool,
+        position: TextPosition,
+    ) -> Result<(Vec<DataItem>, Vec<flow_domain::DataLink>), XmlFailure> {
+        let mut links = self
+            .data_links
+            .resolve(&self.shapes, &mut self.edges, cancelled)?;
+        let data = self.take_items(cancelled, position)?;
+        if !links.is_empty() {
+            let kept: BTreeSet<_> = data.iter().map(DataItem::id).collect();
+            let before = links.len();
+            links.retain(|link| kept.contains(&link.data));
+            self.diagram += before - links.len();
+        }
+        Ok((data, links))
+    }
+
+    fn take_items(
         &mut self,
         cancelled: &dyn Fn() -> bool,
         position: TextPosition,

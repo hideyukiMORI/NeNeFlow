@@ -24,6 +24,9 @@ impl Scopes {
             collaborations: 0,
         }
     }
+    pub(super) fn ordinal(&self) -> usize {
+        self.starts.len()
+    }
     pub(super) fn multiple(&self) -> bool {
         self.starts.len() > 1
     }
