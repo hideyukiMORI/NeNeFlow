@@ -18,7 +18,8 @@ pub struct Process {
     definitions: Arc<crate::Definitions>,
     diagram_info: Option<Arc<crate::DiagramInfo>>,
     data: Arc<Vec<crate::DataItem>>,
-    categories: Arc<Vec<crate::Category>>,
+    roots: Arc<Vec<crate::RootDefinition>>,
+    preceding_roots: usize,
     category_keys: Arc<alloc::collections::BTreeMap<ElementId, (usize, usize)>>,
     artifacts: Arc<Vec<crate::Artifact>>,
     notes: Arc<Notes>,
@@ -59,7 +60,8 @@ impl Process {
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             diagram_info: None,
             data: Arc::new(Vec::new()),
-            categories: Arc::new(Vec::new()),
+            roots: Arc::new(Vec::new()),
+            preceding_roots: 0,
             category_keys: Arc::new(alloc::collections::BTreeMap::new()),
             artifacts: Arc::new(Vec::new()),
             notes: Arc::new(Notes::new()),
@@ -221,10 +223,7 @@ impl Process {
 
     pub fn comparison_limits(&self) -> crate::ComparisonLimits {
         self.limits().excluding(
-            self.artifacts.len()
-                + self.data.len()
-                + self.categories.len()
-                + self.category_keys.len(),
+            self.artifacts.len() + self.data.len() + self.roots.len() + self.category_keys.len(),
             self.artifacts.len() + self.data_shapes().count(),
         )
     }

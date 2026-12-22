@@ -24,7 +24,8 @@ impl Process {
                 self.lane_parent()
                     .and_then(|parent| parent.child_set.as_ref()),
             )
-            .chain(self.categories().iter().flat_map(crate::Category::ids))
+            .chain(self.categories().flat_map(crate::Category::ids))
+            .chain(self.message_ids())
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().map(crate::DataItem::id))
             .chain(self.labels().filter_map(|label| label.id.as_ref()))

@@ -6,6 +6,7 @@ pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
     event_id: Option<ElementId>,
+    message_ref: Option<ElementId>,
     label: Option<crate::Label>,
     collapsed: bool,
     omitted_expansion: bool,
@@ -25,6 +26,7 @@ impl FlowNode {
             parent: None,
             label: None,
             event_id: None,
+            message_ref: None,
             collapsed: false,
             omitted_expansion: false,
             marker: false,
@@ -45,7 +47,10 @@ impl FlowNode {
     pub fn event_id(&self) -> Option<&ElementId> {
         self.event_id.as_ref()
     }
-    pub fn define_message(&mut self, id: Option<ElementId>) -> bool {
+    pub fn message_ref(&self) -> Option<&ElementId> {
+        self.message_ref.as_ref()
+    }
+    pub fn define_message(&mut self, id: Option<ElementId>, reference: Option<ElementId>) -> bool {
         use crate::IntermediateEvent as Event;
         let NodeKind::Intermediate(event) = self.kind else {
             return false;
@@ -56,6 +61,7 @@ impl FlowNode {
             Event::MessageCatch | Event::MessageThrow => return false,
         });
         self.event_id = id;
+        self.message_ref = reference;
         true
     }
     pub fn direction(&self) -> Option<crate::GatewayDirection> {

@@ -84,6 +84,8 @@ impl Output {
         let process = id(process_id)?;
         let mut out = Self(String::new());
         out.header(document)?;
+        let (preceding, following) = document.root_definitions();
+        out.roots(preceding)?;
         let before = document.participant().is_some_and(|p| p.before_process);
         if before {
             out.collaboration(document, process)?;
@@ -115,7 +117,7 @@ impl Output {
         } else {
             process
         };
-        out.categories(document)?;
+        out.roots(following)?;
         out.diagram(document, owner)?;
         out.push("</bpmn:definitions>\n")?;
         Ok(out.0.into_bytes())
@@ -283,8 +285,19 @@ impl Output {
         Ok(())
     }
 
-    fn categories(&mut self, document: &Process) -> Written {
-        for category in document.categories() {
+    fn roots(&mut self, items: &[flow_domain::RootDefinition]) -> Written {
+        use flow_domain::RootDefinition;
+        for item in items {
+            let category = match item {
+                RootDefinition::Category(category) => category,
+                RootDefinition::Message { id: key, name } => {
+                    self.push("  <bpmn:message")?;
+                    self.optional("id", Some(id(key)?))?;
+                    self.optional("name", name.as_deref())?;
+                    self.push("/>\n")?;
+                    continue;
+                }
+            };
             self.push("  <bpmn:category")?;
             self.optional("id", Some(id(&category.id)?))?;
             self.optional("name", category.name.as_deref())?;
@@ -434,6 +447,7 @@ impl Output {
                 crate::xml_boundary::MESSAGE_EVENT
             ))?;
             self.optional("id", node.event_id().map(id).transpose()?)?;
+            self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
             self.push("/>\n")?;
         }
         if node.kind() == NodeKind::SubProcess {

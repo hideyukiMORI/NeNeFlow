@@ -31,7 +31,8 @@ pub(super) struct ReferenceIndex {
     owners: BTreeMap<usize, ElementId>,
     notes: BTreeMap<ElementId, Vec<flow_domain::Documentation>>,
     note: Option<note::Note>,
-    categories: Vec<flow_domain::Category>,
+    before_roots: Vec<flow_domain::RootDefinition>,
+    after_roots: Vec<flow_domain::RootDefinition>,
     in_category: bool,
     artifacts: Vec<artifact::Pending>,
     data: Vec<data::Pending>,
@@ -82,7 +83,8 @@ impl ReferenceIndex {
             owners: BTreeMap::new(),
             notes: BTreeMap::new(),
             note: None,
-            categories: Vec::new(),
+            before_roots: Vec::new(),
+            after_roots: Vec::new(),
             in_category: false,
             artifacts: Vec::new(),
             data: Vec::new(),
@@ -345,7 +347,7 @@ impl ReferenceIndex {
         if local == "conditionExpression" {
             return self.begin_condition(tag);
         }
-        if self.record_category(&tag, id.as_ref()).is_some()
+        if self.record_root(&tag, id.as_ref()).is_some()
             || self.record_data(&tag, id.as_ref()).is_some()
         {
             return Ok(());
@@ -362,7 +364,10 @@ impl ReferenceIndex {
         if tag.name.local_name == super::MESSAGE_EVENT
             && let Some(node) = self.nodes.last_mut()
             && self.owners.get(&(tag.depth - 1)) == Some(node.id())
-            && node.define_message(id.clone())
+            && let Ok(reference) = attribute(tag.attrs, "messageRef")
+                .map(ElementId::parse)
+                .transpose()
+            && node.define_message(id.clone(), reference)
         {
             self.model -= 1;
         }
@@ -632,7 +637,7 @@ impl ReferenceIndex {
             .with_declarations(self.declarations)
             .with_participant(participant)
             .with_documentation(self.notes)
-            .with_categories(self.categories)
+            .with_roots(self.before_roots, self.after_roots)
             .with_artifacts(artifacts)
             .with_data(data)
             .with_styles(self.styles)
