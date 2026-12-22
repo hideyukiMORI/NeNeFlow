@@ -1,6 +1,8 @@
 use crate::{InputPair, PairFailure, ParsedPair, XmlFailure, XmlRejection};
 use flow_domain::Process;
 use xml::attribute::OwnedAttribute;
+mod qualified;
+pub(crate) use qualified::Qualified;
 mod reference_index;
 pub(crate) use reference_index::FLAGS;
 mod start_tag;
@@ -61,6 +63,8 @@ struct XmlBoundary {
     elements: usize,
     text_size: usize,
     references: ReferenceIndex,
+    qualified: Qualified,
+    qname: Option<(Namespace, alloc::string::String)>,
 }
 
 pub(crate) fn reader(bytes: &[u8]) -> xml::reader::EventReader<&[u8]> {
@@ -84,6 +88,8 @@ pub(crate) fn parse(cancelled: &dyn Fn() -> bool, bytes: &[u8]) -> Result<Proces
         elements: 0,
         text_size: 0,
         references: ReferenceIndex::new(),
+        qualified: Qualified::new(),
+        qname: None,
     };
     loop {
         if cancelled() {
@@ -107,10 +113,20 @@ impl XmlBoundary {
             XmlEvent::Doctype { .. } => Err(XmlRejection::Doctype),
             XmlEvent::StartElement {
                 name,
-                attributes,
+                mut attributes,
                 namespace,
             } => {
                 self.start(&name, &attributes, &namespace)?;
+                if self.qname.is_some() {
+                    return Err(XmlRejection::InvalidOutgoing);
+                }
+                self.qualified
+                    .attributes(&name, &namespace, &mut attributes);
+                if name.namespace.as_deref() == Some(MODEL)
+                    && matches!(name.local_name.as_str(), "incoming" | "outgoing")
+                {
+                    self.qname = Some((namespace, alloc::string::String::new()));
+                }
                 self.references.record(StartTag {
                     name: &name,
                     attrs: &attributes,
@@ -119,6 +135,10 @@ impl XmlBoundary {
                 })
             }
             XmlEvent::EndElement { .. } => {
+                if let Some((ns, mut value)) = self.qname.take() {
+                    self.qualified.resolve(&ns, &mut value);
+                    self.references.text(&value);
+                }
                 self.references.close(self.depth)?;
                 self.depth -= 1;
                 self.text_size = 0;
@@ -127,7 +147,11 @@ impl XmlBoundary {
             XmlEvent::Characters(text) | XmlEvent::CData(text) | XmlEvent::Whitespace(text) => {
                 self.text_size += text.len();
                 check_value(self.text_size)?;
-                self.references.text(&text);
+                if let Some((_, value)) = &mut self.qname {
+                    value.push_str(&text);
+                } else {
+                    self.references.text(&text);
+                }
                 Ok(())
             }
             XmlEvent::Comment(text) => check_value(text.len()),

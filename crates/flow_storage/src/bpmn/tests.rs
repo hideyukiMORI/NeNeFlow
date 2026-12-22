@@ -828,6 +828,99 @@ fn gateway_direction_protects_conflicts_and_nondefaults() -> Result<(), Failure>
     Ok(())
 }
 
+#[test]
+fn qualified_text_plane_and_split_cdata() -> Result<(), Failure> {
+    let source = sample_file("fixtures/qualified-shipping.bpmn")?;
+    let expected = sample_file("fixtures/explicit-shipping.bpmn")?;
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p, super::inspect(expected.as_bytes())?.0);
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    let scoped = source.replace(
+        "<bpmn:outgoing>order:",
+        "<bpmn:outgoing xmlns:z=\"urn:example:shipping\">z:",
+    );
+    assert_eq!(super::inspect(scoped.as_bytes())?.0, p);
+    Ok(())
+}
+
+#[test]
+fn qualified_participant_message_and_style() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/messages.bpmn")?;
+    let qualified = sample
+        .replace(
+            "targetNamespace=\"urn:neneflow:bpmn:1\"",
+            "xmlns:t=\"urn:order\" targetNamespace=\"urn:order\"",
+        )
+        .replace("processRef=\"", "processRef=\"t:")
+        .replace(
+            "sourceRef=\"Pool_1\" targetRef=\"Task_1\"",
+            "sourceRef=\"t:Pool_1\" targetRef=\"t:Task_1\"",
+        )
+        .replace("bpmnElement=\"", "bpmnElement=\"t:");
+    let (p, access) = super::inspect(qualified.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(xml(&p)?, sample.replace("\r\n", "\n"));
+    let office_text = sample_file("fixtures/office.bpmn")?
+        .replace(
+            "targetNamespace=\"\"",
+            "xmlns:x=\"urn:desk\" targetNamespace=\"urn:desk\"",
+        )
+        .replace("labelStyle=\"Caption\"", "labelStyle=\"x:Caption\"");
+    assert_eq!(super::inspect(office_text.as_bytes())?.0, office()?);
+    Ok(())
+}
+
+#[test]
+fn qualified_refs_protect_foreign_and_idref_fields() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/qualified-shipping.bpmn")?;
+    for (a, b) in [
+        (
+            "xmlns:order=\"urn:example:shipping\"",
+            "xmlns:order=\"urn:other\"",
+        ),
+        ("bpmnElement=\"order:", "bpmnElement=\"missing:"),
+        ("bpmnElement=\"order:", "bpmnElement=\"order:t:"),
+        (
+            "<bpmn:outgoing>",
+            "<bpmn:outgoing xmlns:order=\"urn:foreign\">",
+        ),
+        ("<bpmn:incoming>order:", "<bpmn:incoming>bpmn:"),
+        ("sourceRef=\"Start_1\"", "sourceRef=\"order:Start_1\""),
+        ("targetRef=\"Gateway_1\"", "targetRef=\"order:Gateway_1\""),
+        ("<bpmn:process ", "<bpmn:process order:data=\"value\" "),
+        ("<bpmn:task ", "<order:note/><bpmn:task "),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        if let Ok((p, _)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn qualified_expression_binding_cannot_disappear() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/mixed-plane.bpmn")?.replace(
+        "targetNamespace=",
+        "xmlns:order=\"urn:flow:approval\" targetNamespace=",
+    );
+    assert_eq!(
+        super::inspect(sample.as_bytes())?.1,
+        crate::DocumentAccess::Import
+    );
+    let expression = sample.replace("amount &gt;=", "order<![CDATA[:]]>amount &gt;=");
+    assert_ne!(expression, sample);
+    let (p, access) = super::inspect(expression.as_bytes())?;
+    assert_eq!(
+        access,
+        crate::DocumentAccess::ReadOnly(crate::ImportLimit::Extension)
+    );
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
 fn mixed_plane() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/mixed-plane.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;

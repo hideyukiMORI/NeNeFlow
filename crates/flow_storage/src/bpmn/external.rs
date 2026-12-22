@@ -18,14 +18,16 @@ type Check = Result<(), Limit>;
 pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
     let mut original = reader(source);
     let mut output = reader(encoded);
+    let mut qualified = crate::xml_boundary::Qualified::new();
     let mut ids = BTreeSet::new();
     let mut text = false;
+    let mut scoped_expression = false;
     loop {
-        let expected = next_tag(&mut output, text)?;
-        let input = next_tag(&mut original, text)?;
+        let expected = next_tag(&mut output, text, false)?;
+        let input = next_tag(&mut original, text, scoped_expression)?;
         if let XmlEvent::StartElement {
             name,
-            attributes,
+            mut attributes,
             namespace,
         } = input
         {
@@ -41,6 +43,10 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
                 return Err(Limit::Structure);
             }
             validate_ids(&attributes, &mut ids)?;
+            qualified.attributes(&name, &namespace, &mut attributes);
+            check_namespaces(&namespace, &qualified)?;
+            scoped_expression = name.local_name == "conditionExpression"
+                && namespace.iter().any(|(_, uri)| qualified.owns(uri));
             attributes_match(&name, &namespace, attributes, canonical)?;
             text = matches!(
                 name.local_name.as_str(),
@@ -53,19 +59,29 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
         {
             // 構文検査済みなので、開始要素と閉じる位置の一致が終了名の一致も保証する。
             text = false;
+            scoped_expression = false;
         } else {
             return Err(Limit::Structure);
         }
     }
 }
 
-fn next_tag(reader: &mut EventReader<&[u8]>, text: bool) -> Result<XmlEvent, Limit> {
+fn next_tag(
+    reader: &mut EventReader<&[u8]>,
+    text: bool,
+    scoped_expression: bool,
+) -> Result<XmlEvent, Limit> {
     loop {
         let event = reader.next().map_err(|_| Limit::Structure)?;
         match event {
             XmlEvent::StartDocument { .. } | XmlEvent::Whitespace(_) => {}
             // 条件本文・明示順・所属は Process の再解析で照合する。
-            XmlEvent::Characters(_) | XmlEvent::CData(_) if text => {}
+            // 式の言語を解釈せず、別名保存で失う名前空間への依存の可能性を保護する。
+            XmlEvent::Characters(ref value) | XmlEvent::CData(ref value) if text => {
+                if scoped_expression && value.contains(':') {
+                    return Err(Limit::Extension);
+                }
+            }
             XmlEvent::Characters(_)
             | XmlEvent::CData(_)
             | XmlEvent::ProcessingInstruction { .. }
@@ -119,11 +135,15 @@ fn attributes_match(
             return Err(Limit::Attribute);
         }
     }
+    Ok(())
+}
+
+fn check_namespaces(ns: &Namespace, qualified: &crate::xml_boundary::Qualified) -> Check {
     if ns.iter().any(|(_, uri)| {
         !matches!(
             uri,
             "" | NS_XML_URI | NS_XMLNS_URI | MODEL | BPMNDI | DC | DI | XSI
-        )
+        ) && !qualified.owns(uri)
     }) {
         return Err(Limit::Extension);
     }
