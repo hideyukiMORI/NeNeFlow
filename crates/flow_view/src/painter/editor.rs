@@ -767,9 +767,14 @@ impl Painter {
                 && let (Some(b), Some(name)) = (n.label_bounds(), n.name())
                 && !name.is_empty()
             {
-                let text = self.route_caption(name)?;
+                let text = self.node_caption(name, view.zoom)?;
                 let (x, y) = b.center();
-                let area = labels::centered(view.screen(x, y), &text);
+                let mut area = labels::centered(view.screen(x, y), &text);
+                if matches!(n.kind(), NodeKind::Start | NodeKind::End)
+                    && let Some(frame) = n.bounds()
+                {
+                    area = labels::event_label(area, view.area(frame));
+                }
                 used.push(area);
                 visit(n.id(), area, text);
             }

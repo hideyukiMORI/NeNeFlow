@@ -54,15 +54,22 @@ impl Painter {
     }
 
     pub(super) fn task_layout(&self, name: &str, width: f32, height: f32) -> Result<TextLayout> {
-        let (font, padding) = if height < 40. && width < 80. {
-            (&self.small_task, 4.)
-        } else {
-            (&self.task, 12.)
+        let compact = || -> Result<TextLayout> {
+            let w = (width - 4.).max(1.);
+            let mut text = self.small_caption(name, (w, height))?;
+            text.set_size((w, height));
+            Ok(text)
         };
-        let width = width - padding;
+        if (height < 40. && width < 80.) || name.chars().nth(256).is_some() {
+            return compact();
+        }
+        let width = width - 12.;
         let mut layout =
             self.factory
-                .create_text_layout(name, font, TextAlignment::Center, None)?;
+                .create_text_layout(name, &self.task, TextAlignment::Center, None)?;
+        if layout.size().height > height {
+            return compact();
+        }
         let goal = balanced_width(name, layout.size().width, width, |i| {
             layout
                 .text_position_to_point(i, false)
@@ -70,9 +77,13 @@ impl Painter {
                 .map(|point| point.x)
         });
         layout.set_size((width, height));
+        layout.reset_size();
+        let original_height = layout.size().height;
+        if original_height > height || layout.size().width > width {
+            return compact();
+        }
+        layout.set_size((width, height));
         if let Some(goal) = goal {
-            layout.reset_size();
-            let original_height = layout.size().height;
             layout.set_size((goal, height));
             layout.reset_size();
             let fits =
