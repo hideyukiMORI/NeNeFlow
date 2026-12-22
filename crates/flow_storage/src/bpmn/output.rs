@@ -325,6 +325,7 @@ impl Output {
                     self.category(category)?;
                     continue;
                 }
+                RootDefinition::Escalation { id, name, .. } => ("escalation", id, name),
                 RootDefinition::Message { id, name } => ("message", id, name),
                 RootDefinition::Store { id, name } => ("dataStore", id, name),
                 RootDefinition::GlobalTask { id, name } => ("globalTask", id, name),
@@ -333,6 +334,9 @@ impl Output {
             self.push(&format!("  <bpmn:{tag}"))?;
             self.optional("id", Some(id(key)?))?;
             self.optional("name", name.as_deref())?;
+            if let RootDefinition::Escalation { code, .. } = item {
+                self.optional("escalationCode", code.as_deref())?;
+            }
             self.push("/>\n")?;
         }
         Ok(())
@@ -510,6 +514,7 @@ impl Output {
             self.push(&format!("      <bpmn:{name}"))?;
             self.optional("id", node.event_id().map(id).transpose()?)?;
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
+            self.optional("escalationRef", node.escalation_ref().map(id).transpose()?)?;
             self.event_body(name, node.timer())?;
         }
         if node.kind() == NodeKind::SubProcess {

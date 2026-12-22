@@ -1690,6 +1690,59 @@ fn boundary_event_hosts_types_and_protection() -> Result<(), Failure> {
     Ok(())
 }
 
+fn escalation_example() -> Result<alloc::string::String, Failure> {
+    Ok(sample_file("fixtures/boundary.bpmn")?
+        .replace("<bpmn:definitions ", r#"<bpmn:definitions xmlns:m="urn:example:boundary" "#)
+        .replace("<bpmn:process ",r#"<bpmn:escalation id="Before"/><bpmn:message id="Wrong"/><bpmn:process "#)
+        .replace("messageEventDefinition",r#"escalationEventDefinition escalationRef="m:After""#)
+        .replace("</bpmn:process>",r#"</bpmn:process><bpmn:escalation id="After" name="要確認 &amp; 担当" escalationCode="E-02"/>"#))
+}
+
+#[test]
+fn escalation_refs_follow_host_after_edit() -> Result<(), Failure> {
+    let (p, access) = super::inspect(escalation_example()?.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.nodes()[2].escalation_ref(), Some(&key("After")?));
+    assert_eq!(p.nodes()[2].message_ref(), None);
+    assert_eq!(p.root_definitions().0.len(), 2);
+    assert_eq!(p.root_definitions().1.len(), 1);
+    let moved = p.moved(&key("Host")?, 148., 176.).map_err(Failure::Edit)?;
+    let bytes = write_bpmn(&moved)?;
+    let saved = core::str::from_utf8(&bytes).map_err(|_| Failure::InvalidText)?;
+    assert!(saved.contains(r#"escalationRef="After""#));
+    assert!(saved.contains(r#"name="要確認 &amp; 担当" escalationCode="E-02""#));
+    assert_eq!(read_bpmn(&bytes)?, moved);
+    Ok(())
+}
+
+#[test]
+fn escalation_refs_protect_invalid_targets_and_payloads() -> Result<(), Failure> {
+    let text = escalation_example()?;
+    for changed in [
+        text.replace(
+            r#"xmlns:m="urn:example:boundary""#,
+            r#"xmlns:m="urn:foreign""#,
+        ),
+        text.replace("m:After", "Missing"),
+        text.replace("m:After", "Host"),
+        text.replace("m:After", "Wrong"),
+        text.replace("m:After", ""),
+        text.replace("escalationCode=", r#"structureRef="Wrong" escalationCode="#),
+        text.replace("escalationRef=", r#"messageRef="Wrong" escalationRef="#),
+        text.replace(
+            r#"id="Before"/>"#,
+            r#"id="Before"><bpmn:documentation>x</bpmn:documentation></bpmn:escalation>"#,
+        ),
+    ] {
+        assert_ne!(changed, text);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    assert!(super::inspect(text.replace(r#"id="Before""#, r#"id="After""#).as_bytes()).is_err());
+    Ok(())
+}
+
 #[test]
 fn boundary_event_qualified_host_and_escalation() -> Result<(), Failure> {
     let text = sample_file("fixtures/boundary.bpmn")?

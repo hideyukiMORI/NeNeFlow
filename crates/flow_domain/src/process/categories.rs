@@ -13,6 +13,9 @@ impl Process {
     pub fn store_ids(&self) -> impl Iterator<Item = &ElementId> {
         self.roots.iter().filter_map(RootDefinition::store_id)
     }
+    pub fn escalation_ids(&self) -> impl Iterator<Item = &ElementId> {
+        self.roots.iter().filter_map(RootDefinition::escalation_id)
+    }
     pub fn message_ids(&self) -> impl Iterator<Item = &ElementId> {
         self.roots.iter().filter_map(RootDefinition::message_id)
     }
@@ -59,12 +62,18 @@ impl Process {
         })
     }
 
-    pub(super) fn valid_messages(&self) -> bool {
+    pub(super) fn valid_event_references(&self) -> bool {
+        let escalations: alloc::collections::BTreeSet<_> = self.escalation_ids().collect();
         let ids: alloc::collections::BTreeSet<_> = self.message_ids().collect();
         self.nodes()
             .iter()
             .filter_map(crate::FlowNode::message_ref)
             .all(|key| ids.contains(key))
+            && self
+                .nodes()
+                .iter()
+                .filter_map(crate::FlowNode::escalation_ref)
+                .all(|key| escalations.contains(key))
     }
 
     pub(super) fn valid_groups(&self) -> bool {

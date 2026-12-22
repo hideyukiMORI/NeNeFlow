@@ -11,6 +11,7 @@ pub struct FlowNode {
     attachment: Option<alloc::boxed::Box<crate::Attachment>>,
     activity_loop: Option<alloc::boxed::Box<crate::ActivityLoop>>,
     timer: Option<alloc::boxed::Box<crate::TimerExpression>>,
+    escalation_ref: Option<ElementId>,
     message_ref: Option<ElementId>,
     label: Option<crate::Label>,
     collapsed: bool,
@@ -38,6 +39,7 @@ impl FlowNode {
             attachment: None,
             activity_loop: None,
             timer: None,
+            escalation_ref: None,
             message_ref: None,
             collapsed: false,
             omitted_expansion: false,
@@ -91,13 +93,21 @@ impl FlowNode {
     pub fn non_interrupting(&self) -> bool {
         self.attachment().is_some_and(|a| a.cancel == Some(false))
     }
-    pub fn define_escalation(&mut self, id: Option<ElementId>) -> bool {
+    pub fn define_escalation(
+        &mut self,
+        id: Option<ElementId>,
+        reference: Option<ElementId>,
+    ) -> bool {
         if self.kind != NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
             return false;
         }
         self.kind = NodeKind::Boundary(crate::BoundaryEvent::Escalation);
         self.event_id = id;
+        self.escalation_ref = reference;
         true
+    }
+    pub fn escalation_ref(&self) -> Option<&ElementId> {
+        self.escalation_ref.as_ref()
     }
     pub fn event_id(&self) -> Option<&ElementId> {
         self.event_id.as_ref()
