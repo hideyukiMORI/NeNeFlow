@@ -30,6 +30,10 @@ fn id(value: &ElementId) -> Result<&str, Failure> {
     Ok(text)
 }
 
+fn shape_id(value: &ElementId) -> Result<String, Failure> {
+    Ok(format!("FlowDI_S_{}", id(value)?))
+}
+
 impl Output {
     pub(super) fn encode(document: &Process) -> Result<Vec<u8>, Failure> {
         if document.is_review_only() {
@@ -221,6 +225,7 @@ impl Output {
         }
         self.push("    <bpmn:laneSet")?;
         self.optional("id", document.lane_set_id().map(id).transpose()?)?;
+        self.optional("name", document.lane_set_name())?;
         self.push(">\n")?;
         for lane in document.lanes() {
             self.push(&format!("      <bpmn:lane id=\"{}\"", id(lane.id())?))?;
@@ -446,7 +451,8 @@ impl Output {
         let key = id(element)?;
         let b = bounds.ok_or(Failure::MissingDiagram)?;
         self.push(&format!(
-            "      <bpmndi:BPMNShape id=\"FlowDI_S_{key}\" bpmnElement=\"{key}\"{orientation}>\n"
+            "      <bpmndi:BPMNShape id=\"{}\" bpmnElement=\"{key}\"{orientation}>\n",
+            shape_id(element)?
         ))?;
         self.push(&format!(
             "        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n",
@@ -463,8 +469,18 @@ impl Output {
         let key = id(flow.id())?;
         let edge = flow.layout().ok_or(Failure::MissingDiagram)?;
         self.push(&format!(
-            "      <bpmndi:BPMNEdge id=\"FlowDI_E_{key}\" bpmnElement=\"{key}\">\n"
+            "      <bpmndi:BPMNEdge id=\"FlowDI_E_{key}\" bpmnElement=\"{key}\""
         ))?;
+        let (source, target) = flow.shape_refs();
+        self.optional(
+            "sourceElement",
+            source.map(shape_id).transpose()?.as_deref(),
+        )?;
+        self.optional(
+            "targetElement",
+            target.map(shape_id).transpose()?.as_deref(),
+        )?;
+        self.push(">\n")?;
         for point in edge.points() {
             self.push(&format!(
                 "        <di:waypoint x=\"{}\" y=\"{}\"/>\n",

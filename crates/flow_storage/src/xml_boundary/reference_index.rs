@@ -510,6 +510,15 @@ impl ReferenceIndex {
         if !self.seen {
             return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
         }
+        self.diagram += self
+            .pending
+            .iter()
+            .filter(|flow| {
+                self.edges
+                    .get(&flow.id)
+                    .is_some_and(|edge| !edge.matches(flow, &self.shapes))
+            })
+            .count();
         let participant = self.take_participant();
         if participant.as_ref().is_some_and(|p| p.before_process) {
             self.nodes.sort_by_key(|n| n.kind() == NodeKind::Pool);
@@ -527,7 +536,7 @@ impl ReferenceIndex {
             let label = self.labels.remove(parsed.id());
             let parsed = parsed.with_label(label);
             flows.push(match self.edges.remove(parsed.id()) {
-                Some(edge) => parsed.with_layout(edge.layout()?),
+                Some(edge) => edge.attach(parsed)?,
                 None => parsed,
             });
         }

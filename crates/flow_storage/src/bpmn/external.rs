@@ -115,6 +115,14 @@ fn attributes_match(
     mut expected: Vec<OwnedAttribute>,
 ) -> Check {
     for attr in input {
+        if element.namespace.as_deref() == Some(DI)
+            && element.local_name == "waypoint"
+            && attr.name.namespace.as_deref() == Some(XSI)
+            && attr.name.local_name == "type"
+            && typed(ns, &attr.value, DC, "Point")
+        {
+            continue;
+        }
         let i = expected
             .iter()
             .position(|a| same(&attr.name, &a.name))
@@ -156,6 +164,15 @@ fn check_namespaces(
     }))
 }
 
+fn typed(ns: &Namespace, value: &str, uri: &str, local: &str) -> bool {
+    let (prefix, kind) = match value.split_once(':') {
+        Some(("", _)) => return false,
+        Some(pair) => pair,
+        None => ("", value),
+    };
+    kind == local && ns.get(prefix) == Some(uri)
+}
+
 fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target: &str) -> Check {
     let key = attr.name.local_name.as_str();
     let value = attr.value.as_str();
@@ -173,9 +190,10 @@ fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target:
         }
         (Some(MODEL), "definitions", "schemaLocation") if value == target => {}
         (Some(BPMNDI), _, "id") => {}
+        // 元の図形 ID と両端の一致は ReferenceIndex が検査済み。
+        (Some(BPMNDI), "BPMNEdge", "sourceElement" | "targetElement") => {}
         (Some(MODEL), "conditionExpression", "type") => {
-            let (prefix, kind) = value.split_once(':').unwrap_or(("", value));
-            if kind != "tFormalExpression" || ns.get(prefix) != Some(MODEL) {
+            if !typed(ns, value, MODEL, "tFormalExpression") {
                 return Err(Limit::Attribute);
             }
         }

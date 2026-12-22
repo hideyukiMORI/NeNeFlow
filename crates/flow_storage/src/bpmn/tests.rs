@@ -1031,6 +1031,74 @@ fn optional_label_no_invented_position() -> Result<(), Failure> {
 }
 
 #[test]
+fn edge_refs_follow_reconnection_and_lane_set_removal() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/edge-references.bpmn")?;
+    let (doc, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(doc.lane_set_name(), Some("担当 & 審査"));
+    assert_eq!(read_bpmn(&write_bpmn(&doc)?)?, doc);
+    let p = doc
+        .reconnected(&key("Go")?, &key("Approve")?, &key("Check")?)
+        .map_err(Failure::Edit)?;
+    let encoded = xml(&p)?;
+    assert!(
+        encoded.contains("sourceElement=\"FlowDI_S_Approve\" targetElement=\"FlowDI_S_Check\"")
+    );
+    assert_eq!(read_bpmn(encoded.as_bytes())?, p);
+    let one = p.removed(&key("Row")?).map_err(Failure::Edit)?;
+    assert_eq!(one.lane_set_name(), doc.lane_set_name());
+    let none = one.removed(&key("Review")?).map_err(Failure::Edit)?;
+    assert_eq!(none.lane_set_name(), None);
+    assert_eq!(read_bpmn(&write_bpmn(&none)?)?, none);
+    Ok(())
+}
+
+#[test]
+fn edge_refs_allow_single_end_and_point_alias() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/edge-references.bpmn")?.replace(
+        "xsi:type=\"dc:Point\"",
+        "xmlns:p=\"http://www.omg.org/spec/DD/20100524/DC\" xsi:type=\"p:Point\"",
+    );
+    for (drop, source) in [
+        (" sourceElement=\"local:task_di\"", false),
+        (" targetElement=\"approve_di\"", true),
+    ] {
+        let changed = sample.replace(drop, "");
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let (a, b) = p.flows()[0].shape_refs();
+        assert_eq!((a.is_some(), b.is_some()), (source, !source));
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    }
+    Ok(())
+}
+
+#[test]
+fn edge_refs_protect_unresolved_reversed_and_unknown_types() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/edge-references.bpmn")?;
+    for (a, b) in [
+        ("local:task_di", "approve_di"),
+        ("local:task_di", "FlowDI_S_Check"),
+        ("local:task_di", "other:task_di"),
+        ("targetElement=\"approve_di\"", "targetElement=\"Check\""),
+        ("targetElement=\"approve_di\"", "targetElement=\"missing\""),
+        ("dc:Point", "di:Point"),
+        ("dc:Point", "dc:Bounds"),
+        ("dc:Point", ":Point"),
+        ("xsi:type", "type"),
+        ("sourceElement", "local:sourceElement"),
+        ("id=\"task_di\"", "id=\"go_di\""),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)), "{b}");
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn uneven_lane_shift_keeps_gap_members_and_labels() -> Result<(), Failure> {
     let sample = sample_file("fixtures/uneven-lanes.bpmn")?;
     let (doc, access) = super::inspect(sample.as_bytes())?;
