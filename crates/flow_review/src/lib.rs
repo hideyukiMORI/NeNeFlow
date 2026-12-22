@@ -11,6 +11,8 @@ pub use change_item::ChangeItem;
 pub use change_kind::ChangeKind;
 mod branch_change;
 pub use branch_change::BranchChange;
+mod documentation_owner;
+pub use documentation_owner::DocumentationOwner;
 mod flow_review;
 mod japanese_report;
 mod lane_assignment;

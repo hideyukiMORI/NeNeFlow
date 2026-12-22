@@ -7,5 +7,10 @@ pub enum FlowReview<'a> {
     OldOnly(&'a SequenceFlow),
     NewOnly(&'a SequenceFlow),
     Node(crate::NodeReview<'a>),
+    Documentation {
+        owner: crate::DocumentationOwner<'a>,
+        old: &'a [flow_domain::Documentation],
+        new: &'a [flow_domain::Documentation],
+    },
     Matched(MatchedFlow<'a>),
 }

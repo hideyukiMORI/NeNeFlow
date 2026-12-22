@@ -23,6 +23,11 @@ impl<'a> Labels<'a> {
                 let id = match item.row() {
                     FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => ElementKey::Flow(f.id()),
                     FlowReview::Matched(pair) => ElementKey::Flow(pair.old_flow().id()),
+                    FlowReview::Documentation { owner, .. } => match owner {
+                        flow_review::DocumentationOwner::Process(_) => continue,
+                        flow_review::DocumentationOwner::Node(id) => ElementKey::Node(id),
+                        flow_review::DocumentationOwner::Flow(id) => ElementKey::Flow(id),
+                    },
                     FlowReview::Node(node) => match node {
                         NodeReview::OldOnly(n)
                         | NodeReview::NewOnly(n)
@@ -81,6 +86,50 @@ fn layout_filter_renumbers_following_nodes() -> Result<(), flow_domain::InvalidI
                     == ["3", "2"]
                 && labels
                     .numbers(ElementKey::Flow(&first))
+                    .map(|m| m.label().to_string())
+                    == ["", ""]
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn documentation_numbers_follow_node_and_skip_process_shape() -> Result<(), flow_domain::InvalidId>
+{
+    use alloc::string::ToString;
+    use flow_domain::{Bounds, Documentation, ElementId, FlowNode, NodeKind, Process};
+    use flow_review::{Origin, ReviewSession, review_flows};
+    let process = ElementId::parse("p")?;
+    let id = ElementId::parse("submit")?;
+    let model = |name: &str, x: f64| {
+        let mut node = FlowNode::new(id.clone(), NodeKind::Task, Some(name.into()));
+        if let Ok(bounds) = Bounds::new(x, 0., 40., 20.) {
+            node = node.with_bounds(bounds);
+        }
+        let notes = alloc::vec![Documentation {
+            id: None,
+            explicit_plain: false,
+            text: name.into()
+        }];
+        Process::new(Some(process.clone()), None, alloc::vec![])
+            .with_nodes(alloc::vec![node])
+            .with_documentation(BTreeMap::from([
+                (process.clone(), notes.clone()),
+                (id.clone(), notes),
+            ]))
+    };
+    let old = model("申請", 0.);
+    let new = model("再申請", 20.);
+    let mut session = ReviewSession::<(), ()>::empty();
+    assert!(
+        review_flows(&session.begin(), &old, &new, Origin::ConfirmedSame).is_ok_and(|report| {
+            let labels = Labels::new(&report);
+            labels
+                .numbers(ElementKey::Node(&id))
+                .map(|m| m.label().to_string())
+                == ["2–4", "2–3"]
+                && labels
+                    .numbers(ElementKey::Node(&process))
                     .map(|m| m.label().to_string())
                     == ["", ""]
         })

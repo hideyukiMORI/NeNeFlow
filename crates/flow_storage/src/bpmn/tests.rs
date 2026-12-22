@@ -8,7 +8,7 @@ use flow_domain::{
 use std::fs::File;
 use std::io::Read;
 
-fn lane_report<'a>(
+fn comparison_report<'a>(
     old: &'a Process,
     new: &'a Process,
 ) -> Result<flow_review::ReviewReport<'a>, Failure> {
@@ -33,7 +33,7 @@ fn parent_lane_review_compares_the_whole_assignment_once() -> Result<(), Failure
         sample.replace("営業", "管理").replace("審査", "経理"),
     ] {
         let (new, _) = super::inspect(change.as_bytes())?;
-        let report = lane_report(&old, &new)?;
+        let report = comparison_report(&old, &new)?;
         let text = alloc::format!("{}", report.without_layout());
         assert_eq!(report.count(ChangeKind::Lane), 2);
         assert_eq!(report.changes().count(), 2);
@@ -54,7 +54,7 @@ fn parent_lane_review_shows_added_and_removed_levels() -> Result<(), Failure> {
     let children = sample_file("fixtures/child-lanes.bpmn")?;
     let (a, _) = super::inspect(flat.as_bytes())?;
     let (b, _) = super::inspect(children.as_bytes())?;
-    for report in [lane_report(&a, &b)?, lane_report(&b, &a)?] {
+    for report in [comparison_report(&a, &b)?, comparison_report(&b, &a)?] {
         let text = alloc::format!("{}", report.without_layout());
         assert_eq!(report.count(ChangeKind::Lane), 2);
         assert_eq!(text.matches("親レーン ID").count(), 2);
@@ -77,7 +77,7 @@ fn parent_lane_review_excludes_independent_rows_and_columns() -> Result<(), Fail
         let xml = sample_file(file)?;
         let (a, _) = super::inspect(xml.as_bytes())?;
         let (b, _) = super::inspect(xml.replace("修理担当", "整備担当").as_bytes())?;
-        let report = lane_report(&a, &b)?;
+        let report = comparison_report(&a, &b)?;
         let text = alloc::format!("{}", report.without_layout());
         assert_eq!(report.count(ChangeKind::Lane), 2);
         assert!(text.contains("整備担当"));
@@ -96,7 +96,7 @@ fn lane_review_rename_and_assignment_survive_layout_filter() -> Result<(), Failu
         .replace("審査", "経理")
         .replace("y=\"300\" width=\"100\"", "y=\"340\" width=\"100\"");
     let (new, _) = super::inspect(renamed.as_bytes())?;
-    let report = lane_report(&old, &new)?;
+    let report = comparison_report(&old, &new)?;
     assert_eq!(report.count(ChangeKind::Layout), 1);
     assert_eq!(report.count(ChangeKind::Lane), 1);
     assert_eq!(report.visible_changes(LayoutVisibility::Hidden).count(), 1);
@@ -110,7 +110,10 @@ fn lane_review_rename_and_assignment_survive_layout_filter() -> Result<(), Failu
         2
     );
     let (shifted, _) = super::inspect(renamed.replace("経理", "審査").as_bytes())?;
-    assert_eq!(lane_report(&old, &shifted)?.count(ChangeKind::Lane), 0);
+    assert_eq!(
+        comparison_report(&old, &shifted)?.count(ChangeKind::Lane),
+        0
+    );
     Ok(())
 }
 
@@ -120,7 +123,7 @@ fn lane_review_distinguishes_equal_names_and_unknown_identity() -> Result<(), Fa
     let sample = sample_file("fixtures/uneven-lanes.bpmn")?.replace("審査", "準備");
     let (old, _) = super::inspect(sample.as_bytes())?;
     let (other, _) = super::inspect(sample.replace("Review", "Accounts").as_bytes())?;
-    let report = lane_report(&old, &other)?;
+    let report = comparison_report(&old, &other)?;
     assert_eq!(report.count(ChangeKind::Lane), 1);
     let text = alloc::format!("{report}");
     assert!(text.contains(r#"レーン ID "Review""#));
@@ -129,7 +132,7 @@ fn lane_review_distinguishes_equal_names_and_unknown_identity() -> Result<(), Fa
         .replace("Review", "Accounts")
         .replace("<task id=\"Approve\"", "<userTask id=\"Approve\"");
     let (conflict, _) = super::inspect(changed.as_bytes())?;
-    let uncertain = lane_report(&old, &conflict)?;
+    let uncertain = comparison_report(&old, &conflict)?;
     assert_eq!(uncertain.count(ChangeKind::Lane), 0);
     assert_eq!(uncertain.pending_count(), 1);
     Ok(())
@@ -144,20 +147,23 @@ fn lane_review_keeps_assignments_for_swaps_and_reports_removal() -> Result<(), F
         .clone()
         .with_lanes(alloc::vec![])
         .map_err(|_| Failure::RoundTripMismatch)?;
-    let removed = lane_report(&old, &free)?;
+    let removed = comparison_report(&old, &free)?;
     assert_eq!(removed.count(ChangeKind::Lane), 2);
-    assert_eq!(lane_report(&free, &old)?.count(ChangeKind::Lane), 2);
+    assert_eq!(comparison_report(&free, &old)?.count(ChangeKind::Lane), 2);
     assert!(alloc::format!("{removed}").contains("所属レーンを確認できません"));
     let id = key("Approve")?;
     let moved = old
         .moved(&id, 310., 80.)
         .map_err(|_| Failure::RoundTripMismatch)?;
-    let changed = lane_report(&old, &moved)?;
+    let changed = comparison_report(&old, &moved)?;
     assert_eq!(changed.count(ChangeKind::Lane), 1);
     let reordered = old
         .shift_lane(&key("Review")?, true)
         .map_err(|_| Failure::RoundTripMismatch)?;
-    assert_eq!(lane_report(&old, &reordered)?.count(ChangeKind::Lane), 0);
+    assert_eq!(
+        comparison_report(&old, &reordered)?.count(ChangeKind::Lane),
+        0
+    );
     Ok(())
 }
 
@@ -3839,6 +3845,90 @@ fn documented() -> Result<Process, Failure> {
     let (p, access) = super::inspect(source.as_bytes())?;
     assert_eq!(access, crate::DocumentAccess::Import);
     Ok(p)
+}
+
+#[test]
+fn documentation_review_reports_only_changed_positions() -> Result<(), Failure> {
+    let old = documented()?;
+    let source = sample_file("fixtures/documented-purchase.bpmn")?
+        .replace("発注", "通知")
+        .replace("税込", "税抜")
+        .replace("添付資料を確認", "領収書も確認");
+    let (new, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.changes().count(), 3);
+    assert_eq!(report.count(flow_review::ChangeKind::Documentation), 3);
+    let text = alloc::format!("{}", report.without_layout());
+    for expected in [
+        "1. プロセスの説明文",
+        "2. 経路の説明文",
+        "3. 工程の説明文",
+        "ID \"purchase\"",
+        "ID \"route\"",
+        "ID \"submit\"",
+        "決裁\\n承認後に発注",
+        "決裁\\n承認後に通知",
+        "旧版　1件目　\"決裁基準は税込\"",
+        "新版　1件目　\"決裁基準は税抜\"",
+        "旧版　2件目　\"添付資料を確認\"",
+        "新版　2件目　\"領収書も確認\"",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    assert!(!text.contains("金額 < 0"));
+    Ok(())
+}
+
+#[test]
+fn documentation_review_distinguishes_order_metadata_and_absence() -> Result<(), Failure> {
+    let old = documented()?;
+    let source = sample_file("fixtures/documented-purchase.bpmn")?;
+    let equivalent = source.replace("<![CDATA[金額 < 0 は不可]]>", "金額 &lt; 0 は不可");
+    let (new, _) = super::inspect(equivalent.as_bytes())?;
+    assert_eq!(comparison_report(&old, &new)?.changes().count(), 0);
+    for (before, after, expected) in [
+        ("Task_4", "Task_5", "ID \"Task_5\""),
+        (" textFormat=\"text/plain\"", "", "text/plain 明示"),
+        ("  購買", " 購買", "新版　1件目　\" 購買"),
+        (
+            "<documentation id=\"Empty\"/>",
+            "",
+            "旧版　1件目　\"\"　ID \"Empty\"\n   新版　1件目　記載なし",
+        ),
+    ] {
+        let (other, _) = super::inspect(source.replace(before, after).as_bytes())?;
+        let report = comparison_report(&old, &other)?;
+        assert_eq!(report.count(flow_review::ChangeKind::Documentation), 1);
+        assert!(alloc::format!("{report}").contains(expected));
+    }
+    let swapped = source
+        .replace("      <documentation>添付資料を確認</documentation>", "")
+        .replace(
+            "<documentation id=\"Task_4\"",
+            "<documentation>添付資料を確認</documentation><documentation id=\"Task_4\"",
+        );
+    let (other, _) = super::inspect(swapped.as_bytes())?;
+    let report = comparison_report(&other, &old)?;
+    assert_eq!(report.changes().count(), 1);
+    let text = alloc::format!("{report}");
+    assert!(text.contains("旧版　1件目　\"添付資料を確認\""));
+    assert!(text.contains("新版　2件目　\"添付資料を確認\""));
+    Ok(())
+}
+
+#[test]
+fn documentation_review_does_not_pair_different_node_types() -> Result<(), Failure> {
+    let old = documented()?;
+    let source = sample_file("fixtures/documented-purchase.bpmn")?
+        .replace("<task id=\"submit\"", "<userTask id=\"submit\"")
+        .replace("</task>", "</userTask>")
+        .replace("添付資料を確認", "領収書も確認");
+    let (new, _) = super::inspect(source.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert!(report.pending_count() > 0);
+    assert_eq!(report.count(flow_review::ChangeKind::Documentation), 0);
+    Ok(())
 }
 
 #[test]
