@@ -1,6 +1,29 @@
 use flow_domain::{BranchRole, Condition, FlowSource, SequenceFlow, Waypoint};
 
-pub(crate) const LANE_HEADER: f64 = 96.;
+pub(crate) fn lane_headers(
+    p: &flow_domain::Process,
+) -> impl Iterator<Item = (&flow_domain::Lane, f64, bool)> {
+    let left = p.lanes().first().map_or(0., |l| l.bounds().origin().x());
+    let parent = p
+        .lane_parent()
+        .map(|owner| (&owner.lane, left - owner.lane.bounds().origin().x(), true));
+    let width = if parent.is_some() {
+        p.nodes()
+            .iter()
+            .filter(|n| p.lane_of(n).is_some())
+            .filter_map(|n| n.bounds())
+            .map(|b| b.origin().x() - left - 8.)
+            .fold(96., f64::min)
+            .max(1.)
+    } else {
+        96.
+    };
+    parent.into_iter().chain(
+        p.lanes()
+            .iter()
+            .map(move |l| (l, width.min(l.bounds().width()), false)),
+    )
+}
 
 const STORE_MARK: &[&[(u8, u8)]] = &[
     &[

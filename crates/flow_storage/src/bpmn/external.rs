@@ -120,11 +120,9 @@ fn attributes_match(
     mut expected: Vec<OwnedAttribute>,
 ) -> Check {
     for attr in input {
-        if element.namespace.as_deref() == Some(DI)
-            && element.local_name == "waypoint"
-            && attr.name.namespace.as_deref() == Some(XSI)
+        if attr.name.namespace.as_deref() == Some(XSI)
             && attr.name.local_name == "type"
-            && typed(ns, &attr.value, DC, "Point")
+            && declared_type(element, ns, &attr.value)
         {
             continue;
         }
@@ -148,6 +146,14 @@ fn attributes_match(
         }
     }
     Ok(())
+}
+
+fn declared_type(element: &OwnedName, ns: &Namespace, value: &str) -> bool {
+    match (element.namespace.as_deref(), element.local_name.as_str()) {
+        (Some(DI), "waypoint") => typed(ns, value, DC, "Point"),
+        (Some(MODEL), "childLaneSet") => typed(ns, value, MODEL, "tLaneSet"),
+        _ => false,
+    }
 }
 
 fn check_namespaces(

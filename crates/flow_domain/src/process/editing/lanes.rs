@@ -21,6 +21,23 @@ fn check_rows(lanes: &[Lane]) -> Result<(), Reject> {
 }
 
 impl Process {
+    pub fn lane_parent(&self) -> Option<&crate::LaneParent> {
+        self.lane_parent.as_deref()
+    }
+
+    pub fn with_lane_parent(mut self, parent: crate::LaneParent) -> Result<Self, Reject> {
+        if !parent.encloses(self.lanes()) {
+            return Err(Reject::InvalidLane);
+        }
+        self.check_new_id(parent.lane.id())
+            .map_err(Reject::DuplicateId)?;
+        if let Some(key) = &parent.child_set {
+            self.check_new_id(key).map_err(Reject::DuplicateId)?;
+        }
+        self.lane_parent = Some(Arc::new(parent));
+        self.refresh_plane();
+        Ok(self)
+    }
     pub fn lane_set_id(&self) -> Option<&ElementId> {
         self.lane_set.as_ref()
     }
@@ -98,6 +115,9 @@ impl Process {
             })
             .collect();
         check_rows(&lanes)?;
+        if self.lane_parent().is_some_and(|p| !p.encloses(&lanes)) {
+            return Err(Reject::InvalidLane);
+        }
         self.lane_order = Arc::new(order);
         if lanes.is_empty() {
             self.lane_set = None;
@@ -110,6 +130,9 @@ impl Process {
     }
 
     pub fn add_lane(&self, id: ElementId, name: &str) -> Result<Self, Reject> {
+        if self.lane_parent.is_some() {
+            return Err(Reject::InvalidLane);
+        }
         self.check_new_id(&id).map_err(Reject::DuplicateId)?;
         let area = match self.lanes.last().map(Lane::bounds) {
             Some(b) => Bounds::new(

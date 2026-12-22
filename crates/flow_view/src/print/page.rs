@@ -37,7 +37,7 @@ article{color:#102843;background:white;position:relative;width:100%;max-width:va
 article>svg{display:block;width:100%;height:100%}
 #source{position:absolute;left:0;top:0;overflow:hidden}
 svg{font-family:"Yu Gothic UI",Meiryo,sans-serif}
-.lane{stroke:#8194a9;stroke-width:1.2;fill:none}
+.lane,.parent-lane{stroke:#8194a9;stroke-width:1.2;fill:none}
 .node{fill:white;stroke:#203e5a;stroke-width:2}
 polyline{stroke:#25415b;stroke-width:1.9;stroke-linejoin:round;fill:none}
 text{stroke:none;fill:#122e48}

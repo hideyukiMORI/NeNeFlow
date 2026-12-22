@@ -1803,6 +1803,60 @@ fn lane_declaration_order_after_add_and_removal() -> Result<(), Failure> {
 }
 
 #[test]
+fn child_lane_keeps_parent_and_order_across_shift_and_rename() -> Result<(), Failure> {
+    let input = sample_file("fixtures/child-lanes.bpmn")?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let parent = p.lane_parent().ok_or(Failure::InvalidText)?;
+    assert_eq!(parent.lane.name(), "営業");
+    assert_eq!(parent.child_name.as_deref(), Some("担当"));
+    let review = key("Review")?;
+    let moved = p
+        .renamed(&review, Some("照合"))
+        .and_then(|doc| doc.shift_lane(&review, true))
+        .map_err(Failure::Edit)?;
+    assert_eq!(moved.lane_parent(), Some(parent));
+    assert_eq!(moved.lanes()[0].name(), "照合");
+    assert_eq!(moved.lane_refs(&review), &[key("Approve")?]);
+    let bytes = write_bpmn(&moved)?;
+    assert_eq!(read_bpmn(&bytes)?, moved);
+    assert!(moved.removed(&review).is_err());
+    assert!(moved.add_lane(key("More")?, "増設").is_err());
+    Ok(())
+}
+
+#[test]
+fn child_lane_protects_mixed_or_uneven_hierarchy() -> Result<(), Failure> {
+    let input = sample_file("fixtures/child-lanes.bpmn")?;
+    for (from, to) in [
+        (
+            r#"x="-20" y="40" width="500""#,
+            r#"x="-20" y="40" width="510""#,
+        ),
+        (r#"width="500" height="420""#, r#"width="500" height="400""#),
+        ("<childLaneSet ", r#"<childLaneSet xsi:type="dc:tLaneSet" "#),
+        (
+            "<childLaneSet ",
+            r#"<flowNodeRef>Check</flowNodeRef><childLaneSet "#,
+        ),
+        ("</childLaneSet>", "</childLaneSet><childLaneSet/>"),
+        ("</laneSet>", r#"<lane id="Other"/></laneSet>"#),
+        (
+            "</flowNodeRef></lane>",
+            "</flowNodeRef><childLaneSet/></lane>",
+        ),
+        ("<flowNodeRef>Check", "<flowNodeRef>Approve"),
+    ] {
+        let sample = input.replace(from, to);
+        assert_ne!(sample, input);
+        let (p, access) = super::inspect(sample.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn orientation_omission_follows_shape_across_rename_and_reorder() -> Result<(), Failure> {
     let input =
         sample_file("fixtures/uneven-lanes.bpmn")?.replacen(r#" isHorizontal="true""#, "", 2);

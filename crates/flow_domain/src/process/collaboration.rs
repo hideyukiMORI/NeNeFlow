@@ -18,6 +18,11 @@ impl Process {
             .id()
             .into_iter()
             .chain(self.lane_set_id())
+            .chain(self.lane_parent().map(|parent| parent.lane.id()))
+            .chain(
+                self.lane_parent()
+                    .and_then(|parent| parent.child_set.as_ref()),
+            )
             .chain(self.categories().iter().flat_map(crate::Category::ids))
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().map(crate::DataItem::id))

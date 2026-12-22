@@ -8,8 +8,10 @@ use alloc::{
 
 impl Process {
     fn natural_plane(&self) -> impl Iterator<Item = PlaneItem<'_>> {
-        self.lanes()
-            .iter()
+        self.lane_parent()
+            .into_iter()
+            .map(|parent| &parent.lane)
+            .chain(self.lanes())
             .map(PlaneItem::Lane)
             .chain(self.nodes().iter().map(PlaneItem::Node))
             .chain(self.flows().iter().map(PlaneItem::Edge))

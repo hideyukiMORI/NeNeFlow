@@ -25,6 +25,7 @@ pub struct Process {
     styles: Arc<Vec<crate::LabelStyle>>,
     declarations: alloc::collections::BTreeSet<crate::Declaration>,
     participant: Option<Arc<crate::Participant>>,
+    lane_parent: Option<Arc<crate::LaneParent>>,
     lane_set: Option<ElementId>,
     lane_set_name: Option<String>,
     name: Option<String>,
@@ -66,6 +67,7 @@ impl Process {
             styles: Arc::new(Vec::new()),
             declarations: alloc::collections::BTreeSet::new(),
             participant: None,
+            lane_parent: None,
             lane_set: None,
             lane_set_name: None,
             flows: Arc::new(flows),
@@ -88,7 +90,7 @@ impl Process {
     /// 比較用の投影から元の文書を復元できるとは限らない。
     pub fn into_review_only(mut self) -> Self {
         if !self.review_only {
-            self.model += self.lanes.len();
+            self.model += self.lanes.len() + usize::from(self.lane_parent.is_some()) * 2;
         }
         self.review_only = true;
         self

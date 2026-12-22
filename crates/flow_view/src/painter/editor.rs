@@ -630,10 +630,10 @@ impl Painter {
         e: &Editor,
         view: &crate::viewport::Viewport,
     ) -> Result<()> {
-        for lane in e.sheet.process.lanes() {
+        for (lane, header, _) in crate::projection::lane_headers(&e.sheet.process) {
             let ((x, y), (r, b)) = view.area(lane.bounds());
             let selected = e.selected.as_ref() == Some(lane.id());
-            let (_, (right, _)) = view.lane_header(lane);
+            let (_, (right, _)) = view.lane_header(lane, header);
             let width = right - x;
             let head = Rect::new((x, y), (width, b - y));
             cmd.fill(&head, if selected { &self.focus } else { &self.panel });
@@ -648,12 +648,20 @@ impl Painter {
                 cmd.fill(&Rect::new((x, y), (3., b - y)), &self.control);
             }
             cmd.push_clip(head);
-            let text = self.factory.create_text_layout(
-                lane.name(),
-                &self.heading,
-                mltg::TextAlignment::Leading,
-                None,
-            )?;
+            let text = if e.sheet.process.lane_parent().is_some() {
+                self.fitted_caption(
+                    lane.name(),
+                    ((width - 8.).max(1.), (b - y - 4.).max(1.)),
+                    mltg::TextAlignment::Center,
+                )?
+            } else {
+                self.factory.create_text_layout(
+                    lane.name(),
+                    &self.heading,
+                    mltg::TextAlignment::Leading,
+                    None,
+                )?
+            };
             let left = x + ((width - text.size().width) / 2.).max(5.);
             cmd.fill(
                 &text.position((left, (y + b - text.size().height) / 2.)),

@@ -48,6 +48,9 @@ impl Process {
     pub fn removed(&self, id: &ElementId) -> Result<Self, Reject> {
         let mut next = self.clone();
         if let Some(i) = self.lanes.iter().position(|l| l.id() == id) {
+            if self.lane_parent.is_some() {
+                return Err(Reject::InvalidLane);
+            }
             next.remove_row(i);
         } else if self.nodes.iter().any(|node| node.id() == id) {
             if next.subplane() == Some(id) {
