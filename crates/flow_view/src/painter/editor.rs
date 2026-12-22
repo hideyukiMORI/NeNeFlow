@@ -978,6 +978,9 @@ impl Painter {
         viewport: (&crate::viewport::Viewport, [i32; 4]),
     ) -> Result<()> {
         self.visit_labels(e, viewport, |id, ((l, t), end), text| {
+            let Some(text) = text else {
+                return;
+            };
             let area = Rect::from_points((l, t), end);
             let selected = e.connection_source().is_none() && e.selected.as_ref() == Some(id);
             cmd.fill(&area, if selected { &self.focus } else { &self.paper });
@@ -1007,7 +1010,7 @@ impl Painter {
         &self,
         (e, view): (&Editor, &crate::viewport::Viewport),
         used: &mut alloc::vec::Vec<labels::Area>,
-        visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
+        visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, labels::Caption),
     ) -> Result<()> {
         if !e
             .sheet
@@ -1042,7 +1045,7 @@ impl Painter {
             let text = self.boundary_caption(name, frame)?;
             let area = labels::boundary_label(center, (frame, host), &text, used);
             used.push(area);
-            visit(n.id(), area, text);
+            visit(n.id(), area, Some(text));
         }
         Ok(())
     }
@@ -1073,7 +1076,7 @@ impl Painter {
         &self,
         (e, view, clip): (&Editor, &crate::viewport::Viewport, [i32; 4]),
         used: &mut alloc::vec::Vec<labels::Area>,
-        visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
+        visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, labels::Caption),
     ) -> Result<()> {
         let start = used.len();
         used.extend(
@@ -1116,18 +1119,18 @@ impl Painter {
                     }
                 }
                 used.push(area);
-                visit(n.id(), area, text);
+                visit(n.id(), area, Some(text));
             }
         }
         Ok(())
     }
 
-    fn visit_labels(
+    fn label_obstacles(
         &self,
         e: &Editor,
         (view, clip): (&crate::viewport::Viewport, [i32; 4]),
-        mut visit: impl FnMut(&flow_domain::ElementId, labels::Area, alloc::rc::Rc<mltg::TextLayout>),
-    ) -> Result<()> {
+        visit: &mut impl FnMut(&flow_domain::ElementId, labels::Area, labels::Caption),
+    ) -> Result<alloc::vec::Vec<labels::Area>> {
         let mut used: alloc::vec::Vec<_> = e
             .sheet
             .process
@@ -1136,17 +1139,29 @@ impl Painter {
             .filter_map(|n| n.bounds())
             .map(|bounds| view.area(bounds))
             .collect();
-        self.node_labels((e, view, clip), &mut used, &mut visit)?;
-        self.boundary_labels((e, view), &mut used, &mut visit)?;
-        used.extend(e.sheet.process.visible_flows().filter_map(|flow| {
-            let kind = crate::route_kind::RouteKind::from(flow);
-            let line = e.route_preview(flow.id()).or_else(|| flow.layout())?;
-            labels::start_area(kind, line, view)
+        self.node_labels((e, view, clip), &mut used, visit)?;
+        self.boundary_labels((e, view), &mut used, visit)?;
+        used.extend(e.sheet.process.visible_flows().filter_map(|f| {
+            labels::start_area(
+                f.into(),
+                e.route_preview(f.id()).or_else(|| f.layout())?,
+                view,
+            )
         }));
+        Ok(used)
+    }
+
+    fn visit_labels(
+        &self,
+        e: &Editor,
+        (view, clip): (&crate::viewport::Viewport, [i32; 4]),
+        mut visit: impl FnMut(&flow_domain::ElementId, labels::Area, labels::Caption),
+    ) -> Result<()> {
+        let mut used = self.label_obstacles(e, (view, clip), &mut visit)?;
+        let route = |flow: &flow_domain::SequenceFlow| e.route_preview(flow.id());
         let nodes = used.len();
         for flow in e.sheet.process.visible_flows() {
-            let Some((label, x, y)) =
-                crate::projection::caption(flow, e.route_preview(flow.id()), e.text())
+            let Some((label, x, y)) = crate::projection::caption(flow, route(flow), e.text())
             else {
                 continue;
             };
@@ -1161,7 +1176,7 @@ impl Painter {
             if flow.label_bounds().is_some() {
                 let area = labels::centered(center, &text);
                 used.push(area);
-                visit(flow.id(), area, text);
+                visit(flow.id(), area, Some(text));
                 continue;
             }
             let mut bounds = place(&text);
@@ -1171,9 +1186,18 @@ impl Painter {
                 let marker = labels::compact_condition(flow.origin(), e.text());
                 text = self.route_caption(&marker)?;
                 bounds = place(&text);
-                if !labels::inline(center, bounds, &used[..nodes])
-                    && let Some(number) = labels::branch_number(flow.origin())
+                if labels::inline(center, bounds, &used[..nodes]) {
+                    used.push(bounds);
+                    visit(flow.id(), bounds, Some(text));
+                    continue;
+                }
+                if let Some(area) =
+                    labels::diamond(flow.into(), route(flow).or_else(|| flow.layout()), view)
                 {
+                    visit(flow.id(), area, None);
+                    continue;
+                }
+                if let Some(number) = labels::branch_number(flow.origin()) {
                     let short = self.node_caption(&format!("{number}…"), view.zoom)?;
                     let area = place(&short);
                     if labels::inline(center, area, &used[..nodes]) {
@@ -1183,7 +1207,7 @@ impl Painter {
                 }
             }
             used.push(bounds);
-            visit(flow.id(), bounds, text);
+            visit(flow.id(), bounds, Some(text));
         }
         Ok(())
     }

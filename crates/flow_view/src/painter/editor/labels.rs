@@ -1,6 +1,41 @@
 pub(super) type Area = ((f32, f32), (f32, f32));
 pub(super) type PlacedText = ((f32, f32), alloc::rc::Rc<mltg::TextLayout>);
+/// None は線と一緒に描いた条件記号を選択に使う。
+pub(super) type Caption = Option<alloc::rc::Rc<mltg::TextLayout>>;
 const GAP: f32 = 4.;
+
+pub(super) fn diamond(
+    kind: crate::route_kind::RouteKind,
+    line: Option<&flow_domain::EdgeLayout>,
+    view: &crate::viewport::Viewport,
+) -> Option<Area> {
+    if kind != crate::route_kind::RouteKind::Conditional {
+        return None;
+    }
+    start_area(kind, line?, view)
+}
+
+#[test]
+fn only_a_visible_condition_diamond_replaces_a_displaced_caption()
+-> Result<(), flow_domain::LayoutRejection> {
+    use crate::route_kind::RouteKind;
+    use flow_domain::{EdgeLayout, Waypoint};
+    let mut view = crate::viewport::Viewport::initial();
+    view.zoom = 40;
+    let line = EdgeLayout::new(alloc::vec![
+        Waypoint::new(0., 0.)?,
+        Waypoint::new(115., 0.)?
+    ])?;
+    let (x, y) = view.screen(0., 0.);
+    let target = diamond(RouteKind::Conditional, Some(&line), &view);
+    assert!(target.is_some_and(|a| contains(a, (x as i32 + 17, y as i32))));
+    assert!(!target.is_some_and(|a| contains(a, (x as i32 + 17, y as i32 + 28))));
+    assert!(diamond(RouteKind::Conditional, None, &view).is_none());
+    for kind in [RouteKind::Regular, RouteKind::Default, RouteKind::Message] {
+        assert!(diamond(kind, Some(&line), &view).is_none());
+    }
+    Ok(())
+}
 
 pub(super) fn start_area(
     kind: crate::route_kind::RouteKind,
