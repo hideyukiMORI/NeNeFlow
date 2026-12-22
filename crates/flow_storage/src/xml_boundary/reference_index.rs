@@ -168,6 +168,7 @@ impl ReferenceIndex {
                 | END
                 | GATEWAY
                 | PARALLEL
+                | super::EVENT_GATEWAY
                 | super::SUB_PROCESS
                 | TASK
                 | USER_TASK

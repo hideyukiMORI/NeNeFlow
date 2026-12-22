@@ -261,6 +261,23 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn event_gateway_print() -> Result<(), DiagramRejection> {
+        let kind = NodeKind::EventBased;
+        let n = FlowNode::placed(
+            ElementId::parse("stop").map_err(|_| DiagramRejection::UnknownNode)?,
+            kind,
+            None,
+            kind.initial_bounds(0., 0.)?,
+        )?;
+        let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![n]);
+        let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::UnknownNode)?;
+        assert!(html.contains("<circle r='15'/><circle r='12'/>"));
+        assert!(html.contains("<polygon points='0,-9 9,-3 5,7 -5,7 -9,-3 0,-9 "));
+        Ok(())
+    }
+
+    #[test]
     fn terminate_end_print_has_solid_disk() -> Result<(), DiagramRejection> {
         let kind = NodeKind::TerminateEnd;
         let n = FlowNode::placed(

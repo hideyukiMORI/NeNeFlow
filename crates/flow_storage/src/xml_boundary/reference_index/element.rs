@@ -34,6 +34,7 @@ impl Element {
             SERVICE_TASK => Self::Node(NodeKind::ServiceTask),
             MANUAL_TASK => Self::Node(NodeKind::ManualTask),
             GATEWAY => Self::Node(NodeKind::Exclusive),
+            crate::xml_boundary::EVENT_GATEWAY => Self::Node(NodeKind::EventBased),
             PARALLEL => Self::Node(NodeKind::Parallel),
             "sequenceFlow" => Self::Flow,
             "association" | "dataInputAssociation" | "dataOutputAssociation" => Self::Association,

@@ -61,6 +61,7 @@ fn node_tag(kind: NodeKind) -> &'static str {
         NodeKind::Start | NodeKind::MessageStart | NodeKind::TimerStart => START,
         NodeKind::End | NodeKind::MessageEnd | NodeKind::TerminateEnd => END,
         NodeKind::Exclusive => GATEWAY,
+        NodeKind::EventBased => crate::xml_boundary::EVENT_GATEWAY,
         NodeKind::Parallel => PARALLEL,
     }
 }

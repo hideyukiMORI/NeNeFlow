@@ -107,6 +107,32 @@ fn timer_event_expression_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn event_gateway_compared() -> Result<(), InvalidId> {
+    use flow_domain::{FlowNode, NodeKind};
+    let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let id = ElementId::parse("e")?;
+    let diagram = |kind| {
+        process
+            .clone()
+            .with_nodes(vec![FlowNode::new(id.clone(), kind, None)])
+    };
+    let new = diagram(NodeKind::EventBased);
+    for kind in [NodeKind::Exclusive, NodeKind::Parallel] {
+        let old = diagram(kind);
+        let result = review_flows(
+            &crate::ReviewSession::<(), ()>::empty().begin(),
+            &old,
+            &new,
+            Origin::ConfirmedSame,
+        );
+        assert!(result.is_ok_and(
+            |r| r.pending_count() == 1 && alloc::format!("{r}").contains("イベントベース分岐")
+        ));
+    }
+    Ok(())
+}
+
+#[test]
 fn terminate_end_compared_with_both_other_endings() -> Result<(), InvalidId> {
     use flow_domain::{FlowNode, NodeKind};
     let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);

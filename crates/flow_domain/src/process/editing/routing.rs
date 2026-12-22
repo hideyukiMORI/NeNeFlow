@@ -80,7 +80,9 @@ impl Process {
         from: &ElementId,
         to: &ElementId,
     ) -> Result<EdgeLayout, Reject> {
-        self.check_connection(from, to)?;
+        if !self.check_connection(from, to)? {
+            self.check_waits(Some((from, to)))?;
+        }
         route(self.shape(from)?, self.shape(to)?, &[])
     }
     pub fn with_connection(
@@ -138,6 +140,7 @@ impl Process {
             flow.set_origin(FlowSource::Node(from.clone()));
             next.refresh_orders()?;
         } else if to != old.target() {
+            next.check_waits(None)?;
             next.refresh_refs();
         }
         Ok(next)

@@ -242,6 +242,52 @@ impl Painter {
         cmd.stroke(&envelope, color, 1.2, None);
     }
 
+    fn wait_mark(cmd: &DrawCommand, (cx, cy, unit): (f32, f32, f32), color: &mltg::Brush) {
+        let stroke = (1.5 * unit).clamp(0.65, 2.);
+        for radius in crate::projection::WAIT_RINGS {
+            let r = unit * radius as f32;
+            let area = Rect::from_points((cx - r, cy - r), (cx + r, cy + r));
+            cmd.stroke(&mltg::rounded_rect(area, (r, r)), color, stroke, None);
+        }
+        let point = |[x, y]: [i32; 2]| (cx + unit * x as f32, cy + unit * y as f32);
+        for pair in crate::projection::WAIT_MARK.windows(2) {
+            cmd.stroke(
+                &mltg::line(point(pair[0]), point(pair[1])),
+                color,
+                stroke,
+                None,
+            );
+        }
+    }
+    fn gateway(
+        cmd: &DrawCommand,
+        ((x, y), (r, b)): ((f32, f32), (f32, f32)),
+        (kind, stroke_color): (NodeKind, &mltg::Brush),
+    ) {
+        let (cx, cy) = ((r + x) / 2., (b + y) / 2.);
+        let unit_size = (r - x).min(b - y);
+        for (a, b) in [
+            ((cx, y), (r, cy)),
+            ((r, cy), (cx, b)),
+            ((cx, b), (x, cy)),
+            ((x, cy), (cx, y)),
+        ] {
+            cmd.stroke(&mltg::line(a, b), stroke_color, 1.6, None);
+        }
+        if kind == NodeKind::EventBased {
+            Self::wait_mark(cmd, (cx, cy, unit_size / 50.), stroke_color);
+        }
+        let unit = unit_size / 14.;
+        let point = |a: i32, b: i32| (cx + unit * a as f32, cy + unit * b as f32);
+        for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
+            cmd.stroke(
+                &mltg::line(point(a, b), point(c, d)),
+                stroke_color,
+                1.6,
+                None,
+            );
+        }
+    }
     pub(super) fn node(
         &self,
         cmd: &DrawCommand,
@@ -285,25 +331,8 @@ impl Painter {
                 );
                 self.event_mark(cmd, (cx, cy, w, h), (kind, stroke_color));
             }
-            NodeKind::Exclusive | NodeKind::Parallel => {
-                for (a, b) in [
-                    ((cx, y), (r, cy)),
-                    ((r, cy), (cx, b)),
-                    ((cx, b), (x, cy)),
-                    ((x, cy), (cx, y)),
-                ] {
-                    cmd.stroke(&mltg::line(a, b), stroke_color, 1.6, None);
-                }
-                let unit = w.min(h) / 14.;
-                let point = |a: i32, b: i32| (cx + unit * a as f32, cy + unit * b as f32);
-                for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
-                    cmd.stroke(
-                        &mltg::line(point(a, b), point(c, d)),
-                        stroke_color,
-                        1.6,
-                        None,
-                    );
-                }
+            NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
+                Self::gateway(cmd, ((x, y), (r, b)), (kind, stroke_color));
             }
         }
         Ok(())
