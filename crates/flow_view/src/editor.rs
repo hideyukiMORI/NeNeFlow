@@ -199,9 +199,10 @@ impl Editor {
                 .is_some_and(|flow| self.sheet.process.check_flow_condition(flow).is_ok()),
             Tool::ToggleSub => {
                 !self.sheet.published()
-                    && self
-                        .node()
-                        .is_some_and(|n| n.kind() == NodeKind::SubProcess)
+                    && self.node().is_some_and(|n| {
+                        n.kind() == NodeKind::SubProcess
+                            && self.sheet.process.subplane() != Some(n.id())
+                    })
             }
             Tool::DefaultFlow => self
                 .flow()

@@ -195,6 +195,32 @@ fn subprocess_prevents_outer_items_from_moving_inside() -> Result<(), EditReject
 }
 
 #[test]
+fn subplane_stays_fixed_during_lane_shift_and_undo() -> Result<(), EditRejection> {
+    let sub = id("SubProcess_1")?;
+    let closed = embedded()?.apply(Edit::ToggleSubProcess(&sub))?;
+    let p = closed.process().clone().with_subplane(Some(sub.clone()));
+    let s = EditSession::resume(p)
+        .ok_or(EditRejection::ReadOnly)?
+        .apply(Edit::AddLane("営業"))?
+        .apply(Edit::AddLane("工場"))?;
+    assert!(s.apply(Edit::ToggleSubProcess(&sub)).is_err());
+    let moved = s.apply(Edit::ShiftLane {
+        id: &id("Lane_1")?,
+        up: false,
+    })?;
+    assert_ne!(moved.process().nodes()[0], s.process().nodes()[0]);
+    assert_eq!(moved.process().nodes()[1], s.process().nodes()[1]);
+    assert_eq!(moved.process().flows()[0], s.process().flows()[0]);
+    let removed = moved.apply(Edit::Remove(&sub))?;
+    assert!(removed.process().subplane().is_none());
+    assert_eq!(
+        removed.undo().as_ref().map(EditSession::process),
+        Some(moved.process())
+    );
+    Ok(())
+}
+
+#[test]
 fn subprocess_lane_shift_keeps_children_together() -> Result<(), EditRejection> {
     let s = embedded()?
         .apply(Edit::AddLane("営業"))?

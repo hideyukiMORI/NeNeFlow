@@ -40,6 +40,8 @@ pub(super) struct ReferenceIndex {
     process_id: Option<ElementId>,
     definitions: flow_domain::Definitions,
     diagram_info: Option<flow_domain::DiagramInfo>,
+    awaiting_subplane: bool,
+    subplane: Option<ElementId>,
     process_name: Option<String>,
     sub: Option<ElementId>,
     default_language: Option<String>,
@@ -87,6 +89,8 @@ impl ReferenceIndex {
             process_id: None,
             definitions: flow_domain::Definitions::new(None, None, None, None),
             diagram_info: None,
+            awaiting_subplane: false,
+            subplane: None,
             process_name: None,
             sub: None,
             default_language: None,
@@ -119,6 +123,25 @@ impl ReferenceIndex {
         }
     }
 
+    fn begin_diagram(&mut self, tag: &StartTag<'_>) {
+        if self.diagram_info.is_some() {
+            if self.subplane.is_some() || self.awaiting_subplane {
+                self.diagram += 1;
+            } else {
+                self.awaiting_subplane = true;
+            }
+            return;
+        }
+        let value = |key| attribute(tag.attrs, key).map(String::from);
+        self.diagram_info = flow_domain::DiagramInfo::new(
+            value("name"),
+            value("documentation"),
+            value("resolution"),
+        );
+        if self.diagram_info.is_none() {
+            self.diagram += 1;
+        }
+    }
     fn count_unsupported(&mut self, tag: &StartTag<'_>) {
         let name = tag.name;
         match (name.namespace.as_deref(), name.local_name.as_str()) {
@@ -149,16 +172,12 @@ impl ReferenceIndex {
                 }
             }
             (Some(MODEL), _) => self.model += 1,
-            (Some(super::BPMNDI), "BPMNDiagram")
-                if tag.depth == 2 && self.diagram_info.is_none() =>
-            {
-                let value = |key| attribute(tag.attrs, key).map(String::from);
-                self.diagram_info = flow_domain::DiagramInfo::new(
-                    value("name"),
-                    value("documentation"),
-                    value("resolution"),
-                );
-                if self.diagram_info.is_none() {
+            (Some(super::BPMNDI), "BPMNDiagram") if tag.depth == 2 => self.begin_diagram(tag),
+            (Some(super::BPMNDI), "BPMNPlane") if tag.depth == 3 && self.awaiting_subplane => {
+                self.awaiting_subplane = false;
+                self.subplane =
+                    attribute(tag.attrs, "bpmnElement").and_then(|s| ElementId::parse(s).ok());
+                if self.subplane.is_none() {
                     self.diagram += 1;
                 }
             }
@@ -544,14 +563,7 @@ impl ReferenceIndex {
         Ok(nodes)
     }
 
-    pub(super) fn finish(
-        mut self,
-        cancelled: &dyn Fn() -> bool,
-        position: TextPosition,
-    ) -> Result<Process, XmlFailure> {
-        if !self.seen {
-            return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
-        }
+    fn check_edge_shapes(&mut self) {
         self.diagram += self
             .pending
             .iter()
@@ -561,6 +573,17 @@ impl ReferenceIndex {
                     .is_some_and(|edge| !edge.matches(&flow.source, &flow.target, &self.shapes))
             })
             .count();
+    }
+
+    pub(super) fn finish(
+        mut self,
+        cancelled: &dyn Fn() -> bool,
+        position: TextPosition,
+    ) -> Result<Process, XmlFailure> {
+        if !self.seen {
+            return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
+        }
+        self.check_edge_shapes();
         let data = self.take_data(cancelled, position)?;
         let artifacts = self.take_artifacts(cancelled, position)?;
         let participant = self.take_participant();
@@ -604,11 +627,14 @@ impl ReferenceIndex {
         let document = lanes
             .and_then(|list| self.lanes.attach(&process, list, &mut self.model))
             .unwrap_or(process);
-        Ok(document.with_plane_order(self.plane).with_unsupported(
-            self.model,
-            self.extensions,
-            self.diagram + self.labels.len(),
-        ))
+        Ok(document
+            .with_plane_order(self.plane)
+            .with_subplane(self.subplane)
+            .with_unsupported(
+                self.model,
+                self.extensions,
+                self.diagram + self.labels.len() + usize::from(self.awaiting_subplane),
+            ))
     }
 }
 

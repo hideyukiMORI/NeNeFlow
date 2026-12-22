@@ -603,6 +603,89 @@ fn message_round_trip_and_external_protection() -> Result<(), Failure> {
 }
 
 #[test]
+fn subplane_preserves_separate_coordinates_and_main_insertions() -> Result<(), Failure> {
+    let input = sample_file("fixtures/subplane.bpmn")?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    let sub = key("SubProcess_1")?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.subplane(), Some(&sub));
+    assert_eq!(
+        (p.visible_nodes().count(), p.visible_flows().count()),
+        (3, 2)
+    );
+    let task = FlowNode::placed(
+        key("Added")?,
+        NodeKind::Task,
+        Some("追加"),
+        Bounds::new(950., 10., 130., 70.)
+            .map_err(DiagramRejection::from)
+            .map_err(Failure::Edit)?,
+    )
+    .map_err(Failure::Edit)?;
+    let moved = p.moved(&sub, 121., 100.).map_err(Failure::Edit)?;
+    let edited = moved
+        .with_added_node(task)
+        .map_err(|_| Failure::InvalidId)?;
+    let saved = xml(&edited)?;
+    let (main, detail) = saved
+        .split_once("FlowDI_SubDiagram")
+        .ok_or(Failure::InvalidText)?;
+    assert!(main.contains(r#"bpmnElement="Added""#));
+    let before = xml(&p)?;
+    assert_eq!(
+        before
+            .split_once("FlowDI_SubDiagram")
+            .map(|(_, child)| child),
+        Some(detail)
+    );
+    assert_eq!(read_bpmn(saved.as_bytes())?, edited);
+    let removed = edited.removed(&sub).map_err(Failure::Edit)?;
+    assert_eq!(xml(&removed)?.matches("<bpmndi:BPMNDiagram ").count(), 1);
+    Ok(())
+}
+
+#[test]
+fn subplane_rejects_foreign_owner_cross_plane_placement_and_extensions() -> Result<(), Failure> {
+    let input = sample_file("fixtures/subplane.bpmn")?;
+    let marker = r#"id="DetailPlane" bpmnElement="SubProcess_1""#;
+    for (old, new) in [
+        (marker, r#"id="DetailPlane" bpmnElement="Process_1""#),
+        (marker, r#"id="DetailPlane" bpmnElement="Start_2""#),
+        (marker, r#"id="DetailPlane" bpmnElement="missing""#),
+        (r#"isExpanded="false""#, r#"isExpanded="true""#),
+        (
+            r#"id="Detail""#,
+            r#"id="Detail" documentation="内訳の情報""#,
+        ),
+    ] {
+        let modified = input.replace(old, new);
+        assert_ne!(modified, input);
+        assert_review_subplane(&modified)?;
+    }
+    let start = input
+        .find(r#" <bpmndi:BPMNEdge id="FlowDI_E_Flow_2""#)
+        .ok_or(Failure::InvalidText)?;
+    let end = start
+        + input[start..]
+            .find("</bpmndi:BPMNEdge>")
+            .ok_or(Failure::InvalidText)?
+        + "</bpmndi:BPMNEdge>".len();
+    let edge = &input[start..end];
+    assert_review_subplane(&input.replace(edge, "").replacen(
+        "</bpmndi:BPMNPlane>",
+        &alloc::format!("{edge}</bpmndi:BPMNPlane>"),
+        1,
+    ))
+}
+
+fn assert_review_subplane(xml: &str) -> Result<(), Failure> {
+    let (p, access) = super::inspect(xml.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
 fn subprocess_nested_links_round_trip() -> Result<(), Failure> {
     let text = sample_file("fixtures/subprocess.bpmn")?.replace("\r\n", "\n");
     let p = read_bpmn(text.as_bytes())?;
