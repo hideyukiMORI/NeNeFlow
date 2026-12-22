@@ -26,6 +26,7 @@ pub struct Process {
     notes: Arc<Notes>,
     styles: Arc<Vec<crate::LabelStyle>>,
     declarations: alloc::collections::BTreeSet<crate::Declaration>,
+    collaboration_scope: Option<Arc<crate::CollaborationScope>>,
     participant: Option<Arc<crate::Participant>>,
     lane_parent: Option<Arc<crate::LaneParent>>,
     lane_set: Option<ElementId>,
@@ -70,6 +71,7 @@ impl Process {
             name: None,
             styles: Arc::new(Vec::new()),
             declarations: alloc::collections::BTreeSet::new(),
+            collaboration_scope: None,
             participant: None,
             lane_parent: None,
             lane_set: None,
@@ -223,6 +225,15 @@ impl Process {
         self.refresh_model();
         self.refresh_plane();
         self
+    }
+
+    pub fn with_collaboration_scope(mut self, scope: Option<crate::CollaborationScope>) -> Self {
+        self.collaboration_scope = scope.map(Arc::new);
+        self
+    }
+
+    pub fn collaboration_scope(&self) -> Option<&crate::CollaborationScope> {
+        self.collaboration_scope.as_deref()
     }
 
     pub fn artifacts(&self) -> &[crate::Artifact] {

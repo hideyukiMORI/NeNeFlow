@@ -4,6 +4,8 @@ pub enum ReviewRejection {
     UnconfirmedOrigin,
     MissingProcessId,
     DifferentProcess,
+    DifferentCollaboration,
+    DifferentOwner,
     DuplicateFlowId,
     DuplicateNodeId,
     DuplicateAnnotationId,

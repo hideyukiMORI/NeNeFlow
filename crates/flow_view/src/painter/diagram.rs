@@ -19,7 +19,57 @@ fn projection(
     }
 }
 
+fn diagram_margin(data: &Diagrams) -> i32 {
+    if data
+        .sides
+        .iter()
+        .flatten()
+        .any(|g| matches!(g, Glyph::Node(symbol, ..) if symbol.internal_pool))
+    {
+        168
+    } else {
+        72
+    }
+}
+
+fn badge_origin(
+    internal: bool,
+    ((x, y), (r, b)): ((f32, f32), (f32, f32)),
+    label: &str,
+) -> (f32, f32) {
+    if internal {
+        (
+            r + 13. + label.chars().count() as f32 * 5.,
+            (y + b) * 0.5 + 17.,
+        )
+    } else {
+        (x, y)
+    }
+}
+
+#[test]
+fn pool_badge_stays_outside_content_and_heading() {
+    let area = ((124., 190.), (216., 214.));
+    for label in ["2", "12–14"] {
+        let (x, y) = badge_origin(true, area, label);
+        assert!(x - 7. - 5. * label.chars().count() as f32 >= 222.);
+        assert!(y - 27. >= 190. && y - 7. <= 214.);
+        assert_eq!(badge_origin(false, area, label), area.0);
+    }
+}
+
 impl Painter {
+    fn comparison_side(&mut self, cmd: &DrawCommand, i: usize, start: i32) -> Result<mltg::Brush> {
+        let at = (start + 12, Controls::TOOL_BOTTOM + 4);
+        if i == 0 {
+            self.text(cmd, at, ("旧版", |p| &p.accent))?;
+            Ok(self.accent.clone())
+        } else {
+            self.text(cmd, at, ("新版", |p| &p.mint))?;
+            Ok(self.mint.clone())
+        }
+    }
+
     pub(super) fn diagrams(
         &mut self,
         cmd: &DrawCommand,
@@ -40,7 +90,8 @@ impl Painter {
             );
         }
         let [x, y, r, b] = data.bounds;
-        let scale = ((w / 2 - 72) as f64 / (r - x).max(1.)).min((h - 66) as f64 / (b - y).max(1.));
+        let scale = ((w / 2 - diagram_margin(data)).max(1) as f64 / (r - x).max(1.))
+            .min((h - 66) as f64 / (b - y).max(1.));
         for (i, side) in data.sides.iter().enumerate() {
             let start = i as i32 * w / 2;
             let center = (start + w / 4, top + h / 2 + 12);
@@ -48,20 +99,10 @@ impl Painter {
             let bounds = rect([start + 2, top, w / 2 - 4, h - 2]);
             cmd.fill(&bounds, &self.paper);
             cmd.push_clip(bounds);
-            let label: (&str, fn(&Self) -> &mltg::Brush) = if i == 0 {
-                ("旧版", |p| &p.accent)
-            } else {
-                ("新版", |p| &p.mint)
-            };
-            self.text(cmd, (start + 12, top + 4), label)?;
+            let ink = self.comparison_side(cmd, i, start)?;
             if side.is_empty() {
                 self.text(cmd, (center.0 - 38, center.1), ("図形なし", |p| &p.muted))?;
             }
-            let ink = if i == 0 {
-                self.accent.clone()
-            } else {
-                self.mint.clone()
-            };
             let mut starts = alloc::vec::Vec::new();
             for glyph in side {
                 let mark = glyph.mark(mode);
@@ -74,8 +115,10 @@ impl Painter {
                         }
                     }
                     Glyph::Node(kind, a, b, name, _numbers) => {
-                        self.node(cmd, (map(*a), map(*b)), (*kind, name, &self.muted))?;
-                        self.badge(cmd, map(*a), (mark.label(), &brush))?;
+                        let area = (map(*a), map(*b));
+                        let at = badge_origin(kind.internal_pool, area, mark.label());
+                        self.node(cmd, area, (*kind, name, &self.muted))?;
+                        self.badge(cmd, at, (mark.label(), &brush))?;
                     }
                 }
             }
@@ -421,11 +464,12 @@ impl Painter {
         let cx = (r + x) / 2.;
         if internal {
             cmd.stroke(&area, stroke_color, 1.6, None);
-            if !name.is_empty() && w > 24. {
-                let mut label = self.task_layout(name, w - 4., 22.)?;
-                label.reset_size();
-                let at = (x + 2., y - 23.);
+            if !name.is_empty() && h >= 18. {
+                let label = self.task_layout(name, 74., 18.)?;
+                let at = (x - 76., (y + b) * 0.5 - 9.);
+                cmd.push_clip(Rect::new(at, (70_f32, 18_f32)));
                 cmd.fill(&label.position(at), &self.ink);
+                cmd.pop_clip();
             }
         } else {
             cmd.fill(&area, &self.panel);

@@ -192,6 +192,12 @@ fn comparison_reason(reason: &flow_review::ReviewRejection) -> &'static str {
             "新旧のプロセス ID が異なります。同じプロセスの版を選んでください。"
         }
         ReviewRejection::DuplicateFlowId => "順序フローの ID が重複しています。",
+        ReviewRejection::DifferentCollaboration => {
+            "協調図の ID とプロセスの組合せが同じ2つの版を選んでください。"
+        }
+        ReviewRejection::DifferentOwner => {
+            "同じ ID の要素の所属が異なるため、協調図を比較できません。"
+        }
         ReviewRejection::DuplicateNodeId => "ノードの ID が重複しています。",
         ReviewRejection::DuplicateAnnotationId => "注釈または関連の ID が重複しています。",
     }
