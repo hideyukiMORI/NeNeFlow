@@ -34,11 +34,12 @@ pub(super) fn draw(
     }
     let starts = crate::projection::EventStarts::new(p);
     let insets = crate::projection::TaskInsets::new(p);
+    let gates = crate::projection::GatewayLabels::new(p);
     for node in crate::projection::paint_order(p) {
         shape(
             out,
             node,
-            insets.for_node(node),
+            (insets.for_node(node), gates.offset(node.id(), 130.)),
             crate::projection::start_marker(&starts, node),
         )?;
     }
@@ -468,7 +469,7 @@ fn pool_shape(out: &mut String, node: &FlowNode, (x, y, w, h): (f64, f64, f64, f
 fn shape(
     out: &mut String,
     node: &FlowNode,
-    insets: [f64; 4],
+    (insets, dx): ([f64; 4], f64),
     start: Option<&FlowNode>,
 ) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
@@ -517,7 +518,7 @@ fn shape(
         repeat_mark(out, &l, cx, y + h);
     }
     if node.kind().external_label() {
-        outside_label(out, node, (cx, y + h + 16.))?;
+        outside_label(out, node, (cx + dx, y + h + 16.))?;
     }
     out.push_str("</g>");
     Ok(())

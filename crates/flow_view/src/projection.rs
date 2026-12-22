@@ -1,3 +1,5 @@
+mod gateway_labels;
+pub(crate) use gateway_labels::GatewayLabels;
 mod event_starts;
 pub(crate) use event_starts::{start_diameter, start_marker};
 pub(crate) use flow_domain::EventStarts;
