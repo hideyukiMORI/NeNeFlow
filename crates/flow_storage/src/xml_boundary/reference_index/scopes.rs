@@ -129,6 +129,7 @@ impl ReferenceIndex {
         }
         self.check_nested()?;
         if !self.scopes.multiple() {
+            self.lanes.clear_scope();
             if self.scopes.parties.len() > 1 {
                 return Err(fail(XmlRejection::ProcessCount));
             }

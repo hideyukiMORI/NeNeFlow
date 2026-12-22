@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:example:calls">
+  <bpmn:collaboration id="Collab">
+    <bpmn:participant id="Office" name="受付" processRef="Main"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Main" isExecutable="false">
+    <bpmn:laneSet id="Rows">
+      <bpmn:lane id="Row" name="受付担当">
+        <bpmn:flowNodeRef>Record</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Run</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Confirm</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:callActivity id="Run" calledElement="Dispatch" name="発送手配"/>
+    <bpmn:callActivity id="Confirm" calledElement="Approval" name="申請内容を確認"/>
+    <bpmn:callActivity id="Record" calledElement="Archive" name="記録を保管"/>
+    <bpmn:sequenceFlow id="Verify" sourceRef="Confirm" targetRef="Run"/>
+    <bpmn:sequenceFlow id="Save" sourceRef="Run" targetRef="Record"/>
+  </bpmn:process>
+  <bpmn:process id="Dispatch" isExecutable="false">
+    <bpmn:startEvent id="Begin"/>
+    <bpmn:task id="Ship" name="荷物を発送"/>
+    <bpmn:sequenceFlow id="First" sourceRef="Begin" targetRef="Ship"/>
+  </bpmn:process>
+  <bpmn:globalUserTask id="Approval" name="承認"/>
+  <bpmn:globalTask id="Archive" name="記録"/>
+  <bpmndi:BPMNDiagram id="Overview">
+    <bpmndi:BPMNPlane id="Plane" bpmnElement="Collab">
+      <bpmndi:BPMNShape id="OfficeShape" bpmnElement="Office" isHorizontal="true">
+        <dc:Bounds x="0" y="50" width="730" height="185"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RowShape" bpmnElement="Row" isHorizontal="true">
+        <dc:Bounds x="20" y="50" width="710" height="185"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RunShape" bpmnElement="Run" isExpanded="true">
+        <dc:Bounds x="295" y="95" width="170" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ConfirmShape" bpmnElement="Confirm">
+        <dc:Bounds x="80" y="95" width="160" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="RecordShape" bpmnElement="Record">
+        <dc:Bounds x="520" y="95" width="160" height="96"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="BeginShape" bpmnElement="Begin">
+        <dc:Bounds x="308" y="140" width="30" height="30"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ShipShape" bpmnElement="Ship">
+        <dc:Bounds x="356" y="130" width="100" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FirstEdge" bpmnElement="First">
+        <di:waypoint x="338" y="155"/>
+        <di:waypoint x="356" y="155"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="VerifyEdge" bpmnElement="Verify">
+        <di:waypoint x="240" y="143"/>
+        <di:waypoint x="295" y="143"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SaveEdge" bpmnElement="Save">
+        <di:waypoint x="465" y="143"/>
+        <di:waypoint x="520" y="143"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

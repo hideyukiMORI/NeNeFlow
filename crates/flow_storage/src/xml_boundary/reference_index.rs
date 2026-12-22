@@ -324,7 +324,8 @@ impl ReferenceIndex {
             self.collaboration = id.clone().map(|key| (key, !self.seen));
         }
         if self.process.is_some() {
-            self.lanes.record(&tag, id.as_ref());
+            self.lanes
+                .record(&tag, id.as_ref(), self.process_id.as_ref());
         }
         if tag.depth == 1 {
             let value = |key| attribute(tag.attrs, key).map(String::from);

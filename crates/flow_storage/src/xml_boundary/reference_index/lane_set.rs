@@ -4,6 +4,7 @@ use flow_domain::{ElementId, Lane, Process};
 
 // 未対応の構造は比較・閲覧のため残し、完全に復元できた要素だけ未対応数から引く。
 pub(super) struct LaneSet {
+    owner: Option<ElementId>,
     id: Option<ElementId>,
     name: Option<String>,
     entries: Vec<(ElementId, Option<String>)>,
@@ -21,6 +22,7 @@ pub(super) struct LaneSet {
 impl LaneSet {
     pub(super) fn new() -> Self {
         Self {
+            owner: None,
             id: None,
             name: None,
             entries: Vec::new(),
@@ -35,10 +37,16 @@ impl LaneSet {
             seen: false,
         }
     }
-    pub(super) fn record(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) {
+    pub(super) fn record(
+        &mut self,
+        tag: &StartTag<'_>,
+        id: Option<&ElementId>,
+        owner: Option<&ElementId>,
+    ) {
         let lane_depth = if self.nested { 6 } else { 4 };
         match (tag.name.local_name.as_str(), tag.depth) {
             ("laneSet", 3) if !self.seen => {
+                self.owner = owner.cloned();
                 self.id = id.cloned();
                 self.name = attribute(tag.attrs, "name").map(String::from);
                 self.active = true;
@@ -73,6 +81,9 @@ impl LaneSet {
             ("laneSet" | "childLaneSet" | "lane" | "flowNodeRef", _) => self.supported = false,
             _ => {}
         }
+    }
+    pub(super) fn clear_scope(&mut self) {
+        self.owner = None;
     }
     pub(super) fn text(&mut self, value: &str) {
         if self.reading {
@@ -136,7 +147,11 @@ impl LaneSet {
         } else {
             None
         };
-        let mut document = process.clone().with_lanes(lanes).ok()?;
+        let mut document = process
+            .clone()
+            .with_lane_scope(self.owner)
+            .with_lanes(lanes)
+            .ok()?;
         if let Some(parent) = parent {
             document = document.with_lane_parent(parent).ok()?;
         }

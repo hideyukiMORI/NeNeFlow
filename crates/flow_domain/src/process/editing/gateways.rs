@@ -192,7 +192,7 @@ impl Process {
     pub fn check_edit_rules(&self) -> Result<(), Reject> {
         self.check_scopes()?;
         self.check_boundaries()?;
-        if self.vertical_pool() && !self.lanes().is_empty() {
+        if self.lane_scope().is_some() || (self.vertical_pool() && !self.lanes().is_empty()) {
             return Err(Reject::InvalidLane);
         }
         if !self.valid_groups() || !self.valid_messages() || !self.valid_calls() {
