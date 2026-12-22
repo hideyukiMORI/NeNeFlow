@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "読取専用　保持できない属性や型があります",
     read_structure: "読取専用　未対応の要素や並びがあり、対応部分のみ表示します",
     read_extension: "読取専用　拡張情報があり、対応部分のみ表示します",
-    read_diagram: "読取専用　図形の情報や参照の一部を保持できません",
+    read_diagram: "読取専用　図形や参照は対応部分のみ表示します",
     read_annotation: "読取専用　コメントや追加のテキストを保持できません",
     read_version: "読取専用　未対応の形式です。文書の版を確認してください",
     read_rules: "読取専用　ID・名称・分岐が編集条件に合いません",

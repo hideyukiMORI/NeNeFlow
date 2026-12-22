@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "Sola lettura · Impossibile conservare alcuni attributi o tipi",
     read_structure: "Sola lettura · Elementi o ordine non supportati. Vista parziale",
     read_extension: "Sola lettura · Sono presenti estensioni. Sono visibili solo le parti supportate",
-    read_diagram: "Sola lettura · Impossibile conservare alcuni dettagli o riferimenti del diagramma",
+    read_diagram: "Sola lettura · Sono visibili solo forme e riferimenti supportati",
     read_annotation: "Sola lettura · Impossibile conservare commenti o testo aggiuntivo",
     read_version: "Sola lettura · Formato non supportato. Verifica la versione del documento",
     read_rules: "Sola lettura · ID, nomi o diramazioni impediscono la modifica",

@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "只读 · 无法保留部分属性或类型",
     read_structure: "只读 · 不支持某些元素或顺序，仅显示支持的部分",
     read_extension: "只读 · 含扩展信息，仅显示支持的部分",
-    read_diagram: "只读 · 无法保留部分图形信息或引用",
+    read_diagram: "只读 · 仅显示支持的图形和引用",
     read_annotation: "只读 · 无法保留注释或附加文本",
     read_version: "只读 · 不支持此格式，请检查文档版本",
     read_rules: "只读 · ID、名称或分支不符合编辑要求",

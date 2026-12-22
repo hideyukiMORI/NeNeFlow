@@ -12,6 +12,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### 次版の作図機能
 
+- [ ] [#149 未対応の関連線がある図の部分閲覧](../quality/association-review-149.md)　ED-035。開発ブランチで検証。未統合。
+
 - [ ] [#148 レーン宣言順と上下順の分離](../quality/lane-declaration-order-148.md)　ED-034。開発ブランチで検証。未統合。
 
 - [ ] [#147 真偽値属性の数値表記](../quality/boolean-attributes-147.md)　ED-033。開発ブランチで検証。未統合。

@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "Alleen-lezen · Sommige kenmerken of typen kunnen niet worden bewaard",
     read_structure: "Alleen-lezen · Elementen of volgorde niet ondersteund. Gedeeltelijke weergave",
     read_extension: "Alleen-lezen · Uitbreidingen gevonden. Alleen ondersteunde delen zijn zichtbaar",
-    read_diagram: "Alleen-lezen · Sommige diagramdetails of verwijzingen zouden verloren gaan",
+    read_diagram: "Alleen-lezen · Alleen ondersteunde vormen en verwijzingen zijn zichtbaar",
     read_annotation: "Alleen-lezen · Opmerkingen of extra tekst zouden verloren gaan",
     read_version: "Alleen-lezen · Indeling niet ondersteund. Controleer de documentversie",
     read_rules: "Alleen-lezen · ID’s, namen of vertakkingen verhinderen bewerking",

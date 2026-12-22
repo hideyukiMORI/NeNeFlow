@@ -173,7 +173,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     read_attribute: "읽기 전용 · 일부 속성이나 유형을 유지할 수 없습니다",
     read_structure: "읽기 전용 · 미지원 요소나 순서가 있어 지원되는 부분만 표시합니다",
     read_extension: "읽기 전용 · 확장 정보가 있어 지원되는 부분만 표시합니다",
-    read_diagram: "읽기 전용 · 일부 도형 정보나 참조를 유지할 수 없습니다",
+    read_diagram: "읽기 전용 · 지원되는 도형과 참조만 표시됩니다",
     read_annotation: "읽기 전용 · 주석이나 추가 텍스트를 유지할 수 없습니다",
     read_version: "읽기 전용 · 미지원 형식입니다. 문서 버전을 확인하세요",
     read_rules: "읽기 전용 · ID, 이름 또는 분기가 편집 조건에 맞지 않습니다",

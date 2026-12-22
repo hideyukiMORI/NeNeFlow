@@ -76,6 +76,23 @@ impl Edge {
     }
 }
 
+/// 未対応の関連線は接続に加えず、図の欠落として閲覧に限定する。
+pub(super) fn count_associations(
+    edges: BTreeMap<ElementId, Edge>,
+    ids: &BTreeMap<ElementId, super::Element>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<usize, XmlFailure> {
+    let count = edges.len();
+    for edge in edges.into_values() {
+        super::check_request(cancelled, edge.position)?;
+        if !matches!(ids.get(&edge.id), Some(super::Element::Association)) {
+            return Err(XmlFailure::at(XmlRejection::InvalidEdge, edge.position));
+        }
+        edge.layout()?;
+    }
+    Ok(count)
+}
+
 pub(super) fn coordinate(tag: &StartTag<'_>, name: &str) -> Result<f64, XmlRejection> {
     attribute(tag.attrs, name)
         .ok_or(XmlRejection::InvalidWaypoint)?
