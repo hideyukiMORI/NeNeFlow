@@ -25,8 +25,9 @@ impl Surface {
     pub(super) fn label_hit(
         &self,
         e: &crate::editor::Editor,
+        clip: [i32; 4],
     ) -> Result<Option<flow_domain::ElementId>> {
-        self.painter.label_hit(e)
+        self.painter.label_hit(e, clip)
     }
     pub(super) fn field_hit(&self, input: &crate::input::Input, at: (i32, i32)) -> Result<usize> {
         self.painter.field_hit(input, at)

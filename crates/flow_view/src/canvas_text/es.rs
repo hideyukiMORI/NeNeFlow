@@ -184,7 +184,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     default_label: "Predeterminado",
     elements: "Figuras",
     flows: "Flujos",
-    shortcuts: "1–9/M Colocar    C Conectar    V Seleccionar    Esc Cancelar",
+    shortcuts: "1–9/M/I Colocar    C Conectar    V Seleccionar    Esc Cancelar",
     grid_title: "Paso de cuadrícula",
     lane: "Carril",
     unassigned: "Sin asignar",

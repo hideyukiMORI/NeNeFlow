@@ -1,4 +1,5 @@
 pub(super) type Area = ((f32, f32), (f32, f32));
+pub(super) type PlacedText = ((f32, f32), alloc::rc::Rc<mltg::TextLayout>);
 const GAP: f32 = 4.;
 
 /// 端で折り返す幅を絞り、同じ高さの隣の工程に文字を寄せ過ぎない。
@@ -278,19 +279,21 @@ fn outside_label_clears_circle_only_when_needed() {
     );
 }
 
+pub(super) fn branch_number(origin: &flow_domain::FlowSource) -> Option<core::num::NonZeroUsize> {
+    use flow_domain::FlowSource;
+    match origin {
+        FlowSource::Branch { outgoing, .. } => *outgoing,
+        FlowSource::Node(_) => None,
+    }
+}
+
 pub(super) fn compact_condition(
     origin: &flow_domain::FlowSource,
     text: &crate::canvas_text::CanvasText,
 ) -> alloc::string::String {
-    use flow_domain::FlowSource;
-    match origin {
-        FlowSource::Branch {
-            outgoing: Some(order),
-            ..
-        } => alloc::format!("{} {order}…", text.branch),
-        FlowSource::Node(_) | FlowSource::Branch { outgoing: None, .. } => {
-            alloc::format!("{}…", text.condition)
-        }
+    match branch_number(origin) {
+        Some(order) => alloc::format!("{} {order}…", text.branch),
+        None => alloc::format!("{}…", text.condition),
     }
 }
 
@@ -307,6 +310,8 @@ fn compact_condition_keeps_branch_number_in_the_drawing_language() -> Result<(),
         outgoing: NonZeroUsize::new(2),
     };
     let plain = FlowSource::Node(id);
+    assert_eq!(branch_number(&source), NonZeroUsize::new(2));
+    assert_eq!(branch_number(&plain), None);
     assert_eq!(compact_condition(&source, Language::Ja.text()), "分岐 2…");
     assert_eq!(compact_condition(&source, Language::De.text()), "Zweig 2…");
     assert_eq!(compact_condition(&plain, Language::En.text()), "Condition…");

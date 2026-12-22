@@ -501,6 +501,46 @@ fn typed_tasks_share_ids_connections_conditions_and_history() -> Result<(), Edit
 }
 
 #[test]
+fn inclusive_gateway_split_join_and_undo() -> Result<(), EditRejection> {
+    let mut s = EditSession::blank()?;
+    for (kind, name, x, y) in [
+        (NodeKind::Inclusive, None, 40., 130.),
+        (NodeKind::Task, Some("確認"), 220., 40.),
+        (NodeKind::Task, Some("記録"), 220., 220.),
+        (NodeKind::Inclusive, None, 460., 130.),
+    ] {
+        s = s.apply(Edit::Place { kind, name, x, y })?;
+    }
+    let split = id("Gateway_1")?;
+    let join = id("Gateway_2")?;
+    for task in [id("Task_1")?, id("Task_2")?] {
+        s = s
+            .apply(Edit::Connect {
+                from: &split,
+                to: &task,
+            })?
+            .apply(Edit::Connect {
+                from: &task,
+                to: &join,
+            })?;
+    }
+    let named = s.apply(Edit::SetCondition {
+        id: &id("Flow_1")?,
+        expression: Some(Expression::new("review".into(), None)),
+    })?;
+    let edited = named.apply(Edit::SetDefault {
+        gateway: &split,
+        flow: Some(&id("Flow_3")?),
+    })?;
+    assert!(edited.process().flows()[2].is_default());
+    assert_eq!(edited.process().nodes()[3].kind(), NodeKind::Inclusive);
+    let restored = edited.undo().ok_or(EditRejection::EmptyName)?;
+    assert_eq!(restored.process(), named.process());
+    assert_eq!(restored.redo(), Some(edited));
+    Ok(())
+}
+
+#[test]
 fn parallel_gateway_retains_history_and_rejects_exclusive_rules() -> Result<(), EditRejection> {
     let s = purchase()?.apply(Edit::Place {
         kind: NodeKind::Parallel,
