@@ -82,6 +82,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "전체",
     select: "선택 및 이동",
     start: "시작 이벤트",
+    intermediate: [
+        "중간 수신 이벤트",
+        "중간 발생 이벤트",
+        "메시지 수신",
+        "메시지 송신",
+    ],
     task: "작업",
     subprocess: "하위 프로세스",
     toggle_sub: "펼치기 / 접기  0",

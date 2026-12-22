@@ -156,6 +156,8 @@ impl ReferenceIndex {
                 | "collaboration"
                 | "participant"
                 | "messageFlow"
+                | super::CATCH
+                | super::THROW
                 | START
                 | END
                 | GATEWAY
@@ -357,6 +359,13 @@ impl ReferenceIndex {
         kind: Element,
         id: Option<ElementId>,
     ) -> Result<(), XmlRejection> {
+        if tag.name.local_name == super::MESSAGE_EVENT
+            && let Some(node) = self.nodes.last_mut()
+            && self.owners.get(&(tag.depth - 1)) == Some(node.id())
+            && node.define_message(id.clone())
+        {
+            self.model -= 1;
+        }
         if kind.is_flow_element() {
             if self.process.is_none()
                 || tag.depth != 3 + usize::from(self.sub.is_some())

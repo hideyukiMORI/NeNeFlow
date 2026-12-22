@@ -184,6 +184,38 @@ impl Painter {
         cmd.pop_clip();
         Ok(())
     }
+    fn intermediate(
+        &self,
+        cmd: &DrawCommand,
+        (cx, cy, w, h): (f32, f32, f32, f32),
+        (event, color): (flow_domain::IntermediateEvent, &mltg::Brush),
+    ) {
+        let inner = Rect::from_points((cx - w * 0.4, cy - h * 0.4), (cx + w * 0.4, cy + h * 0.4));
+        cmd.stroke(
+            &mltg::rounded_rect(inner, (w * 0.4, h * 0.4)),
+            color,
+            1.2,
+            None,
+        );
+        if !event.message() {
+            return;
+        }
+        let u = w.min(h) / 36.;
+        let left = (cx - 9. * u, cy - 6. * u);
+        let right = (cx + 9. * u, cy - 6. * u);
+        let envelope = Rect::from_points(left, (right.0, cy + 6. * u));
+        let (body, flap) = if event.catching() {
+            (&self.paper, color)
+        } else {
+            (color, &self.paper)
+        };
+        cmd.fill(&envelope, body);
+        for start in [left, right] {
+            cmd.stroke(&mltg::line(start, (cx, cy + u)), flap, 1.2, None);
+        }
+        cmd.stroke(&envelope, color, 1.2, None);
+    }
+
     pub(super) fn node(
         &self,
         cmd: &DrawCommand,
@@ -211,7 +243,7 @@ impl Painter {
             NodeKind::Task | NodeKind::UserTask | NodeKind::ServiceTask | NodeKind::ManualTask => {
                 self.draw_task(cmd, ((x, y), (r, b)), (kind, name, stroke_color))?;
             }
-            NodeKind::Start | NodeKind::End => {
+            NodeKind::Intermediate(_) | NodeKind::Start | NodeKind::End => {
                 let stroke = if kind == NodeKind::End { 3. } else { 1.5 };
                 cmd.stroke(
                     &mltg::rounded_rect(area, (w / 2., h / 2.)),
@@ -219,6 +251,9 @@ impl Painter {
                     stroke,
                     None,
                 );
+                if let NodeKind::Intermediate(event) = kind {
+                    self.intermediate(cmd, (cx, cy, w, h), (event, stroke_color));
+                }
             }
             NodeKind::Exclusive | NodeKind::Parallel => {
                 for (a, b) in [

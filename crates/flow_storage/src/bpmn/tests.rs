@@ -2249,6 +2249,71 @@ fn shipping_sample() -> Result<String, Failure> {
 }
 
 #[test]
+fn intermediate_event_connection_edit_and_id_roundtrip() -> Result<(), Failure> {
+    use flow_domain::IntermediateEvent as E;
+    let text = sample_file("fixtures/intermediate.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    for (index, event) in [(1, E::MessageCatch), (3, E::MessageThrow), (4, E::Throw)] {
+        let n = &p.nodes()[index];
+        assert_eq!(n.kind(), NodeKind::Intermediate(event));
+        assert!(n.kind().can_start_flow() && n.kind().can_end_flow());
+        assert_eq!(p.incoming_refs(n.id()).len(), 1);
+        assert_eq!(p.outgoing_refs(n.id()).len(), 1);
+    }
+    assert_eq!(
+        p.nodes()[1].event_id().map(ElementId::as_str),
+        Some("Task_1")
+    );
+    assert_eq!(p.nodes()[3].event_id(), None);
+    Ok(())
+}
+
+#[test]
+fn intermediate_rename_preserves_definition_and_blocks_conditions() -> Result<(), Failure> {
+    let text = sample_file("fixtures/intermediate.bpmn")?;
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    assert_eq!(
+        p.check_flow_condition(&p.flows()[1]),
+        Err(DiagramRejection::InvalidCondition)
+    );
+    let changed = p
+        .renamed(&key("Receive")?, Some("注文受付"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn intermediate_unsupported_definitions_are_protected() -> Result<(), Failure> {
+    let text = sample_file("fixtures/intermediate.bpmn")?;
+    let d = "<bpmn:messageEventDefinition id=\"Task_1\"/>";
+    for other in [
+        "",
+        "<bpmn:timerEventDefinition/>",
+        "<bpmn:messageEventDefinition messageRef=\"missing\"/>",
+        "<bpmn:messageEventDefinition/><bpmn:messageEventDefinition/>",
+        "<bpmn:messageEventDefinition/><bpmn:signalEventDefinition/>",
+    ] {
+        let changed = text.replace(d, other);
+        assert_ne!(changed, text);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(
+            matches!(access, crate::DocumentAccess::ReadOnly(_)),
+            "{other}"
+        );
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    for changed in [
+        text.replace("Task_1", "Task_3"),
+        text.replace("targetRef=\"Send\"", "targetRef=\"Task_1\""),
+    ] {
+        assert!(super::inspect(changed.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn manual_task_keeps_type_with_or_without_name() -> Result<(), Failure> {
     let sample = sample_file("fixtures/manual-shipping.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;

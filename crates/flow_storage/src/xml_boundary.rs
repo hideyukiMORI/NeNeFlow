@@ -13,6 +13,9 @@ use xml::name::OwnedName;
 use xml::namespace::Namespace;
 use xml::reader::{ParserConfig, XmlEvent};
 
+pub(crate) const CATCH: &str = "intermediateCatchEvent";
+pub(crate) const THROW: &str = "intermediateThrowEvent";
+pub(crate) const MESSAGE_EVENT: &str = "messageEventDefinition";
 pub(crate) const START: &str = "startEvent";
 pub(crate) const END: &str = "endEvent";
 pub(crate) const TASK: &str = "task";

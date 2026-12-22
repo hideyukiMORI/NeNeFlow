@@ -82,6 +82,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "全图",
     select: "选择和移动",
     start: "开始事件",
+    intermediate: [
+        "中间捕获事件",
+        "中间抛出事件",
+        "中间消息捕获",
+        "中间消息抛出",
+    ],
     task: "任务",
     subprocess: "子流程",
     toggle_sub: "展开 / 折叠  0",

@@ -5,6 +5,7 @@ use alloc::string::String;
 pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
+    event_id: Option<ElementId>,
     label: Option<crate::Label>,
     collapsed: bool,
     omitted_expansion: bool,
@@ -23,6 +24,7 @@ impl FlowNode {
             id,
             parent: None,
             label: None,
+            event_id: None,
             collapsed: false,
             omitted_expansion: false,
             marker: false,
@@ -39,6 +41,22 @@ impl FlowNode {
         let mut node = Self::new(id, kind, name);
         node.omitted_task_name = kind.is_task() && node.name.is_none();
         node
+    }
+    pub fn event_id(&self) -> Option<&ElementId> {
+        self.event_id.as_ref()
+    }
+    pub fn define_message(&mut self, id: Option<ElementId>) -> bool {
+        use crate::IntermediateEvent as Event;
+        let NodeKind::Intermediate(event) = self.kind else {
+            return false;
+        };
+        self.kind = NodeKind::Intermediate(match event {
+            Event::Catch => Event::MessageCatch,
+            Event::Throw => Event::MessageThrow,
+            Event::MessageCatch | Event::MessageThrow => return false,
+        });
+        self.event_id = id;
+        true
     }
     pub fn direction(&self) -> Option<crate::GatewayDirection> {
         self.direction

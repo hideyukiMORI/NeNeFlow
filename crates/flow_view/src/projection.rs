@@ -209,6 +209,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         | NodeKind::SubProcess
         | NodeKind::Task
         | NodeKind::Start
+        | NodeKind::Intermediate(_)
         | NodeKind::End
         | NodeKind::Exclusive
         | NodeKind::Parallel => &[],
@@ -233,6 +234,7 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
         NodeKind::Pool
         | NodeKind::SubProcess
         | NodeKind::Start
+        | NodeKind::Intermediate(_)
         | NodeKind::End
         | NodeKind::Task
         | NodeKind::UserTask

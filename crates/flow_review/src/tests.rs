@@ -39,6 +39,32 @@ use alloc::vec;
 use flow_domain::{ElementId, InvalidId, Process, SequenceFlow};
 
 #[test]
+fn intermediate_direction_change_needs_confirmation() -> Result<(), InvalidId> {
+    use flow_domain::{FlowNode, IntermediateEvent as Event, NodeKind};
+    let id = ElementId::parse("event")?;
+    let process = ElementId::parse("p")?;
+    let diagram = |kind| {
+        Process::new(Some(process.clone()), None, vec![]).with_nodes(vec![FlowNode::new(
+            id.clone(),
+            NodeKind::Intermediate(kind),
+            None,
+        )])
+    };
+    let old = diagram(Event::MessageCatch);
+    let new = diagram(Event::MessageThrow);
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(result.is_ok_and(|r| r.pending_count() == 1
+        && alloc::format!("{r}").contains("メッセージ受信")
+        && alloc::format!("{r}").contains("メッセージ送出")));
+    Ok(())
+}
+
+#[test]
 fn subprocess_visibility_is_reported_as_layout() -> Result<(), InvalidId> {
     let n = flow_domain::FlowNode::new(
         ElementId::parse("sub")?,

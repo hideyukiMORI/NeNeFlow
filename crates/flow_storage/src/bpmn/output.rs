@@ -32,6 +32,28 @@ fn id(value: &ElementId) -> Result<&str, Failure> {
     Ok(text)
 }
 
+fn node_tag(kind: NodeKind) -> &'static str {
+    match kind {
+        NodeKind::SubProcess => crate::xml_boundary::SUB_PROCESS,
+        NodeKind::Pool => "participant",
+        NodeKind::Task => TASK,
+        NodeKind::UserTask => USER_TASK,
+        NodeKind::ServiceTask => SERVICE_TASK,
+        NodeKind::ManualTask => MANUAL_TASK,
+        NodeKind::Intermediate(event) => {
+            if event.catching() {
+                crate::xml_boundary::CATCH
+            } else {
+                crate::xml_boundary::THROW
+            }
+        }
+        NodeKind::Start => START,
+        NodeKind::End => END,
+        NodeKind::Exclusive => GATEWAY,
+        NodeKind::Parallel => PARALLEL,
+    }
+}
+
 fn horizontal(explicit: bool) -> &'static str {
     if explicit {
         " isHorizontal=\"true\""
@@ -362,18 +384,7 @@ impl Output {
         (default, order): (Option<&str>, &[(core::num::NonZeroUsize, &str)]),
         document: &Process,
     ) -> Written {
-        let tag = match node.kind() {
-            NodeKind::SubProcess => crate::xml_boundary::SUB_PROCESS,
-            NodeKind::Pool => "participant",
-            NodeKind::Task => TASK,
-            NodeKind::UserTask => USER_TASK,
-            NodeKind::ServiceTask => SERVICE_TASK,
-            NodeKind::ManualTask => MANUAL_TASK,
-            NodeKind::Start => START,
-            NodeKind::End => END,
-            NodeKind::Exclusive => GATEWAY,
-            NodeKind::Parallel => PARALLEL,
-        };
+        let tag = node_tag(node.kind());
         if node.parent().is_some() {
             self.push("  ")?;
         }
@@ -394,6 +405,7 @@ impl Output {
         let inputs = document.incoming_refs(node.id());
         let outputs = document.outgoing_refs(node.id());
         if node.kind() != NodeKind::SubProcess
+            && !matches!(node.kind(), NodeKind::Intermediate(event) if event.message())
             && notes.is_empty()
             && order.is_empty()
             && inputs.is_empty()
@@ -413,6 +425,16 @@ impl Output {
         }
         for (_, route) in order {
             self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
+        }
+        if let NodeKind::Intermediate(event) = node.kind()
+            && event.message()
+        {
+            self.push(&format!(
+                "      <bpmn:{}",
+                crate::xml_boundary::MESSAGE_EVENT
+            ))?;
+            self.optional("id", node.event_id().map(id).transpose()?)?;
+            self.push("/>\n")?;
         }
         if node.kind() == NodeKind::SubProcess {
             return Ok(());

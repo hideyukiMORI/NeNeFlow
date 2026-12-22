@@ -200,6 +200,39 @@ fn outside_label(out: &mut String, node: &FlowNode, at: (f64, f64)) -> Output<()
     }
 }
 
+fn intermediate(
+    out: &mut String,
+    event: flow_domain::IntermediateEvent,
+    (cx, cy): (f64, f64),
+    (w, h): (f64, f64),
+) {
+    out.push_str(&format!(
+        "<ellipse cx='{cx}' cy='{cy}' rx='{}' ry='{}' stroke-width='1.2'/>",
+        w * 0.4,
+        h * 0.4
+    ));
+    if event.message() {
+        let (body, flap) = if event.catching() {
+            ("white", "#203e5a")
+        } else {
+            ("#203e5a", "white")
+        };
+        let scale = w.min(h) / 36.;
+        out.push_str(&format!("<g transform='translate({cx} {cy}) scale({scale})' stroke-width='1.2'><rect x='-9' y='-6' width='18' height='12' fill='{body}'/><path d='M-9 -6L0 1L9 -6' fill='none' stroke='{flap}'/></g>"));
+    }
+}
+
+fn event_shape(out: &mut String, node: &FlowNode, (cx, cy): (f64, f64), (w, h): (f64, f64)) {
+    let (rx, ry) = (w / 2., h / 2.);
+    let weight = if node.kind() == NodeKind::End { 4 } else { 2 };
+    out.push_str(&format!(
+        "<ellipse cx='{cx}' cy='{cy}' rx='{rx}' ry='{ry}' stroke-width='{weight}'/>"
+    ));
+    if let NodeKind::Intermediate(event) = node.kind() {
+        intermediate(out, event, (cx, cy), (w, h));
+    }
+}
+
 fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
@@ -231,11 +264,8 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             let inset = size * 1.25;
             label(out, name, (cx + inset / 2., cy), (w - inset, h))?;
         }
-        NodeKind::Start | NodeKind::End => {
-            let weight = if node.kind() == NodeKind::End { 4 } else { 2 };
-            out.push_str(&format!(
-                "<ellipse cx='{cx}' cy='{cy}' rx='{rx}' ry='{ry}' stroke-width='{weight}'/>"
-            ));
+        NodeKind::Intermediate(_) | NodeKind::Start | NodeKind::End => {
+            event_shape(out, node, (cx, cy), (w, h));
         }
         NodeKind::Exclusive | NodeKind::Parallel => {
             out.push_str(&format!(
@@ -256,7 +286,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
             out.push_str("'/>");
         }
     }
-    if !node.kind().is_task() && !matches!(node.kind(), NodeKind::Pool | NodeKind::SubProcess) {
+    if node.kind().external_label() {
         outside_label(out, node, (cx, y + h + 16.))?;
     }
     out.push_str("</g>");

@@ -31,7 +31,7 @@ impl Editor {
                             || p.0 - x <= 7.
                             || r - p.0 <= 7.)
                 }
-                NodeKind::Start | NodeKind::End => u * u + v * v <= 1.,
+                NodeKind::Intermediate(_) | NodeKind::Start | NodeKind::End => u * u + v * v <= 1.,
                 NodeKind::Exclusive | NodeKind::Parallel => u + v <= 1.,
                 NodeKind::Pool
                 | NodeKind::Task

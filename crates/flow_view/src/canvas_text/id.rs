@@ -82,6 +82,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "Pas",
     select: "Pilih / geser",
     start: "Awal",
+    intermediate: [
+        "Peristiwa antara penerima",
+        "Peristiwa antara pengirim",
+        "Terima pesan",
+        "Kirim pesan",
+    ],
     task: "Tugas",
     subprocess: "Subproses",
     toggle_sub: "Buka / tutup  0",
