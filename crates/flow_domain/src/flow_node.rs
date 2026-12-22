@@ -336,6 +336,9 @@ impl FlowNode {
         }
         self
     }
+    pub fn event_subprocess(&self) -> bool {
+        self.trigger == crate::SubprocessTrigger::Event
+    }
     pub fn trigger(&self) -> crate::SubprocessTrigger {
         self.trigger
     }

@@ -1,3 +1,5 @@
+mod event_starts;
+pub(crate) use event_starts::{EventStarts, start_diameter};
 mod task_insets;
 pub(crate) use task_insets::{TaskInsets, side_edge, task_text_rect};
 mod loop_layout;

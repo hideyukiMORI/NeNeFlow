@@ -3,6 +3,8 @@ use flow_domain::{FlowNode, NodeKind};
 #[derive(Clone, Copy)]
 pub(crate) struct NodeSymbol {
     pub(crate) kind: NodeKind,
+    pub(crate) event_subprocess: bool,
+    pub(crate) start: Option<NodeKind>,
     pub(crate) repeat: Option<flow_domain::LoopMarker>,
     pub(crate) insets: [f64; 4],
     pub(crate) heading_height: f32,
@@ -15,6 +17,8 @@ impl NodeSymbol {
     pub(crate) fn plain(kind: NodeKind) -> Self {
         Self {
             kind,
+            event_subprocess: false,
+            start: None,
             repeat: None,
             insets: [0.; 4],
             heading_height: 27.,
@@ -24,11 +28,11 @@ impl NodeSymbol {
             non_interrupting: false,
         }
     }
-}
-impl From<&FlowNode> for NodeSymbol {
-    fn from(node: &FlowNode) -> Self {
+    pub(crate) fn project(node: &FlowNode, starts: &crate::projection::EventStarts<'_>) -> Self {
         Self {
             kind: node.kind(),
+            event_subprocess: node.event_subprocess(),
+            start: starts.marker(node).map(FlowNode::kind),
             repeat: node.activity_loop().map(|v| v.kind.marker()),
             insets: [0.; 4],
             heading_height: 27.,
