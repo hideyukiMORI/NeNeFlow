@@ -6,4 +6,5 @@ pub(super) struct ProcessStart {
     pub index: usize,
     pub id: Option<Arc<ElementId>>,
     pub name: Option<String>,
+    pub explicit_execution: bool,
 }

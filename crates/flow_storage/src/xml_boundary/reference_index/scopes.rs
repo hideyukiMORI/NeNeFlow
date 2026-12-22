@@ -16,6 +16,7 @@ pub(super) struct Scopes {
     diagrams: usize,
     planes: usize,
     collaborations: usize,
+    position: usize,
 }
 
 impl Scopes {
@@ -29,6 +30,7 @@ impl Scopes {
             diagrams: 0,
             planes: 0,
             collaborations: 0,
+            position: 0,
         }
     }
     pub(super) fn current(&self) -> Option<Arc<ElementId>> {
@@ -46,7 +48,10 @@ impl Scopes {
             tag.name.local_name.as_str(),
             tag.depth,
         ) {
-            (Some(super::MODEL), "collaboration", 2) => self.collaborations += 1,
+            (Some(super::MODEL), "collaboration", 2) => {
+                self.collaborations += 1;
+                self.position = self.starts.len();
+            }
             (Some(crate::xml_boundary::BPMNDI), "BPMNDiagram", 2) => self.diagrams += 1,
             (Some(crate::xml_boundary::BPMNDI), "BPMNPlane", 3) => {
                 self.planes += 1;
@@ -93,7 +98,9 @@ impl ReferenceIndex {
         if tag.depth != 2 {
             return Err(XmlRejection::ProcessCount);
         }
+        let execution = attribute(tag.attrs, "isExecutable");
         self.scopes.starts.push(ProcessStart {
+            explicit_execution: execution.is_some(),
             index: self.declaration_order.len(),
             id: id.clone().map(Arc::new),
             name: attribute(tag.attrs, "name").map(Into::into),
@@ -102,7 +109,7 @@ impl ReferenceIndex {
         self.process = Some(tag.depth);
         if let Some(key) = &id {
             self.owners.insert(tag.depth, key.clone());
-            let flag = match attribute(tag.attrs, "isExecutable") {
+            let flag = match execution {
                 Some("true") => Some(flow_domain::ExecutionFlag::Enabled),
                 None | Some("false") => None,
                 Some(_) => Some(flow_domain::ExecutionFlag::Invalid),
@@ -207,12 +214,13 @@ impl ReferenceIndex {
             .clone()
             .ok_or(XmlRejection::ProcessCount)?;
         let shared = Arc::new(id.clone());
-        let processes = self
-            .scopes
-            .starts
-            .iter_mut()
-            .filter_map(|entry| Some((entry.id.as_deref()?.clone(), entry.name.take())))
-            .collect();
+        let processes = self.scopes.starts.iter_mut().filter_map(|entry| {
+            Some((
+                entry.id.as_deref()?.clone(),
+                entry.name.take(),
+                entry.explicit_execution,
+            ))
+        });
         for pool in self.nodes.iter().filter(|n| n.kind() == NodeKind::Pool) {
             owners
                 .entry(pool.id().clone())
@@ -230,7 +238,12 @@ impl ReferenceIndex {
             let process = scope.process.clone().ok_or(XmlRejection::ProcessCount)?;
             owners.insert(key.clone(), process);
         }
-        Ok(flow_domain::CollaborationScope::new(id, processes, owners))
+        Ok(flow_domain::CollaborationScope::new(
+            id,
+            processes,
+            owners,
+            self.scopes.position,
+        ))
     }
 
     fn attach_parties(

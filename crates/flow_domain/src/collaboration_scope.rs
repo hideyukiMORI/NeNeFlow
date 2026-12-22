@@ -1,29 +1,47 @@
 use crate::ElementId;
-use alloc::{collections::BTreeMap, string::String, sync::Arc};
+use alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec};
 
 /// 単一平面の協調図で確認した宣言の所属。外部プールとメッセージは協調図に属する。
 #[derive(Debug, PartialEq, Eq)]
 pub struct CollaborationScope {
     id: ElementId,
     processes: BTreeMap<ElementId, Option<String>>,
+    declarations: Vec<(ElementId, bool)>,
+    position: usize,
     owners: BTreeMap<ElementId, Arc<ElementId>>,
 }
 
 impl CollaborationScope {
     pub fn new(
         id: ElementId,
-        processes: BTreeMap<ElementId, Option<String>>,
+        entries: impl Iterator<Item = (ElementId, Option<String>, bool)>,
         owners: BTreeMap<ElementId, Arc<ElementId>>,
+        position: usize,
     ) -> Self {
+        let (processes, declarations) = entries
+            .map(|(key, name, explicit)| ((key.clone(), name), (key, explicit)))
+            .unzip();
         Self {
             id,
             processes,
+            declarations,
+            position,
             owners,
         }
     }
 
     pub fn id(&self) -> &ElementId {
         &self.id
+    }
+    /// 文書順のプロセス ID と isExecutable の明示の有無。
+    pub fn declarations(&self) -> impl ExactSizeIterator<Item = (&ElementId, bool)> {
+        self.declarations
+            .iter()
+            .map(|(id, explicit)| (id, *explicit))
+    }
+    /// 協調宣言より前に出現したプロセス数。
+    pub fn position(&self) -> usize {
+        self.position
     }
     pub fn processes(&self) -> &BTreeMap<ElementId, Option<String>> {
         &self.processes
