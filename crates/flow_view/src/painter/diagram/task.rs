@@ -10,7 +10,7 @@ impl Painter {
     ) -> Result<()> {
         let kind = symbol.kind;
         let area = Rect::from_points((x, y), (r, b));
-        let (w, h, cx) = (r - x, b - y, (r + x) / 2.);
+        let (w, h) = (r - x, b - y);
         let shape = mltg::rounded_rect(area, (2_f32, 2_f32));
         cmd.fill(&shape, &self.panel);
         cmd.stroke(
@@ -28,13 +28,24 @@ impl Painter {
                 (kind, stroke_color),
             );
         }
-        let h = h - crate::projection::LoopLayout::new(symbol.repeat, false, w.into(), h.into())
-            .map_or(0., |l| l.height() as f32);
-        let minimum = if symbol.repeat.is_some() { 14. } else { 18. };
-        if h >= minimum && w - inset >= 18. {
-            let layout = self.task_layout(name, w - inset, h)?;
-            let left = cx + (inset - layout.size().width) / 2.;
-            cmd.push_clip(Rect::from_points((x + inset, y), (r, y + h)));
+        let bottom = crate::projection::LoopLayout::new(symbol.repeat, false, w.into(), h.into())
+            .map_or(0., |l| l.height());
+        let [dx, dy, tw, th] = crate::projection::task_text_rect(
+            symbol.insets,
+            (w.into(), h.into()),
+            (inset.into(), bottom),
+        )
+        .map(|v| v as f32);
+        let minimum = if symbol.repeat.is_some() || symbol.insets != [0.; 4] {
+            14.
+        } else {
+            18.
+        };
+        if th >= minimum && tw >= 18. {
+            let (x, y) = (x + dx, y + dy);
+            let layout = self.task_layout(name, tw, th)?;
+            let left = x + (tw - layout.size().width) / 2.;
+            cmd.push_clip(Rect::from_points((x, y), (x + tw, y + th)));
             cmd.fill(&layout.position((left, y)), &self.ink);
             cmd.pop_clip();
         }
