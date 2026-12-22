@@ -603,10 +603,7 @@ impl Painter {
             }
         }
         self.lanes(cmd, e, &view)?;
-        if e.sheet.process.nodes().is_empty()
-            && e.sheet.process.lanes().is_empty()
-            && e.tool == Tool::Select
-        {
+        if !e.sheet.process.has_drawing() && e.tool == Tool::Select {
             let center = (x + w / 2, y + h / 2);
             self.centered(
                 cmd,
@@ -616,6 +613,7 @@ impl Painter {
             self.centered(cmd, [x, center.1, w, 24], (e.text().intro, |p| &p.muted))?;
         }
         self.alignment_guides(cmd, e, &view);
+        self.artifacts(cmd, e, &view)?;
         self.lines(cmd, e, &view)?;
         self.shapes(cmd, e, (&view, area))?;
         self.message_starts(cmd, e, &view);
@@ -682,6 +680,47 @@ impl Painter {
         }
     }
 
+    fn artifacts(
+        &self,
+        cmd: &DrawCommand,
+        e: &Editor,
+        view: &crate::viewport::Viewport,
+    ) -> Result<()> {
+        use flow_domain::Artifact;
+        let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
+        for item in e.sheet.process.artifacts() {
+            match item {
+                Artifact::Association { layout, .. } => {
+                    for pair in layout.points().windows(2) {
+                        cmd.stroke(
+                            &mltg::line(screen(&pair[0]), screen(&pair[1])),
+                            &self.muted,
+                            1.6,
+                            Some(&self.association_dash),
+                        );
+                    }
+                }
+                Artifact::Annotation { bounds, text, .. } => {
+                    let ((x, y), (r, b)) = view.area(bounds);
+                    let end = (x + 10.).min(r);
+                    for (a, z) in [((end, y), (x, y)), ((x, y), (x, b)), ((x, b), (end, b))] {
+                        cmd.stroke(&mltg::line(a, z), &self.muted, 1.6, None);
+                    }
+                    if let Some(body) = text
+                        && !body.is_empty()
+                        && r - x > 10.
+                        && b - y > 4.
+                    {
+                        let layout = self.annotation_caption(body, (r - x - 9., b - y - 4.))?;
+                        cmd.push_clip(Rect::from_points((x, y), (r, b)));
+                        cmd.fill(&layout.position((x + 8., y + 2.)), &self.ink);
+                        cmd.pop_clip();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
     fn lines(
         &mut self,
         cmd: &DrawCommand,

@@ -46,7 +46,8 @@ impl Edge {
 
     pub(super) fn matches(
         &self,
-        flow: &super::Connection,
+        source: &ElementId,
+        target: &ElementId,
         shapes: &BTreeMap<ElementId, super::Shape>,
     ) -> bool {
         let resolves = |value: Option<&str>, key: &ElementId| {
@@ -58,8 +59,7 @@ impl Edge {
                     && shapes.get(key).and_then(|s| s.diagram_id.as_deref()) == Some(id)
             })
         };
-        resolves(self.source.as_deref(), &flow.source)
-            && resolves(self.target.as_deref(), &flow.target)
+        resolves(self.source.as_deref(), source) && resolves(self.target.as_deref(), target)
     }
 
     pub(super) fn attach(
@@ -70,7 +70,10 @@ impl Edge {
         Ok(flow.with_layout(self.layout()?))
     }
 
-    fn layout(self) -> Result<EdgeLayout, XmlFailure> {
+    pub(super) fn shape_refs(&self) -> (bool, bool) {
+        (self.source.is_some(), self.target.is_some())
+    }
+    pub(super) fn layout(self) -> Result<EdgeLayout, XmlFailure> {
         EdgeLayout::new(self.points)
             .map_err(|_| XmlFailure::at(XmlRejection::InvalidWaypoint, self.position))
     }

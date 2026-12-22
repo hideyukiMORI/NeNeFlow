@@ -1,3 +1,4 @@
+mod artifact;
 mod declarations;
 mod lane_set;
 mod links;
@@ -29,6 +30,9 @@ pub(super) struct ReferenceIndex {
     owners: BTreeMap<usize, ElementId>,
     notes: BTreeMap<ElementId, Vec<flow_domain::Documentation>>,
     note: Option<note::Note>,
+    artifacts: Vec<artifact::Pending>,
+    annotation: bool,
+    annotation_text: bool,
     links: links::Links,
     ids: BTreeMap<ElementId, Element>,
     process_id: Option<ElementId>,
@@ -72,6 +76,9 @@ impl ReferenceIndex {
             owners: BTreeMap::new(),
             notes: BTreeMap::new(),
             note: None,
+            artifacts: Vec::new(),
+            annotation: false,
+            annotation_text: false,
             links: links::Links::new(),
             ids: BTreeMap::new(),
             process_id: None,
@@ -133,6 +140,11 @@ impl ReferenceIndex {
                 | "extensionElements",
             ) => {}
             (Some(MODEL), "outgoing") if self.open_gateway.is_some() => {}
+            (Some(MODEL), "association" | "textAnnotation" | "text") => {
+                if self.record_artifact(tag).is_none() {
+                    self.model += 1;
+                }
+            }
             (Some(MODEL), _) => self.model += 1,
             (Some(super::BPMNDI), "BPMNDiagram")
                 if tag.depth == 2 && self.diagram_info.is_none() =>
@@ -432,6 +444,10 @@ impl ReferenceIndex {
             }
             return;
         }
+        if self.annotation_text {
+            self.append_annotation(value);
+            return;
+        }
         self.links.append(value);
         self.lanes.text(value);
         if let Some(gateway) = self.active_gateway() {
@@ -451,6 +467,8 @@ impl ReferenceIndex {
         if depth == 3 && self.style.take().is_some() {
             self.diagram += 1;
         }
+        self.annotation &= depth != 3;
+        self.annotation_text &= depth != 4;
         self.close_note(depth);
         self.links.close(depth)?;
         self.lanes.close(depth);
@@ -534,9 +552,10 @@ impl ReferenceIndex {
             .filter(|flow| {
                 self.edges
                     .get(&flow.id)
-                    .is_some_and(|edge| !edge.matches(flow, &self.shapes))
+                    .is_some_and(|edge| !edge.matches(&flow.source, &flow.target, &self.shapes))
             })
             .count();
+        let artifacts = self.take_artifacts(cancelled, position)?;
         let participant = self.take_participant();
         if participant.as_ref().is_some_and(|p| p.before_process) {
             self.nodes.sort_by_key(|n| n.kind() == NodeKind::Pool);
@@ -567,6 +586,7 @@ impl ReferenceIndex {
             .with_declarations(self.declarations)
             .with_participant(participant)
             .with_documentation(self.notes)
+            .with_artifacts(artifacts)
             .with_styles(self.styles)
             .with_document_info(self.definitions, self.process_name)
             .with_diagram_info(self.diagram_info)

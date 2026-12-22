@@ -11,10 +11,10 @@ const LIMIT: usize = 8 * 1024 * 1024;
 pub fn print_preview(sheet: &Sheet, theme: Theme, language: Language) -> Output<String> {
     let t = language.text();
     let p = &sheet.process;
-    if p.is_review_only() || (p.nodes().is_empty() && p.lanes().is_empty()) {
+    if p.is_review_only() || !p.has_drawing() {
         return Err(t.printing.unavailable);
     }
-    if p.nodes().len() + p.lanes().len() + p.flows().len() > 10000 {
+    if p.nodes().len() + p.lanes().len() + p.flows().len() + p.artifacts().len() > 10000 {
         return Err(t.printing.large);
     }
     let mut html = page::head(t);
@@ -48,6 +48,24 @@ fn escape(value: &str) -> String {
 mod tests {
     use super::*;
     use flow_domain::{DiagramRejection, ElementId, FlowNode, NodeKind, Process};
+
+    #[test]
+    fn annotation_prints_bracket_and_escaped_text_without_tasks() -> Result<(), DiagramRejection> {
+        let item = flow_domain::Artifact::Annotation {
+            id: ElementId::parse("note").map_err(|_| DiagramRejection::UnknownNode)?,
+            bounds: flow_domain::Bounds::new(5., 7., 120., 60.)?,
+            text: Some("A&B<伝票>".into()),
+            explicit_plain: false,
+        };
+        let p = Process::new(None, None, alloc::vec![]).with_artifacts(alloc::vec![item]);
+        let sheet = Sheet::new(p, false, false);
+        assert!(
+            print_preview(&sheet, Theme::NAVY, Language::Ja)
+                .is_ok_and(|s| s.contains("M15 7H5v60H15' stroke=")
+                    && s.matches("A&amp;B&lt;伝票&gt;").count() == 1)
+        );
+        Ok(())
+    }
 
     #[test]
     fn participant_prints_name_once_escaped() -> Result<(), DiagramRejection> {

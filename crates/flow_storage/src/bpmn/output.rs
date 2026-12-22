@@ -12,6 +12,7 @@ use xml::common::{is_name_char, is_name_start_char, is_xml10_char};
 
 pub(super) const VERSION: &str = "urn:neneflow:bpmn:1";
 type Written = Result<(), Failure>;
+type ShapeRefs<'a> = (Option<&'a ElementId>, Option<&'a ElementId>);
 
 pub(super) struct Output(String);
 
@@ -72,6 +73,9 @@ impl Output {
         }
         out.lanes(document)?;
         out.model(document)?;
+        for item in document.artifacts() {
+            out.artifact(item)?;
+        }
         out.push("  </bpmn:process>\n")?;
         if document.participant().is_some() || document.pools().next().is_some() {
             if !before {
@@ -212,6 +216,43 @@ impl Output {
             self.push("</bpmn:documentation>\n")?;
         }
         Ok(())
+    }
+
+    fn artifact(&mut self, item: &flow_domain::Artifact) -> Written {
+        use flow_domain::Artifact;
+        match item {
+            Artifact::Annotation {
+                id: key,
+                text,
+                explicit_plain,
+                ..
+            } => {
+                self.push("    <bpmn:textAnnotation")?;
+                self.optional("id", Some(id(key)?))?;
+                self.optional("textFormat", explicit_plain.then_some("text/plain"))?;
+                if let Some(body) = text {
+                    self.push("><bpmn:text>")?;
+                    self.value(body)?;
+                    self.push("</bpmn:text></bpmn:textAnnotation>\n")
+                } else {
+                    self.push("/>\n")
+                }
+            }
+            Artifact::Association {
+                id: key,
+                source,
+                target,
+                explicit_none,
+                ..
+            } => {
+                self.push("    <bpmn:association")?;
+                self.optional("id", Some(id(key)?))?;
+                self.optional("sourceRef", Some(id(source)?))?;
+                self.optional("targetRef", Some(id(target)?))?;
+                self.optional("associationDirection", explicit_none.then_some("None"))?;
+                self.push("/>\n")
+            }
+        }
     }
 
     fn lanes(&mut self, document: &Process) -> Written {
@@ -423,6 +464,7 @@ impl Output {
                     self.shape(n.id(), n.bounds(), (n.label(), Self::shape_options(n)))?
                 }
                 PlaneItem::Edge(flow) => self.edge(flow)?,
+                PlaneItem::Artifact(item) => self.artifact_di(item)?,
             }
         }
         self.push("    </bpmndi:BPMNPlane>\n")?;
@@ -469,13 +511,45 @@ impl Output {
         self.push("      </bpmndi:BPMNShape>\n")?;
         Ok(())
     }
+    fn artifact_di(&mut self, item: &flow_domain::Artifact) -> Written {
+        use flow_domain::Artifact;
+        match item {
+            Artifact::Annotation { id, bounds, .. } => self.shape(id, Some(bounds), (None, "")),
+            Artifact::Association {
+                id,
+                source,
+                target,
+                shape_refs,
+                layout,
+                ..
+            } => self.edge_di(
+                id,
+                layout,
+                (
+                    (
+                        shape_refs.0.then_some(source),
+                        shape_refs.1.then_some(target),
+                    ),
+                    None,
+                ),
+            ),
+        }
+    }
     fn edge(&mut self, flow: &SequenceFlow) -> Written {
-        let key = id(flow.id())?;
         let edge = flow.layout().ok_or(Failure::MissingDiagram)?;
+        self.edge_di(flow.id(), edge, (flow.shape_refs(), flow.label()))
+    }
+    fn edge_di(
+        &mut self,
+        element: &ElementId,
+        edge: &flow_domain::EdgeLayout,
+        (refs, label): (ShapeRefs<'_>, Option<&flow_domain::Label>),
+    ) -> Written {
+        let key = id(element)?;
         self.push(&format!(
             "      <bpmndi:BPMNEdge id=\"FlowDI_E_{key}\" bpmnElement=\"{key}\""
         ))?;
-        let (source, target) = flow.shape_refs();
+        let (source, target) = refs;
         self.optional(
             "sourceElement",
             source.map(shape_id).transpose()?.as_deref(),
@@ -492,7 +566,7 @@ impl Output {
                 point.y()
             ))?;
         }
-        self.label(flow.label())?;
+        self.label(label)?;
         self.push("      </bpmndi:BPMNEdge>\n")?;
         Ok(())
     }

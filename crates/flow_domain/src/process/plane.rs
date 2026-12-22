@@ -13,6 +13,7 @@ impl Process {
             .map(PlaneItem::Lane)
             .chain(self.nodes().iter().map(PlaneItem::Node))
             .chain(self.flows().iter().map(PlaneItem::Edge))
+            .chain(self.artifacts().iter().map(PlaneItem::Artifact))
     }
 
     /// 図の重なり順だけを復元し、コネクタの意味上の順序は変更しない。

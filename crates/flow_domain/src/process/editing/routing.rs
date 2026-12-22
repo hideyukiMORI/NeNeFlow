@@ -198,12 +198,35 @@ impl Process {
         Ok(next)
     }
 
+    fn move_associations(&mut self, offsets: &BTreeMap<&ElementId, f64>) -> Result<(), Reject> {
+        if self.artifacts.is_empty() {
+            return Ok(());
+        }
+        let nodes: BTreeMap<_, _> = self
+            .nodes
+            .iter()
+            .filter_map(|n| Some((n.id(), n.bounds()?)))
+            .collect();
+        for item in Arc::make_mut(&mut self.artifacts) {
+            if let crate::Artifact::Association { source, layout, .. } = item
+                && offsets.contains_key(source)
+            {
+                let from = nodes.get(source).ok_or(Reject::MissingBounds)?;
+                let mut points = layout.points().to_vec();
+                points[0] = port(from, &points[1])?;
+                *layout = EdgeLayout::new(points)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn reroute(
         &mut self,
         offsets: &BTreeMap<&ElementId, f64>,
         carry: bool,
         dx: f64,
     ) -> Result<(), Reject> {
+        self.move_associations(offsets)?;
         let shapes: BTreeMap<_, _> = self
             .nodes
             .iter()

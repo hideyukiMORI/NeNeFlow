@@ -16,6 +16,7 @@ use references::Order;
 pub struct Process {
     definitions: Arc<crate::Definitions>,
     diagram_info: Option<Arc<crate::DiagramInfo>>,
+    artifacts: Arc<Vec<crate::Artifact>>,
     notes: Arc<Notes>,
     styles: Arc<Vec<crate::LabelStyle>>,
     declarations: alloc::collections::BTreeSet<crate::Declaration>,
@@ -51,6 +52,7 @@ impl Process {
             expression_language,
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             diagram_info: None,
+            artifacts: Arc::new(Vec::new()),
             notes: Arc::new(Notes::new()),
             name: None,
             styles: Arc::new(Vec::new()),
@@ -172,6 +174,24 @@ impl Process {
 
     pub fn nodes(&self) -> &[FlowNode] {
         &self.nodes
+    }
+
+    pub fn has_drawing(&self) -> bool {
+        !self.nodes.is_empty() || !self.lanes.is_empty() || !self.artifacts.is_empty()
+    }
+
+    pub fn artifacts(&self) -> &[crate::Artifact] {
+        &self.artifacts
+    }
+
+    pub fn with_artifacts(mut self, items: Vec<crate::Artifact>) -> Self {
+        self.artifacts = Arc::new(items);
+        self.refresh_plane();
+        self
+    }
+
+    pub fn comparison_limits(&self) -> crate::ComparisonLimits {
+        self.limits().excluding_artifacts(self.artifacts.len())
     }
 
     pub fn limits(&self) -> crate::ComparisonLimits {

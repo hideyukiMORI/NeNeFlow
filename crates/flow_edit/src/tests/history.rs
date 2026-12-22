@@ -30,6 +30,63 @@ fn embedded() -> Result<EditSession, EditRejection> {
 }
 
 #[test]
+fn annotation_source_move_remove_and_undo() -> Result<(), EditRejection> {
+    use flow_domain::{Artifact, Bounds, EdgeLayout};
+    let original = EditSession::blank()?.place_task("封入", 10., 10.)?;
+    let task = id("Task_1")?;
+    let target = id("Task_2")?;
+    let points = [(79., 86.), (79., 130.), (120., 180.)]
+        .into_iter()
+        .map(|(x, y)| Waypoint::new(x, y))
+        .collect::<Result<alloc::vec::Vec<_>, _>>()
+        .map_err(EditRejection::InvalidLayout)?;
+    let a = Artifact::Annotation {
+        id: target.clone(),
+        text: None,
+        explicit_plain: false,
+        bounds: Bounds::new(50., 180., 140., 50.).map_err(EditRejection::InvalidLayout)?,
+    };
+    let link = Artifact::Association {
+        id: id("Flow_5")?,
+        source: task.clone(),
+        target,
+        explicit_none: false,
+        layout: EdgeLayout::new(points).map_err(EditRejection::InvalidLayout)?,
+        shape_refs: (false, false),
+    };
+    let p = original
+        .process()
+        .clone()
+        .with_artifacts(alloc::vec![a.clone(), link]);
+    let session = EditSession::resume(p).ok_or(EditRejection::ReadOnly)?;
+    let added = session.place_task("次の工程", 450., 140.)?;
+    assert_eq!(added.process().nodes()[1].id(), &id("Task_3")?);
+    let moved = session.apply(Edit::Move {
+        id: &task,
+        x: 32.,
+        y: 10.,
+    })?;
+    let layout = moved.process().artifacts()[1]
+        .layout()
+        .ok_or(EditRejection::EmptyName)?;
+    assert_ne!(layout.points()[0].x(), 79.);
+    assert_eq!(layout.points()[1].y(), 130.);
+    assert_eq!(layout.points()[2].x(), 120.);
+    let removed = moved.apply(Edit::Remove(&task))?;
+    assert_eq!(removed.process().artifacts(), &[a]);
+    assert_eq!(removed.process().plane().count(), 1);
+    assert_eq!(
+        removed.undo().as_ref().map(EditSession::process),
+        Some(moved.process())
+    );
+    assert_eq!(
+        moved.undo().as_ref().map(EditSession::process),
+        Some(session.process())
+    );
+    Ok(())
+}
+
+#[test]
 fn subprocess_move_bends_and_cascade() -> Result<(), EditRejection> {
     let parent = id("SubProcess_1")?;
     let bend = Waypoint::new(255., 150.).map_err(EditRejection::InvalidLayout)?;
