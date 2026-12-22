@@ -6,7 +6,8 @@ pub struct Lane {
     id: ElementId,
     name: String,
     bounds: Bounds,
-    explicit_horizontal: bool,
+    horizontal: Option<bool>,
+    scope: Option<alloc::sync::Arc<ElementId>>,
     label: Option<crate::Label>,
 }
 
@@ -26,7 +27,7 @@ impl Lane {
         let dy = y - b.origin().y();
         let label = self.label.as_ref().map(|l| l.shifted(0., dy)).transpose()?;
         Ok(Self::checked(self.id.clone(), &self.name, bounds)?
-            .with_horizontal(self.explicit_horizontal)
+            .with_layout(self.horizontal, self.scope.clone())
             .with_label(label))
     }
     fn checked(id: ElementId, name: &str, bounds: Bounds) -> Result<Self, Reject> {
@@ -41,16 +42,52 @@ impl Lane {
             id,
             name: name.into(),
             label: None,
-            explicit_horizontal: true,
+            horizontal: Some(true),
+            scope: None,
             bounds,
         })
     }
     pub fn with_horizontal(mut self, explicit: bool) -> Self {
-        self.explicit_horizontal = explicit;
+        self.horizontal = explicit.then_some(true);
         self
     }
     pub fn explicit_horizontal(&self) -> bool {
-        self.explicit_horizontal
+        self.horizontal.is_some()
+    }
+    pub fn with_layout(
+        mut self,
+        horizontal: Option<bool>,
+        scope: Option<alloc::sync::Arc<ElementId>>,
+    ) -> Self {
+        self.horizontal = horizontal;
+        self.scope = scope;
+        self
+    }
+    pub fn vertical(&self) -> bool {
+        self.horizontal == Some(false)
+    }
+    pub fn process_scope(&self) -> Option<&ElementId> {
+        self.scope.as_deref()
+    }
+    pub(crate) fn start(&self) -> f64 {
+        if self.vertical() {
+            self.bounds.origin().x()
+        } else {
+            self.bounds.origin().y()
+        }
+    }
+    pub(crate) fn precedes(&self, next: &Self) -> bool {
+        let a = &self.bounds;
+        let b = &next.bounds;
+        if self.vertical() {
+            a.origin().y() == b.origin().y()
+                && a.height() == b.height()
+                && a.origin().x() + a.width() <= b.origin().x()
+        } else {
+            a.origin().x() == b.origin().x()
+                && a.width() == b.width()
+                && a.origin().y() + a.height() <= b.origin().y()
+        }
     }
     pub fn with_label(mut self, label: Option<crate::Label>) -> Self {
         self.label = label;

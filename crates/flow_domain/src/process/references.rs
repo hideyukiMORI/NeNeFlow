@@ -53,7 +53,11 @@ impl Process {
 
     pub fn with_lane_refs(mut self, refs: Order) -> Result<Self, crate::DiagramRejection> {
         let mut current = Arc::unwrap_or_clone(self.members);
-        if self.lane_scope.is_some() {
+        if self
+            .lanes
+            .first()
+            .is_some_and(|l| l.process_scope().is_some())
+        {
             let declared: BTreeSet<_> = refs.values().flatten().collect();
             let omitted: BTreeSet<_> = self
                 .nodes

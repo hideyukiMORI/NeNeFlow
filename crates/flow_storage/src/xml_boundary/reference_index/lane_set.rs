@@ -1,10 +1,13 @@
 use super::{Shape, StartTag, attribute};
+use alloc::sync::Arc;
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use flow_domain::{ElementId, Lane, Process};
 
 // 未対応の構造は比較・閲覧のため残し、完全に復元できた要素だけ未対応数から引く。
 pub(super) struct LaneSet {
-    owner: Option<ElementId>,
+    owner: Option<Arc<ElementId>>,
+    owners: BTreeMap<ElementId, Arc<ElementId>>,
+    sets: usize,
     id: Option<ElementId>,
     name: Option<String>,
     entries: Vec<(ElementId, Option<String>)>,
@@ -16,13 +19,14 @@ pub(super) struct LaneSet {
     reading: bool,
     text: String,
     supported: bool,
-    seen: bool,
 }
 
 impl LaneSet {
     pub(super) fn new() -> Self {
         Self {
             owner: None,
+            owners: BTreeMap::new(),
+            sets: 0,
             id: None,
             name: None,
             entries: Vec::new(),
@@ -34,7 +38,6 @@ impl LaneSet {
             reading: false,
             text: String::new(),
             supported: true,
-            seen: false,
         }
     }
     pub(super) fn record(
@@ -45,15 +48,10 @@ impl LaneSet {
     ) {
         let lane_depth = if self.nested { 6 } else { 4 };
         match (tag.name.local_name.as_str(), tag.depth) {
-            ("laneSet", 3) if !self.seen => {
-                self.owner = owner.cloned();
-                self.id = id.cloned();
-                self.name = attribute(tag.attrs, "name").map(String::from);
-                self.active = true;
-                self.seen = true;
-            }
+            ("laneSet", 3) => self.begin_set(tag, id, owner),
             ("childLaneSet", 5)
                 if self.active
+                    && self.sets == 1
                     && !self.nested
                     && self.entries.len() == 1
                     && self.members.is_empty() =>
@@ -67,6 +65,9 @@ impl LaneSet {
                     self.supported = false;
                     return;
                 };
+                if let Some(scope) = &self.owner {
+                    self.owners.insert(key.clone(), scope.clone());
+                }
                 self.entries
                     .push((key.clone(), attribute(tag.attrs, "name").map(String::from)));
             }
@@ -82,8 +83,18 @@ impl LaneSet {
             _ => {}
         }
     }
+    fn begin_set(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>, owner: Option<&ElementId>) {
+        if self.sets > 0 && (self.nested || self.owner.as_deref() == owner) {
+            self.supported = false;
+        }
+        self.sets += 1;
+        self.owner = owner.cloned().map(Arc::new);
+        self.id = id.cloned();
+        self.name = attribute(tag.attrs, "name").map(String::from);
+        self.active = true;
+    }
     pub(super) fn clear_scope(&mut self) {
-        self.owner = None;
+        self.owners.clear();
     }
     pub(super) fn text(&mut self, value: &str) {
         if self.reading {
@@ -124,7 +135,7 @@ impl LaneSet {
                 }
                 .ok()
                 .map(|lane| {
-                    lane.with_horizontal(shape.horizontal.is_some())
+                    lane.with_layout(shape.horizontal, self.owners.get(id).cloned())
                         .with_label(labels.remove(id))
                 })
             })
@@ -136,6 +147,10 @@ impl LaneSet {
         mut lanes: Vec<Lane>,
         unsupported: &mut usize,
     ) -> Option<Process> {
+        let vertical = lanes.first()?.vertical();
+        if (vertical && self.nested) || (!vertical && self.sets > 1) {
+            return None;
+        }
         let parent = if self.nested && lanes.len() > 1 {
             Some(flow_domain::LaneParent {
                 lane: lanes.remove(0),
@@ -147,11 +162,7 @@ impl LaneSet {
         } else {
             None
         };
-        let mut document = process
-            .clone()
-            .with_lane_scope(self.owner)
-            .with_lanes(lanes)
-            .ok()?;
+        let mut document = process.clone().with_lanes(lanes).ok()?;
         if let Some(parent) = parent {
             document = document.with_lane_parent(parent).ok()?;
         }
@@ -160,6 +171,9 @@ impl LaneSet {
             + self.entries.len()
             + self.members.values().map(Vec::len).sum::<usize>();
         let document = document.with_lane_refs(self.members).ok()?;
+        if vertical {
+            return Some(document);
+        }
         *unsupported -= count;
         Some(document.with_lane_set(self.id, self.name))
     }
