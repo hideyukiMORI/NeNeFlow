@@ -1,5 +1,10 @@
 use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
-use alloc::{collections::BTreeSet, string::String, sync::Arc, vec::Vec};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    string::String,
+    sync::Arc,
+    vec::Vec,
+};
 
 mod categories;
 mod collaboration;
@@ -20,6 +25,8 @@ pub struct Process {
     data: Arc<Vec<crate::DataItem>>,
     collections: Arc<BTreeSet<ElementId>>,
     data_links: Arc<Vec<crate::DataLink>>,
+    link_indices: Arc<BTreeMap<ElementId, Vec<usize>>>,
+    properties: Arc<BTreeMap<ElementId, Vec<crate::DataProperty>>>,
     roots: Arc<Vec<crate::RootDefinition>>,
     preceding_roots: usize,
     category_keys: Arc<alloc::collections::BTreeMap<ElementId, (usize, usize)>>,
@@ -66,6 +73,8 @@ impl Process {
             data: Arc::new(Vec::new()),
             collections: Arc::new(BTreeSet::new()),
             data_links: Arc::new(Vec::new()),
+            link_indices: Arc::new(BTreeMap::new()),
+            properties: Arc::new(BTreeMap::new()),
             roots: Arc::new(Vec::new()),
             preceding_roots: 0,
             category_keys: Arc::new(alloc::collections::BTreeMap::new()),
@@ -213,11 +222,35 @@ impl Process {
     }
 
     pub fn with_data_links(mut self, links: Vec<crate::DataLink>) -> Self {
-        if !links.is_empty() {
-            self = self.into_review_only();
+        let mut index = BTreeMap::<ElementId, Vec<usize>>::new();
+        for (i, link) in links.iter().enumerate() {
+            index.entry(link.task.clone()).or_default().push(i);
         }
+        self.link_indices = Arc::new(index);
         self.data_links = Arc::new(links);
+        self.refresh_plane();
         self
+    }
+
+    pub fn with_properties(mut self, items: BTreeMap<ElementId, Vec<crate::DataProperty>>) -> Self {
+        self.properties = Arc::new(items);
+        self
+    }
+
+    pub fn task_properties(&self, task: &ElementId) -> &[crate::DataProperty] {
+        self.properties.get(task).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn task_links(&self, task: &ElementId) -> impl Iterator<Item = &crate::DataLink> {
+        self.link_indices
+            .get(task)
+            .into_iter()
+            .flatten()
+            .map(|i| &self.data_links[*i])
+    }
+
+    pub fn has_task_data(&self, task: &ElementId) -> bool {
+        self.properties.contains_key(task) || self.link_indices.contains_key(task)
     }
 
     pub fn data_shapes(&self) -> impl Iterator<Item = &crate::DataItem> {

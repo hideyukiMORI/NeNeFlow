@@ -2248,7 +2248,7 @@ fn data_links_review_slot_and_layout() -> Result<(), Failure> {
         .replace(r#"x="250" y="65""#, r#"x="260" y="65""#);
     let (old, _) = super::inspect(sample.as_bytes())?;
     let (new, _) = super::inspect(changed.as_bytes())?;
-    assert_eq!(write_bpmn(&new), Err(Failure::ReviewOnly));
+    assert_eq!(read_bpmn(&write_bpmn(&new)?)?, new);
     let report = comparison_report(&old, &new)?;
     assert_eq!(report.count(ChangeKind::Layout), 1);
     assert_eq!(report.count(ChangeKind::DataLink), 1);
@@ -2309,20 +2309,89 @@ fn data_links_review_target_and_duplicates() -> Result<(), Failure> {
 }
 
 #[test]
-fn data_links_keep_direction_and_waypoints_in_review() -> Result<(), Failure> {
+fn data_links_keep_direction_and_waypoints_on_import() -> Result<(), Failure> {
     let input = sample_file("fixtures/data-links.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;
-    assert_eq!(
-        access,
-        crate::DocumentAccess::ReadOnly(crate::ImportLimit::Structure)
-    );
+    assert_eq!(access, crate::DocumentAccess::Import);
     assert_eq!(p.limits().unsupported_diagram(), 0);
+    assert_eq!(p.limits().unsupported_model(), 0);
     assert!(p.flows().is_empty());
     assert_eq!(p.visible_data_links().count(), 2);
-    assert!(p.is_review_only());
-    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    assert!(p.names_only());
     assert!(read_bpmn(input.as_bytes()).is_err());
-    check_data_paths(&p)
+    check_data_paths(&p)?;
+    let changed = p
+        .renamed(&key("Task_1")?, Some("申請を確認"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    assert_eq!(comparison_report(&p, &changed)?.changes().count(), 1);
+    Ok(())
+}
+
+#[test]
+fn data_links_properties_and_shape_refs_round_trip() -> Result<(), Failure> {
+    let input = sample_file("fixtures/data-links.bpmn")?
+        .replace("__targetRef_placeholder", "申請書 &amp; 受領記録")
+        .replace(
+            "<bpmn:targetRef>store",
+            "<bpmn:sourceRef>field</bpmn:sourceRef><bpmn:targetRef>store",
+        )
+        .replace(r#" targetElement="task_di""#, "");
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.data_links()[0].shape_refs, (true, false));
+    assert_eq!(p.data_links()[1].shape_refs, (true, true));
+    let saved = xml(&p)?;
+    assert!(saved.contains("申請書 &amp; 受領記録"));
+    assert!(saved.contains(r#"sourceElement="FlowDI_S_form""#));
+    assert!(saved.contains("<bpmn:sourceRef>field</bpmn:sourceRef>"));
+    assert_eq!(p, read_bpmn(saved.as_bytes())?);
+    Ok(())
+}
+
+#[test]
+fn data_links_reject_input_after_output() -> Result<(), Failure> {
+    let input = sample_file("fixtures/data-links.bpmn")?.replace(
+        "</bpmn:dataOutputAssociation>",
+        r#"</bpmn:dataOutputAssociation><bpmn:dataInputAssociation id="later"><bpmn:sourceRef>form</bpmn:sourceRef><bpmn:targetRef>field</bpmn:targetRef></bpmn:dataInputAssociation>"#,
+    ).replace(
+        "</bpmndi:BPMNPlane>",
+        r#"<bpmndi:BPMNEdge id="late_di" bpmnElement="later"><di:waypoint x="90" y="65"/><di:waypoint x="250" y="160"/></bpmndi:BPMNEdge></bpmndi:BPMNPlane>"#,
+    );
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(p.data_links().len(), 3);
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn data_links_reject_extra_properties_and_settings() -> Result<(), Failure> {
+    let input = sample_file("fixtures/data-links.bpmn")?;
+    for (from, to) in [
+        (
+            "<bpmn:property ",
+            r#"<bpmn:property itemSubjectRef="Other" "#,
+        ),
+        (
+            "<bpmn:dataInputAssociation ",
+            r#"<bpmn:dataInputAssociation name="not handled" "#,
+        ),
+        ("<bpmn:sourceRef>", r#"<bpmn:sourceRef id="source">"#),
+        (
+            "<bpmn:property ",
+            r#"<bpmn:property id="unknown"><bpmn:dataState id="closed"/></bpmn:property><bpmn:property "#,
+        ),
+        (
+            "<bpmn:property ",
+            "<bpmn:ioSpecification><bpmn:inputSet/><bpmn:outputSet/></bpmn:ioSpecification><bpmn:property ",
+        ),
+    ] {
+        let (p, access) = super::inspect(input.replace(from, to).as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)), "{to}");
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
 }
 
 fn check_data_paths(p: &Process) -> Result<(), Failure> {

@@ -598,6 +598,7 @@ impl Output {
         if node.kind() != NodeKind::SubProcess
             && node.activity_loop().is_none()
             && node.script_body().is_none()
+            && !document.has_task_data(node.id())
             && definition.is_none()
             && notes.is_empty()
             && order.is_empty()
@@ -608,17 +609,8 @@ impl Output {
         }
         self.push(">\n")?;
         self.documentation(notes, "      ")?;
-        for (name, routes) in [("incoming", inputs), ("outgoing", outputs)] {
-            for reference in routes {
-                self.push(&format!(
-                    "      <bpmn:{name}>{}</bpmn:{name}>\n",
-                    id(reference)?
-                ))?;
-            }
-        }
-        for (_, route) in order {
-            self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
-        }
+        self.flow_refs(inputs, outputs, order)?;
+        self.task_data(document, node.id())?;
         self.activity_body(node)?;
         if let Some(name) = definition {
             self.push(&format!("      <bpmn:{name}"))?;
@@ -634,6 +626,64 @@ impl Output {
             return Ok(());
         }
         self.push(&format!("    </bpmn:{tag}>\n"))
+    }
+
+    fn flow_refs(
+        &mut self,
+        inputs: &[ElementId],
+        outputs: &[ElementId],
+        order: &[(core::num::NonZeroUsize, &str)],
+    ) -> Written {
+        for (name, routes) in [("incoming", inputs), ("outgoing", outputs)] {
+            for reference in routes {
+                self.push(&format!(
+                    "      <bpmn:{name}>{}</bpmn:{name}>\n",
+                    id(reference)?
+                ))?;
+            }
+        }
+        for (_, route) in order {
+            self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
+        }
+        Ok(())
+    }
+
+    fn task_data(&mut self, p: &Process, task: &ElementId) -> Written {
+        for property in p.task_properties(task) {
+            self.push("      <bpmn:property")?;
+            self.optional("id", Some(id(&property.id)?))?;
+            self.optional("name", property.name.as_deref())?;
+            self.push("/>\n")?;
+        }
+        // tActivity は全入力のあとに出力を並べる。外部の宣言順を暗黙に変えない。
+        let mut output_seen = false;
+        for link in p.task_links(task) {
+            if output_seen && link.input {
+                return Err(Failure::UnsupportedFormat);
+            }
+            output_seen |= !link.input;
+            let (tag, source, target) = if link.input {
+                (
+                    "dataInputAssociation",
+                    Some(&link.data),
+                    link.slot.as_ref().ok_or(Failure::UnsupportedFormat)?,
+                )
+            } else {
+                ("dataOutputAssociation", link.slot.as_ref(), &link.data)
+            };
+            self.push(&format!("      <bpmn:{tag} id=\"{}\">\n", id(&link.id)?))?;
+            if let Some(key) = source {
+                self.push(&format!(
+                    "        <bpmn:sourceRef>{}</bpmn:sourceRef>\n",
+                    id(key)?
+                ))?;
+            }
+            self.push(&format!(
+                "        <bpmn:targetRef>{}</bpmn:targetRef>\n      </bpmn:{tag}>\n",
+                id(target)?
+            ))?;
+        }
+        Ok(())
     }
 
     fn activity_body(&mut self, node: &FlowNode) -> Written {
@@ -845,6 +895,18 @@ impl Output {
                     self.shape(n.id(), n.bounds(), (n.label(), Self::shape_options(n)))?
                 }
                 PlaneItem::Edge(flow) => self.edge(flow)?,
+                PlaneItem::DataLink(link) => {
+                    let (a, b) = if link.input {
+                        (&link.data, &link.task)
+                    } else {
+                        (&link.task, &link.data)
+                    };
+                    let refs = (
+                        link.shape_refs.0.then_some(a),
+                        link.shape_refs.1.then_some(b),
+                    );
+                    self.edge_di(&link.id, &link.layout, (refs, None))?;
+                }
                 PlaneItem::Data(d) => self.shape(d.id(), d.bounds(), (d.label(), ""))?,
                 PlaneItem::Artifact(item) => self.artifact_di(item)?,
             }

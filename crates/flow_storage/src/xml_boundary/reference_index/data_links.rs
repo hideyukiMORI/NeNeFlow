@@ -5,6 +5,8 @@ mod pending;
 use pending::Pending;
 
 pub(super) struct DataLinks {
+    pub(super) properties: BTreeMap<ElementId, Vec<flow_domain::DataProperty>>,
+    complex: bool,
     references: BTreeMap<ElementId, usize>,
     slots: BTreeMap<ElementId, (ElementId, Option<bool>)>,
     spec: Option<(usize, ElementId)>,
@@ -14,6 +16,8 @@ pub(super) struct DataLinks {
 impl DataLinks {
     pub(super) fn new() -> Self {
         Self {
+            properties: BTreeMap::new(),
+            complex: false,
             references: BTreeMap::new(),
             slots: BTreeMap::new(),
             spec: None,
@@ -32,11 +36,22 @@ impl DataLinks {
     ) {
         let name = tag.name.local_name.as_str();
         match (name, id) {
-            ("ioSpecification", _) => self.spec = Some((tag.depth, owner.0.clone())),
+            ("ioSpecification", _) => {
+                self.complex = true;
+                self.spec = Some((tag.depth, owner.0.clone()));
+            }
             ("property", Some(key)) => {
+                self.complex |= tag.depth != 4;
                 self.slots.insert(key.clone(), (owner.0.clone(), None));
+                self.properties.entry(owner.0.clone()).or_default().push(
+                    flow_domain::DataProperty {
+                        id: key.clone(),
+                        name: attribute(tag.attrs, "name").map(alloc::string::String::from),
+                    },
+                );
             }
             ("dataInputAssociation" | "dataOutputAssociation", Some(key)) => {
+                self.complex |= tag.depth != 4;
                 self.open = Some(Pending::new(
                     key.clone(),
                     owner,
@@ -46,6 +61,17 @@ impl DataLinks {
             }
             _ => {}
         }
+    }
+    /// count_unsupported で数えた項目、関連、targetRef と任意の sourceRef。
+    pub(super) fn resolved_count(&self, links: &[DataLink]) -> usize {
+        if links.is_empty() || self.complex {
+            return 0;
+        }
+        self.properties.values().map(Vec::len).sum::<usize>()
+            + links
+                .iter()
+                .map(|link| 2 + usize::from(link.slot.is_some()))
+                .sum::<usize>()
     }
     pub(super) fn child(&mut self, tag: &StartTag<'_>) {
         if let Some(item) = &mut self.open {
@@ -122,6 +148,7 @@ impl DataLinks {
                     data,
                     slot,
                     input: item.input,
+                    shape_refs: edge.shape_refs(),
                     layout: edge.layout()?,
                 });
             }

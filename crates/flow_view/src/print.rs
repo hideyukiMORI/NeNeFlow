@@ -19,6 +19,7 @@ pub fn print_preview(sheet: &Sheet, theme: Theme, language: Language) -> Output<
         + p.flows().len()
         + p.artifacts().len()
         + p.data_shapes().count()
+        + p.data_links().len()
         > 10000
     {
         return Err(t.printing.large);
