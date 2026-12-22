@@ -9,6 +9,15 @@ mod heading_limits;
 use flow_domain::{Condition, SequenceFlow, Waypoint};
 pub(crate) use heading_limits::HeadingLimits;
 
+// 内部プールの参加者名は枠外の左。初めて改名する前から領域を確保する。
+pub(crate) const POOL_MARGIN: i32 = 76;
+pub(crate) const POOL_WIDTH: i32 = POOL_MARGIN - 6;
+pub(crate) const POOL_HEIGHT: i32 = 18;
+
+pub(crate) fn pool_heading(x: f32, center: f32) -> (f32, f32) {
+    (x - POOL_MARGIN as f32, center - POOL_HEIGHT as f32 / 2.)
+}
+
 // 境界イベントは取付先より後に描く。選択はこの逆順。XML と巡回順は変えない。
 pub(crate) fn paint_order(
     p: &flow_domain::Process,

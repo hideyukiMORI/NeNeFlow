@@ -441,6 +441,30 @@ fn node_group(out: &mut String, node: &FlowNode) {
     });
 }
 
+fn pool_shape(out: &mut String, node: &FlowNode, (x, y, w, h): (f64, f64, f64, f64)) -> Output<()> {
+    use crate::projection::{POOL_HEIGHT, POOL_MARGIN, POOL_WIDTH};
+    let (center, width, height, fill) = if node.internal_pool() {
+        let width = f64::from(POOL_WIDTH);
+        (
+            x - f64::from(POOL_MARGIN) + width / 2.,
+            width,
+            f64::from(POOL_HEIGHT),
+            " fill='none'",
+        )
+    } else {
+        (x + w / 2., w, h, "")
+    };
+    out.push_str(&format!(
+        "<rect x='{x}' y='{y}' width='{w}' height='{h}'{fill}/>"
+    ));
+    label(
+        out,
+        node.name().unwrap_or(""),
+        (center, y + h / 2.),
+        (width, height),
+    )
+}
+
 fn shape(
     out: &mut String,
     node: &FlowNode,
@@ -450,17 +474,13 @@ fn shape(
     let (x, y, w, h) = area(node.bounds().ok_or(Failure::Missing)?)?;
     let (rx, ry) = (w / 2., h / 2.);
     let (cx, cy) = (x + rx, y + ry);
-    let name = node.name().unwrap_or("");
     let layout = loop_layout(node, w, h);
     node_group(out, node);
     match node.kind() {
         NodeKind::CallActivity(flow_domain::CallKind::Process) | NodeKind::SubProcess => {
             subprocess_label(out, node, (x, y, w, h), (layout.as_ref(), start))?;
         }
-        NodeKind::Pool => {
-            out.push_str(&format!("<rect x='{x}' y='{y}' width='{w}' height='{h}'/>"));
-            label(out, name, (cx, cy), (w, h))?;
-        }
+        NodeKind::Pool => pool_shape(out, node, (x, y, w, h))?,
         NodeKind::CallActivity(
             flow_domain::CallKind::Unspecified
             | flow_domain::CallKind::Task

@@ -260,6 +260,17 @@ impl Tool {
         }
     }
 }
+pub(crate) fn node_kind_label(
+    node: &flow_domain::FlowNode,
+    t: &'static crate::canvas_text::CanvasText,
+) -> &'static str {
+    if node.internal_pool() {
+        t.internal_pool
+    } else {
+        kind_label(node.kind(), t)
+    }
+}
+
 pub(crate) fn kind_label(
     kind: NodeKind,
     t: &'static crate::canvas_text::CanvasText,

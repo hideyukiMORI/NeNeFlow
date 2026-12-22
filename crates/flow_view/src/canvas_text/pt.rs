@@ -114,6 +114,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     subprocess: "Subprocesso",
     toggle_sub: "Expandir / recolher  0",
     pool: "Pool externo",
+    internal_pool: "Pool interno",
     message_flow: "Fluxo de mensagens",
     user_task: "Tarefa de usuário",
     service_task: "Tarefa de serviço",

@@ -110,6 +110,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     subprocess: "サブプロセス",
     toggle_sub: "展開・折りたたみ  0",
     pool: "外部プール",
+    internal_pool: "内部プール",
     message_flow: "メッセージフロー",
     user_task: "ユーザータスク",
     service_task: "サービスタスク",

@@ -65,7 +65,7 @@ impl Guides {
     pub(crate) fn name<'a>(s: &'a Sheet, key: &GuideKey) -> &'a str {
         Self::source(s, key).map_or("不明な工程", |n| {
             n.name().unwrap_or_else(|| {
-                crate::tool::kind_label(n.kind(), crate::language::Language::Ja.text())
+                crate::tool::node_kind_label(n, crate::language::Language::Ja.text())
             })
         })
     }

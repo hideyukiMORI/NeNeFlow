@@ -47,8 +47,9 @@ impl BadgeSpace {
             self.cover((l, t), (l, b));
             self.cover((r, t), (r, b));
             if symbol.internal_pool {
-                let (x, y) = super::pool_heading(l, (t + b) * 0.5);
-                self.cover((x, y), (x + 70., y + 18.));
+                use crate::projection::{POOL_HEIGHT, POOL_WIDTH, pool_heading};
+                let (x, y) = pool_heading(l, (t + b) * 0.5);
+                self.cover((x, y), (x + POOL_WIDTH as f32, y + POOL_HEIGHT as f32));
             } else {
                 self.cover((l, t), (r, (t + symbol.heading_height).min(b)));
             }
