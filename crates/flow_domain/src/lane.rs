@@ -6,6 +6,7 @@ pub struct Lane {
     id: ElementId,
     name: String,
     bounds: Bounds,
+    explicit_horizontal: bool,
     label: Option<crate::Label>,
 }
 
@@ -24,7 +25,9 @@ impl Lane {
         let bounds = Bounds::new(b.origin().x(), y, b.width(), b.height())?;
         let dy = y - b.origin().y();
         let label = self.label.as_ref().map(|l| l.shifted(0., dy)).transpose()?;
-        Ok(Self::checked(self.id.clone(), &self.name, bounds)?.with_label(label))
+        Ok(Self::checked(self.id.clone(), &self.name, bounds)?
+            .with_horizontal(self.explicit_horizontal)
+            .with_label(label))
     }
     fn checked(id: ElementId, name: &str, bounds: Bounds) -> Result<Self, Reject> {
         if bounds.origin().y() + bounds.height() <= bounds.origin().y()
@@ -38,8 +41,16 @@ impl Lane {
             id,
             name: name.into(),
             label: None,
+            explicit_horizontal: true,
             bounds,
         })
+    }
+    pub fn with_horizontal(mut self, explicit: bool) -> Self {
+        self.explicit_horizontal = explicit;
+        self
+    }
+    pub fn explicit_horizontal(&self) -> bool {
+        self.explicit_horizontal
     }
     pub fn with_label(mut self, label: Option<crate::Label>) -> Self {
         self.label = label;

@@ -46,7 +46,8 @@ impl ReferenceIndex {
     }
     pub(super) fn take_participant(&mut self) -> Option<Participant> {
         let id = self.local.take()?;
-        let bounds = self.shapes.remove(&id)?.bounds?;
+        let shape = self.shapes.remove(&id)?;
+        let bounds = shape.bounds?;
         let (collaboration, before_process) = self.collaboration.take()?;
         if id.as_str().starts_with("FlowDI_") || collaboration.as_str().starts_with("FlowDI_") {
             return None;
@@ -54,6 +55,7 @@ impl ReferenceIndex {
         Some(Participant {
             collaboration,
             before_process,
+            explicit_horizontal: shape.explicit_horizontal,
             bounds,
             name: self.local_name.take(),
             label: self.labels.remove(&id),
