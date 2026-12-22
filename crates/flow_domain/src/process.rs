@@ -5,11 +5,13 @@ mod collaboration;
 mod editing;
 mod plane;
 mod references;
+mod styles;
 use references::Order;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
     definitions: Arc<crate::Definitions>,
+    styles: Arc<Vec<crate::LabelStyle>>,
     name: Option<String>,
     id: Option<ElementId>,
     expression_language: Option<String>,
@@ -36,6 +38,7 @@ impl Process {
             expression_language,
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             name: None,
+            styles: Arc::new(Vec::new()),
             flows: Arc::new(flows),
             nodes: Arc::new(Vec::new()),
             plane_order: None,
@@ -112,7 +115,8 @@ impl Process {
     }
 
     fn check_new_id(&self, id: &ElementId) -> Result<(), DuplicateId> {
-        if self.definitions.id() == Some(id)
+        if self.styles().iter().any(|s| s.id() == id)
+            || self.definitions.id() == Some(id)
             || self.id() == Some(id)
             || self.lanes.iter().any(|lane| lane.id() == id)
             || self.nodes.iter().any(|existing| existing.id() == id)

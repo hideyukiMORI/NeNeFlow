@@ -2,6 +2,7 @@ use crate::{InputPair, PairFailure, ParsedPair, XmlFailure, XmlRejection};
 use flow_domain::Process;
 use xml::attribute::OwnedAttribute;
 mod reference_index;
+pub(crate) use reference_index::FLAGS;
 mod start_tag;
 use reference_index::ReferenceIndex;
 use start_tag::StartTag;

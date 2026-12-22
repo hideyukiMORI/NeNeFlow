@@ -172,6 +172,24 @@ fn document_attributes_reserve_ids_after_resume() -> Result<(), EditRejection> {
     Ok(())
 }
 
+#[test]
+fn label_style_reserves_id_after_resume() -> Result<(), EditRejection> {
+    let style = flow_domain::LabelStyle::new(id("Task_3")?, None, None, [None; 4])
+        .ok_or(EditRejection::EmptyName)?;
+    let p = EditSession::blank()?
+        .process()
+        .clone()
+        .with_styles(alloc::vec![style]);
+    let s = EditSession::resume(p).ok_or(EditRejection::EmptyName)?;
+    let placed = s.place_task("検品", 50., 80.)?;
+    assert_eq!(placed.process().nodes()[0].id(), &id("Task_4")?);
+    assert_eq!(
+        placed.undo().as_ref().map(EditSession::process),
+        Some(s.process())
+    );
+    Ok(())
+}
+
 fn messages() -> Result<EditSession, EditRejection> {
     purchase()?
         .apply(Edit::Place {

@@ -524,6 +524,54 @@ fn label_bounds_protect_styles_duplicates_and_bad_sizes() -> Result<(), Failure>
     Ok(())
 }
 
+fn check_shared_style(p: &Process) {
+    let style = &p.styles()[0];
+    assert_eq!(style.name(), Some("Arial"));
+    assert_eq!(style.size(), Some("11"));
+    assert_eq!(
+        style.flags(),
+        [Some(true), Some(false), Some(false), Some(false)]
+    );
+    assert_eq!(p.nodes()[0].label_style(), Some(style.id()));
+    assert_eq!(p.flows()[2].label_style(), Some(style.id()));
+}
+
+#[test]
+fn label_style_shared_across_edit_and_delete() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/styled-labels.bpmn")?;
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    check_shared_style(&p);
+    let changed = p.moved(&key("submit")?, 45., 30.).map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    let deleted = changed.removed(&key("submit")?).map_err(Failure::Edit)?;
+    let content = xml(&deleted)?;
+    assert_eq!(content.matches("labelStyle=").count(), 1);
+    assert_eq!(deleted.styles(), p.styles());
+    assert_eq!(read_bpmn(content.as_bytes())?, deleted);
+    Ok(())
+}
+
+#[test]
+fn label_style_protect_invalid_refs_and_fonts() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/styled-labels.bpmn")?;
+    for (a, b) in [
+        ("labelStyle=\"Task_4\"", "labelStyle=\"submit\""),
+        ("id=\"Task_4\"", "id=\"limit\""),
+        ("size=\"11\"", "size=\"NaN\""),
+        ("size=\"11\"", "size=\"0\""),
+        ("isBold=\"true\"", "isBold=\"other\""),
+        ("name=\"Arial\"", "name=\"Arial\" color=\"red\""),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        if let Ok((p, _)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
 fn mixed_plane() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/mixed-plane.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;

@@ -38,6 +38,7 @@ impl Output {
         if limits.unsupported_model() != 0
             || limits.extensions() != 0
             || limits.unsupported_diagram() != 0
+            || !document.valid_styles()
         {
             return Err(Failure::UnsupportedFormat);
         }
@@ -292,9 +293,31 @@ impl Output {
         self.push("  </bpmn:collaboration>\n")
     }
 
-    fn label(&mut self, bounds: Option<&flow_domain::Bounds>) -> Written {
+    fn styles(&mut self, p: &Process) -> Written {
+        for style in p.styles() {
+            self.push(&format!(
+                "    <bpmndi:BPMNLabelStyle id=\"{}\">\n      <dc:Font",
+                id(style.id())?
+            ))?;
+            self.optional("name", style.name())?;
+            self.optional("size", style.size())?;
+            for (key, flag) in crate::xml_boundary::FLAGS.into_iter().zip(style.flags()) {
+                self.optional(key, flag.map(|v| if v { "true" } else { "false" }))?;
+            }
+            self.push("/>\n    </bpmndi:BPMNLabelStyle>\n")?;
+        }
+        Ok(())
+    }
+
+    fn label(
+        &mut self,
+        bounds: Option<&flow_domain::Bounds>,
+        style: Option<&ElementId>,
+    ) -> Written {
         if let Some(b) = bounds {
-            self.push(&format!("        <bpmndi:BPMNLabel>\n          <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n        </bpmndi:BPMNLabel>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
+            self.push("        <bpmndi:BPMNLabel")?;
+            self.optional("labelStyle", style.map(id).transpose()?)?;
+            self.push(&format!(">\n          <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n        </bpmndi:BPMNLabel>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
         }
         Ok(())
     }
@@ -309,18 +332,22 @@ impl Output {
         use flow_domain::PlaneItem;
         for item in document.plane() {
             match item {
-                PlaneItem::Lane(l) => {
-                    self.shape(l.id(), Some(l.bounds()), (None, " isHorizontal=\"true\""))?
-                }
+                PlaneItem::Lane(l) => self.shape(
+                    l.id(),
+                    Some(l.bounds()),
+                    (None, None, " isHorizontal=\"true\""),
+                )?,
                 PlaneItem::Node(n) => self.shape(
                     n.id(),
                     n.bounds(),
-                    (n.label_bounds(), Self::shape_options(n)),
+                    (n.label_bounds(), n.label_style(), Self::shape_options(n)),
                 )?,
                 PlaneItem::Edge(flow) => self.edge(flow)?,
             }
         }
-        self.push("    </bpmndi:BPMNPlane>\n  </bpmndi:BPMNDiagram>\n")
+        self.push("    </bpmndi:BPMNPlane>\n")?;
+        self.styles(document)?;
+        self.push("  </bpmndi:BPMNDiagram>\n")
     }
 
     fn shape_options(n: &FlowNode) -> &'static str {
@@ -343,7 +370,7 @@ impl Output {
         &mut self,
         element: &ElementId,
         bounds: Option<&flow_domain::Bounds>,
-        (label, orientation): (Option<&flow_domain::Bounds>, &str),
+        (label, style, orientation): (Option<&flow_domain::Bounds>, Option<&ElementId>, &str),
     ) -> Written {
         let key = id(element)?;
         let b = bounds.ok_or(Failure::MissingDiagram)?;
@@ -357,7 +384,7 @@ impl Output {
             b.width(),
             b.height()
         ))?;
-        self.label(label)?;
+        self.label(label, style)?;
         self.push("      </bpmndi:BPMNShape>\n")?;
         Ok(())
     }
@@ -374,7 +401,7 @@ impl Output {
                 point.y()
             ))?;
         }
-        self.label(flow.label_bounds())?;
+        self.label(flow.label_bounds(), flow.label_style())?;
         self.push("      </bpmndi:BPMNEdge>\n")?;
         Ok(())
     }

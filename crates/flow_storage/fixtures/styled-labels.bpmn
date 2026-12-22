@@ -1,0 +1,40 @@
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+ xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+ xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+ xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" targetNamespace="urn:flow:approval">
+  <process id="purchase" isExecutable="false">
+    <task id="submit" name="申請"/>
+    <exclusiveGateway id="limit" name="金額判定" default="regular"/>
+    <task id="approve" name="部長承認"/>
+    <task id="normal" name="通常承認"/>
+    <sequenceFlow id="enter" sourceRef="submit" targetRef="limit"/>
+    <sequenceFlow id="route" sourceRef="limit" targetRef="approve">
+      <conditionExpression>amount &gt;= 1000000</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="regular" sourceRef="limit" targetRef="normal"/>
+  </process>
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="purchase">
+      <bpmndi:BPMNShape id="shape_submit" bpmnElement="submit"><dc:Bounds x="0" y="5" width="82" height="46"/><bpmndi:BPMNLabel labelStyle="Task_4"><dc:Bounds x="8" y="12" width="70" height="20"/></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="edge_regular" bpmnElement="regular">
+        <di:waypoint x="168" y="56"/>
+        <di:waypoint x="168" y="148"/>
+      <bpmndi:BPMNLabel labelStyle="Task_4"><dc:Bounds x="178" y="90" width="70" height="20"/></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="edge_enter" bpmnElement="enter">
+        <di:waypoint x="82" y="28"/>
+        <di:waypoint x="140" y="28"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="shape_limit" bpmnElement="limit" isMarkerVisible="true"><dc:Bounds x="140" y="0" width="56" height="56"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="shape_normal" bpmnElement="normal"><dc:Bounds x="108" y="148" width="120" height="52"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="edge_route" bpmnElement="route">
+        <di:waypoint x="196" y="28"/>
+        <di:waypoint x="320" y="28"/>
+        <di:waypoint x="320" y="102"/>
+        <di:waypoint x="365" y="102"/>
+        <di:waypoint x="365" y="148"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="shape_approve" bpmnElement="approve"><dc:Bounds x="305" y="148" width="120" height="52"/></bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+    <bpmndi:BPMNLabelStyle id="Task_4"><dc:Font name="Arial" size="11" isBold="true" isItalic="false" isUnderline="false" isStrikeThrough="false"/></bpmndi:BPMNLabelStyle>
+  </bpmndi:BPMNDiagram>
+</definitions>

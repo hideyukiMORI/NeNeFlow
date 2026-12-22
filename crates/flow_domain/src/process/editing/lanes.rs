@@ -25,6 +25,7 @@ impl Process {
             .id()
             .into_iter()
             .chain(self.definitions().id())
+            .chain(self.styles().iter().map(|s| s.id()))
             .chain(self.nodes.iter().map(|n| n.id()))
             .chain(self.flows.iter().map(|f| f.id()))
             .collect();
