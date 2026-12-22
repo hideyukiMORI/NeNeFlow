@@ -5983,6 +5983,108 @@ fn shipping_sample() -> Result<String, Failure> {
 }
 
 #[test]
+fn trigger_review_reports_shared_definition_once() -> Result<(), Failure> {
+    for (file, from, to, kind, value) in [
+        (
+            "message-refs",
+            "注文 &amp; 確認",
+            "新しい注文",
+            "メッセージ",
+            "新しい注文",
+        ),
+        ("signal", "依頼 &amp; 変更", "受付済", "シグナル", "受付済"),
+        ("error-events", "E-504", "E-503", "エラー", "E-503"),
+        (
+            "escalation",
+            r#" escalationCode="E-01""#,
+            "",
+            "エスカレーション",
+            "コード指定なし",
+        ),
+        (
+            "escalation",
+            r#"name="要確認" escalationCode="E-01""#,
+            r#"name="" escalationCode="""#,
+            "エスカレーション",
+            "コード \"\"",
+        ),
+    ] {
+        let src = sample_file(&alloc::format!("fixtures/{file}.bpmn"))?;
+        let (old, _) = super::inspect(src.as_bytes())?;
+        let (new, _) = super::inspect(src.replace(from, to).as_bytes())?;
+        let report = comparison_report(&old, &new)?;
+        assert_eq!(report.count(flow_review::ChangeKind::Trigger), 1, "{file}");
+        let remaining = if file == "message-refs" { 2 } else { 0 };
+        assert_eq!(report.new_limits().unsupported_model(), remaining, "{file}");
+        assert_eq!(report.changes().count(), 1, "{file}");
+        let text = alloc::format!("{}", report.without_layout());
+        assert!(text.contains(&alloc::format!("新版　{kind}　")));
+        assert!(text.contains(value));
+    }
+    Ok(())
+}
+
+#[test]
+fn trigger_review_declaration_order_and_unmatched_ids() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/message-refs.bpmn")?;
+    let (old, _) = super::inspect(sample.as_bytes())?;
+    let notice = r#"<bpmn:message id="Notice" name="確認"/>"#;
+    let moved = sample.replace(notice, "").replace(
+        "</bpmn:definitions>",
+        &alloc::format!("{notice}</bpmn:definitions>"),
+    );
+    let (reordered, _) = super::inspect(moved.as_bytes())?;
+    assert_eq!(comparison_report(&old, &reordered)?.changes().count(), 0);
+    for replacement in ["", r#"<bpmn:signal id="Notice" name="確認"/>"#] {
+        let (changed, _) = super::inspect(sample.replace(notice, replacement).as_bytes())?;
+        for report in [
+            comparison_report(&old, &changed)?,
+            comparison_report(&changed, &old)?,
+        ] {
+            assert_eq!(report.pending_count(), 1);
+            assert_eq!(report.changes().count(), 1);
+            let text = alloc::format!("{report}");
+            assert!(text.contains("Notice"));
+            assert!(text.contains(if replacement.is_empty() {
+                "定義なし"
+            } else {
+                "シグナル　"
+            }));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn trigger_review_distinguishes_reference_from_definition() -> Result<(), Failure> {
+    use flow_review::{ChangeKind, Origin, ReviewRejection, ReviewSession, review_flows};
+    let src = sample_file("fixtures/partner-waits.bpmn")?;
+    let (old, _) = super::inspect(src.as_bytes())?;
+    let changed = src
+        .replace(
+            "<bpmn:messageFlow ",
+            r#"<bpmn:messageFlow messageRef="Answer" "#,
+        )
+        .replace(
+            r#"id="Answer" name="回答""#,
+            r#"id="Answer" name="納品回答""#,
+        );
+    let (new, _) = super::inspect(changed.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.count(ChangeKind::Trigger), 1);
+    assert_eq!(report.count(ChangeKind::MessageRef), 1);
+    assert_eq!(report.changes().count(), 2);
+    let def = old.root_definitions().0[0].clone();
+    let duplicate = old.clone().with_roots(vec![def.clone()], vec![def]);
+    let mut session = ReviewSession::<(), ()>::empty();
+    assert_eq!(
+        review_flows(&session.begin(), &old, &duplicate, Origin::ConfirmedSame),
+        Err(ReviewRejection::DuplicateTriggerId)
+    );
+    Ok(())
+}
+
+#[test]
 fn message_flow_ref_round_trip_and_compare() -> Result<(), Failure> {
     let sample = sample_file("fixtures/partner-waits.bpmn")?
         .replace(

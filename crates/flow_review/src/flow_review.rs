@@ -13,6 +13,11 @@ pub enum FlowReview<'a> {
         old: flow_domain::ExecutionFlag,
         new: flow_domain::ExecutionFlag,
     },
+    Trigger {
+        id: &'a flow_domain::ElementId,
+        old: Option<flow_domain::TriggerValue<'a>>,
+        new: Option<flow_domain::TriggerValue<'a>>,
+    },
     Annotation {
         id: &'a flow_domain::ElementId,
         old: Option<crate::AnnotationValue<'a>>,

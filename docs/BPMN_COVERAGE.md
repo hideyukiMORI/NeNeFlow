@@ -1,6 +1,6 @@
 # NeNe Flow で描ける BPMN
 
-2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜231）を区別する。
+2026-12-21　[公開版 v1.0.0](https://github.com/hideyukiMORI/NeNeFlow/releases/tag/v1.0.0) と開発版（#123〜232）を区別する。
 
 初回 Store 申請の目標と残る検証は [Process Modeling 受入表](quality/process-modeling-206.md) にまとめる。
 
@@ -88,7 +88,7 @@
 | データ関連 | 未対応 | 未対応 | 関連線があっても対応する工程のみ閲覧可能な場合がある |
 | 境界イベント | 未対応 | 取込のみ | [取り付け先と割込み](../crates/flow_storage/fixtures/boundary.bpmn)。メッセージ、タイマー、エスカレーションを表示。レーンなしの直下で単一定義を取り付け先と移動・保存。[内側に境界がある図と空のレーン集合](quality/nested-boundaries-231.md)の改名・保存を確認。比較時には[既定値の省略](quality/boundary-defaults-205.md)だけで変更としない |
 | 通常の開始・終了イベント | 可 | 可 | 種別指定のない開始・終了。ID と名称を保持 |
-| 中間イベント | 未対応 | 取込のみ | [受信・通知の図](../crates/flow_storage/fixtures/intermediate.bpmn)のようにメッセージ受信・送出と定義なしの送出を編集できる。[同じ文書のメッセージ宣言](../crates/flow_storage/fixtures/message-refs.bpmn)を共有可能 |
+| 中間イベント | 未対応 | 取込のみ | [受信・通知の図](../crates/flow_storage/fixtures/intermediate.bpmn)のようにメッセージ受信・送出と定義なしの送出を編集できる。[同じ文書のメッセージ宣言](../crates/flow_storage/fixtures/message-refs.bpmn)を共有可能。[共通定義4種の名称とコードを比較](quality/trigger-review-232.md) |
 | メッセージ開始・終了 | 未対応 | 取込のみ | [注文書と集荷依頼](../crates/flow_storage/fixtures/message-events.bpmn)。開始は外部から受信し、終了は外部へ送出。中間のメッセージイベントも方向に従い接続 |
 | 強制終了 | 未対応 | 取込のみ | [通常終了との対比](../crates/flow_storage/fixtures/terminate.bpmn)。終了の太い円内に塗りつぶした円を表示。定義 ID の省略を区別 |
 | タイマー開始・中間受信 | 未対応 | 取込のみ | [毎朝開始して30分待機](../crates/flow_storage/fixtures/timers.bpmn)。定義のみ、日時、期間、周期を識別。式は評価しない |

@@ -1,5 +1,5 @@
 use crate::{ChangeKind, FlowReview, ReviewRejection, ReviewRequest};
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::vec::Vec;
 use flow_domain::{Artifact, ElementId, Process};
 
 /// 図上の注釈と関連から比較に必要な属性だけを借りる。座標や折れ点は含めない。
@@ -70,25 +70,16 @@ impl<'a> AnnotationValue<'a> {
         new: &'a Process,
         rows: &mut Vec<FlowReview<'a>>,
     ) -> Result<(), ReviewRejection> {
-        let mut index = BTreeMap::new();
-        for (side, process) in [old, new].into_iter().enumerate() {
-            for item in process.artifacts() {
-                crate::review_flows::check_request(request)?;
-                let Some(value) = Self::project(item) else {
-                    continue;
-                };
-                let pair = index.entry(item.id()).or_insert([None, None]);
-                if pair[side].replace(value).is_some() {
-                    return Err(ReviewRejection::DuplicateAnnotationId);
-                }
-            }
-        }
-        for (id, [old, new]) in index {
-            crate::review_flows::check_request(request)?;
-            if old != new {
-                rows.push(FlowReview::Annotation { id, old, new });
-            }
-        }
-        Ok(())
+        let sides = [old, new].map(|p| {
+            p.artifacts()
+                .iter()
+                .map(|a| Self::project(a).map(|v| (a.id(), v)))
+        });
+        crate::review_flows::changed_pairs(
+            request,
+            sides,
+            ReviewRejection::DuplicateAnnotationId,
+            |id, old, new| rows.push(FlowReview::Annotation { id, old, new }),
+        )
     }
 }
