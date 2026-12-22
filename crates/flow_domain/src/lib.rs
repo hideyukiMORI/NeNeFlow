@@ -16,6 +16,8 @@ mod gateway_direction;
 pub use gateway_direction::GatewayDirection;
 mod label;
 pub use label::Label;
+mod diagram_info;
+pub use diagram_info::DiagramInfo;
 mod label_position;
 pub use label_position::LabelPosition;
 mod label_style;

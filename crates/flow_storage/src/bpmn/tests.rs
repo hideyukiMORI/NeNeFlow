@@ -415,6 +415,69 @@ fn sample_file(path: &str) -> Result<String, Failure> {
 }
 
 #[test]
+fn diagram_attributes_survive_edit_and_distinguish_omission() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/manual-shipping.bpmn")?;
+    let (bare, _) = super::inspect(sample.as_bytes())?;
+    assert!(bare.diagram_info().is_none());
+    let input=sample.replace("<bpmndi:BPMNDiagram ", "<bpmndi:BPMNDiagram name=\"A &amp; B\" documentation=\"引継&#10;第二版\" resolution=\"9.6000E1\" ");
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let info = p.diagram_info().ok_or(Failure::InvalidText)?;
+    assert_eq!(info.name(), Some("A & B"));
+    assert_eq!(info.documentation(), Some("引継\n第二版"));
+    assert_eq!(info.resolution(), Some("9.6000E1"));
+    assert_eq!(p.name(), bare.name());
+    let edited = p
+        .renamed(&key("Task_3")?, Some("梱包"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&edited)?)?, edited);
+    Ok(())
+}
+
+#[test]
+fn diagram_attributes_keep_empty_strings_and_decimal() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/manual-shipping.bpmn")?.replace(
+        "<bpmndi:BPMNDiagram ",
+        "<bpmndi:BPMNDiagram name=\"\" documentation=\"\" resolution=\"96.00000267028808\" ",
+    );
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let info = p.diagram_info().ok_or(Failure::InvalidText)?;
+    assert_eq!((info.name(), info.documentation()), (Some(""), Some("")));
+    assert_eq!(info.resolution(), Some("96.00000267028808"));
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn diagram_attributes_protect_invalid_values_and_multiple_diagrams() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/manual-shipping.bpmn")?;
+    for extra in [
+        "resolution=\"0\"",
+        "resolution=\"-1\"",
+        "resolution=\"NaN\"",
+        "resolution=\"1e500\"",
+        "resolution=\"96dpi\"",
+        "dc:name=\"別\"",
+        "unit=\"px\"",
+        "resolution=\"\"",
+    ] {
+        let changed = sample.replace(
+            "<bpmndi:BPMNDiagram ",
+            &alloc::format!("<bpmndi:BPMNDiagram {extra} "),
+        );
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    let multi=sample.replace("</bpmn:definitions>","<bpmndi:BPMNDiagram id=\"Other\"><bpmndi:BPMNPlane id=\"Another\" bpmnElement=\"Process_1\"/></bpmndi:BPMNDiagram></bpmn:definitions>");
+    let (p, access) = super::inspect(multi.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
 fn document_attributes_survive_edit_and_export() -> Result<(), Failure> {
     let text = sample_file("fixtures/attributed-shipping.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;

@@ -33,6 +33,7 @@ pub(super) struct ReferenceIndex {
     ids: BTreeMap<ElementId, Element>,
     process_id: Option<ElementId>,
     definitions: flow_domain::Definitions,
+    diagram_info: Option<flow_domain::DiagramInfo>,
     process_name: Option<String>,
     sub: Option<ElementId>,
     default_language: Option<String>,
@@ -75,6 +76,7 @@ impl ReferenceIndex {
             ids: BTreeMap::new(),
             process_id: None,
             definitions: flow_domain::Definitions::new(None, None, None, None),
+            diagram_info: None,
             process_name: None,
             sub: None,
             default_language: None,
@@ -132,7 +134,20 @@ impl ReferenceIndex {
             ) => {}
             (Some(MODEL), "outgoing") if self.open_gateway.is_some() => {}
             (Some(MODEL), _) => self.model += 1,
-            (Some(super::BPMNDI), "BPMNDiagram" | "BPMNPlane" | "BPMNEdge" | "BPMNShape") => {}
+            (Some(super::BPMNDI), "BPMNDiagram")
+                if tag.depth == 2 && self.diagram_info.is_none() =>
+            {
+                let value = |key| attribute(tag.attrs, key).map(String::from);
+                self.diagram_info = flow_domain::DiagramInfo::new(
+                    value("name"),
+                    value("documentation"),
+                    value("resolution"),
+                );
+                if self.diagram_info.is_none() {
+                    self.diagram += 1;
+                }
+            }
+            (Some(super::BPMNDI), "BPMNPlane" | "BPMNEdge" | "BPMNShape") => {}
             (Some(super::DC), "Bounds")
                 if self
                     .shape
@@ -556,6 +571,7 @@ impl ReferenceIndex {
             .with_documentation(self.notes)
             .with_styles(self.styles)
             .with_document_info(self.definitions, self.process_name)
+            .with_diagram_info(self.diagram_info)
             .with_nodes(nodes)
             .with_model_order(self.declaration_order);
         let process = self.links.attach(process)?;

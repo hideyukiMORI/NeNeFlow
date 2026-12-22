@@ -15,6 +15,7 @@ use references::Order;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
     definitions: Arc<crate::Definitions>,
+    diagram_info: Option<Arc<crate::DiagramInfo>>,
     notes: Arc<Notes>,
     styles: Arc<Vec<crate::LabelStyle>>,
     declarations: alloc::collections::BTreeSet<crate::Declaration>,
@@ -48,6 +49,7 @@ impl Process {
             id,
             expression_language,
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
+            diagram_info: None,
             notes: Arc::new(Notes::new()),
             name: None,
             styles: Arc::new(Vec::new()),
@@ -109,6 +111,13 @@ impl Process {
         self.definitions = Arc::new(definitions);
         self.name = name;
         self
+    }
+    pub fn with_diagram_info(mut self, info: Option<crate::DiagramInfo>) -> Self {
+        self.diagram_info = info.filter(|i| !i.is_empty()).map(Arc::new);
+        self
+    }
+    pub fn diagram_info(&self) -> Option<&crate::DiagramInfo> {
+        self.diagram_info.as_deref()
     }
     pub fn definitions(&self) -> &crate::Definitions {
         &self.definitions

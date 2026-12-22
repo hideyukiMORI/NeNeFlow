@@ -392,7 +392,13 @@ impl Output {
         Ok(())
     }
     fn diagram(&mut self, document: &Process, process: &str) -> Written {
-        self.push("  <bpmndi:BPMNDiagram id=\"FlowDI_Diagram\">\n")?;
+        self.push("  <bpmndi:BPMNDiagram id=\"FlowDI_Diagram\"")?;
+        if let Some(info) = document.diagram_info() {
+            self.optional("name", info.name())?;
+            self.optional("documentation", info.documentation())?;
+            self.optional("resolution", info.resolution())?;
+        }
+        self.push(">\n")?;
         self.push(&format!(
             "    <bpmndi:BPMNPlane id=\"FlowDI_Plane\" bpmnElement=\"{process}\">\n"
         ))?;
