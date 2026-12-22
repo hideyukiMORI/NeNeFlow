@@ -290,6 +290,61 @@ fn messages() -> Result<EditSession, EditRejection> {
 }
 
 #[test]
+fn message_pool_port_in_preview_move_bend_and_undo() -> Result<(), EditRejection> {
+    let mut s = EditSession::blank()?;
+    for (kind, name, x, y) in [
+        (NodeKind::Pool, "相手", 0., 0.),
+        (NodeKind::SendTask, "照会", 10., 240.),
+        (NodeKind::ReceiveTask, "回答", 180., 240.),
+    ] {
+        s = s.apply(Edit::Place {
+            kind,
+            name: Some(name),
+            x,
+            y,
+        })?;
+    }
+    let (pool, send, receive) = (id("Pool_1")?, id("Task_1")?, id("Task_2")?);
+    let preview = s.process().connection_layout(&send, &pool)?;
+    let both = s
+        .apply(Edit::Connect {
+            from: &send,
+            to: &pool,
+        })?
+        .apply(Edit::Connect {
+            from: &pool,
+            to: &receive,
+        })?;
+    assert_eq!(both.process().flows()[0].layout(), Some(&preview));
+    assert_eq!(preview.points()[1].x(), 79.);
+    let point = |session: &EditSession| {
+        session.process().flows()[1]
+            .layout()
+            .map(|v| v.points()[0].x())
+    };
+    assert_eq!(point(&both), Some(249.));
+    let moved = both.apply(Edit::Move {
+        id: &receive,
+        x: 150.,
+        y: 240.,
+    })?;
+    assert_eq!(point(&moved), Some(219.));
+    let bend = [Waypoint::new(223., 154.).map_err(EditRejection::InvalidLayout)?];
+    let bent = moved.apply(Edit::SetBends {
+        id: &id("Flow_2")?,
+        bends: &bend,
+    })?;
+    assert_eq!(point(&bent), Some(223.));
+    let undo = bent.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(undo.process(), moved.process());
+    assert_eq!(
+        undo.redo().as_ref().map(EditSession::process),
+        Some(bent.process())
+    );
+    Ok(())
+}
+
+#[test]
 fn message_history_keeps_links_and_protects_type() -> Result<(), EditRejection> {
     let s = messages()?;
     let pool = id("Pool_1")?;

@@ -7,26 +7,45 @@ fn center(bounds: &Bounds) -> Result<Waypoint, Reject> {
     Ok(Waypoint::new(x, y)?)
 }
 
-// 円、菱形、矩形に共通の上下左右の接点を使う。
-fn port(bounds: &Bounds, toward: &Waypoint) -> Result<Waypoint, Reject> {
+type Endpoint<'a> = (&'a Bounds, bool);
+
+fn endpoint(n: &crate::FlowNode) -> Option<Endpoint<'_>> {
+    Some((n.bounds()?, n.kind() == crate::NodeKind::Pool))
+}
+
+// プールの辺は丸と矢印が角に掛からない範囲で相手に寄せる。
+fn port((bounds, pool): Endpoint<'_>, toward: &Waypoint) -> Result<Waypoint, Reject> {
+    let along = |delta: f64, length: f64| {
+        if !pool {
+            return 0.;
+        }
+        let limit = (length / 2. - 12.).max(0.);
+        delta.clamp(-limit, limit)
+    };
     let middle = center(bounds)?;
     let dx = toward.x() - middle.x();
     let dy = toward.y() - middle.y();
     let (x, y) = if dx.abs() / bounds.width() >= dy.abs() / bounds.height() {
-        (middle.x() + dx.signum() * bounds.width() / 2.0, middle.y())
+        (
+            middle.x() + dx.signum() * bounds.width() / 2.0,
+            middle.y() + along(dy, bounds.height()),
+        )
     } else {
-        (middle.x(), middle.y() + dy.signum() * bounds.height() / 2.0)
+        (
+            middle.x() + along(dx, bounds.width()),
+            middle.y() + dy.signum() * bounds.height() / 2.0,
+        )
     };
     Ok(Waypoint::new(x, y)?)
 }
 
-fn route(from: &Bounds, to: &Bounds, bends: &[Waypoint]) -> Result<EdgeLayout, Reject> {
+fn route(from: Endpoint<'_>, to: Endpoint<'_>, bends: &[Waypoint]) -> Result<EdgeLayout, Reject> {
     // 同じ図形に戻る線も、手動の中間点がなければ外側を通す。
     let loop_bends;
     let bends = if from == to && bends.is_empty() {
-        let middle = center(from)?;
-        let right = from.origin().x() + from.width() + 24.0;
-        let top = from.origin().y() - 24.0;
+        let middle = center(from.0)?;
+        let right = from.0.origin().x() + from.0.width() + 24.0;
+        let top = from.0.origin().y() - 24.0;
         loop_bends = [
             Waypoint::new(right, middle.y())?,
             Waypoint::new(right, top)?,
@@ -37,10 +56,38 @@ fn route(from: &Bounds, to: &Bounds, bends: &[Waypoint]) -> Result<EdgeLayout, R
         bends
     };
     let mut points = Vec::with_capacity(bends.len() + 2);
-    points.push(port(from, bends.first().unwrap_or(&center(to)?))?);
+    points.push(port(from, bends.first().unwrap_or(&center(to.0)?))?);
     points.extend_from_slice(bends);
-    points.push(port(to, bends.last().unwrap_or(&center(from)?))?);
+    points.push(port(to, bends.last().unwrap_or(&center(from.0)?))?);
     Ok(EdgeLayout::new(points)?)
+}
+
+#[test]
+fn pool_ports_follow_the_other_end_and_leave_corner_space() -> Result<(), Reject> {
+    let b = Bounds::new(0., 0., 240., 100.)?;
+    for (x, y, u, v) in [
+        (20., -80., 20., 0.),
+        (180., 300., 180., 100.),
+        (-250., 20., 0., 20.),
+        (490., 75., 240., 75.),
+        (1., 300., 12., 100.),
+        (490., 99., 240., 88.),
+    ] {
+        assert_eq!(
+            port((&b, true), &Waypoint::new(x, y)?)?,
+            Waypoint::new(u, v)?
+        );
+    }
+    let small = Bounds::new(0., 0., 10., 10.)?;
+    assert_eq!(
+        port((&small, true), &Waypoint::new(3., 110.)?)?,
+        Waypoint::new(5., 10.)?
+    );
+    assert_eq!(
+        port((&b, false), &Waypoint::new(180., 300.)?)?,
+        Waypoint::new(120., 100.)?
+    );
+    Ok(())
 }
 
 fn bends(flow: &SequenceFlow) -> &[Waypoint] {
@@ -51,8 +98,8 @@ fn bends(flow: &SequenceFlow) -> &[Waypoint] {
 }
 
 impl Process {
-    fn shape(&self, id: &ElementId) -> Result<&Bounds, Reject> {
-        self.node(id)?.bounds().ok_or(Reject::MissingBounds)
+    fn shape(&self, id: &ElementId) -> Result<Endpoint<'_>, Reject> {
+        endpoint(self.node(id)?).ok_or(Reject::MissingBounds)
     }
 
     fn check_connection(&self, from: &ElementId, to: &ElementId) -> Result<bool, Reject> {
@@ -217,7 +264,7 @@ impl Process {
             {
                 let from = nodes.get(source).ok_or(Reject::MissingBounds)?;
                 let mut points = layout.points().to_vec();
-                points[0] = port(from, &points[1])?;
+                points[0] = port((from, false), &points[1])?;
                 *layout = EdgeLayout::new(points)?;
             }
         }
@@ -234,7 +281,7 @@ impl Process {
         let shapes: BTreeMap<_, _> = self
             .nodes
             .iter()
-            .filter_map(|node| node.bounds().map(|bounds| (node.id(), bounds)))
+            .filter_map(|node| Some((node.id(), endpoint(node)?)))
             .collect();
         for flow in Arc::make_mut(&mut self.flows) {
             let source = offsets.get(flow.source());
@@ -256,7 +303,7 @@ impl Process {
                 } else {
                     bends(flow)
                 };
-                flow.set_layout(route(from, to, points)?);
+                flow.set_layout(route(*from, *to, points)?);
             }
         }
         Ok(())
