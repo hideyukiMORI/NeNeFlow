@@ -76,6 +76,11 @@ impl Process {
         self.nodes()
             .iter()
             .filter_map(crate::FlowNode::message_ref)
+            .chain(
+                self.flows()
+                    .iter()
+                    .filter_map(crate::SequenceFlow::message_ref),
+            )
             .all(|key| ids.contains(key))
             && self
                 .nodes()

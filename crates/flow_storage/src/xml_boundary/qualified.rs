@@ -24,7 +24,7 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
             | (Some(MODEL), "dataStoreReference", "dataStoreRef")
             | (
                 Some(MODEL),
-                super::MESSAGE_EVENT | super::SEND_TASK | super::RECEIVE_TASK,
+                super::MESSAGE_EVENT | super::SEND_TASK | super::RECEIVE_TASK | "messageFlow",
                 "messageRef"
             )
             | (
