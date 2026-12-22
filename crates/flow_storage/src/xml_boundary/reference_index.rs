@@ -50,7 +50,7 @@ pub(super) struct ReferenceIndex {
     awaiting_subplane: bool,
     subplane: Option<ElementId>,
     process_name: Option<String>,
-    sub: Option<ElementId>,
+    sub: Vec<ElementId>,
     default_language: Option<String>,
     flow_depth: Option<usize>,
     timer_depth: Option<usize>,
@@ -106,7 +106,7 @@ impl ReferenceIndex {
             awaiting_subplane: false,
             subplane: None,
             process_name: None,
-            sub: None,
+            sub: Vec::new(),
             default_language: None,
             flow_depth: None,
             timer_depth: None,
@@ -275,7 +275,7 @@ impl ReferenceIndex {
         if self.condition_depth.is_some() {
             return Err(XmlRejection::NestedCondition);
         }
-        let node_depth = 3 + usize::from(self.sub.is_some());
+        let node_depth = 3 + self.sub.len();
         if let Some(gateway) = self.active_gateway() {
             gateway.start(&tag, node_depth)?;
         }
@@ -429,10 +429,7 @@ impl ReferenceIndex {
     ) -> Result<(), XmlRejection> {
         self.record_event(&tag, id.as_ref());
         if kind.is_flow_element() {
-            if self.process.is_none()
-                || tag.depth != 3 + usize::from(self.sub.is_some())
-                || (self.sub.is_some() && matches!(kind, Element::Node(NodeKind::SubProcess)))
-            {
+            if self.process.is_none() || tag.depth != 3 + self.sub.len() {
                 return Err(XmlRejection::OutsideProcess);
             }
             let id = id.ok_or(XmlRejection::InvalidId)?;
@@ -459,10 +456,11 @@ impl ReferenceIndex {
                     .with_activity_defaults(
                         super::ACTIVITY_DEFAULTS.map(|(k, v)| attribute(tag.attrs, k) == Some(v)),
                     )
-                    .with_parent(self.sub.clone()),
+                    .with_parent(self.sub.last().cloned()),
                 );
                 if node_kind == NodeKind::SubProcess {
-                    self.sub = Some(id.clone());
+                    self.model += usize::from(!self.sub.is_empty());
+                    self.sub.push(id.clone());
                 }
             }
             if matches!(kind, Element::Node(n) if n.is_conditional_gateway()) {
@@ -473,7 +471,7 @@ impl ReferenceIndex {
             }
             if matches!(kind, Element::Flow) {
                 let mut flow = Connection::read(id, tag.attrs, tag.position)?;
-                flow.parent = self.sub.clone();
+                flow.parent = self.sub.last().cloned();
                 self.pending.push(flow);
                 self.flow_depth = Some(tag.depth);
             }
@@ -590,14 +588,14 @@ impl ReferenceIndex {
         self.close_note(depth);
         self.links.close(depth)?;
         self.lanes.close(depth);
-        let node_depth = 3 + usize::from(self.sub.is_some());
+        let node_depth = 3 + self.sub.len();
         if depth == node_depth + 1
             && let Some(gateway) = self.active_gateway()
         {
             gateway.end()?;
         }
-        if depth == 3 {
-            self.sub = None;
+        if depth + 1 == node_depth {
+            self.sub.pop();
         }
         if depth == node_depth {
             self.open_gateway = None;

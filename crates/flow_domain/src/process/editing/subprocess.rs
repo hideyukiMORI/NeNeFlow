@@ -56,11 +56,14 @@ impl Process {
         Ok(next)
     }
     fn collapsed_ids(&self) -> BTreeSet<&ElementId> {
-        self.nodes()
-            .iter()
-            .filter(|n| n.collapsed())
-            .map(FlowNode::id)
-            .collect()
+        let mut hidden = BTreeSet::new();
+        // XML では親が子より先に現れる。非表示の親から子のサブプロセスへ伝播させる。
+        for n in self.nodes().iter().filter(|n| n.kind().process_container()) {
+            if n.collapsed() || n.parent().is_some_and(|p| hidden.contains(p)) {
+                hidden.insert(n.id());
+            }
+        }
+        hidden
     }
     pub fn visible_nodes(&self) -> impl DoubleEndedIterator<Item = &FlowNode> + Clone {
         let hidden = self.collapsed_ids();
