@@ -13,6 +13,7 @@ impl Process {
             .map(PlaneItem::Lane)
             .chain(self.nodes().iter().map(PlaneItem::Node))
             .chain(self.flows().iter().map(PlaneItem::Edge))
+            .chain(self.data_shapes().map(PlaneItem::Data))
             .chain(self.artifacts().iter().map(PlaneItem::Artifact))
     }
 

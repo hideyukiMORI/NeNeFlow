@@ -19,7 +19,10 @@ impl Process {
             .filter(|f| !f.is_message())
             .map(ModelItem::Flow);
         let mut groups: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for item in nodes.chain(flows) {
+        for item in nodes
+            .chain(flows)
+            .chain(self.data().iter().map(ModelItem::Data))
+        {
             groups.entry(item.parent()).or_default().push(item);
         }
         if !order.is_empty() {

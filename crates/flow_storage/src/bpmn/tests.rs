@@ -236,6 +236,90 @@ fn association_sample() -> Result<String, Failure> {
 }
 
 #[test]
+fn data_references_keep_declarations_and_labels_through_edit() -> Result<(), Failure> {
+    let input = sample_file("fixtures/data-shipping.bpmn")?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!((p.nodes().len(), p.flows().len()), (7, 7));
+    assert_eq!((p.data().len(), p.data_shapes().count()), (3, 2));
+    assert_eq!(p.comparison_limits().unsupported_model(), 5);
+    assert_eq!(p.comparison_limits().unsupported_diagram(), 4);
+    assert!(
+        p.model()
+            .iter()
+            .skip(6)
+            .take(4)
+            .map(|i| i.id().as_str())
+            .eq(["Ref_1", "End_1", "Doc_1", "Archive_1"])
+    );
+    assert!(
+        p.plane()
+            .skip(14)
+            .take(2)
+            .map(|i| i.id().as_str())
+            .eq(["Archive_1", "Ref_1"])
+    );
+    let edited = p
+        .renamed(p.nodes()[5].id(), Some("照合 & 封入"))
+        .map_err(Failure::Edit)?;
+    let saved = xml(&edited)?;
+    let reloaded = read_bpmn(saved.as_bytes())?;
+    assert_eq!(reloaded.data(), p.data());
+    assert_eq!(reloaded, edited);
+    Ok(())
+}
+
+#[test]
+fn data_references_share_one_definition_and_protect_sequence_endpoints() -> Result<(), Failure> {
+    let text = sample_file("fixtures/data-shipping.bpmn")?
+        .replace(
+            "<bpmn:dataStoreReference ",
+            r#"<bpmn:dataObjectReference dataObjectRef="Doc_1" "#,
+        )
+        .replace("<bpmn:dataObject ", r#"<bpmn:dataObject isCollection="0" "#);
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let saved = xml(&p)?;
+    assert_eq!(saved.matches(r#"dataObjectRef="Doc_1""#).count(), 2);
+    assert!(saved.contains(r#"isCollection="false""#));
+    let invalid = text.replace(r#"targetRef="End_1""#, r#"targetRef="Ref_1""#);
+    assert!(
+        matches!(super::inspect(invalid.as_bytes()),Err(Failure::Xml(error)) if error.reason() == &XmlRejection::InvalidTarget)
+    );
+    Ok(())
+}
+
+#[test]
+fn data_references_protect_unresolved_and_unsupported_content() -> Result<(), Failure> {
+    let text = sample_file("fixtures/data-shipping.bpmn")?;
+    for (from, to) in [
+        (r#"dataObjectRef="Doc_1""#, r#"dataObjectRef="Task_1""#),
+        (r#"dataObjectRef="Doc_1""#, r#"dataObjectRef="missing""#),
+        (r#"dataObjectRef="Doc_1""#, ""),
+        (
+            "<bpmn:dataObject ",
+            r#"<bpmn:dataObject isCollection="true" "#,
+        ),
+        (
+            "<bpmn:dataObject ",
+            r#"<bpmn:dataObject itemSubjectRef="Unknown" "#,
+        ),
+        (
+            "<bpmn:dataStoreReference ",
+            r#"<bpmn:dataStoreReference dataStoreRef="Store_1" "#,
+        ),
+        (r#"bpmnElement="Ref_1""#, r#"bpmnElement="Doc_1""#),
+    ] {
+        let input = text.replace(from, to);
+        assert_ne!(input, text);
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn annotation_text_and_independent_order_round_trip() -> Result<(), Failure> {
     use flow_domain::Artifact;
     let input = sample_file("fixtures/annotated-shipping.bpmn")?.replace("\r\n", "\n");

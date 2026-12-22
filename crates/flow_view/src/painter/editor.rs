@@ -615,6 +615,7 @@ impl Painter {
         self.alignment_guides(cmd, e, &view);
         self.artifacts(cmd, e, &view)?;
         self.lines(cmd, e, &view)?;
+        self.data_shapes(cmd, e, &view)?;
         self.shapes(cmd, e, (&view, area))?;
         self.message_starts(cmd, e, &view);
         self.preview_edit(cmd, e, &view);
@@ -678,6 +679,65 @@ impl Painter {
                 );
             }
         }
+    }
+
+    fn data_shapes(
+        &self,
+        cmd: &DrawCommand,
+        e: &Editor,
+        view: &crate::viewport::Viewport,
+    ) -> Result<()> {
+        for d in e.sheet.process.data_shapes() {
+            let flow_domain::DataItem::Reference {
+                object,
+                name,
+                bounds,
+                ..
+            } = d
+            else {
+                continue;
+            };
+            let ((l, t), (r, b)) = view.area(bounds);
+            let at = |(x, y): (u8, u8)| {
+                (
+                    l + (r - l) * f32::from(x) / 100.,
+                    t + (b - t) * f32::from(y) / 100.,
+                )
+            };
+            let inset = if object.is_some() { 0. } else { (b - t) * 0.12 };
+            cmd.fill(
+                &Rect::from_points((l, t + inset), (r, b - inset)),
+                &self.paper,
+            );
+            for line in crate::projection::data_mark(object.is_some()) {
+                for pair in line.windows(2) {
+                    cmd.stroke(
+                        &mltg::line(at(pair[0]), at(pair[1])),
+                        &self.muted,
+                        1.6,
+                        None,
+                    );
+                }
+            }
+            if let Some(title) = name
+                && !title.is_empty()
+            {
+                let layout = self.node_caption(title, view.zoom)?;
+                let center = d.label().and_then(flow_domain::Label::bounds).map_or(
+                    ((l + r) / 2., b + layout.size().height / 2. + 4.),
+                    |area| {
+                        let (x, y) = area.center();
+                        view.screen(x, y)
+                    },
+                );
+                let origin = (
+                    center.0 - layout.size().width / 2.,
+                    center.1 - layout.size().height / 2.,
+                );
+                cmd.fill(&layout.position(origin), &self.ink);
+            }
+        }
+        Ok(())
     }
 
     fn artifacts(

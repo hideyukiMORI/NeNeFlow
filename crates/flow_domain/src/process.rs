@@ -16,6 +16,7 @@ use references::Order;
 pub struct Process {
     definitions: Arc<crate::Definitions>,
     diagram_info: Option<Arc<crate::DiagramInfo>>,
+    data: Arc<Vec<crate::DataItem>>,
     artifacts: Arc<Vec<crate::Artifact>>,
     notes: Arc<Notes>,
     styles: Arc<Vec<crate::LabelStyle>>,
@@ -52,6 +53,7 @@ impl Process {
             expression_language,
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             diagram_info: None,
+            data: Arc::new(Vec::new()),
             artifacts: Arc::new(Vec::new()),
             notes: Arc::new(Notes::new()),
             name: None,
@@ -177,7 +179,25 @@ impl Process {
     }
 
     pub fn has_drawing(&self) -> bool {
-        !self.nodes.is_empty() || !self.lanes.is_empty() || !self.artifacts.is_empty()
+        !self.nodes.is_empty()
+            || !self.lanes.is_empty()
+            || !self.artifacts.is_empty()
+            || self.data_shapes().next().is_some()
+    }
+
+    pub fn data(&self) -> &[crate::DataItem] {
+        &self.data
+    }
+
+    pub fn data_shapes(&self) -> impl Iterator<Item = &crate::DataItem> {
+        self.data().iter().filter(|item| item.bounds().is_some())
+    }
+
+    pub fn with_data(mut self, data: Vec<crate::DataItem>) -> Self {
+        self.data = Arc::new(data);
+        self.refresh_model();
+        self.refresh_plane();
+        self
     }
 
     pub fn artifacts(&self) -> &[crate::Artifact] {
@@ -191,7 +211,10 @@ impl Process {
     }
 
     pub fn comparison_limits(&self) -> crate::ComparisonLimits {
-        self.limits().excluding_artifacts(self.artifacts.len())
+        self.limits().excluding(
+            self.artifacts.len() + self.data.len(),
+            self.artifacts.len() + self.data_shapes().count(),
+        )
     }
 
     pub fn limits(&self) -> crate::ComparisonLimits {

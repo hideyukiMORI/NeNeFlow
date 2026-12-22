@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:example:shipping">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="Start_1"/>
+    <bpmn:parallelGateway id="Gateway_1"/>
+    <bpmn:serviceTask id="Task_1" name="在庫を照会"/>
+    <bpmn:userTask id="Task_2" name="与信を承認"/>
+    <bpmn:parallelGateway id="Gateway_2"/>
+    <bpmn:manualTask id="Task_3" name="箱に詰める"/>
+    <bpmn:dataObjectReference id="Ref_1" name="受領書 &amp; 控え" dataObjectRef="Doc_1"/>
+    <bpmn:endEvent id="End_1"/>
+    <bpmn:dataObject id="Doc_1" name="受領書"/>
+    <bpmn:dataStoreReference id="Archive_1" name="配送記録"/>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Start_1" targetRef="Gateway_1"/>
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Gateway_1" targetRef="Task_1"/>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Gateway_1" targetRef="Task_2"/>
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Task_1" targetRef="Gateway_2"/>
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_2" targetRef="Gateway_2"/>
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Gateway_2" targetRef="Task_3"/>
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_3" targetRef="End_1"/>
+    <bpmn:association id="Link_1" sourceRef="Task_3" targetRef="Note_1"/>
+    <bpmn:textAnnotation id="Note_1"><bpmn:text>割れ物 &amp; 要冷蔵
+伝票を同封</bpmn:text></bpmn:textAnnotation>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="FlowDI_Diagram">
+    <bpmndi:BPMNPlane id="FlowDI_Plane" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="FlowDI_S_Start_1" bpmnElement="Start_1">
+        <dc:Bounds x="24" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Gateway_1" bpmnElement="Gateway_1">
+        <dc:Bounds x="138" y="168" width="64" height="64"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_1" bpmnElement="Task_1">
+        <dc:Bounds x="260" y="42" width="138" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_2" bpmnElement="Task_2">
+        <dc:Bounds x="260" y="282" width="138" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Gateway_2" bpmnElement="Gateway_2">
+        <dc:Bounds x="482" y="168" width="64" height="64"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_3" bpmnElement="Task_3">
+        <dc:Bounds x="614" y="162" width="138" height="76"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_1" bpmnElement="End_1">
+        <dc:Bounds x="834" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_1" bpmnElement="Flow_1">
+        <di:waypoint x="60" y="200"/>
+        <di:waypoint x="138" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_2" bpmnElement="Flow_2">
+        <di:waypoint x="170" y="168"/>
+        <di:waypoint x="170" y="80"/>
+        <di:waypoint x="260" y="80"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_3" bpmnElement="Flow_3">
+        <di:waypoint x="170" y="232"/>
+        <di:waypoint x="170" y="320"/>
+        <di:waypoint x="260" y="320"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_4" bpmnElement="Flow_4">
+        <di:waypoint x="398" y="80"/>
+        <di:waypoint x="514" y="80"/>
+        <di:waypoint x="514" y="168"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_5" bpmnElement="Flow_5">
+        <di:waypoint x="398" y="320"/>
+        <di:waypoint x="514" y="320"/>
+        <di:waypoint x="514" y="232"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_6" bpmnElement="Flow_6">
+        <di:waypoint x="546" y="200"/>
+        <di:waypoint x="614" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_7" bpmnElement="Flow_7">
+        <di:waypoint x="752" y="200"/>
+        <di:waypoint x="834" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="D_Store" bpmnElement="Archive_1">
+        <dc:Bounds x="745" y="282" width="50" height="50"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="715" y="338" width="110" height="20"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="D_Doc" bpmnElement="Ref_1">
+        <dc:Bounds x="588" y="282" width="36" height="50"/>
+        <bpmndi:BPMNLabel><dc:Bounds x="546" y="338" width="120" height="20"/></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="LabelBox" bpmnElement="Note_1">
+        <dc:Bounds x="600" y="18" width="168" height="66"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Dotted" bpmnElement="Link_1" sourceElement="FlowDI_S_Task_3" targetElement="LabelBox">
+        <di:waypoint x="683" y="162"/>
+        <di:waypoint x="683" y="124"/>
+        <di:waypoint x="683" y="84"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
