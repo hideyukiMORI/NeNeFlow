@@ -5,8 +5,7 @@ use crate::xml_boundary::{
 };
 use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use flow_domain::{
-    BranchRole, Condition, Declaration, ElementId, FlowNode, FlowSource, NodeKind, Process,
-    SequenceFlow,
+    Condition, Declaration, ElementId, FlowNode, FlowSource, NodeKind, Process, SequenceFlow,
 };
 use xml::common::{is_name_char, is_name_start_char, is_xml10_char};
 
@@ -239,23 +238,19 @@ impl Output {
         let mut defaults = BTreeMap::new();
         let mut orders: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for flow in document.flows() {
+            if flow.is_default() && defaults.insert(flow.source(), id(flow.id())?).is_some() {
+                return Err(Failure::Edit(flow_domain::DiagramRejection::InvalidDefault));
+            }
             if let FlowSource::Branch {
                 id: source,
-                role,
-                outgoing,
+                outgoing: Some(rank),
                 ..
             } = flow.origin()
             {
-                if *role == BranchRole::Default && defaults.insert(source, id(flow.id())?).is_some()
-                {
-                    return Err(Failure::Edit(flow_domain::DiagramRejection::InvalidDefault));
-                }
-                if let Some(rank) = outgoing {
-                    orders
-                        .entry(source)
-                        .or_default()
-                        .push((*rank, id(flow.id())?));
-                }
+                orders
+                    .entry(source)
+                    .or_default()
+                    .push((*rank, id(flow.id())?));
             }
         }
         let mut active = false;

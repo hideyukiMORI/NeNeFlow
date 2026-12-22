@@ -5,7 +5,7 @@ use crate::{
     viewport::Viewport,
 };
 use alloc::{boxed::Box, format, string::String};
-use flow_domain::{Condition, Edit, ElementId, FlowNode, FlowSource, NodeKind, SequenceFlow};
+use flow_domain::{Condition, Edit, ElementId, FlowNode, NodeKind, SequenceFlow};
 
 mod book;
 mod connection;
@@ -208,7 +208,7 @@ impl Editor {
             }
             Tool::DefaultFlow => self
                 .flow()
-                .is_some_and(|f| matches!(f.origin(), FlowSource::Branch { .. })),
+                .is_some_and(|f| self.sheet.process.can_set_default(f)),
             Tool::Next | Tool::Previous => {
                 !self.sheet.process.nodes().is_empty() || !self.sheet.process.lanes().is_empty()
             }

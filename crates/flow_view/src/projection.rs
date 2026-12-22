@@ -3,7 +3,7 @@ pub(crate) use task_insets::{TaskInsets, side_edge, task_text_rect};
 mod loop_layout;
 pub(crate) use loop_layout::LoopLayout;
 mod heading_limits;
-use flow_domain::{BranchRole, Condition, FlowSource, SequenceFlow, Waypoint};
+use flow_domain::{Condition, SequenceFlow, Waypoint};
 pub(crate) use heading_limits::HeadingLimits;
 
 // 境界イベントは取付先より後に描く。選択はこの逆順。XML と巡回順は変えない。
@@ -319,13 +319,7 @@ pub(crate) fn caption<'a>(
     preview: Option<&flow_domain::EdgeLayout>,
     text: &'static crate::canvas_text::CanvasText,
 ) -> Option<(&'a str, f64, f64)> {
-    let label = if matches!(
-        flow.origin(),
-        FlowSource::Branch {
-            role: BranchRole::Default,
-            ..
-        }
-    ) {
+    let label = if flow.is_default() {
         text.default_label
     } else if let Condition::Expression(text) = flow.condition() {
         text

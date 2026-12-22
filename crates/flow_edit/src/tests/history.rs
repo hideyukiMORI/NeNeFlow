@@ -784,6 +784,45 @@ fn a_self_loop_has_distinct_ports_and_can_be_removed() -> Result<(), EditRejecti
 }
 
 #[test]
+fn activity_default_switch_undo_and_reconnect() -> Result<(), EditRejection> {
+    let source = id("Task_1")?;
+    let mut s = EditSession::blank()?
+        .place_task("受付", 0., 80.)?
+        .place_task("確認", 240., 0.)?
+        .place_task("記録", 240., 160.)?;
+    for target in ["Task_2", "Task_3"] {
+        s = s.apply(Edit::Connect {
+            from: &source,
+            to: &id(target)?,
+        })?;
+    }
+    let first = s.apply(Edit::SetDefault {
+        gateway: &source,
+        flow: Some(&id("Flow_1")?),
+    })?;
+    let second = first.apply(Edit::SetDefault {
+        gateway: &source,
+        flow: Some(&id("Flow_2")?),
+    })?;
+    assert!(!second.process().flows()[0].is_default());
+    assert!(second.process().flows()[1].is_default());
+    let restored = second.undo().ok_or(EditRejection::EmptyName)?;
+    assert_eq!(restored.process(), first.process());
+    assert_eq!(restored.redo().as_ref(), Some(&second));
+    let moved = second.apply(Edit::Reconnect {
+        id: &id("Flow_2")?,
+        from: &id("Task_2")?,
+        to: &id("Task_3")?,
+    })?;
+    assert!(!moved.process().flows()[1].is_default());
+    assert_eq!(
+        moved.undo().as_ref().map(EditSession::process),
+        Some(second.process())
+    );
+    Ok(())
+}
+
+#[test]
 fn changing_the_default_is_a_single_undoable_edit() -> Result<(), EditRejection> {
     let gateway = id("Gateway_1")?;
     let flow = id("Flow_3")?;

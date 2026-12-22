@@ -325,7 +325,7 @@ pub(super) fn branch_number(origin: &flow_domain::FlowSource) -> Option<core::nu
     use flow_domain::FlowSource;
     match origin {
         FlowSource::Branch { outgoing, .. } => *outgoing,
-        FlowSource::Node(_) => None,
+        FlowSource::Node(_) | FlowSource::ActivityDefault(_) => None,
     }
 }
 

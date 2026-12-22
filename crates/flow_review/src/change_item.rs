@@ -67,7 +67,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
 
 fn conditional_gateway(source: &FlowSource) -> bool {
     match source {
-        FlowSource::Node(_) => false,
+        FlowSource::Node(_) | FlowSource::ActivityDefault(_) => false,
         FlowSource::Branch { .. } => true,
     }
 }

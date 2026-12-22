@@ -2285,6 +2285,117 @@ fn sequence_attributes_conflicts_and_bad_boolean() -> Result<(), Failure> {
     Ok(())
 }
 
+fn activity_split(kind: &str) -> Result<String, Failure> {
+    Ok(sample_file("fixtures/inclusive.bpmn")?
+        .replace(
+            r#"<bpmn:inclusiveGateway id="Gateway_1" gatewayDirection="Diverging""#,
+            &alloc::format!(r#"<bpmn:{kind} id="Gateway_1" name="通知""#),
+        )
+        .replace(
+            "</bpmn:inclusiveGateway>",
+            &alloc::format!("</bpmn:{kind}>"),
+        ))
+}
+
+#[test]
+fn activity_default_round_trip_role_and_order() -> Result<(), Failure> {
+    for kind in [
+        "task",
+        "serviceTask",
+        "userTask",
+        "manualTask",
+        "sendTask",
+        "receiveTask",
+        "subProcess",
+    ] {
+        let xml = activity_split(kind)?;
+        let (p, access) = super::inspect(xml.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import, "{kind}");
+        verify_activity_default(p)?;
+    }
+    Ok(())
+}
+
+fn verify_activity_default(p: Process) -> Result<(), Failure> {
+    let source = key("Gateway_1")?;
+    let default = key("Flow_6")?;
+    assert!(p.flows()[5].is_default());
+    assert_eq!(
+        p.outgoing_refs(&source),
+        &[key("Flow_3")?, key("Flow_2")?, default.clone()]
+    );
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    let clear = p.with_default_flow(&source, None).map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&clear)?)?, clear);
+    let report = comparison_report(&clear, &p)?;
+    assert_eq!(report.count(flow_review::ChangeKind::DefaultBranch), 1);
+    assert_eq!(report.changes().count(), 1);
+    assert!(alloc::format!("{report}").contains("既定以外"));
+    let reset = clear
+        .with_default_flow(&source, Some(&default))
+        .map_err(Failure::Edit)?;
+    assert_eq!(reset, p);
+    assert_eq!(
+        p.with_default_flow(&source, Some(&key("Flow_2")?)),
+        Err(DiagramRejection::InvalidDefault)
+    );
+    Ok(())
+}
+
+#[test]
+fn activity_default_call_preserves_local_reference_and_protects_external_process()
+-> Result<(), Failure> {
+    for (file, can_edit) in [
+        ("fixtures/global-calls.bpmn", true),
+        ("fixtures/calls.bpmn", false),
+    ] {
+        let xml = sample_file(file)?.replace(
+            r#"id="Confirm" calledElement"#,
+            r#"id="Confirm" default="Verify" calledElement"#,
+        );
+        let (p, access) = super::inspect(xml.as_bytes())?;
+        assert!(
+            p.flows()
+                .iter()
+                .any(|f| f.id().as_str() == "Verify" && f.is_default())
+        );
+        if can_edit {
+            assert_eq!(access, crate::DocumentAccess::Import);
+            assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+        } else {
+            assert_eq!(
+                access,
+                crate::DocumentAccess::ReadOnly(crate::ImportLimit::Structure)
+            );
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn activity_default_rejects_foreign_unknown_message_and_condition() -> Result<(), Failure> {
+    let xml = activity_split("task")?;
+    for invalid in ["Flow_4", "Unknown", "Flow_1", ""] {
+        let bad = xml.replace(
+            r#"default="Flow_6""#,
+            &alloc::format!(r#"default="{invalid}""#),
+        );
+        assert!(super::inspect(bad.as_bytes()).is_err(), "{invalid}");
+    }
+    let message = sample_file("fixtures/partners.bpmn")?
+        .replace(r#"id="Send""#, r#"id="Send" default="Report""#);
+    assert!(super::inspect(message.as_bytes()).is_err());
+    let conflict = xml.replace(r#"default="Flow_6""#, r#"default="Flow_2""#);
+    let (p, access) = super::inspect(conflict.as_bytes())?;
+    assert_eq!(
+        access,
+        crate::DocumentAccess::ReadOnly(crate::ImportLimit::EditRules)
+    );
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
 #[test]
 fn inclusive_gateway_preserves_independent_orders() -> Result<(), Failure> {
     use flow_domain::FlowSource;

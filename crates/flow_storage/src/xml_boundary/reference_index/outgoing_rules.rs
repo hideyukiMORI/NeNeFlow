@@ -4,18 +4,20 @@ use core::num::NonZeroUsize;
 use flow_domain::{BranchRole, ElementId, FlowSource};
 use xml::{attribute::OwnedAttribute, common::TextPosition};
 
-pub(super) struct Gateway {
+pub(super) struct OutgoingRules {
     position: TextPosition,
     default: Option<ElementId>,
     outgoing: BTreeMap<ElementId, NonZeroUsize>,
     text: Option<String>,
     count: usize,
+    activity: bool,
 }
 
-impl Gateway {
+impl OutgoingRules {
     pub(super) fn read(
         attrs: &[OwnedAttribute],
         position: TextPosition,
+        activity: bool,
     ) -> Result<Self, XmlRejection> {
         let default = attribute(attrs, "default")
             .map(ElementId::parse)
@@ -27,6 +29,7 @@ impl Gateway {
             outgoing: BTreeMap::new(),
             text: None,
             count: 0,
+            activity,
         })
     }
 
@@ -70,6 +73,17 @@ impl Gateway {
         source: ElementId,
         id: &ElementId,
     ) -> Result<FlowSource, XmlFailure> {
+        let is_default = self.default.as_ref() == Some(id);
+        if is_default {
+            self.default = None;
+        }
+        if self.activity {
+            return Ok(if is_default {
+                FlowSource::ActivityDefault(source)
+            } else {
+                FlowSource::Node(source)
+            });
+        }
         self.count += 1;
         let document = NonZeroUsize::new(self.count)
             .ok_or(XmlFailure::at(XmlRejection::InvalidOutgoing, self.position))?;
@@ -77,12 +91,10 @@ impl Gateway {
         if !self.outgoing.is_empty() && outgoing.is_none() {
             return Err(XmlFailure::at(XmlRejection::InvalidOutgoing, self.position));
         }
-        let role = match self.default.as_ref() == Some(id) {
-            true => {
-                self.default = None;
-                BranchRole::Default
-            }
-            false => BranchRole::Regular,
+        let role = if is_default {
+            BranchRole::Default
+        } else {
+            BranchRole::Regular
         };
         Ok(FlowSource::Branch {
             id: source,
