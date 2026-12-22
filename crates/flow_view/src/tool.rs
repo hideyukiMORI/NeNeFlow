@@ -135,6 +135,24 @@ impl Tool {
             (166, 236)
         }
     }
+    fn placement(kind: NodeKind, row: impl Fn(i32) -> [i32; 4]) -> [i32; 4] {
+        match kind {
+            NodeKind::Start => row(1),
+            NodeKind::Intermediate(_)
+            | NodeKind::MessageStart
+            | NodeKind::MessageEnd
+            | NodeKind::TerminateEnd => [0; 4],
+            NodeKind::Task => row(2),
+            NodeKind::UserTask => row(3),
+            NodeKind::ServiceTask => row(4),
+            NodeKind::ManualTask => row(5),
+            NodeKind::Exclusive => row(6),
+            NodeKind::Parallel => row(7),
+            NodeKind::End => row(8),
+            NodeKind::Pool => row(9),
+            NodeKind::SubProcess => row(10),
+        }
+    }
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         let (left, side) = Self::panel_widths(w);
         let (pitch, select, lanes) = Self::palette(h);
@@ -163,19 +181,7 @@ impl Tool {
             Self::Grid => [grid, h - 25, 134, 22],
             Self::Fit => [w - 74, 40, 62, 24],
             Self::Select => row(0),
-            Self::Place(NodeKind::Start) => row(1),
-            Self::Place(
-                NodeKind::Intermediate(_) | NodeKind::MessageStart | NodeKind::MessageEnd,
-            ) => [0; 4],
-            Self::Place(NodeKind::Task) => row(2),
-            Self::Place(NodeKind::UserTask) => row(3),
-            Self::Place(NodeKind::ServiceTask) => row(4),
-            Self::Place(NodeKind::ManualTask) => row(5),
-            Self::Place(NodeKind::Exclusive) => row(6),
-            Self::Place(NodeKind::Parallel) => row(7),
-            Self::Place(NodeKind::End) => row(8),
-            Self::Place(NodeKind::Pool) => row(9),
-            Self::Place(NodeKind::SubProcess) => row(10),
+            Self::Place(kind) => Self::placement(kind, row),
             Self::Connect => row(11),
             Self::Previous => [8, select, left / 2 - 10, 24],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, 24],
@@ -242,6 +248,7 @@ pub(crate) fn kind_label(
         NodeKind::Start => t.start,
         NodeKind::MessageStart => t.message_start,
         NodeKind::MessageEnd => t.message_end,
+        NodeKind::TerminateEnd => t.terminate_end,
         NodeKind::Intermediate(event) => {
             use flow_domain::IntermediateEvent as Event;
             match event {

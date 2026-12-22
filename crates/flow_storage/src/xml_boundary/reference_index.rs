@@ -355,24 +355,35 @@ impl ReferenceIndex {
         self.process_child(tag, kind, id)
     }
 
+    fn record_event(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) {
+        let Some(node) = self.nodes.last_mut() else {
+            return;
+        };
+        if self.owners.get(&(tag.depth - 1)) != Some(node.id()) {
+            return;
+        }
+        let recognized = match tag.name.local_name.as_str() {
+            super::TERMINATE_EVENT => node.define_terminate(id.cloned()),
+            super::MESSAGE_EVENT => attribute(tag.attrs, "messageRef")
+                .map(ElementId::parse)
+                .transpose()
+                .is_ok_and(|reference| node.define_message(id.cloned(), reference)),
+            _ => false,
+        };
+        if recognized {
+            self.ids
+                .insert(node.id().clone(), Element::Node(node.kind()));
+            self.model -= 1;
+        }
+    }
+
     fn process_child(
         &mut self,
         tag: StartTag<'_>,
         kind: Element,
         id: Option<ElementId>,
     ) -> Result<(), XmlRejection> {
-        if tag.name.local_name == super::MESSAGE_EVENT
-            && let Some(node) = self.nodes.last_mut()
-            && self.owners.get(&(tag.depth - 1)) == Some(node.id())
-            && let Ok(reference) = attribute(tag.attrs, "messageRef")
-                .map(ElementId::parse)
-                .transpose()
-            && node.define_message(id.clone(), reference)
-        {
-            self.ids
-                .insert(node.id().clone(), Element::Node(node.kind()));
-            self.model -= 1;
-        }
+        self.record_event(&tag, id.as_ref());
         if kind.is_flow_element() {
             if self.process.is_none()
                 || tag.depth != 3 + usize::from(self.sub.is_some())

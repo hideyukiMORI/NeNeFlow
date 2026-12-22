@@ -15,6 +15,7 @@ use xml::reader::{ParserConfig, XmlEvent};
 
 pub(crate) const CATCH: &str = "intermediateCatchEvent";
 pub(crate) const THROW: &str = "intermediateThrowEvent";
+pub(crate) const TERMINATE_EVENT: &str = "terminateEventDefinition";
 pub(crate) const MESSAGE_EVENT: &str = "messageEventDefinition";
 pub(crate) const START: &str = "startEvent";
 pub(crate) const END: &str = "endEvent";

@@ -419,6 +419,26 @@ impl Painter {
             (label, if enabled { |p| &p.ink } else { |p| &p.muted }),
         )
     }
+    fn tool_lines(tool: Tool) -> [[i32; 4]; 5] {
+        if tool == Tool::Connect {
+            [
+                [-7, 5, 0, 5],
+                [0, 5, 0, -4],
+                [0, -4, 7, -4],
+                [4, -7, 7, -4],
+                [4, -1, 7, -4],
+            ]
+        } else {
+            [
+                [-5, -7, -4, 5],
+                [-5, -7, 6, 0],
+                [-4, 5, 0, 1],
+                [0, 1, 6, 0],
+                [0, 1, 4, 7],
+            ]
+        }
+    }
+
     fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
         let area = rect([x - 6, y - 6, 12, 12]);
         let point = |a: i32, b: i32| ((x + a) as f32, (y + b) as f32);
@@ -451,6 +471,7 @@ impl Painter {
                 NodeKind::Intermediate(_)
                 | NodeKind::MessageStart
                 | NodeKind::MessageEnd
+                | NodeKind::TerminateEnd
                 | NodeKind::Start
                 | NodeKind::End => cmd.stroke(
                     &mltg::rounded_rect(area, (6_f32, 6_f32)),
@@ -467,18 +488,10 @@ impl Painter {
                     }
                 }
             }
-        } else if tool == Tool::Connect {
-            line(-7, 5, 0, 5);
-            line(0, 5, 0, -4);
-            line(0, -4, 7, -4);
-            line(4, -7, 7, -4);
-            line(4, -1, 7, -4);
         } else {
-            line(-5, -7, -4, 5);
-            line(-5, -7, 6, 0);
-            line(-4, 5, 0, 1);
-            line(0, 1, 6, 0);
-            line(0, 1, 4, 7);
+            for [a, b, c, d] in Self::tool_lines(tool) {
+                line(a, b, c, d);
+            }
         }
     }
     fn properties(&mut self, cmd: &DrawCommand, s: &Controls, e: &Editor) -> Result<()> {

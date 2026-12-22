@@ -208,6 +208,12 @@ fn event_mark(out: &mut String, kind: NodeKind, (cx, cy): (f64, f64), (w, h): (f
             h * 0.4
         ));
     }
+    if kind == NodeKind::TerminateEnd {
+        let radius = w.min(h) * crate::projection::TERMINATE_RADIUS;
+        out.push_str(&format!(
+            "<circle cx='{cx}' cy='{cy}' r='{radius}' fill='#203e5a' stroke='none'/>"
+        ));
+    }
     if let Some(direction) = kind.message_direction() {
         let (body, flap) = if direction == flow_domain::MessageDirection::Receive {
             ("white", "#203e5a")
@@ -269,6 +275,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         NodeKind::Intermediate(_)
         | NodeKind::MessageStart
         | NodeKind::MessageEnd
+        | NodeKind::TerminateEnd
         | NodeKind::Start
         | NodeKind::End => {
             event_shape(out, node, (cx, cy), (w, h));

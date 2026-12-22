@@ -212,6 +212,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         | NodeKind::Intermediate(_)
         | NodeKind::MessageStart
         | NodeKind::MessageEnd
+        | NodeKind::TerminateEnd
         | NodeKind::End
         | NodeKind::Exclusive
         | NodeKind::Parallel => &[],
@@ -239,6 +240,7 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind) -> &'static [[i32; 4]] {
         | NodeKind::Intermediate(_)
         | NodeKind::MessageStart
         | NodeKind::MessageEnd
+        | NodeKind::TerminateEnd
         | NodeKind::End
         | NodeKind::Task
         | NodeKind::UserTask
@@ -286,3 +288,5 @@ pub(crate) fn caption<'a>(
 fn length(pair: &[Waypoint]) -> f64 {
     (pair[0].x() - pair[1].x()).abs() + (pair[0].y() - pair[1].y()).abs()
 }
+
+pub(crate) const TERMINATE_RADIUS: f64 = 0.29;
