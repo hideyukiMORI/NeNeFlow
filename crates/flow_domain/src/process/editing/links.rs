@@ -6,6 +6,7 @@ impl Process {
         &self,
         extra: Option<(&ElementId, &ElementId)>,
     ) -> Result<(), Reject> {
+        self.check_event_subprocesses(extra)?;
         self.check_waits(extra)?;
         if self.nodes().iter().any(|node| node.kind().is_link()) {
             self.check_link_pairs()?;

@@ -469,9 +469,8 @@ impl Output {
         match node.trigger() {
             SubprocessTrigger::Implicit => {}
             SubprocessTrigger::Normal => self.optional("triggeredByEvent", Some("false"))?,
-            SubprocessTrigger::Event | SubprocessTrigger::Invalid => {
-                return Err(Failure::ReviewOnly);
-            }
+            SubprocessTrigger::Event => self.optional("triggeredByEvent", Some("true"))?,
+            SubprocessTrigger::Invalid => return Err(Failure::ReviewOnly),
         }
         for ((name, value), explicit) in crate::xml_boundary::ACTIVITY_DEFAULTS
             .into_iter()

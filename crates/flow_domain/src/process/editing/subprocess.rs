@@ -9,6 +9,12 @@ impl Process {
     pub fn scoped_node(&self, node: FlowNode) -> Result<FlowNode, Reject> {
         let b = node.bounds().ok_or(Reject::MissingBounds)?;
         let parent = self.scope_at(&node, b)?;
+        if node.kind().is_start()
+            && let Some(id) = parent
+            && self.node(id)?.event_subprocess()
+        {
+            return Err(Reject::InvalidTarget);
+        }
         Ok(node.with_parent(parent.cloned()))
     }
 
@@ -123,6 +129,49 @@ impl Process {
         self.flows()
             .partition_point(|f| f.parent().is_some_and(|p| p == id || earlier.contains(p)))
     }
+    pub(super) fn check_event_subprocesses(
+        &self,
+        extra: Option<(&ElementId, &ElementId)>,
+    ) -> Result<(), Reject> {
+        let owners: BTreeSet<_> = self
+            .nodes()
+            .iter()
+            .filter(|n| n.event_subprocess())
+            .map(FlowNode::id)
+            .collect();
+        if owners.is_empty() {
+            return Ok(());
+        }
+        let starts = crate::EventStarts::new(self);
+        let mut entries = BTreeSet::new();
+        for n in self.nodes() {
+            if n.attachment().is_some_and(|a| owners.contains(&a.activity)) {
+                return Err(Reject::InvalidTarget);
+            }
+            if n.event_subprocess() {
+                let start = starts.unique(n).ok_or(Reject::InvalidTarget)?;
+                if start.kind() != NodeKind::MessageStart || n.activity_loop().is_some() {
+                    return Err(Reject::InvalidTarget);
+                }
+                entries.insert(start.id());
+            }
+        }
+        let edges = self
+            .flows()
+            .iter()
+            .filter(|f| !f.is_message())
+            .map(|f| (f.source(), f.target()));
+        for (from, to) in edges.chain(extra) {
+            if owners.contains(from) {
+                return Err(Reject::InvalidSource);
+            }
+            if owners.contains(to) || entries.contains(to) {
+                return Err(Reject::InvalidTarget);
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn check_scopes(&self) -> Result<(), Reject> {
         if let Some(owner) = self.subplane()
             && !self
