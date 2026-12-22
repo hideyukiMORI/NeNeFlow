@@ -266,14 +266,13 @@ impl Process {
     pub fn comparison_limits(&self) -> crate::ComparisonLimits {
         self.limits().excluding(
             self.artifacts.len()
-                + self.data.len()
                 + self
                     .roots
                     .iter()
                     .filter(|r| crate::DefinitionValue::project(r).is_none())
                     .count()
                 + self.category_keys.len(),
-            self.artifacts.len() + self.data_shapes().count(),
+            self.artifacts.len(),
         )
     }
 

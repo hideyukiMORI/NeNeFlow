@@ -9,5 +9,6 @@ pub enum ReviewRejection {
     DuplicateFlowId,
     DuplicateNodeId,
     DuplicateAnnotationId,
+    DuplicateDataId,
     DuplicateDefinitionId,
 }
