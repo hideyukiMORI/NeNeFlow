@@ -57,14 +57,24 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     let messages = report.rows().iter().any(|row| match row {
         FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => f.is_message(),
         FlowReview::Matched(pair) => pair.old_flow().is_message() || pair.new_flow().is_message(),
-        FlowReview::Node(_) | FlowReview::Annotation { .. } | FlowReview::Documentation { .. } => {
-            false
-        }
+        FlowReview::Node(_)
+        | FlowReview::Names(_)
+        | FlowReview::Annotation { .. }
+        | FlowReview::Documentation { .. } => false,
     });
     let scope = if messages {
         "順序フロー・メッセージフロー"
     } else {
         "順序フロー"
+    };
+    let names = if report
+        .rows()
+        .iter()
+        .any(|row| matches!(row, FlowReview::Names(_)))
+    {
+        "、プロセス名・内部参加者"
+    } else {
+        ""
     };
     let notes = if report
         .rows()
@@ -87,14 +97,14 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     if let Some(c) = report.collaboration() {
         return writeln!(
             f,
-            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{notes}{annotations}。文書全体の一致は判定しません。",
+            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{notes}{annotations}。文書全体の一致は判定しません。",
             c.id().as_str(),
             c.processes().len()
         );
     }
     writeln!(
         f,
-        "対象は同一由来・同一プロセスの{scope}と対応ノード{notes}{annotations}。文書全体の一致は判定しません。"
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{notes}{annotations}。文書全体の一致は判定しません。"
     )
 }
 
@@ -110,13 +120,21 @@ fn limits(f: &mut Formatter<'_>, side: &str, limits: &ComparisonLimits) -> fmt::
 }
 
 fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
+    if let FlowReview::Names(name) = row {
+        return match name {
+            crate::NameReview::Process { .. } => "プロセスの名称",
+            crate::NameReview::Participant { .. } => "内部プールの名称",
+            crate::NameReview::Pending { .. } => "内部プールの対応確認待ち",
+        };
+    }
     match kind {
         ChangeKind::Name if matches!(row, FlowReview::Matched(_)) => "経路の名称",
         ChangeKind::Name => "名称",
         ChangeKind::Annotation => "図上の注釈・関連",
         ChangeKind::Documentation => match row {
             FlowReview::Documentation { owner, .. } => documentation_label(*owner),
-            FlowReview::Annotation { .. }
+            FlowReview::Names(_)
+            | FlowReview::Annotation { .. }
             | FlowReview::Node(_)
             | FlowReview::Matched(_)
             | FlowReview::OldOnly(_)
@@ -135,6 +153,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::DocumentOrder => "同じ分岐内の文書順",
         ChangeKind::OutgoingOrder => "明示された分岐順",
         ChangeKind::Layout => match row {
+            FlowReview::Names(_) => "名称",
             FlowReview::Annotation { .. } => "図上の注釈・関連",
             FlowReview::Documentation { .. } => "説明文",
             FlowReview::Node(_) => "ノードの配置",
@@ -147,6 +166,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
 
 fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
     match item.row() {
+        FlowReview::Names(names) => describe_names(f, names),
         FlowReview::Annotation { id, old, new } => {
             if item.kind() == ChangeKind::Pending {
                 writeln!(
@@ -182,6 +202,56 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
             writeln!(f)
         }
     }
+}
+
+fn describe_names(f: &mut Formatter<'_>, change: &crate::NameReview<'_>) -> fmt::Result {
+    use crate::NameReview;
+    match change {
+        NameReview::Process { id, old, new } => {
+            writeln!(
+                f,
+                "   根拠　プロセス ID {:?} が一致。内容は未確認。",
+                id.as_str()
+            )?;
+            for (side, value) in [("旧版", old), ("新版", new)] {
+                write!(f, "   {side}　")?;
+                name_value(f, *value)?;
+                writeln!(f)?;
+            }
+            Ok(())
+        }
+        NameReview::Participant { old, new } => {
+            writeln!(f, "   根拠　協調図と内部参加者の ID が一致。内容は未確認。")?;
+            participant_name(f, "旧版", Some(old))?;
+            participant_name(f, "新版", Some(new))
+        }
+        NameReview::Pending { old, new } => {
+            writeln!(
+                f,
+                "   根拠　内部参加者が片側のみ、または協調図・参加者の ID が異なります。"
+            )?;
+            participant_name(f, "旧版", *old)?;
+            participant_name(f, "新版", *new)
+        }
+    }
+}
+
+fn participant_name(
+    f: &mut Formatter<'_>,
+    side: &str,
+    party: Option<&flow_domain::Participant>,
+) -> fmt::Result {
+    write!(f, "   {side}　")?;
+    let Some(p) = party else {
+        return writeln!(f, "明示なし");
+    };
+    name_value(f, p.name.as_deref())?;
+    writeln!(
+        f,
+        "　参加者 {:?}　協調図 {:?}",
+        p.id.as_str(),
+        p.collaboration.as_str()
+    )
 }
 
 fn annotation(

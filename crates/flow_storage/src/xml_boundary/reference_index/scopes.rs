@@ -3,10 +3,13 @@ use alloc::{collections::BTreeMap, sync::Arc, vec::Vec};
 use flow_domain::{ElementId, FlowNode, NodeKind};
 use xml::common::TextPosition;
 
+mod process_start;
+use process_start::ProcessStart;
+
 /// 宣言順の範囲で所有プロセスを決める。参加者は前方参照できる。
 pub(super) struct Scopes {
     pub(super) review: Option<flow_domain::CollaborationScope>,
-    starts: Vec<(usize, Option<Arc<ElementId>>)>,
+    starts: Vec<ProcessStart>,
     parties: Vec<(FlowNode, Option<ElementId>)>,
     plane: Option<ElementId>,
     diagrams: usize,
@@ -27,7 +30,7 @@ impl Scopes {
         }
     }
     pub(super) fn current(&self) -> Option<Arc<ElementId>> {
-        self.starts.last()?.1.clone()
+        self.starts.last()?.id.clone()
     }
     pub(super) fn ordinal(&self) -> usize {
         self.starts.len()
@@ -57,10 +60,13 @@ impl Scopes {
         ids: &[ElementId],
     ) -> Result<BTreeMap<ElementId, Arc<ElementId>>, XmlRejection> {
         let mut map = BTreeMap::new();
-        for (index, (start, process)) in self.starts.iter().enumerate() {
-            let owner = process.as_ref().ok_or(XmlRejection::ProcessCount)?;
-            let end = self.starts.get(index + 1).map_or(ids.len(), |next| next.0);
-            for id in &ids[*start..end] {
+        for (index, start) in self.starts.iter().enumerate() {
+            let owner = start.id.as_ref().ok_or(XmlRejection::ProcessCount)?;
+            let end = self
+                .starts
+                .get(index + 1)
+                .map_or(ids.len(), |next| next.index);
+            for id in &ids[start.index..end] {
                 map.insert(id.clone(), owner.clone());
             }
         }
@@ -85,16 +91,17 @@ impl ReferenceIndex {
         if tag.depth != 2 {
             return Err(XmlRejection::ProcessCount);
         }
-        self.scopes
-            .starts
-            .push((self.declaration_order.len(), id.clone().map(Arc::new)));
+        self.scopes.starts.push(ProcessStart {
+            index: self.declaration_order.len(),
+            id: id.clone().map(Arc::new),
+            name: attribute(tag.attrs, "name").map(Into::into),
+        });
         self.seen = true;
         self.process = Some(tag.depth);
         if let Some(key) = &id {
             self.owners.insert(tag.depth, key.clone());
         }
         self.process_id = id;
-        self.process_name = attribute(tag.attrs, "name").map(Into::into);
         Ok(())
     }
 
@@ -137,6 +144,11 @@ impl ReferenceIndex {
         }
         self.check_nested()?;
         if !self.scopes.multiple() {
+            self.process_name = self
+                .scopes
+                .starts
+                .first_mut()
+                .and_then(|entry| entry.name.take());
             self.lanes.clear_scope();
             if self.scopes.parties.len() > 1 {
                 return Err(fail(XmlRejection::ProcessCount));
@@ -175,7 +187,7 @@ impl ReferenceIndex {
     }
 
     fn review_scope(
-        &self,
+        &mut self,
         mut owners: BTreeMap<ElementId, Arc<ElementId>>,
     ) -> Result<flow_domain::CollaborationScope, XmlRejection> {
         use super::artifact::Pending;
@@ -188,8 +200,8 @@ impl ReferenceIndex {
         let processes = self
             .scopes
             .starts
-            .iter()
-            .filter_map(|(_, owner)| owner.as_deref().cloned())
+            .iter_mut()
+            .filter_map(|entry| Some((entry.id.as_deref()?.clone(), entry.name.take())))
             .collect();
         for pool in self.nodes.iter().filter(|n| n.kind() == NodeKind::Pool) {
             owners
@@ -219,7 +231,7 @@ impl ReferenceIndex {
             .scopes
             .starts
             .iter()
-            .filter_map(|(_, id)| id.as_ref().map(|v| (v.as_ref(), v.clone())))
+            .filter_map(|entry| entry.id.as_ref().map(|v| (v.as_ref(), v.clone())))
             .collect();
         let mut nodes = Vec::new();
         for (pool, reference) in self.scopes.parties.drain(..) {

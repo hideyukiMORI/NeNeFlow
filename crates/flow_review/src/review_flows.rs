@@ -38,6 +38,7 @@ pub fn review_flows<'a>(
                 FlowReview::Matched(_)
                 | FlowReview::NewOnly(_)
                 | FlowReview::Node(_)
+                | FlowReview::Names(_)
                 | FlowReview::Annotation { .. }
                 | FlowReview::Documentation { .. },
             ) => {
@@ -81,7 +82,7 @@ fn check_identity(
             if old.id().is_some()
                 || new.id().is_some()
                 || a.id() != b.id()
-                || a.processes() != b.processes()
+                || a.processes().keys().ne(b.processes().keys())
                 || a.processes().len() < 2
             {
                 return Err(ReviewRejection::DifferentCollaboration);
@@ -116,12 +117,14 @@ fn with_notes<'a>(
     let processes = old.id().into_iter().chain(
         old.collaboration_scope()
             .into_iter()
-            .flat_map(|scope| scope.processes()),
+            .flat_map(|scope| scope.processes().keys()),
     );
     for id in processes {
         check_request(request)?;
+        result.extend(crate::NameReview::process(id, old, new).map(FlowReview::Names));
         result.extend(change(DocumentationOwner::Process(id)));
     }
+    result.extend(crate::NameReview::participant(old, new).map(FlowReview::Names));
     for row in rows {
         check_request(request)?;
         let note = owner_of(&row).and_then(change);
@@ -147,6 +150,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::OldOnly(_)
         | FlowReview::NewOnly(_)
         | FlowReview::Node(_)
+        | FlowReview::Names(_)
         | FlowReview::Annotation { .. }
         | FlowReview::Documentation { .. } => None,
     }

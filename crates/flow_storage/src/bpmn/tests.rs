@@ -886,6 +886,80 @@ fn check_partner_owners(scope: &flow_domain::CollaborationScope) -> Result<(), F
 }
 
 #[test]
+fn process_names_compare_missing_empty_and_multiline() -> Result<(), Failure> {
+    let src = sample_file("fixtures/child-lanes.bpmn")?;
+    let (old, _) = super::inspect(src.as_bytes())?;
+    let next = src
+        .replace("<process id=", r#"<process name="" id="#)
+        .replace("受付", "修理&#10;窓口");
+    let (new, access) = super::inspect(next.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let saved = read_bpmn(&write_bpmn(&new)?)?;
+    assert_eq!(saved, new);
+    let report = comparison_report(&old, &saved)?;
+    assert_eq!(report.count(flow_review::ChangeKind::Name), 2);
+    assert_eq!(report.changes().count(), 2);
+    let text = alloc::format!("{}", report.without_layout());
+    for term in [
+        "1. プロセスの名称",
+        "2. 内部プールの名称",
+        "旧版　名称なし",
+        "新版　\"\"",
+        "修理\\n窓口",
+        "参加者 \"Desk\"",
+        "協調図 \"Office\"",
+    ] {
+        assert!(text.contains(term), "{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn process_names_do_not_assume_renamed_participant() -> Result<(), Failure> {
+    let src = sample_file("fixtures/child-lanes.bpmn")?;
+    let (old, _) = super::inspect(src.as_bytes())?;
+    let absent = old.clone().with_participant(None);
+    let (renumbered, _) = super::inspect(src.replace("Desk", "Other").as_bytes())?;
+    let (new_collab, _) = super::inspect(src.replace("Office", "Branch").as_bytes())?;
+    for (a, b) in [
+        (&old, &renumbered),
+        (&old, &new_collab),
+        (&absent, &old),
+        (&old, &absent),
+    ] {
+        let report = comparison_report(a, b)?;
+        assert_eq!(report.pending_count(), 1);
+        assert_eq!(report.count(flow_review::ChangeKind::Name), 0);
+        assert!(alloc::format!("{report}").contains("内部プールの対応確認待ち"));
+    }
+    Ok(())
+}
+
+#[test]
+fn process_names_use_process_keys_not_declaration_order() -> Result<(), Failure> {
+    let src = sample_file("fixtures/partners.bpmn")?;
+    let (old, _) = super::inspect(src.as_bytes())?;
+    let changed = src
+        .replace(
+            "<bpmn:process id=\"Requests\"",
+            r#"<bpmn:process name="発注" id="Requests""#,
+        )
+        .replace(
+            "<bpmn:process id=\"Repairs\"",
+            r#"<bpmn:process name="現地作業" id="Repairs""#,
+        );
+    let (new, _) = super::inspect(changed.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.changes().count(), 2);
+    assert_eq!(report.count(flow_review::ChangeKind::Name), 2);
+    let text = alloc::format!("{report}");
+    assert!(text.contains("現地作業") && text.contains("発注"));
+    assert!(text.find("現地作業") < text.find("発注"));
+    assert!(!text.contains("内部プールの名称"));
+    Ok(())
+}
+
+#[test]
 fn collaboration_comparison_retains_identity_and_changed_owners() -> Result<(), Failure> {
     use flow_review::ChangeKind;
     let source = sample_file("fixtures/partners.bpmn")?;
