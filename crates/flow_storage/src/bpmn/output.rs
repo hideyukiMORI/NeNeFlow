@@ -44,7 +44,8 @@ impl Output {
             return Err(Failure::UnsupportedFormat);
         }
         document.check_edit_rules().map_err(Failure::Edit)?;
-        let process = id(document.id().ok_or(Failure::InvalidId)?)?;
+        let process_id = document.id().ok_or(Failure::InvalidId)?;
+        let process = id(process_id)?;
         let mut out = Self(String::new());
         out.header(document)?;
         let before = document.participant().is_some_and(|p| p.before_process);
@@ -60,6 +61,7 @@ impl Output {
             out.optional("isClosed", Some("false"))?;
         }
         out.push(" isExecutable=\"false\">\n")?;
+        out.documentation(document.documentation(process_id), "    ")?;
         if document.declares(Declaration::EmptyExtensions) {
             out.push("    <bpmn:extensionElements/>\n")?;
         }
@@ -173,11 +175,26 @@ impl Output {
                     order.sort_unstable();
                     self.node(node, (defaults.get(node.id()).copied(), &order), document)?;
                 }
-                flow_domain::ModelItem::Flow(flow) => self.flow(flow)?,
+                flow_domain::ModelItem::Flow(flow) => {
+                    self.flow(flow, document.documentation(flow.id()))?
+                }
             }
         }
         if active {
             self.push("    </bpmn:subProcess>\n")?;
+        }
+        Ok(())
+    }
+
+    fn documentation(&mut self, notes: &[flow_domain::Documentation], indent: &str) -> Written {
+        for note in notes {
+            self.push(indent)?;
+            self.push("<bpmn:documentation")?;
+            self.optional("id", note.id.as_ref().map(id).transpose()?)?;
+            self.optional("textFormat", note.explicit_plain.then_some("text/plain"))?;
+            self.push(">")?;
+            self.value(&note.text)?;
+            self.push("</bpmn:documentation>\n")?;
         }
         Ok(())
     }
@@ -242,9 +259,11 @@ impl Output {
         {
             self.optional(name, explicit.then_some(value))?;
         }
+        let notes = document.documentation(node.id());
         let inputs = document.incoming_refs(node.id());
         let outputs = document.outgoing_refs(node.id());
         if node.kind() != NodeKind::SubProcess
+            && notes.is_empty()
             && order.is_empty()
             && inputs.is_empty()
             && outputs.is_empty()
@@ -252,6 +271,7 @@ impl Output {
             return self.push("/>\n");
         }
         self.push(">\n")?;
+        self.documentation(notes, "      ")?;
         for (name, routes) in [("incoming", inputs), ("outgoing", outputs)] {
             for reference in routes {
                 self.push(&format!(
@@ -269,7 +289,7 @@ impl Output {
         self.push(&format!("    </bpmn:{tag}>\n"))
     }
 
-    fn flow(&mut self, flow: &SequenceFlow) -> Written {
+    fn flow(&mut self, flow: &SequenceFlow, notes: &[flow_domain::Documentation]) -> Written {
         if flow.parent().is_some() {
             self.push("  ")?;
         }
@@ -280,18 +300,22 @@ impl Output {
             id(flow.target())?
         ))?;
         self.optional("name", flow.name())?;
+        if notes.is_empty() && flow.condition() == Condition::Absent {
+            return self.push("/>\n");
+        }
+        self.push(">\n")?;
+        self.documentation(notes, "      ")?;
         match flow.condition() {
-            Condition::Absent => self.push("/>\n"),
+            Condition::Absent => {}
             Condition::Expression(text) => {
-                self.push(
-                    ">\n      <bpmn:conditionExpression xsi:type=\"bpmn:tFormalExpression\"",
-                )?;
+                self.push("      <bpmn:conditionExpression xsi:type=\"bpmn:tFormalExpression\"")?;
                 self.optional("language", flow.language())?;
                 self.push(">")?;
                 self.value(text)?;
-                self.push("</bpmn:conditionExpression>\n    </bpmn:sequenceFlow>\n")
+                self.push("</bpmn:conditionExpression>\n")?;
             }
         }
+        self.push("    </bpmn:sequenceFlow>\n")
     }
 
     fn collaboration_id(p: &Process) -> Result<&str, Failure> {

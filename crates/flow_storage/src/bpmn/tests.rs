@@ -921,6 +921,91 @@ fn qualified_expression_binding_cannot_disappear() -> Result<(), Failure> {
     Ok(())
 }
 
+fn documented() -> Result<Process, Failure> {
+    let source = sample_file("fixtures/documented-purchase.bpmn")?;
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    Ok(p)
+}
+
+#[test]
+fn documentation_keeps_blank_text_and_order() -> Result<(), Failure> {
+    let p = documented()?;
+    let notes = p.documentation(&key("submit")?);
+    assert_eq!(notes.len(), 2);
+    assert!(notes[0].explicit_plain);
+    assert_eq!(&*notes[0].text, "金額 < 0 は不可");
+    assert_eq!(&*notes[1].text, "添付資料を確認");
+    assert_eq!(
+        &*p.documentation(&key("purchase")?)[0].text,
+        "  購買 & 決裁\n承認後に発注  "
+    );
+    assert!(p.documentation(&key("regular")?)[0].text.is_empty());
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn documentation_survives_edit_and_follows_owner_removal() -> Result<(), Failure> {
+    let p = documented()?;
+    assert!(p.add_lane(key("Task_4")?, "照合").is_err());
+    let task = key("submit")?;
+    let changed = p
+        .renamed(&task, Some("入力"))
+        .and_then(|p| p.moved(&task, 60., 25.))
+        .map_err(Failure::Edit)?;
+    assert_eq!(changed.documentation(&task), p.documentation(&task));
+    let removed = changed.removed(&key("limit")?).map_err(Failure::Edit)?;
+    for id in ["limit", "route", "regular"] {
+        assert!(removed.documentation(&key(id)?).is_empty());
+    }
+    assert_eq!(removed.documentation(&task), p.documentation(&task));
+    assert_eq!(read_bpmn(&write_bpmn(&removed)?)?, removed);
+    Ok(())
+}
+
+#[test]
+fn documentation_protects_unknown_content_and_duplicate_ids() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/documented-purchase.bpmn")?;
+    for (a, b) in [
+        ("text/plain", "text/html"),
+        ("id=\"Empty\"", "id=\"Guide\""),
+        ("id=\"Task_4\"", "id=\"submit\""),
+        ("<documentation>", "<documentation custom=\"note\">"),
+        ("添付資料", "<item xmlns=\"urn:custom\"/>添付資料"),
+        ("添付資料", "<!-- note -->添付資料"),
+        ("添付資料", "<documentation/>添付資料"),
+    ] {
+        let changed = sample.replacen(a, b, 1);
+        assert_ne!(changed, sample);
+        if let Ok((p, _)) = super::inspect(changed.as_bytes()) {
+            assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn documentation_nested_scope_keeps_own_text() -> Result<(), Failure> {
+    let source = sample_file("fixtures/subprocess.bpmn")?
+        .replace(
+            "name=\"出荷準備\">",
+            "name=\"出荷準備\"><bpmn:documentation>準備</bpmn:documentation>",
+        )
+        .replace(
+            "name=\"商品を検品\"/>",
+            "name=\"商品を検品\"><bpmn:documentation>点検</bpmn:documentation></bpmn:userTask>",
+        );
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(&*p.documentation(&key("Task_1")?)[0].text, "点検");
+    let sub = key("SubProcess_1")?;
+    assert_eq!(&*p.documentation(&sub)[0].text, "準備");
+    let changed = p.removed(&sub).map_err(Failure::Edit)?;
+    assert!(!xml(&changed)?.contains("documentation"));
+    Ok(())
+}
+
 fn mixed_plane() -> Result<Process, Failure> {
     let sample = sample_file("fixtures/mixed-plane.bpmn")?;
     let (p, access) = super::inspect(sample.as_bytes())?;

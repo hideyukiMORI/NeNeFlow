@@ -19,6 +19,12 @@ impl Process {
             .into_iter()
             .chain(self.lane_set_id())
             .chain(
+                self.notes
+                    .values()
+                    .flatten()
+                    .filter_map(|note| note.id.as_ref()),
+            )
+            .chain(
                 self.participant()
                     .into_iter()
                     .flat_map(|p| [&p.id, &p.collaboration]),

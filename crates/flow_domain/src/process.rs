@@ -3,6 +3,8 @@ use alloc::{string::String, sync::Arc, vec::Vec};
 
 mod collaboration;
 mod directions;
+mod notes;
+use notes::Notes;
 mod editing;
 mod model;
 mod plane;
@@ -13,6 +15,7 @@ use references::Order;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
     definitions: Arc<crate::Definitions>,
+    notes: Arc<Notes>,
     styles: Arc<Vec<crate::LabelStyle>>,
     declarations: alloc::collections::BTreeSet<crate::Declaration>,
     participant: Option<Arc<crate::Participant>>,
@@ -43,6 +46,7 @@ impl Process {
             id,
             expression_language,
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
+            notes: Arc::new(Notes::new()),
             name: None,
             styles: Arc::new(Vec::new()),
             declarations: alloc::collections::BTreeSet::new(),
