@@ -60,8 +60,8 @@ pub(super) fn centered((x, y): (f32, f32), text: &mltg::TextLayout) -> Area {
     ((x - w, y - h), (x + w, y + h))
 }
 
-/// 円の外を指定したラベルが縮小時に重なった分だけ離す。
-pub(super) fn event_label(((l, t), (r, b)): Area, ((x, y), (right, bottom)): Area) -> Area {
+/// 図形の外を指定したラベルが縮小時に重なった分だけ離す。
+pub(super) fn outside_label(((l, t), (r, b)): Area, ((x, y), (right, bottom)): Area) -> Area {
     if r <= x || l >= right || b <= y || t >= bottom {
         return ((l, t), (r, b));
     }
@@ -80,27 +80,96 @@ pub(super) fn event_label(((l, t), (r, b)): Area, ((x, y), (right, bottom)): Are
     ((l + dx, t + dy), (r + dx, b + dy))
 }
 
+/// 斜めに置かれたゲートウェイ名は中央を通る縦線の同じ側に保つ。
+pub(super) fn gateway_label(area: Area, frame: Area, used: &[Area]) -> Area {
+    let placed = outside_label(area, frame);
+    if placed == area {
+        return area;
+    }
+    let ((l, t), (r, b)) = placed;
+    let ((x, y), (right, bottom)) = frame;
+    let mid = (x + right) * 0.5;
+    let center = (l + r) * 0.5;
+    let dx = if center <= x {
+        (mid - GAP - r).min(0.)
+    } else if center >= right {
+        (mid + GAP - l).max(0.)
+    } else {
+        return placed;
+    };
+    if t < bottom && b > y {
+        return placed;
+    }
+    clear_vertical(((l + dx, t), (r + dx, b)), t >= bottom, used)
+}
+
+fn clear_vertical(((l, t), (r, b)): Area, below: bool, used: &[Area]) -> Area {
+    let mut dy = 0.;
+    for &((a, c), (d, e)) in used {
+        if l < d + GAP && r > a - GAP && t < e + GAP && b > c - GAP {
+            if below {
+                dy = f32::max(dy, e + GAP - t);
+            } else {
+                dy = f32::min(dy, c - GAP - b);
+            }
+        }
+    }
+    if dy.abs() > b - t + GAP {
+        return ((l, t), (r, b));
+    }
+    ((l, t + dy), (r, b + dy))
+}
+
 #[test]
-fn event_label_clears_circle_only_when_needed() {
+fn gateway_label_avoids_vertical_branch_and_neighbors() {
+    let frame = ((270., 217.), (292., 239.));
+    let label = ((232., 229.), (294., 261.));
+    let task = ((198., 211.), (239., 245.));
+    let moved = gateway_label(label, frame, &[task, frame]);
+    assert_eq!(moved, ((215., 249.), (277., 281.)));
+    assert!(contains(moved, (244, 264)));
+    assert!(!contains(moved, (281, 265)));
+    assert_eq!(gateway_label(label, frame, &[frame, task]), moved);
+    let upper = ((269., 196.), (331., 228.));
+    assert_eq!(
+        gateway_label(upper, frame, &[]),
+        ((285., 181.), (347., 213.))
+    );
+}
+
+#[test]
+fn gateway_label_preserves_inside_or_clear_positions() {
+    let frame = ((270., 217.), (292., 239.));
+    for area in [
+        ((248., 210.), (312., 248.)),
+        ((232., 248.), (294., 280.)),
+        ((320., 200.), (400., 240.)),
+    ] {
+        assert_eq!(gateway_label(area, frame, &[frame]), area);
+    }
+}
+
+#[test]
+fn outside_label_clears_circle_only_when_needed() {
     let circle = ((20., 20.), (40., 40.));
     let inside = ((22., 22.), (38., 38.));
     let far = ((10., 55.), (50., 81.));
-    assert_eq!(event_label(far, circle), far);
-    assert_eq!(event_label(inside, circle), inside);
+    assert_eq!(outside_label(far, circle), far);
+    assert_eq!(outside_label(inside, circle), inside);
     assert_eq!(
-        event_label(((10., 36.), (50., 60.)), circle),
+        outside_label(((10., 36.), (50., 60.)), circle),
         ((10., 44.), (50., 68.))
     );
     assert_eq!(
-        event_label(((10., 0.), (50., 24.)), circle),
+        outside_label(((10., 0.), (50., 24.)), circle),
         ((10., -8.), (50., 16.))
     );
     assert_eq!(
-        event_label(((39., 20.), (55., 40.)), circle),
+        outside_label(((39., 20.), (55., 40.)), circle),
         ((44., 20.), (60., 40.))
     );
     assert_eq!(
-        event_label(((4., 20.), (22., 40.)), circle),
+        outside_label(((4., 20.), (22., 40.)), circle),
         ((-2., 20.), (16., 40.))
     );
 }
