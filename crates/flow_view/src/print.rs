@@ -653,7 +653,10 @@ mod tests {
             nodes.extend(children);
             let p = Process::new(None, None, alloc::vec![]).with_nodes(nodes);
             let starts = crate::projection::EventStarts::new(&p);
-            let symbol = crate::node_symbol::NodeSymbol::project(&owner, &starts);
+            let symbol = crate::node_symbol::NodeSymbol::project(
+                &owner,
+                crate::projection::start_marker(&starts, &owner),
+            );
             assert_eq!(symbol.event_subprocess, dotted);
             assert_eq!(
                 symbol.start,

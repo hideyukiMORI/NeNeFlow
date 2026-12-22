@@ -122,7 +122,7 @@ impl Painter {
                             starts.push((map(*p), brush));
                         }
                     }
-                    Glyph::Node(kind, a, b, name, _numbers) => {
+                    Glyph::Node(kind, a, b, name, ..) => {
                         let area = (map(*a), map(*b));
                         self.node(cmd, area, (*kind, name, &self.muted))?;
                     }
@@ -213,7 +213,10 @@ impl Painter {
         (side, mode, state): (&[Glyph], usize, &Controls),
         (map, frame): (impl Fn([f64; 2]) -> (f32, f32), [i32; 4]),
     ) -> Result<()> {
-        if side.iter().all(|g| g.mark(mode).label().is_empty()) {
+        if side
+            .iter()
+            .all(|g| g.mark(mode).label().is_empty() && g.start_mark(mode).is_none())
+        {
             return Ok(());
         }
         let mut space = badge_space::BadgeSpace::new(frame);
@@ -225,10 +228,18 @@ impl Painter {
         for glyph in side {
             let mark = glyph.mark(mode);
             let at = match glyph {
-                Glyph::Node(kind, a, b, _, _) => {
+                Glyph::Node(kind, a, b, ..) => {
                     let area = (map(*a), map(*b));
                     space.node(kind, area);
-                    badge_origin(kind.internal_pool, area, mark.label())
+                    if let Some(start) = glyph.start_mark(mode) {
+                        let ((x, y), (r, b)) = area;
+                        let d = crate::projection::start_diameter((r - x).into(), (b - y).into())
+                            as f32;
+                        items.push(((x + 4. + d * 0.5, y), start));
+                        (r, y)
+                    } else {
+                        badge_origin(kind.internal_pool, area, mark.label())
+                    }
                 }
                 Glyph::Route(points, kind, _) => {
                     space.marker(*kind, points.iter().map(|p| map(*p)));

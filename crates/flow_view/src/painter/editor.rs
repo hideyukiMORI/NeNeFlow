@@ -1242,7 +1242,10 @@ impl Painter {
             } else {
                 &self.muted
             };
-            let mut symbol = crate::node_symbol::NodeSymbol::project(n, &starts);
+            let mut symbol = crate::node_symbol::NodeSymbol::project(
+                n,
+                crate::projection::start_marker(&starts, n),
+            );
             symbol.insets = insets.for_node(n);
             symbol.heading_height = headings.height(n, view.scale());
             self.node(cmd, area, (symbol, name, stroke))?;

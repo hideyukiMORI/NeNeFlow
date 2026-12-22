@@ -102,7 +102,8 @@ impl Diagrams {
                     .chars()
                     .take(96)
                     .collect::<String>();
-                let mut symbol = crate::node_symbol::NodeSymbol::project(node, &starts);
+                let start = crate::projection::start_marker(&starts, node);
+                let mut symbol = crate::node_symbol::NodeSymbol::project(node, start);
                 symbol.insets = insets.for_node(node);
                 self.sides[index].push(Glyph::Node(
                     symbol,
@@ -110,6 +111,11 @@ impl Diagrams {
                     b,
                     name,
                     labels.numbers(crate::element_key::ElementKey::Node(node.id())),
+                    start.map(|n| {
+                        alloc::boxed::Box::new(
+                            labels.numbers(crate::element_key::ElementKey::Node(n.id())),
+                        )
+                    }),
                 ));
             }
         }
@@ -178,4 +184,59 @@ fn shared_extent_keeps_both_origins() {
     assert!(view.include([100., 50.]));
     assert!(view.include([0., -10.]));
     assert_eq!(view.bounds, [-30., -10., 100., 50.]);
+}
+
+#[test]
+fn folded_start_numbers_are_independent_of_parent_and_layout()
+-> Result<(), flow_domain::DiagramRejection> {
+    use flow_domain::{Bounds, DiagramRejection, ElementId, FlowNode, NodeKind, SubprocessTrigger};
+    use flow_review::{Origin, ReviewSession, review_flows};
+    let key = |id| ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode);
+    let owner = key("A")?;
+    let model = |name: &str, x: f64, interrupt: bool| -> Result<_, DiagramRejection> {
+        let parent = FlowNode::new(owner.clone(), NodeKind::SubProcess, Some(name.into()))
+            .with_bounds(Bounds::new(x, 0., 320., 150.)?)
+            .with_collapsed(true)
+            .with_subprocess_trigger(SubprocessTrigger::Event);
+        let start = FlowNode::new(key("B")?, NodeKind::MessageStart, None)
+            .with_bounds(Bounds::new(55., 45., 36., 36.)?)
+            .with_parent(Some(owner.clone()))
+            .with_start_interrupting(Some(interrupt));
+        Ok(Process::new(Some(key("P")?), None, alloc::vec![])
+            .with_nodes(alloc::vec![parent, start]))
+    };
+    let old = model("旧", 0., true)?;
+    let new = model("新", 10., false)?;
+    let mut session = ReviewSession::<(), ()>::empty();
+    let report = review_flows(&session.begin(), &old, &new, Origin::ConfirmedSame)
+        .map_err(|_| DiagramRejection::UnknownNode)?;
+    let view = Diagrams::project(&old, &new, &report);
+    for side in &view.sides {
+        let [parent] = side.as_slice() else {
+            return Err(DiagramRejection::UnknownNode);
+        };
+        assert_eq!(parent.mark(0).label(), "1–2");
+        assert_eq!(parent.mark(1).label(), "1");
+        assert_eq!(
+            parent.start_mark(0).map(crate::mark::Mark::label),
+            Some("3")
+        );
+        assert_eq!(
+            parent.start_mark(1).map(crate::mark::Mark::label),
+            Some("2")
+        );
+    }
+    let expanded = old.toggled(&owner)?;
+    let report = review_flows(&session.begin(), &expanded, &new, Origin::ConfirmedSame)
+        .map_err(|_| DiagramRejection::UnknownNode)?;
+    let view = Diagrams::project(&expanded, &new, &report);
+    assert!(view.sides[0].iter().all(|g| g.start_mark(0).is_none()));
+    assert_eq!(
+        view.sides[0]
+            .iter()
+            .filter(|g| g.mark(0).includes(3))
+            .count(),
+        1
+    );
+    Ok(())
 }
