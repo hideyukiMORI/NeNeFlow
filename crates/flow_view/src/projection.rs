@@ -250,7 +250,14 @@ const MANUAL_MARK: &[&[(u8, u8)]] = &[
     &[(12, 14), (16, 14)],
 ];
 
-/// 20×20の座標で人・歯車・手の輪郭を定義し、画面・ツール・印刷で共有する。
+const RULE_MARK: &[&[(u8, u8)]] = &[
+    &[(1, 2), (19, 2), (19, 18), (1, 18), (1, 2)],
+    &[(1, 7), (19, 7)],
+    &[(1, 12), (19, 12)],
+    &[(7, 7), (7, 18)],
+];
+
+/// 20×20の座標でタスクの記号を定義し、画面・ツール・印刷で共有する。
 pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8, u8)]] {
     use flow_domain::NodeKind;
     match kind {
@@ -262,6 +269,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         ) => &[],
         NodeKind::ServiceTask => SERVICE_MARK,
         NodeKind::ManualTask => MANUAL_MARK,
+        NodeKind::BusinessRuleTask => RULE_MARK,
         NodeKind::ReceiveTask | NodeKind::SendTask => &[],
         NodeKind::Pool
         | NodeKind::SubProcess
@@ -323,6 +331,7 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind, visible: bool) -> &'stat
         | NodeKind::UserTask
         | NodeKind::ServiceTask
         | NodeKind::ManualTask
+        | NodeKind::BusinessRuleTask
         | NodeKind::SendTask
         | NodeKind::ReceiveTask => &[],
     }

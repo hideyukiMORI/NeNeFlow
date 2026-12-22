@@ -26,6 +26,7 @@ pub struct FlowNode {
     kind: NodeKind,
     name: Option<String>,
     omitted_task_name: bool,
+    implementation: Option<alloc::boxed::Box<str>>,
     bounds: Option<crate::Bounds>,
 }
 
@@ -55,6 +56,7 @@ impl FlowNode {
             kind,
             name,
             omitted_task_name: false,
+            implementation: None,
             bounds: None,
         }
     }
@@ -306,6 +308,7 @@ impl FlowNode {
             | NodeKind::UserTask
             | NodeKind::ServiceTask
             | NodeKind::ManualTask
+            | NodeKind::BusinessRuleTask
             | NodeKind::SendTask
             | NodeKind::ReceiveTask
             | NodeKind::Exclusive
@@ -338,6 +341,34 @@ impl FlowNode {
     pub fn explicit_non_start(&self) -> bool {
         self.explicit_non_start
     }
+    pub fn implementation(&self) -> Option<&str> {
+        self.implementation.as_deref()
+    }
+
+    pub fn effective_implementation(&self) -> Option<&str> {
+        (self.kind == NodeKind::BusinessRuleTask)
+            .then(|| self.implementation().unwrap_or("##unspecified"))
+    }
+
+    /// 実装方式を示す識別子。外部リソースを参照しない。
+    pub fn with_implementation(mut self, value: Option<&str>) -> Self {
+        if self.kind == NodeKind::BusinessRuleTask {
+            self.implementation = value
+                .filter(|s| {
+                    matches!(*s, "##unspecified" | "##WebService")
+                        || (s.split_once(':').is_some_and(|(scheme, rest)| {
+                            scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+                                && scheme.bytes().all(|c| {
+                                    c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.')
+                                })
+                                && !rest.is_empty()
+                        }) && !s.contains(char::is_whitespace))
+                })
+                .map(Into::into);
+        }
+        self
+    }
+
     pub fn with_task_message(
         mut self,
         reference: Option<ElementId>,

@@ -66,6 +66,7 @@ fn node_tag(kind: NodeKind) -> &'static str {
         NodeKind::ReceiveTask => crate::xml_boundary::RECEIVE_TASK,
         NodeKind::SendTask => crate::xml_boundary::SEND_TASK,
         NodeKind::ManualTask => MANUAL_TASK,
+        NodeKind::BusinessRuleTask => crate::xml_boundary::BUSINESS_RULE_TASK,
         NodeKind::Boundary(_) => crate::xml_boundary::BOUNDARY,
         NodeKind::Intermediate(event) => {
             if event.catching() {
@@ -547,6 +548,7 @@ impl Output {
         }
         if node.kind().is_task() {
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
+            self.optional("implementation", node.implementation())?;
             self.optional("instantiate", node.explicit_non_start().then_some("false"))?;
         }
         use flow_domain::SubprocessTrigger;

@@ -593,6 +593,7 @@ fn pending_node(
             NodeChange::Signal => "シグナルの参照先",
             NodeChange::Escalation => "エスカレーションの参照先",
             NodeChange::Message => "メッセージの参照先",
+            NodeChange::Implementation => "実装方式",
         };
         writeln!(f, "   根拠　{field}が変わりました。")?;
     }
@@ -766,6 +767,7 @@ fn kind_name(kind: flow_domain::NodeKind) -> &'static str {
         NodeKind::SendTask => "送信タスク",
         NodeKind::ReceiveTask => "受信タスク",
         NodeKind::ManualTask => "手作業タスク",
+        NodeKind::BusinessRuleTask => "業務ルールタスク",
         NodeKind::Inclusive => "包含分岐・合流",
         NodeKind::Exclusive => "排他分岐",
         NodeKind::EventBased => "イベントベース分岐",
@@ -790,6 +792,9 @@ fn node_name(f: &mut Formatter<'_>, side: &str, node: &flow_domain::FlowNode) ->
     }
     if let Some(value) = node.activity_loop() {
         loop_description(f, value)?;
+    }
+    if let Some(value) = node.effective_implementation() {
+        write!(f, "実装方式 {value:?}　")?;
     }
     if let Some(target) = node.called_element() {
         write!(f, "呼出先 {:?}　", target.as_str())?;

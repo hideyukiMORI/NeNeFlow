@@ -2555,6 +2555,7 @@ fn activity_default_round_trip_role_and_order() -> Result<(), Failure> {
         "serviceTask",
         "userTask",
         "manualTask",
+        "businessRuleTask",
         "sendTask",
         "receiveTask",
         "subProcess",
@@ -6329,6 +6330,76 @@ fn intermediate_unsupported_definitions_are_protected() -> Result<(), Failure> {
         text.replace("targetRef=\"Send\"", "targetRef=\"Task_1\""),
     ] {
         assert!(super::inspect(changed.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn business_rule_task_round_trip_and_compare() -> Result<(), Failure> {
+    let plain = activity_split("businessRuleTask")?;
+    let (old, _) = super::inspect(plain.as_bytes())?;
+    for value in [
+        "##unspecified",
+        "##WebService",
+        "urn:example:credit",
+        "https://example.org/rule",
+    ] {
+        let text = plain.replace(
+            "<bpmn:businessRuleTask ",
+            &alloc::format!(
+                r#"<bpmn:businessRuleTask implementation="{value}" isForCompensation="0" "#
+            ),
+        );
+        let (p, access) = super::inspect(text.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let node = p
+            .nodes()
+            .iter()
+            .find(|n| n.kind() == NodeKind::BusinessRuleTask)
+            .ok_or(Failure::InvalidId)?;
+        assert_eq!(node.implementation(), Some(value));
+        let q = p
+            .renamed(node.id(), Some("与信を判定"))
+            .map_err(Failure::Edit)?;
+        assert_eq!(read_bpmn(&write_bpmn(&q)?)?, q);
+        check_business_rule_diff(&old, &p, value)?;
+    }
+    Ok(())
+}
+
+fn check_business_rule_diff(old: &Process, new: &Process, value: &str) -> Result<(), Failure> {
+    let report = comparison_report(old, new)?;
+    if value == "##unspecified" {
+        assert_eq!(report.changes().count(), 0);
+    } else {
+        let text = alloc::format!("{}", report.without_layout());
+        assert_eq!(report.pending_count(), 1);
+        for label in ["業務ルールタスク", "実装方式", "##unspecified", value] {
+            assert!(text.contains(label), "{label}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn business_rule_task_protects_unknown_implementation_and_extensions() -> Result<(), Failure> {
+    let source = sample_file("fixtures/manual-shipping.bpmn")?;
+    let src = source.replace("manualTask", "businessRuleTask");
+    let (p, _) = super::inspect(src.as_bytes())?;
+    let (other, _) = super::inspect(source.as_bytes())?;
+    assert_eq!(comparison_report(&p, &other)?.pending_count(), 1);
+    for attr in [
+        r###"implementation="##Other""###,
+        r#"implementation="bad uri""#,
+        r#"implementation="""#,
+        r#"decisionRef="d""#,
+    ] {
+        let input = src.replace(
+            "<bpmn:businessRuleTask ",
+            &alloc::format!("<bpmn:businessRuleTask {attr} "),
+        );
+        let (protected, _) = super::inspect(input.as_bytes())?;
+        assert_eq!(write_bpmn(&protected), Err(Failure::ReviewOnly));
     }
     Ok(())
 }

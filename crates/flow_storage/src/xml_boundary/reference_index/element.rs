@@ -42,6 +42,7 @@ impl Element {
             SEND_TASK => Self::Node(NodeKind::SendTask),
             RECEIVE_TASK => Self::Node(NodeKind::ReceiveTask),
             MANUAL_TASK => Self::Node(NodeKind::ManualTask),
+            crate::xml_boundary::BUSINESS_RULE_TASK => Self::Node(NodeKind::BusinessRuleTask),
             crate::xml_boundary::INCLUSIVE => Self::Node(NodeKind::Inclusive),
             GATEWAY => Self::Node(NodeKind::Exclusive),
             crate::xml_boundary::EVENT_GATEWAY => Self::Node(NodeKind::EventBased),

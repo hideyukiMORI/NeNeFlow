@@ -48,9 +48,15 @@ fn boolean(name: &OwnedName, key: &str) -> bool {
             matches!(key, "isForCompensation" | "triggeredByEvent")
         }
         (Some(MODEL), super::RECEIVE_TASK) => matches!(key, "isForCompensation" | "instantiate"),
-        (Some(MODEL), super::SEND_TASK | TASK | USER_TASK | SERVICE_TASK | MANUAL_TASK) => {
-            key == "isForCompensation"
-        }
+        (
+            Some(MODEL),
+            super::SEND_TASK
+            | TASK
+            | USER_TASK
+            | SERVICE_TASK
+            | MANUAL_TASK
+            | super::BUSINESS_RULE_TASK,
+        ) => key == "isForCompensation",
         (Some(BPMNDI), "BPMNShape") => {
             matches!(key, "isHorizontal" | "isExpanded" | "isMarkerVisible")
         }

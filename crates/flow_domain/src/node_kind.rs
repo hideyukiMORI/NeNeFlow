@@ -17,6 +17,7 @@ pub enum NodeKind {
     UserTask,
     ServiceTask,
     ManualTask,
+    BusinessRuleTask,
     SendTask,
     ReceiveTask,
     Exclusive,
@@ -138,6 +139,7 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::BusinessRuleTask
             | Self::Exclusive
             | Self::Inclusive
             | Self::Parallel
@@ -207,6 +209,7 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::BusinessRuleTask
             | Self::SendTask
             | Self::ReceiveTask => true,
             Self::Boundary(_)
@@ -256,6 +259,7 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::BusinessRuleTask
             | Self::SendTask
             | Self::ReceiveTask => crate::Bounds::new(x, y, 138., 76.),
         }
@@ -273,6 +277,7 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::BusinessRuleTask
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive
@@ -304,6 +309,7 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::BusinessRuleTask
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive
@@ -328,6 +334,7 @@ impl NodeKind {
             | Self::UserTask
             | Self::ServiceTask
             | Self::ManualTask
+            | Self::BusinessRuleTask
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive
