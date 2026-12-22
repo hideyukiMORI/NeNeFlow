@@ -1,18 +1,22 @@
 use super::{ReferenceIndex, StartTag, attribute};
-use crate::xml_boundary::{SCHEMA, XSI};
+use crate::xml_boundary::{RELATIVE_SCHEMA, SCHEMA, XSI};
 use flow_domain::{Declaration, Participant};
 
 impl ReferenceIndex {
     pub(super) fn declaration(&mut self, tag: &StartTag<'_>) {
         match (tag.depth, tag.name.local_name.as_str()) {
-            (1, "definitions")
-                if tag.attrs.iter().any(|a| {
+            (1, "definitions") => {
+                if let Some(attr) = tag.attrs.iter().find(|a| {
                     a.name.local_name == "schemaLocation"
                         && a.name.namespace.as_deref() == Some(XSI)
-                        && a.value == SCHEMA
-                }) =>
-            {
-                self.declarations.insert(Declaration::StandardSchema);
+                }) {
+                    let declaration = match attr.value.as_str() {
+                        SCHEMA => Declaration::StandardSchema,
+                        RELATIVE_SCHEMA => Declaration::RelativeSchema,
+                        _ => return,
+                    };
+                    self.declarations.insert(declaration);
+                }
             }
             (2, "process") => {
                 if attribute(tag.attrs, "processType") == Some("None") {

@@ -25,6 +25,7 @@ pub(crate) const DC: &str = "http://www.omg.org/spec/DD/20100524/DC";
 pub(crate) const MODEL: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 pub(crate) const XSI: &str = "http://www.w3.org/2001/XMLSchema-instance";
 pub(crate) const SCHEMA: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL http://www.omg.org/spec/BPMN/2.0/20100501/BPMN20.xsd";
+pub(crate) const RELATIVE_SCHEMA: &str = "http://www.omg.org/spec/BPMN/20100524/MODEL BPMN20.xsd";
 pub(crate) const VALUE: usize = 1024 * 1024;
 
 impl InputPair {

@@ -2,6 +2,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Declaration {
     StandardSchema,
+    RelativeSchema,
     ProcessTypeNone,
     OpenProcess,
     EmptyExtensions,
