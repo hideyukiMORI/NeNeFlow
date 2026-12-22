@@ -6,6 +6,7 @@ pub struct Lane {
     id: ElementId,
     name: String,
     bounds: Bounds,
+    child_column: bool,
     horizontal: Option<bool>,
     scope: Option<alloc::sync::Arc<ElementId>>,
     label: Option<crate::Label>,
@@ -42,6 +43,7 @@ impl Lane {
             id,
             name: name.into(),
             label: None,
+            child_column: false,
             horizontal: Some(true),
             scope: None,
             bounds,
@@ -63,6 +65,13 @@ impl Lane {
         self.scope = scope;
         self
     }
+    pub fn with_child_column(mut self, child: bool) -> Self {
+        self.child_column = child && self.vertical();
+        self
+    }
+    pub fn child_column(&self) -> bool {
+        self.child_column
+    }
     pub fn vertical(&self) -> bool {
         self.horizontal == Some(false)
     }
@@ -80,8 +89,8 @@ impl Lane {
         let a = &self.bounds;
         let b = &next.bounds;
         if self.vertical() {
-            a.origin().y() == b.origin().y()
-                && a.height() == b.height()
+            (self.child_column != next.child_column || a.origin().y() == b.origin().y())
+                && a.origin().y() + a.height() == b.origin().y() + b.height()
                 && a.origin().x() + a.width() <= b.origin().x()
         } else {
             a.origin().x() == b.origin().x()

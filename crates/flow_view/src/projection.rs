@@ -8,9 +8,12 @@ pub(crate) fn lane_headers(
     p: &flow_domain::Process,
 ) -> impl Iterator<Item = (&flow_domain::Lane, f64, bool)> {
     let left = p.lanes().first().map_or(0., |l| l.bounds().origin().x());
-    let parent = p
-        .lane_parent()
-        .map(|owner| (&owner.lane, left - owner.lane.bounds().origin().x(), true));
+    let parent = p.lane_parent().map(|owner| {
+        let size = owner
+            .column_header(p.lanes())
+            .unwrap_or(left - owner.lane.bounds().origin().x());
+        (&owner.lane, size, true)
+    });
     let mut heights = alloc::collections::BTreeMap::new();
     let width = if p.vertical_lanes() {
         for n in p.nodes() {

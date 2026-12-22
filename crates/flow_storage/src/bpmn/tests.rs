@@ -319,6 +319,68 @@ fn global_calls_reject_invalid_ids_and_mismatched_kinds() -> Result<(), Failure>
 }
 
 #[test]
+fn vertical_children_keep_parent_members_separate_from_siblings() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/vertical-children.bpmn")?;
+    let (p, access) = super::inspect(xml.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    let parent = p.lane_parent().ok_or(Failure::InvalidId)?;
+    assert_eq!(parent.column_header(p.lanes()), Some(30.));
+    assert_eq!(p.lane_refs(parent.lane.id()), [key("Fix")?, key("Check")?]);
+    let rows: Vec<_> = p
+        .nodes()
+        .iter()
+        .filter_map(|n| p.lane_of(n))
+        .map(|l| (l.id().as_str(), l.child_column()))
+        .collect();
+    assert_eq!(
+        rows,
+        [("Early", true), ("Late", true), ("Finishers", false)]
+    );
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn vertical_children_omit_parent_refs_without_inventing_them() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/vertical-children.bpmn")?
+        .replacen("<bpmn:flowNodeRef>Fix</bpmn:flowNodeRef>", "", 1)
+        .replacen("<bpmn:flowNodeRef>Check</bpmn:flowNodeRef>", "", 1);
+    let (p, _) = super::inspect(xml.as_bytes())?;
+    assert_eq!(p.lanes().len(), 3);
+    assert!(p.lane_refs(&key("Workers")?).is_empty());
+    assert_eq!(p.lane_refs(&key("Late")?), [key("Fix")?]);
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn vertical_children_protect_mismatched_parent_and_invalid_bounds() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/vertical-children.bpmn")?;
+    for (from, to) in [
+        (">Fix</bpmn:flowNodeRef>", ">Done</bpmn:flowNodeRef>"),
+        (">Fix</bpmn:flowNodeRef>", ">Check</bpmn:flowNodeRef>"),
+        ("<bpmn:flowNodeRef>Fix</bpmn:flowNodeRef>", ""),
+        (r#"width="420" height="260""#, r#"width="421" height="260""#),
+        (r#"width="210" height="230""#, r#"width="206" height="230""#),
+        (
+            r#"y="80" width="210" height="230""#,
+            r#"y="81" width="210" height="229""#,
+        ),
+        (
+            r#"bpmnElement="Workers" isHorizontal="false""#,
+            r#"bpmnElement="Workers" isHorizontal="true""#,
+        ),
+    ] {
+        let changed = xml.replacen(from, to, 1);
+        assert_ne!(changed, xml);
+        let (p, _) = super::inspect(changed.as_bytes())?;
+        assert!(p.lanes().is_empty(), "{from}");
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn vertical_lanes_span_distinct_processes() -> Result<(), Failure> {
     let xml = sample_file("fixtures/vertical-lanes.bpmn")?;
     let (p, access) = super::inspect(xml.as_bytes())?;
