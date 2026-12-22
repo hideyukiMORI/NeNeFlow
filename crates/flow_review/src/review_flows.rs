@@ -4,7 +4,7 @@ use crate::{FlowReview, MatchedFlow, Origin, ReviewRejection};
 use alloc::collections::BTreeMap;
 use flow_domain::{ElementId, Process};
 
-/// 順序フローと対応ノードの比較。未対応要素の一致を示さない。
+/// 経路、対応ノード、説明文、注釈と関連の比較。未対応要素の一致を示さない。
 pub fn review_flows<'a>(
     request: &crate::ReviewRequest,
     old: &'a Process,
@@ -42,6 +42,7 @@ pub fn review_flows<'a>(
                 FlowReview::Matched(_)
                 | FlowReview::NewOnly(_)
                 | FlowReview::Node(_)
+                | FlowReview::Annotation { .. }
                 | FlowReview::Documentation { .. },
             ) => {
                 return Err(ReviewRejection::DuplicateFlowId);
@@ -50,7 +51,7 @@ pub fn review_flows<'a>(
         rows.insert(flow.id(), row);
     }
     let report = ReviewReport::new(
-        with_documentation(
+        with_notes(
             request,
             (old, new),
             before,
@@ -67,7 +68,7 @@ pub fn review_flows<'a>(
     Ok(report)
 }
 
-fn with_documentation<'a>(
+fn with_notes<'a>(
     request: &crate::ReviewRequest,
     (old, new): (&'a Process, &'a Process),
     id: &'a ElementId,
@@ -90,6 +91,7 @@ fn with_documentation<'a>(
         result.push(row);
         result.extend(note);
     }
+    crate::AnnotationValue::append_changes(request, old, new, &mut result)?;
     Ok(result.into_boxed_slice())
 }
 
@@ -108,6 +110,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::OldOnly(_)
         | FlowReview::NewOnly(_)
         | FlowReview::Node(_)
+        | FlowReview::Annotation { .. }
         | FlowReview::Documentation { .. } => None,
     }
 }
@@ -143,7 +146,7 @@ fn nodes<'a>(
     Ok(rows)
 }
 
-fn check_request(request: &crate::ReviewRequest) -> Result<(), ReviewRejection> {
+pub(crate) fn check_request(request: &crate::ReviewRequest) -> Result<(), ReviewRejection> {
     if request.is_cancelled() {
         return Err(ReviewRejection::Cancelled);
     }

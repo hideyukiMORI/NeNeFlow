@@ -3,6 +3,8 @@
 
 extern crate alloc;
 
+mod annotation_value;
+pub use annotation_value::AnnotationValue;
 mod layout_visibility;
 pub use layout_visibility::LayoutVisibility;
 mod change_item;

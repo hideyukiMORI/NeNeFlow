@@ -3,6 +3,7 @@ pub enum ChangeKind {
     Pending,
     Name,
     Documentation,
+    Annotation,
     Lane,
     Condition,
     ConditionId,

@@ -1433,6 +1433,126 @@ fn data_references_protect_unresolved_and_unsupported_content() -> Result<(), Fa
 }
 
 #[test]
+fn annotation_review_detects_handling_instructions_and_links() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let source = sample_file("fixtures/annotated-shipping.bpmn")?.replace("\r\n", "\n");
+    let (old, _) = super::inspect(source.as_bytes())?;
+    let changed = source
+        .replace("要冷蔵", "要冷凍")
+        .replace(
+            r#"sourceRef="Task_3" targetRef="Note_1""#,
+            r#"sourceRef="Task_2" targetRef="Note_1""#,
+        )
+        .replace(
+            r#"sourceElement="FlowDI_S_Task_3""#,
+            r#"sourceElement="FlowDI_S_Task_2""#,
+        );
+    let (new, access) = super::inspect(changed.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.changes().count(), 2);
+    assert_eq!(report.count(ChangeKind::Annotation), 2);
+    let text = alloc::format!("{}", report.without_layout());
+    for expected in [
+        "ID \"Link_1\"",
+        "ID \"Note_1\"",
+        "旧版　関連　工程 \"Task_3\" と注釈 \"Note_1\"",
+        "新版　関連　工程 \"Task_2\" と注釈 \"Note_1\"",
+        "旧版　注釈　\"割れ物 & 要冷蔵\\n伝票を同封\"",
+        "新版　注釈　\"割れ物 & 要冷凍\\n伝票を同封\"",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    let moved = source
+        .replace(r#"x="600" y="18""#, r#"x="620" y="18""#)
+        .replace(r#"x="683" y="124""#, r#"x="685" y="124""#);
+    let (shifted, _) = super::inspect(moved.as_bytes())?;
+    assert_ne!(old.artifacts(), shifted.artifacts());
+    assert_eq!(comparison_report(&old, &shifted)?.changes().count(), 0);
+    Ok(())
+}
+
+#[test]
+fn annotation_review_distinguishes_missing_text_and_explicit_defaults() -> Result<(), Failure> {
+    let source = sample_file("fixtures/annotated-shipping.bpmn")?.replace("\r\n", "\n");
+    let body = "<bpmn:text>割れ物 &amp; 要冷蔵\n伝票を同封</bpmn:text>";
+    let (old, _) = super::inspect(source.replace(body, "").as_bytes())?;
+    let revised = source
+        .replace(body, "<bpmn:text/>")
+        .replace(
+            "<bpmn:association ",
+            r#"<bpmn:association associationDirection="None" "#,
+        )
+        .replace(
+            "<bpmn:textAnnotation ",
+            r#"<bpmn:textAnnotation textFormat="text/plain" "#,
+        );
+    let (new, _) = super::inspect(revised.as_bytes())?;
+    let report = comparison_report(&old, &new)?;
+    assert_eq!(report.count(flow_review::ChangeKind::Annotation), 2);
+    let text = alloc::format!("{report}");
+    assert!(text.contains("旧版　注釈　本文なし"));
+    assert!(text.contains("新版　注釈　\"\"　text/plain 明示"));
+    assert!(text.contains("None 明示"));
+    Ok(())
+}
+
+#[test]
+fn annotation_review_keeps_uncertain_pairs_pending() -> Result<(), Failure> {
+    use flow_review::{ChangeKind, Origin, ReviewRejection, ReviewSession, review_flows};
+    let source = sample_file("fixtures/annotated-shipping.bpmn")?;
+    let (old, _) = super::inspect(source.as_bytes())?;
+    let (renumbered, _) = super::inspect(source.replace("Note_1", "Note_2").as_bytes())?;
+    let report = comparison_report(&old, &renumbered)?;
+    assert_eq!(report.pending_count(), 2);
+    assert_eq!(report.count(ChangeKind::Annotation), 1);
+    let text = alloc::format!("{report}");
+    assert!(text.contains("旧版　該当なし"));
+    assert!(text.contains("新版　該当なし"));
+    assert!(text.contains("工程 \"Task_3\" と注釈 \"Note_2\""));
+    let swapped = source
+        .replace("Note_1", "temporary")
+        .replace("Link_1", "Note_1")
+        .replace("temporary", "Link_1");
+    let (other, _) = super::inspect(swapped.as_bytes())?;
+    assert_eq!(comparison_report(&old, &other)?.pending_count(), 2);
+    let item = old.artifacts()[0].clone();
+    let bad = old.clone().with_artifacts(vec![item.clone(), item]);
+    let mut session = ReviewSession::<(), ()>::empty();
+    assert_eq!(
+        review_flows(&session.begin(), &old, &bad, Origin::ConfirmedSame),
+        Err(ReviewRejection::DuplicateAnnotationId)
+    );
+    Ok(())
+}
+
+#[test]
+fn annotation_review_respects_nested_parent_and_text() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let source = sample_file("fixtures/inner-annotations.bpmn")?;
+    let (old, _) = super::inspect(source.as_bytes())?;
+    let (revised, _) = super::inspect(source.replace("数量", "重量").as_bytes())?;
+    let report = comparison_report(&old, &revised)?;
+    assert_eq!(report.count(ChangeKind::Annotation), 1);
+    let text = alloc::format!("{report}");
+    assert!(text.contains("箱 & 重量"));
+    assert!(text.contains("親 \"SubProcess_2\""));
+    assert!(!text.contains("倉庫で照合"));
+    let input = source.replace("SubProcess_2", "ChangedParent");
+    let (other, _) = super::inspect(input.as_bytes())?;
+    let report = comparison_report(&old, &other)?;
+    let pending = report
+        .changes()
+        .filter(|c| {
+            c.kind() == ChangeKind::Pending
+                && matches!(c.row(), flow_review::FlowReview::Annotation { .. })
+        })
+        .count();
+    assert_eq!(pending, 2);
+    Ok(())
+}
+
+#[test]
 fn annotation_text_and_independent_order_round_trip() -> Result<(), Failure> {
     use flow_domain::Artifact;
     let input = sample_file("fixtures/annotated-shipping.bpmn")?.replace("\r\n", "\n");
