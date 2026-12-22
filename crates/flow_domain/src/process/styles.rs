@@ -17,6 +17,7 @@ impl Process {
                 .iter()
                 .filter_map(FlowNode::label_style)
                 .chain(self.flows().iter().filter_map(SequenceFlow::label_style))
+                .chain(self.participant().and_then(|p| p.style.as_ref()))
                 .all(|id| ids.contains(id))
     }
 }

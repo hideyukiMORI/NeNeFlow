@@ -4,7 +4,8 @@ use crate::xml_boundary::{
 };
 use alloc::{collections::BTreeMap, format, string::String, vec::Vec};
 use flow_domain::{
-    BranchRole, Condition, ElementId, FlowNode, FlowSource, NodeKind, Process, SequenceFlow,
+    BranchRole, Condition, Declaration, ElementId, FlowNode, FlowSource, NodeKind, Process,
+    SequenceFlow,
 };
 use xml::common::{is_name_char, is_name_start_char, is_xml10_char};
 
@@ -46,9 +47,22 @@ impl Output {
         let process = id(document.id().ok_or(Failure::InvalidId)?)?;
         let mut out = Self(String::new());
         out.header(document)?;
+        let before = document.participant().is_some_and(|p| p.before_process);
+        if before {
+            out.collaboration(document, process)?;
+        }
         out.push(&format!("  <bpmn:process id=\"{process}\""))?;
         out.optional("name", document.name())?;
+        if document.declares(Declaration::ProcessTypeNone) {
+            out.optional("processType", Some("None"))?;
+        }
+        if document.declares(Declaration::OpenProcess) {
+            out.optional("isClosed", Some("false"))?;
+        }
         out.push(" isExecutable=\"false\">\n")?;
+        if document.declares(Declaration::EmptyExtensions) {
+            out.push("    <bpmn:extensionElements/>\n")?;
+        }
         out.lanes(document)?;
         out.nodes(document)?;
         for flow in document
@@ -59,9 +73,11 @@ impl Output {
             out.flow(flow)?;
         }
         out.push("  </bpmn:process>\n")?;
-        if document.pools().next().is_some() {
-            out.collaboration(document, process)?;
-            out.diagram(document, "FlowDI_Collaboration")?;
+        if document.participant().is_some() || document.pools().next().is_some() {
+            if !before {
+                out.collaboration(document, process)?;
+            }
+            out.diagram(document, Self::collaboration_id(document)?)?;
         } else {
             out.diagram(document, process)?;
         }
@@ -104,6 +120,9 @@ impl Output {
     fn header(&mut self, p: &Process) -> Written {
         self.push("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")?;
         self.push(&format!(r#"<bpmn:definitions xmlns:bpmn="{MODEL}" xmlns:bpmndi="{BPMNDI}" xmlns:dc="{DC}" xmlns:di="{DI}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="{VERSION}""#))?;
+        if p.declares(Declaration::StandardSchema) {
+            self.optional("xsi:schemaLocation", Some(crate::xml_boundary::SCHEMA))?;
+        }
         self.optional("expressionLanguage", p.expression_language())?;
         let document = p.definitions();
         self.optional("id", document.id().map(id).transpose()?)?;
@@ -182,10 +201,12 @@ impl Output {
                 members.entry(lane.id()).or_default().push(id(node.id())?);
             }
         }
-        self.push("    <bpmn:laneSet>\n")?;
+        self.push("    <bpmn:laneSet")?;
+        self.optional("id", document.lane_set_id().map(id).transpose()?)?;
+        self.push(">\n")?;
         for lane in document.lanes() {
             self.push(&format!("      <bpmn:lane id=\"{}\"", id(lane.id())?))?;
-            self.optional("name", Some(lane.name()))?;
+            self.optional("name", (!lane.name().is_empty()).then_some(lane.name()))?;
             self.push(">\n")?;
             for key in members.remove(lane.id()).unwrap_or_default() {
                 self.push(&format!(
@@ -272,11 +293,22 @@ impl Output {
         }
     }
 
+    fn collaboration_id(p: &Process) -> Result<&str, Failure> {
+        p.participant()
+            .map_or(Ok("FlowDI_Collaboration"), |local| id(&local.collaboration))
+    }
     fn collaboration(&mut self, p: &Process, process: &str) -> Written {
-        self.push("  <bpmn:collaboration id=\"FlowDI_Collaboration\">\n")?;
         self.push(&format!(
-            "    <bpmn:participant id=\"FlowDI_Local\" processRef=\"{process}\"/>\n"
+            "  <bpmn:collaboration id=\"{}\">\n",
+            Self::collaboration_id(p)?
         ))?;
+        let local = p.participant();
+        let key = local.map_or(Ok("FlowDI_Local"), |l| id(&l.id))?;
+        self.push(&format!(
+            "    <bpmn:participant id=\"{key}\" processRef=\"{process}\""
+        ))?;
+        self.optional("name", local.and_then(|l| l.name.as_deref()))?;
+        self.push("/>\n")?;
         for pool in p.pools() {
             self.node(pool, (None, &[]), p)?;
         }
@@ -326,7 +358,17 @@ impl Output {
         self.push(&format!(
             "    <bpmndi:BPMNPlane id=\"FlowDI_Plane\" bpmnElement=\"{process}\">\n"
         ))?;
-        if let Some(b) = document.local_pool() {
+        if let Some(local) = document.participant() {
+            self.shape(
+                &local.id,
+                Some(&local.bounds),
+                (
+                    local.label.as_ref(),
+                    local.style.as_ref(),
+                    " isHorizontal=\"true\"",
+                ),
+            )?;
+        } else if let Some(b) = document.local_pool() {
             self.push(&format!("      <bpmndi:BPMNShape id=\"FlowDI_S_FlowDI_Local\" bpmnElement=\"FlowDI_Local\" isHorizontal=\"true\">\n        <dc:Bounds x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n      </bpmndi:BPMNShape>\n",b.origin().x(),b.origin().y(),b.width(),b.height()))?;
         }
         use flow_domain::PlaneItem;

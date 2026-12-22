@@ -5,8 +5,31 @@ impl Process {
         self.nodes().iter().filter(|n| n.kind() == NodeKind::Pool)
     }
 
-    /// 内部プールは作図のたびに同じ規則で再計算する。余白に外部ラベルを収める。
+    pub fn participant(&self) -> Option<&crate::Participant> {
+        self.participant.as_deref()
+    }
+    pub fn with_participant(mut self, value: Option<crate::Participant>) -> Self {
+        self.participant = value.map(alloc::sync::Arc::new);
+        self
+    }
+    /// プロセス内の作図・採番で再利用してはいけない文書側の識別子。
+    pub fn document_ids(&self) -> impl Iterator<Item = &crate::ElementId> {
+        self.definitions()
+            .id()
+            .into_iter()
+            .chain(self.lane_set_id())
+            .chain(
+                self.participant()
+                    .into_iter()
+                    .flat_map(|p| [&p.id, &p.collaboration]),
+            )
+            .chain(self.styles().iter().map(crate::LabelStyle::id))
+    }
+    /// 取り込んだ内部プールの位置を保つ。自動生成のときは余白を再計算する。
     pub fn local_pool(&self) -> Option<Bounds> {
+        if let Some(p) = self.participant() {
+            return Some(p.bounds.clone());
+        }
         self.pools().next()?;
         let mut left = f64::INFINITY;
         let mut top = f64::INFINITY;

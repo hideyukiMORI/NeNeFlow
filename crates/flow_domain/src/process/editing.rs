@@ -47,6 +47,9 @@ impl Process {
         let mut next = self.clone();
         if let Some(i) = self.lanes.iter().position(|l| l.id() == id) {
             Arc::make_mut(&mut next.lanes).remove(i);
+            if next.lanes.is_empty() {
+                next.lane_set = None;
+            }
         } else if self.nodes.iter().any(|node| node.id() == id) {
             Arc::make_mut(&mut next.nodes).retain(|n| n.id() != id && n.parent() != Some(id));
             next.edit_flows().retain(|flow| {

@@ -4,6 +4,10 @@
 extern crate alloc;
 mod plane_item;
 pub use plane_item::PlaneItem;
+mod declaration;
+mod participant;
+pub use declaration::Declaration;
+pub use participant::Participant;
 mod label_style;
 pub use label_style::LabelStyle;
 mod lane;

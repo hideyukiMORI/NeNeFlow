@@ -591,6 +591,16 @@ impl Painter {
         if let Some(b) = e.sheet.process.local_pool() {
             let (a, z) = view.area(&b);
             cmd.stroke(&Rect::from_points(a, z), &self.muted, 1.5, None);
+            if let Some(name) = e
+                .sheet
+                .process
+                .participant()
+                .and_then(|p| p.name.as_deref())
+            {
+                cmd.push_clip(Rect::from_points((a.0, a.1 - 24.), (z.0, a.1)));
+                self.text(cmd, (a.0 as i32, (a.1 - 22.) as i32), (name, |p| &p.ink))?;
+                cmd.pop_clip();
+            }
         }
         self.lanes(cmd, e, &view)?;
         if e.sheet.process.nodes().is_empty()

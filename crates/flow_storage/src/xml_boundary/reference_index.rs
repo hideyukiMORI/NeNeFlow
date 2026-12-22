@@ -1,3 +1,4 @@
+mod declarations;
 mod lane_set;
 mod links;
 mod styles;
@@ -39,6 +40,9 @@ pub(super) struct ReferenceIndex {
     seen: bool,
     collaborating: bool,
     local: Option<ElementId>,
+    local_name: Option<String>,
+    collaboration: Option<(ElementId, bool)>,
+    declarations: alloc::collections::BTreeSet<flow_domain::Declaration>,
     model: usize,
     extensions: usize,
     diagram: usize,
@@ -75,6 +79,9 @@ impl ReferenceIndex {
             seen: false,
             collaborating: false,
             local: None,
+            local_name: None,
+            collaboration: None,
+            declarations: alloc::collections::BTreeSet::new(),
             model: 0,
             extensions: 0,
             diagram: 0,
@@ -210,14 +217,16 @@ impl ReferenceIndex {
 
     fn model_element(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
         let local = tag.name.local_name.as_str();
-        if local == "collaboration" && tag.depth == 2 {
-            self.collaborating = true;
-        }
+        self.declaration(&tag);
         if matches!(local, "messageFlow" | "participant") {
             return self.participant(&tag);
         }
         let kind = Element::named(local);
         let id = self.register(tag.attrs, kind)?;
+        if local == "collaboration" && tag.depth == 2 {
+            self.collaborating = true;
+            self.collaboration = id.clone().map(|key| (key, !self.seen));
+        }
         if self.process.is_some() {
             self.lanes.record(&tag, id.as_ref());
         }
@@ -306,6 +315,7 @@ impl ReferenceIndex {
             let id = self
                 .register(tag.attrs, Element::Other)?
                 .ok_or(XmlRejection::InvalidId)?;
+            self.local_name = attribute(tag.attrs, "name").map(String::from);
             if self.local.replace(id).is_some() {
                 return Err(XmlRejection::ProcessCount);
             }
@@ -464,8 +474,10 @@ impl ReferenceIndex {
         if !self.seen {
             return Err(XmlFailure::at(XmlRejection::ProcessCount, position));
         }
-        if let Some(local) = &self.local {
-            self.shapes.remove(local);
+        let participant = self.take_participant();
+        if participant.as_ref().is_some_and(|p| p.before_process) {
+            self.nodes.sort_by_key(|n| n.kind() == NodeKind::Pool);
+            self.pending.sort_by_key(|f| f.message);
         }
         let lanes = self.lanes.resolve(&mut self.shapes);
         let nodes = self.resolve_nodes(cancelled, position)?;
@@ -491,6 +503,8 @@ impl ReferenceIndex {
             gateway.finish()?;
         }
         let process = Process::new(self.process_id, self.default_language, flows)
+            .with_declarations(self.declarations)
+            .with_participant(participant)
             .with_styles(self.styles)
             .with_document_info(self.definitions, self.process_name)
             .with_nodes(nodes);

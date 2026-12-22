@@ -10,8 +10,19 @@ pub struct Lane {
 
 impl Lane {
     pub fn new(id: ElementId, name: &str, bounds: Bounds) -> Result<Self, Reject> {
-        if name.trim().is_empty()
-            || bounds.origin().y() + bounds.height() <= bounds.origin().y()
+        if name.trim().is_empty() {
+            return Err(Reject::InvalidLane);
+        }
+        Self::checked(id, name, bounds)
+    }
+    pub fn unnamed(id: ElementId, bounds: Bounds) -> Result<Self, Reject> {
+        Self::checked(id, "", bounds)
+    }
+    pub(crate) fn at(&self, bounds: &Bounds) -> Result<Self, Reject> {
+        Self::checked(self.id.clone(), &self.name, bounds.clone())
+    }
+    fn checked(id: ElementId, name: &str, bounds: Bounds) -> Result<Self, Reject> {
+        if bounds.origin().y() + bounds.height() <= bounds.origin().y()
             || !(bounds.origin().y() + bounds.height()).is_finite()
             || !(bounds.origin().x() + bounds.width()).is_finite()
             || bounds.origin().x() + bounds.width() <= bounds.origin().x()

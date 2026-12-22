@@ -12,7 +12,7 @@ use xml::{
     reader::{EventReader, XmlEvent},
 };
 
-const XSI: &str = "http://www.w3.org/2001/XMLSchema-instance";
+use crate::xml_boundary::{SCHEMA, XSI};
 type Check = Result<(), Limit>;
 
 pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
@@ -139,10 +139,13 @@ fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target:
         key,
     ) {
         (Some(MODEL), "definitions", "targetNamespace") => {
-            if value.trim().is_empty() || (value.starts_with("urn:neneflow:") && value != VERSION) {
+            if (!value.is_empty() && value.trim().is_empty())
+                || (value.starts_with("urn:neneflow:") && value != VERSION)
+            {
                 return Err(Limit::Version);
             }
         }
+        (Some(MODEL), "definitions", "schemaLocation") if value == SCHEMA && target == SCHEMA => {}
         (Some(BPMNDI), _, "id") => {}
         (Some(MODEL), "conditionExpression", "type") => {
             let (prefix, kind) = value.split_once(':').unwrap_or(("", value));

@@ -12,6 +12,9 @@ use references::Order;
 pub struct Process {
     definitions: Arc<crate::Definitions>,
     styles: Arc<Vec<crate::LabelStyle>>,
+    declarations: alloc::collections::BTreeSet<crate::Declaration>,
+    participant: Option<Arc<crate::Participant>>,
+    lane_set: Option<ElementId>,
     name: Option<String>,
     id: Option<ElementId>,
     expression_language: Option<String>,
@@ -39,6 +42,9 @@ impl Process {
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             name: None,
             styles: Arc::new(Vec::new()),
+            declarations: alloc::collections::BTreeSet::new(),
+            participant: None,
+            lane_set: None,
             flows: Arc::new(flows),
             nodes: Arc::new(Vec::new()),
             plane_order: None,
@@ -70,6 +76,17 @@ impl Process {
         self.extensions = extensions;
         self.diagram = diagram;
         self
+    }
+
+    pub fn with_declarations(
+        mut self,
+        values: alloc::collections::BTreeSet<crate::Declaration>,
+    ) -> Self {
+        self.declarations = values;
+        self
+    }
+    pub fn declares(&self, value: crate::Declaration) -> bool {
+        self.declarations.contains(&value)
     }
 
     pub fn with_document_info(
@@ -115,8 +132,7 @@ impl Process {
     }
 
     fn check_new_id(&self, id: &ElementId) -> Result<(), DuplicateId> {
-        if self.styles().iter().any(|s| s.id() == id)
-            || self.definitions.id() == Some(id)
+        if self.document_ids().any(|key| key == id)
             || self.id() == Some(id)
             || self.lanes.iter().any(|lane| lane.id() == id)
             || self.nodes.iter().any(|existing| existing.id() == id)
