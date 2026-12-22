@@ -4,6 +4,7 @@ use flow_domain::FlowNode;
 pub(crate) enum NodeChange {
     Parent,
     Trigger,
+    Interrupting,
     Loop,
     Call,
     Attachment,
@@ -21,6 +22,8 @@ impl NodeChange {
             (old.parent() != new.parent()).then_some(Self::Parent),
             (old.trigger().event_triggered() != new.trigger().event_triggered())
                 .then_some(Self::Trigger),
+            (old.kind().is_start() && old.non_interrupting() != new.non_interrupting())
+                .then_some(Self::Interrupting),
             (old.activity_loop() != new.activity_loop()).then_some(Self::Loop),
             (old.called_element() != new.called_element()).then_some(Self::Call),
             (!old.same_attachment(new)).then_some(Self::Attachment),

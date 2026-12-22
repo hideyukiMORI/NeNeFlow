@@ -20,6 +20,7 @@ pub struct FlowNode {
     direction: Option<crate::GatewayDirection>,
     explicit_non_start: bool,
     trigger: crate::SubprocessTrigger,
+    start_interrupting: Option<bool>,
     activity_defaults: [bool; 3],
     kind: NodeKind,
     name: Option<String>,
@@ -47,6 +48,7 @@ impl FlowNode {
             direction: None,
             explicit_non_start: false,
             trigger: crate::SubprocessTrigger::Implicit,
+            start_interrupting: None,
             activity_defaults: [false; 3],
             kind,
             name,
@@ -90,8 +92,17 @@ impl FlowNode {
     pub(crate) fn attached_to(&self, id: &ElementId) -> bool {
         self.attachment().is_some_and(|a| &a.activity == id)
     }
+    pub fn with_start_interrupting(mut self, value: Option<bool>) -> Self {
+        if self.kind.is_start() {
+            self.start_interrupting = value;
+        }
+        self
+    }
+    pub fn start_interrupting(&self) -> Option<bool> {
+        self.start_interrupting
+    }
     pub fn non_interrupting(&self) -> bool {
-        self.attachment().is_some_and(|a| !a.interrupts())
+        self.start_interrupting == Some(false) || self.attachment().is_some_and(|a| !a.interrupts())
     }
 
     /// 保存のための属性の有無とは分け、取付先と BPMN の実効値を比較する。

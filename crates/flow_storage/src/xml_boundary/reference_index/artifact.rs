@@ -85,7 +85,7 @@ impl ReferenceIndex {
         let depth = tag.depth.checked_sub(self.sub.len())?;
         let scope = || Scope {
             process: self.scopes.current(),
-            parent: self.sub.last().cloned(),
+            parent: self.parent_id(),
         };
         match (depth, tag.name.local_name.as_str()) {
             (3, "group") => self.record_group(tag, key("id")?)?,
