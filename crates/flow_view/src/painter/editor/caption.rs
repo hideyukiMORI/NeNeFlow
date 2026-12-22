@@ -25,6 +25,14 @@ impl Painter {
             .map(Rc::new)
     }
 
+    pub(super) fn narrow_lane_caption(&self, name: &str, (w, h): (f32, f32)) -> Result<TextLayout> {
+        self.fit_text(
+            name,
+            (w, h.min(30.)),
+            (&self.small_task, TextAlignment::Center, abbreviate),
+        )
+    }
+
     pub(super) fn boundary_caption(
         &self,
         name: &str,

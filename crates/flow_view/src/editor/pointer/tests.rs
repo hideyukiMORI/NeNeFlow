@@ -49,6 +49,44 @@ fn vertical_pool_disables_only_horizontal_lane_creation() -> TestResult {
 }
 
 #[test]
+fn lane_heading_clears_first_task_and_shares_hit_area() -> TestResult {
+    use flow_domain::{Bounds, Lane};
+    let mut e = editor()?;
+    let lane = |name, y| -> TestResult<Lane> {
+        Lane::new(
+            id(name)?,
+            name,
+            Bounds::new(-45., y, 540., 175.).map_err(|_| "bounds")?,
+        )
+        .map_err(|_| "lane")
+    };
+    e.sheet.process = e
+        .sheet
+        .process
+        .clone()
+        .with_lanes(alloc::vec![lane("upper", 0.)?, lane("lower", 175.)?])
+        .map_err(|_| "lanes")?;
+    let original = e.sheet.process.clone();
+    let headers: alloc::vec::Vec<_> = crate::projection::lane_headers(&original)
+        .map(|(_, w, _)| w)
+        .collect();
+    assert_eq!(headers, [37., 37.]);
+    for zoom in [34, 93, 150] {
+        e.view.zoom = zoom;
+        let at = |x, y| {
+            let (i, j) = e.view.screen(x, y);
+            e.hit((i as i32, j as i32))
+        };
+        assert_eq!(at(-27., 36.), Some(id("upper")?));
+        assert_eq!(at(-27., 215.), Some(id("lower")?));
+        assert_eq!(at(24., 36.), Some(id("a")?));
+        assert_eq!(at(24., 315.), None);
+    }
+    assert_eq!(e.sheet.process, original);
+    Ok(())
+}
+
+#[test]
 fn child_lane_hit_and_permissions_keep_the_parent_frame_fixed() -> TestResult {
     use crate::tool::Tool;
     use flow_domain::{Bounds, Lane, LaneParent};
