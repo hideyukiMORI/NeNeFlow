@@ -39,7 +39,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
                         fields[2] = (old.parent() != new.parent()
                             || old.activity_loop() != new.activity_loop()
                             || old.called_element() != new.called_element()
-                            || old.attachment() != new.attachment()
+                            || !old.same_attachment(new)
                             || old.error_ref() != new.error_ref()
                             || old.link_name() != new.link_name()
                             || old.signal_ref() != new.signal_ref()

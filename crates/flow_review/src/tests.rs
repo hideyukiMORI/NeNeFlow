@@ -366,6 +366,30 @@ fn collaboration_review_keeps_process_identity_guard() -> Result<(), InvalidId> 
 }
 
 #[test]
+fn boundary_defaults_still_detect_host_and_attachment_changes() -> Result<(), InvalidId> {
+    use flow_domain::{Attachment, BoundaryEvent, FlowNode, NodeKind};
+    let node = FlowNode::new(
+        ElementId::parse("timeout")?,
+        NodeKind::Boundary(BoundaryEvent::Timer),
+        None,
+    );
+    let attach = |id| {
+        node.clone().with_attachment(Some(Attachment {
+            activity: id,
+            cancel: None,
+            parallel: None,
+        }))
+    };
+    let a = attach(ElementId::parse("task_a")?);
+    let b = attach(ElementId::parse("task_b")?);
+    assert!(!a.same_attachment(&b));
+    assert!(!a.same_attachment(&node));
+    assert!(!node.same_attachment(&b));
+    assert!(node.same_attachment(&node));
+    Ok(())
+}
+
+#[test]
 fn boundary_event_interrupt_change_needs_confirmation() -> Result<(), InvalidId> {
     use flow_domain::{Attachment, BoundaryEvent, FlowNode, NodeKind};
     let n = FlowNode::new(

@@ -520,7 +520,7 @@ fn pending_node(
     if old.called_element() != new.called_element() {
         writeln!(f, "   根拠　呼出先が変わりました。")?;
     }
-    if old.attachment() != new.attachment() {
+    if !old.same_attachment(new) {
         writeln!(
             f,
             "   根拠　境界イベントの取り付け先または指定が変わりました。"

@@ -91,7 +91,20 @@ impl FlowNode {
         self.attachment().is_some_and(|a| &a.activity == id)
     }
     pub fn non_interrupting(&self) -> bool {
-        self.attachment().is_some_and(|a| a.cancel == Some(false))
+        self.attachment().is_some_and(|a| !a.interrupts())
+    }
+
+    /// 保存のための属性の有無とは分け、取付先と BPMN の実効値を比較する。
+    pub fn same_attachment(&self, other: &Self) -> bool {
+        match (self.attachment(), other.attachment()) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                a.activity == b.activity
+                    && a.interrupts() == b.interrupts()
+                    && a.parallel_multiple() == b.parallel_multiple()
+            }
+            (None, Some(_)) | (Some(_), None) => false,
+        }
     }
     pub fn error_ref(&self) -> Option<&ElementId> {
         self.trigger_ref

@@ -9,6 +9,13 @@ pub struct Attachment {
 }
 
 impl Attachment {
+    pub fn interrupts(&self) -> bool {
+        self.cancel.unwrap_or(true)
+    }
+
+    pub fn parallel_multiple(&self) -> bool {
+        self.parallel.unwrap_or(false)
+    }
     pub fn check_hosts(nodes: &[FlowNode]) -> Result<(), Reject> {
         let owners = activities(nodes);
         for node in nodes {
@@ -62,7 +69,7 @@ impl crate::Process {
                     || host.parent().is_some()
                     || event == crate::BoundaryEvent::Unknown
                     || (event == crate::BoundaryEvent::Error && node.non_interrupting())
-                    || a.parallel == Some(true)
+                    || a.parallel_multiple()
                     || !Attachment::aligned(
                         node.bounds().ok_or(Reject::MissingBounds)?,
                         host.bounds().ok_or(Reject::MissingBounds)?,
