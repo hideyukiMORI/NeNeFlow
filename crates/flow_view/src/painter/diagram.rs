@@ -184,6 +184,21 @@ impl Painter {
         cmd.pop_clip();
         Ok(())
     }
+    fn clock(cmd: &DrawCommand, (cx, cy, u): (f32, f32, f32), color: &mltg::Brush) {
+        let r = crate::projection::CLOCK_RADIUS as f32 * u;
+        let area = Rect::from_points((cx - r, cy - r), (cx + r, cy + r));
+        cmd.stroke(&mltg::rounded_rect(area, (r, r)), color, 1.2, None);
+        let at = |x: i32, y: i32| (cx + x as f32 * u, cy + y as f32 * u);
+        for [x, y, a, b] in crate::projection::CLOCK_LINES {
+            cmd.stroke(
+                &mltg::line(at(x, y), at(a, b)),
+                color,
+                u.clamp(0.7, 2.),
+                None,
+            );
+        }
+    }
+
     fn event_mark(
         &self,
         cmd: &DrawCommand,
@@ -199,6 +214,9 @@ impl Painter {
                 1.2,
                 None,
             );
+        }
+        if kind.is_timer() {
+            Self::clock(cmd, (cx, cy, w.min(h) / 36.), color);
         }
         if kind == NodeKind::TerminateEnd {
             let radius = w.min(h) * crate::projection::TERMINATE_RADIUS as f32;
@@ -253,6 +271,7 @@ impl Painter {
             }
             NodeKind::Intermediate(_)
             | NodeKind::MessageStart
+            | NodeKind::TimerStart
             | NodeKind::MessageEnd
             | NodeKind::TerminateEnd
             | NodeKind::Start

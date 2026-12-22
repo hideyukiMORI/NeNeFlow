@@ -660,6 +660,97 @@ fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
 }
 
 #[test]
+fn timer_event_duration_cycle_and_edit() -> Result<(), Failure> {
+    use flow_domain::TimerKind;
+    let text = sample_file("fixtures/timers.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let start = &p.nodes()[0];
+    assert_eq!(start.kind(), NodeKind::TimerStart);
+    assert!(!start.kind().can_end_flow());
+    assert_eq!(start.timer().map(|v| v.kind), Some(TimerKind::Cycle));
+    let catch = &p.nodes()[1];
+    let expr = catch.timer().ok_or(Failure::InvalidText)?;
+    assert_eq!(expr.kind, TimerKind::Duration);
+    assert_eq!(expr.text, "PT30M");
+    assert!(p.document_ids().any(|key| key.as_str() == "Task_1"));
+    let changed = p.renamed(catch.id(), Some("待機")).map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    Ok(())
+}
+
+#[test]
+fn timer_event_date_expression_type_and_language() -> Result<(), Failure> {
+    let text = sample_file("fixtures/timers.bpmn")?
+        .replace("timeDuration", "timeDate")
+        .replace("PT30M", "2027-01-02T<![CDATA[09:00:00]]>Z")
+        .replace("id=\"Task_1\"", "id=\"Task_1\" language=\"urn:calendar\"");
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let expr = p.nodes()[1].timer().ok_or(Failure::InvalidText)?;
+    assert_eq!(expr.kind, flow_domain::TimerKind::Date);
+    assert_eq!(expr.language.as_deref(), Some("urn:calendar"));
+    assert!(expr.formal);
+    assert_eq!(expr.text, "2027-01-02T09:00:00Z");
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn timer_event_empty_and_plain_are_distinct() -> Result<(), Failure> {
+    let text = sample_file("fixtures/intermediate.bpmn")?;
+    let d = "<bpmn:messageEventDefinition id=\"Task_1\"/>";
+    for (definition, value) in [
+        ("<bpmn:timerEventDefinition/>", None),
+        (
+            "<bpmn:timerEventDefinition><bpmn:timeDuration>P1D</bpmn:timeDuration></bpmn:timerEventDefinition>",
+            Some("P1D"),
+        ),
+        (
+            "<bpmn:timerEventDefinition><bpmn:timeDuration/></bpmn:timerEventDefinition>",
+            Some(""),
+        ),
+    ] {
+        let (p, access) = super::inspect(text.replace(d, definition).as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let n = &p.nodes()[1];
+        assert!(n.kind().is_timer());
+        assert_eq!(n.timer().map(|v| v.text.as_str()), value);
+        assert!(!n.timer().is_some_and(|v| v.formal));
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    }
+    Ok(())
+}
+
+#[test]
+fn timer_event_protects_conflicts_types_and_other_owners() -> Result<(), Failure> {
+    let text = sample_file("fixtures/timers.bpmn")?;
+    for changed in [
+        text.replace("</bpmn:timeCycle>", "</bpmn:timeCycle><bpmn:timeDate/>"),
+        text.replace("</bpmn:timeCycle>", "</bpmn:timeCycle><bpmn:timeCycle/>"),
+        text.replace("bpmn:tFormalExpression", "dc:tFormalExpression"),
+        text.replace("bpmn:tFormalExpression", "bpmn:tOther"),
+        text.replace("PT30M", "<bpmn:extensionElements/>"),
+        text.replace(
+            "<bpmn:messageEventDefinition/>",
+            "<bpmn:timerEventDefinition/>",
+        ),
+        text.replace("<bpmn:timeDuration ", r#"<bpmn:timeDuration custom="x" "#),
+        text.replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:lost="urn:example:shipping" "#,
+        )
+        .replace("PT30M", "lost:delay"),
+    ] {
+        assert_ne!(changed, text);
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn terminate_end_with_and_without_definition_id() -> Result<(), Failure> {
     let text = sample_file("fixtures/terminate.bpmn")?;
     for xml in [text.clone(), text.replace(r#" id="Stop_1""#, "")] {
@@ -2475,7 +2566,7 @@ fn intermediate_unsupported_definitions_are_protected() -> Result<(), Failure> {
     let d = "<bpmn:messageEventDefinition id=\"Task_1\"/>";
     for other in [
         "",
-        "<bpmn:timerEventDefinition/>",
+        "<bpmn:signalEventDefinition/>",
         "<bpmn:messageEventDefinition messageRef=\"missing\"/>",
         "<bpmn:messageEventDefinition/><bpmn:messageEventDefinition/>",
         "<bpmn:messageEventDefinition/><bpmn:signalEventDefinition/>",

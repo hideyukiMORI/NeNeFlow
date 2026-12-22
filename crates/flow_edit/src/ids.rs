@@ -65,6 +65,7 @@ impl Ids {
             NodeKind::SubProcess => issue("SubProcess", &mut self.sub),
             NodeKind::Intermediate(_)
             | NodeKind::MessageStart
+            | NodeKind::TimerStart
             | NodeKind::MessageEnd
             | NodeKind::TerminateEnd => Err(EditRejection::ReadOnly),
             NodeKind::Start => issue("Start", &mut self.start),

@@ -73,6 +73,40 @@ fn message_refs_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn timer_event_expression_change_needs_confirmation() -> Result<(), InvalidId> {
+    use flow_domain::{FlowNode, NodeKind, TimerExpression, TimerKind};
+    let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let id = ElementId::parse("wait")?;
+    let diagram = |value: &str| {
+        let mut n = FlowNode::new(id.clone(), NodeKind::TimerStart, None);
+        assert!(n.set_timer(TimerExpression {
+            kind: TimerKind::Duration,
+            text: value.into(),
+            id: None,
+            formal: true,
+            language: None
+        }));
+        process.clone().with_nodes(vec![n])
+    };
+    let old = diagram("PT30M");
+    let new = diagram("PT60M");
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(result.is_ok_and(|r| {
+        let text = alloc::format!("{r}");
+        r.pending_count() == 1
+            && text.contains("PT30M")
+            && text.contains("PT60M")
+            && text.contains("タイマー式")
+    }));
+    Ok(())
+}
+
+#[test]
 fn terminate_end_compared_with_both_other_endings() -> Result<(), InvalidId> {
     use flow_domain::{FlowNode, NodeKind};
     let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);

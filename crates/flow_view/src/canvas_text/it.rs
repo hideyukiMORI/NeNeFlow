@@ -82,6 +82,8 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "Adatta",
     select: "Seleziona",
     start: "Evento iniziale",
+    timer_start: "Avvio a tempo",
+    timer_catch: "Timer intermedio",
     terminate_end: "Fine di terminazione",
     message_start: "Inizio con messaggio",
     message_end: "Fine con messaggio",

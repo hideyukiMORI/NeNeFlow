@@ -49,6 +49,8 @@ pub(super) struct ReferenceIndex {
     sub: Option<ElementId>,
     default_language: Option<String>,
     flow_depth: Option<usize>,
+    timer_depth: Option<usize>,
+    timer_text: Option<flow_domain::TimerExpression>,
     condition_depth: Option<usize>,
     nodes: Vec<FlowNode>,
     pending: Vec<Connection>,
@@ -101,6 +103,8 @@ impl ReferenceIndex {
             sub: None,
             default_language: None,
             flow_depth: None,
+            timer_depth: None,
+            timer_text: None,
             condition_depth: None,
             nodes: Vec::new(),
             pending: Vec::new(),
@@ -355,7 +359,39 @@ impl ReferenceIndex {
         self.process_child(tag, kind, id)
     }
 
+    fn start_timer_text(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) {
+        use flow_domain::TimerKind;
+        let kind = match tag.name.local_name.as_str() {
+            super::DATE => TimerKind::Date,
+            super::DURATION => TimerKind::Duration,
+            super::CYCLE => TimerKind::Cycle,
+            _ => return,
+        };
+        self.timer_text = Some(flow_domain::TimerExpression {
+            kind,
+            id: id.cloned(),
+            text: String::new(),
+            language: attribute(tag.attrs, "language").map(String::from),
+            formal: tag.attrs.iter().any(|a| {
+                a.name.namespace.as_deref() == Some(super::XSI) && a.name.local_name == "type"
+            }),
+        });
+    }
+    fn close_timer(&mut self, depth: usize) {
+        if self.timer_depth == Some(depth) {
+            self.timer_depth = None;
+        } else if self.timer_depth == Some(depth - 1)
+            && let Some(expr) = self.timer_text.take()
+            && self.nodes.last_mut().is_some_and(|n| n.set_timer(expr))
+        {
+            self.model -= 1;
+        }
+    }
     fn record_event(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) {
+        if self.timer_depth == Some(tag.depth - 1) {
+            self.start_timer_text(tag, id);
+            return;
+        }
         let Some(node) = self.nodes.last_mut() else {
             return;
         };
@@ -363,6 +399,7 @@ impl ReferenceIndex {
             return;
         }
         let recognized = match tag.name.local_name.as_str() {
+            super::TIMER_EVENT => node.define_timer(id.cloned()),
             super::TERMINATE_EVENT => node.define_terminate(id.cloned()),
             super::MESSAGE_EVENT => attribute(tag.attrs, "messageRef")
                 .map(ElementId::parse)
@@ -371,6 +408,9 @@ impl ReferenceIndex {
             _ => false,
         };
         if recognized {
+            if node.kind().is_timer() {
+                self.timer_depth = Some(tag.depth);
+            }
             self.ids
                 .insert(node.id().clone(), Element::Node(node.kind()));
             self.model -= 1;
@@ -494,6 +534,14 @@ impl ReferenceIndex {
     }
 
     pub(super) fn text(&mut self, value: &str) {
+        if let Some(timer) = &mut self.timer_text {
+            if timer.text.len() + value.len() <= super::VALUE {
+                timer.text.push_str(value);
+            } else {
+                self.model += 1;
+            }
+            return;
+        }
         if let Some(note) = &mut self.note {
             if note.text.len() + value.len() <= super::VALUE {
                 note.text.push_str(value);
@@ -528,6 +576,7 @@ impl ReferenceIndex {
         self.annotation &= depth != 3;
         self.annotation_text &= depth != 4;
         self.in_category &= depth != 2;
+        self.close_timer(depth);
         self.close_note(depth);
         self.links.close(depth)?;
         self.lanes.close(depth);
