@@ -24,6 +24,7 @@ pub use flow_domain::{GuideChange, GuideKey, MaintenanceChange};
 mod drawing;
 mod print;
 mod projection;
+mod route_kind;
 pub use print::print_preview;
 mod external_notice;
 mod file_status;

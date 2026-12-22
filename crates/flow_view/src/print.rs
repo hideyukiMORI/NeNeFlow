@@ -651,6 +651,61 @@ mod tests {
     }
 
     #[test]
+    fn sequence_marker_distinguishes_conditions_and_default() -> Result<(), DiagramRejection> {
+        use crate::route_kind::RouteKind;
+        let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let expression = || Some(flow_domain::Expression::new("ok".into(), None));
+        for kind in [NodeKind::Exclusive, NodeKind::Inclusive] {
+            let task = id("Task")?;
+            let gate = id("Gate")?;
+            let a = id("A")?;
+            let b = id("B")?;
+            let mut nodes = alloc::vec::Vec::new();
+            for (key, k, x, y) in [
+                (&task, NodeKind::Task, 0., 0.),
+                (&gate, kind, 300., 6.),
+                (&a, NodeKind::Task, 540., 0.),
+                (&b, NodeKind::Task, 540., 240.),
+            ] {
+                nodes.push(FlowNode::placed(
+                    key.clone(),
+                    k,
+                    Some(key.as_str()),
+                    k.initial_bounds(x, y)?,
+                )?);
+            }
+            let p = Process::new(None, None, alloc::vec![])
+                .with_nodes(nodes)
+                .with_connection(id("F1")?, &task, &gate)?
+                .with_connection(id("F2")?, &task, &b)?
+                .with_connection(id("F3")?, &gate, &a)?
+                .with_connection(id("F4")?, &gate, &b)?
+                .with_condition(&id("F1")?, expression())?
+                .with_condition(&id("F3")?, expression())?
+                .with_default_flow(&gate, Some(&id("F4")?))?;
+            assert!(p.flows().iter().map(RouteKind::from).eq([
+                RouteKind::Conditional,
+                RouteKind::Regular,
+                RouteKind::Regular,
+                RouteKind::Default
+            ]));
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(
+                html.matches("Z' fill='white' stroke='#25415b' stroke-width='1.6'/>")
+                    .count(),
+                1
+            );
+            assert_eq!(
+                html.matches("' fill='none' stroke='#25415b' stroke-width='2'/>")
+                    .count(),
+                1
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn message_preview_has_open_ends() -> Result<(), DiagramRejection> {
         let id = |s| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let pool = id("p")?;

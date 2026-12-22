@@ -956,6 +956,7 @@ impl Painter {
                     f.is_message().then_some(&self.message_dash),
                 );
             }
+            self.route_start(cmd, (f.into(), brush), points.iter().map(screen))?;
             if selected && !e.sheet.read_only() {
                 for p in &points[1..points.len() - 1] {
                     let (x, y) = screen(p);
@@ -984,7 +985,7 @@ impl Painter {
                 cmd.stroke(&area, &self.control, 1.5, None);
             }
             cmd.fill(
-                &text.position((l + 6., t + 2.)),
+                &text.position(((l + end.0 - text.size().width) * 0.5, t + 2.)),
                 if selected { &self.ink } else { &self.mint },
             );
         })
@@ -1137,6 +1138,11 @@ impl Painter {
             .collect();
         self.node_labels((e, view, clip), &mut used, &mut visit)?;
         self.boundary_labels((e, view), &mut used, &mut visit)?;
+        used.extend(e.sheet.process.visible_flows().filter_map(|flow| {
+            let kind = crate::route_kind::RouteKind::from(flow);
+            let line = e.route_preview(flow.id()).or_else(|| flow.layout())?;
+            labels::start_area(kind, line, view)
+        }));
         let nodes = used.len();
         for flow in e.sheet.process.visible_flows() {
             let Some((label, x, y)) =
@@ -1146,7 +1152,8 @@ impl Painter {
             };
             let center = view.screen(x, y);
             let place = |text: &mltg::TextLayout| {
-                let (w, h) = (text.size().width + 12., text.size().height + 4.);
+                let padding = if view.zoom < 50 { 4. } else { 12. };
+                let (w, h) = (text.size().width + padding, text.size().height + 4.);
                 let (l, t) = label_origin(center, (w, h), &used);
                 ((l, t), (l + w, t + h))
             };
@@ -1167,7 +1174,7 @@ impl Painter {
                 if !labels::inline(center, bounds, &used[..nodes])
                     && let Some(number) = labels::branch_number(flow.origin())
                 {
-                    let short = self.route_caption(&format!("{number}…"))?;
+                    let short = self.node_caption(&format!("{number}…"), view.zoom)?;
                     let area = place(&short);
                     if labels::inline(center, area, &used[..nodes]) {
                         text = short;

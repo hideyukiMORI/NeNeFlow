@@ -2,6 +2,48 @@ pub(super) type Area = ((f32, f32), (f32, f32));
 pub(super) type PlacedText = ((f32, f32), alloc::rc::Rc<mltg::TextLayout>);
 const GAP: f32 = 4.;
 
+pub(super) fn start_area(
+    kind: crate::route_kind::RouteKind,
+    line: &flow_domain::EdgeLayout,
+    view: &crate::viewport::Viewport,
+) -> Option<Area> {
+    let points = line.points().iter().map(|p| {
+        let (x, y) = view.screen(p.x(), p.y());
+        (f64::from(x), f64::from(y))
+    });
+    let mut vertices = kind.vertices(points).map(|(x, y)| (x as f32, y as f32));
+    let first = vertices.next()?;
+    Some(vertices.fold((first, first), |((l, t), (r, b)), (x, y)| {
+        ((l.min(x), t.min(y)), (r.max(x), b.max(y)))
+    }))
+}
+
+#[test]
+fn sequence_marker_keeps_a_compact_branch_label_on_its_route()
+-> Result<(), flow_domain::LayoutRejection> {
+    use crate::route_kind::RouteKind;
+    use flow_domain::{EdgeLayout, Waypoint};
+    let mut view = crate::viewport::Viewport::initial();
+    view.zoom = 40;
+    let line = EdgeLayout::new(alloc::vec![
+        Waypoint::new(224., 212.)?,
+        Waypoint::new(409., 320.)?
+    ])?;
+    let marker = start_area(RouteKind::Default, &line, &view);
+    assert!(marker.is_some());
+    assert!(start_area(RouteKind::Regular, &line, &view).is_none());
+    if let Some(area) = marker {
+        let gate = (view.screen(160., 180.), view.screen(224., 244.));
+        let task = (view.screen(340., 175.), view.screen(478., 251.));
+        let used = [gate, task, area];
+        let center = view.screen(282., 212.5);
+        let (x, y) = label_origin(center, (18., 16.), &used);
+        assert!(inline(center, ((x, y), (x + 18., y + 16.)), &used));
+        assert!(area.1.0 + GAP <= x);
+    }
+    Ok(())
+}
+
 /// 端で折り返す幅を絞り、同じ高さの隣の工程に文字を寄せ過ぎない。
 pub(super) fn implicit_width(((l, _), (r, _)): Area, [x, _, w, _]: [i32; 4]) -> f32 {
     let left = x as f32;

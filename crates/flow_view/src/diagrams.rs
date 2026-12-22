@@ -79,7 +79,7 @@ impl Diagrams {
             }
             self.sides[index].push(Glyph::Route(
                 points,
-                flow.is_message(),
+                flow.into(),
                 labels.numbers(crate::element_key::ElementKey::Flow(flow.id())),
             ));
         }
