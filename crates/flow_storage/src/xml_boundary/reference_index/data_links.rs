@@ -1,11 +1,15 @@
 use super::{Edge, ElementId, MODEL, Shape, StartTag, XmlFailure, attribute, check_request};
 use alloc::{collections::BTreeMap, vec::Vec};
-use flow_domain::DataLink;
+use flow_domain::{DataLink, IoSpecification, NodeKind};
+mod io;
 mod pending;
 use pending::Pending;
 
 pub(super) struct DataLinks {
     pub(super) properties: BTreeMap<ElementId, Vec<flow_domain::DataProperty>>,
+    pub(super) specifications: BTreeMap<ElementId, IoSpecification>,
+    io: Option<io::Io>,
+    io_count: usize,
     complex: bool,
     references: BTreeMap<ElementId, usize>,
     slots: BTreeMap<ElementId, (ElementId, Option<bool>)>,
@@ -17,6 +21,9 @@ impl DataLinks {
     pub(super) fn new() -> Self {
         Self {
             properties: BTreeMap::new(),
+            specifications: BTreeMap::new(),
+            io: None,
+            io_count: 0,
             complex: false,
             references: BTreeMap::new(),
             slots: BTreeMap::new(),
@@ -32,12 +39,24 @@ impl DataLinks {
         &mut self,
         tag: &StartTag<'_>,
         id: Option<&ElementId>,
-        owner: (&ElementId, usize),
+        owner: (&flow_domain::FlowNode, usize),
     ) {
+        let kind = owner.0.kind();
+        let owner = (owner.0.id(), owner.1);
         let name = tag.name.local_name.as_str();
         match (name, id) {
             ("ioSpecification", _) => {
-                self.complex = true;
+                if tag.depth == 4
+                    && matches!(
+                        kind,
+                        NodeKind::Task | NodeKind::UserTask | NodeKind::ManualTask
+                    )
+                {
+                    self.io = Some(io::Io::new(id.cloned()));
+                    self.io_count += 1;
+                } else {
+                    self.complex = true;
+                }
                 self.spec = Some((tag.depth, owner.0.clone()));
             }
             ("property", Some(key)) => {
@@ -67,7 +86,8 @@ impl DataLinks {
         if links.is_empty() || self.complex {
             return 0;
         }
-        self.properties.values().map(Vec::len).sum::<usize>()
+        self.io_count
+            + self.properties.values().map(Vec::len).sum::<usize>()
             + links
                 .iter()
                 .map(|link| 2 + usize::from(link.slot.is_some()))
@@ -80,6 +100,13 @@ impl DataLinks {
         let Some((depth, task)) = &self.spec else {
             return;
         };
+        if let Some(io) = &mut self.io {
+            if io.start(tag).is_some() {
+                self.io_count += 1;
+            } else {
+                self.complex = true;
+            }
+        }
         if tag.depth != depth + 1 || tag.name.namespace.as_deref() != Some(MODEL) {
             return;
         }
@@ -93,12 +120,26 @@ impl DataLinks {
         }
     }
     pub(super) fn text(&mut self, value: &str) {
+        if let Some(io) = &mut self.io {
+            self.complex |= !io.text(value);
+        }
         if let Some(item) = &mut self.open {
             item.text(value);
         }
     }
     pub(super) fn close(&mut self, depth: usize) {
-        self.spec.take_if(|(d, _)| *d == depth);
+        if depth == 6
+            && let Some(io) = &mut self.io
+        {
+            self.complex |= io.close_member().is_none();
+        }
+        if let Some((_, task)) = self.spec.take_if(|(d, _)| *d == depth) {
+            if let Some(spec) = self.io.take().and_then(io::Io::finish) {
+                self.complex |= self.specifications.insert(task, spec).is_some();
+            } else {
+                self.complex = true;
+            }
+        }
         if let Some(item) = self.open.take_if(|p| p.depth == depth) {
             self.pending.push(item);
         } else if let Some(item) = &mut self.open {

@@ -649,6 +649,9 @@ impl Output {
     }
 
     fn task_data(&mut self, p: &Process, task: &ElementId) -> Written {
+        if let Some(spec) = p.task_io(task) {
+            self.task_io(spec)?;
+        }
         for property in p.task_properties(task) {
             self.push("      <bpmn:property")?;
             self.optional("id", Some(id(&property.id)?))?;
@@ -684,6 +687,40 @@ impl Output {
             ))?;
         }
         Ok(())
+    }
+
+    fn task_io(&mut self, spec: &flow_domain::IoSpecification) -> Written {
+        self.push("      <bpmn:ioSpecification")?;
+        self.optional("id", spec.id().map(id).transpose()?)?;
+        self.push(">\n")?;
+        for (tag, items) in [("dataInput", spec.inputs()), ("dataOutput", spec.outputs())] {
+            for item in items {
+                self.push(&format!("        <bpmn:{tag}"))?;
+                self.optional("id", Some(id(&item.id)?))?;
+                self.optional("name", item.name.as_deref())?;
+                self.optional_bool("isCollection", item.collection)?;
+                self.push("/>\n")?;
+            }
+        }
+        for (tag, entry, sets) in [
+            ("inputSet", "dataInputRefs", spec.input_sets()),
+            ("outputSet", "dataOutputRefs", spec.output_sets()),
+        ] {
+            for set in sets {
+                self.push(&format!("        <bpmn:{tag}"))?;
+                self.optional("id", set.id.as_ref().map(id).transpose()?)?;
+                self.optional("name", set.name.as_deref())?;
+                self.push(">\n")?;
+                for key in &set.members {
+                    self.push(&format!(
+                        "          <bpmn:{entry}>{}</bpmn:{entry}>\n",
+                        id(key)?
+                    ))?;
+                }
+                self.push(&format!("        </bpmn:{tag}>\n"))?;
+            }
+        }
+        self.push("      </bpmn:ioSpecification>\n")
     }
 
     fn activity_body(&mut self, node: &FlowNode) -> Written {

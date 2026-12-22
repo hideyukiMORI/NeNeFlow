@@ -1,0 +1,80 @@
+use crate::{ElementId, IoParameter, IoSet};
+use alloc::{collections::BTreeSet, vec::Vec};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IoSpecification {
+    id: Option<ElementId>,
+    inputs: Vec<IoParameter>,
+    outputs: Vec<IoParameter>,
+    input_sets: Vec<IoSet>,
+    output_sets: Vec<IoSet>,
+}
+
+fn covered(items: &[IoParameter], sets: &[IoSet]) -> bool {
+    let mut referenced = BTreeSet::new();
+    for set in sets {
+        let mut local = BTreeSet::new();
+        for key in &set.members {
+            if !local.insert(key) {
+                return false;
+            }
+            referenced.insert(key);
+        }
+    }
+    !sets.is_empty()
+        && referenced.len() == items.len()
+        && items.iter().all(|item| referenced.remove(&item.id))
+}
+
+impl IoSpecification {
+    pub fn new(
+        id: Option<ElementId>,
+        (inputs, input_sets): (Vec<IoParameter>, Vec<IoSet>),
+        (outputs, output_sets): (Vec<IoParameter>, Vec<IoSet>),
+    ) -> Option<Self> {
+        if (inputs.is_empty() && outputs.is_empty())
+            || !covered(&inputs, &input_sets)
+            || !covered(&outputs, &output_sets)
+        {
+            return None;
+        }
+        let spec = Self {
+            id,
+            inputs,
+            outputs,
+            input_sets,
+            output_sets,
+        };
+        let mut ids = BTreeSet::new();
+        if !spec.ids().all(|key| ids.insert(key)) {
+            return None;
+        }
+        Some(spec)
+    }
+    pub fn id(&self) -> Option<&ElementId> {
+        self.id.as_ref()
+    }
+    pub fn inputs(&self) -> &[IoParameter] {
+        &self.inputs
+    }
+    pub fn outputs(&self) -> &[IoParameter] {
+        &self.outputs
+    }
+    pub fn input_sets(&self) -> &[IoSet] {
+        &self.input_sets
+    }
+    pub fn output_sets(&self) -> &[IoSet] {
+        &self.output_sets
+    }
+    pub(crate) fn ids(&self) -> impl Iterator<Item = &ElementId> {
+        self.id
+            .iter()
+            .chain(self.inputs.iter().chain(&self.outputs).map(|p| &p.id))
+            .chain(
+                self.input_sets
+                    .iter()
+                    .chain(&self.output_sets)
+                    .filter_map(|s| s.id.as_ref()),
+            )
+    }
+}

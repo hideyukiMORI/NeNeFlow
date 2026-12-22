@@ -17,6 +17,7 @@ impl Process {
                 .is_some_and(|s| self.nodes().len() > s.processes().len())
                 || self.has_nested_content()
                 || !self.data_links().is_empty()
+                || !self.io.is_empty()
                 || !self.properties.is_empty())
     }
 

@@ -13,6 +13,7 @@ impl Process {
             || !self.data().is_empty()
             || !self.artifacts().is_empty()
             || !self.data_links().is_empty()
+            || !self.io.is_empty()
             || self.pools().count() != scope.processes().len()
             || !self.flows().iter().any(crate::SequenceFlow::is_message)
             || scope.declarations().len() != scope.processes().len()
@@ -128,6 +129,7 @@ impl Process {
             .chain(self.data().iter().map(crate::DataItem::id))
             .chain(self.data_links().iter().map(|link| &link.id))
             .chain(self.properties.values().flatten().map(|item| &item.id))
+            .chain(self.io.values().flat_map(crate::IoSpecification::ids))
             .chain(self.labels().filter_map(|label| label.id.as_ref()))
             .chain(
                 self.notes
