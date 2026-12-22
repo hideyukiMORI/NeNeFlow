@@ -1,13 +1,17 @@
+mod association;
+mod scope;
 use super::{ElementId, ReferenceIndex, StartTag, attribute, check_request};
 use crate::xml_boundary::XmlFailure;
 use alloc::{collections::BTreeMap, string::String, vec::Vec};
+use association::Association;
 use flow_domain::Artifact;
+use scope::Scope;
 use xml::common::TextPosition;
 
 pub(super) enum Pending {
     Group(ElementId, Option<ElementId>),
-    Annotation(ElementId, Option<String>, bool, Option<ElementId>),
-    Association(ElementId, ElementId, ElementId, bool, Option<ElementId>),
+    Annotation(ElementId, Option<String>, bool, Scope),
+    Association(Association),
 }
 
 impl ReferenceIndex {
@@ -79,7 +83,10 @@ impl ReferenceIndex {
         let attr = |name| attribute(tag.attrs, name);
         let key = |name| ElementId::parse(attr(name)?).ok();
         let depth = tag.depth.checked_sub(self.sub.len())?;
-        let parent = self.sub.last();
+        let scope = || Scope {
+            process: self.scopes.current(),
+            parent: self.sub.last().cloned(),
+        };
         match (depth, tag.name.local_name.as_str()) {
             (3, "group") => self.record_group(tag, key("id")?)?,
             (3, "textAnnotation") if matches!(attr("textFormat"), None | Some("text/plain")) => {
@@ -87,18 +94,18 @@ impl ReferenceIndex {
                     key("id")?,
                     None,
                     attr("textFormat").is_some(),
-                    parent.cloned(),
+                    scope(),
                 ));
                 self.annotation = true;
             }
             (3, "association") if matches!(attr("associationDirection"), None | Some("None")) => {
-                self.artifacts.push(Pending::Association(
-                    key("id")?,
-                    key("sourceRef")?,
-                    key("targetRef")?,
-                    attr("associationDirection").is_some(),
-                    parent.cloned(),
-                ));
+                self.artifacts.push(Pending::Association(Association {
+                    id: key("id")?,
+                    source: key("sourceRef")?,
+                    target: key("targetRef")?,
+                    explicit_none: attr("associationDirection").is_some(),
+                    scope: scope(),
+                }));
             }
             (4, "text") => self.begin_annotation_text()?,
             _ => return None,
@@ -140,15 +147,15 @@ impl ReferenceIndex {
         }
     }
 
-    fn available_annotations(&self) -> BTreeMap<ElementId, Option<ElementId>> {
+    fn available_annotations(&self) -> BTreeMap<ElementId, Scope> {
         self.artifacts
             .iter()
             .filter_map(|a| {
-                let Pending::Annotation(id, _, _, parent) = a else {
+                let Pending::Annotation(id, _, _, scope) = a else {
                     return None;
                 };
                 self.shapes.get(id)?.bounds.as_ref()?;
-                Some((id.clone(), parent.clone()))
+                Some((id.clone(), scope.clone()))
             })
             .collect()
     }
@@ -171,11 +178,11 @@ impl ReferenceIndex {
 
     fn association_sources(
         nodes: &[flow_domain::FlowNode],
-    ) -> BTreeMap<&ElementId, Option<&ElementId>> {
+    ) -> BTreeMap<&ElementId, &flow_domain::FlowNode> {
         nodes
             .iter()
             .filter(|n| n.kind() != flow_domain::NodeKind::Pool)
-            .map(|n| (n.id(), n.parent()))
+            .map(|n| (n.id(), n))
             .collect()
     }
 
@@ -199,43 +206,41 @@ impl ReferenceIndex {
                         None => self.model += 1,
                     }
                 }
-                Pending::Annotation(id, text, explicit_plain, parent) => {
+                Pending::Annotation(id, text, explicit_plain, scope) => {
                     if let Some(bounds) = self.shapes.get(&id).and_then(|s| s.bounds.clone()) {
                         result.push(Artifact::Annotation {
                             id,
                             bounds,
                             text,
                             explicit_plain,
-                            parent,
+                            parent: scope.parent,
                         });
                     } else {
                         self.model += 1;
                     }
                 }
-                Pending::Association(id, source, target, explicit_none, parent) => {
-                    if sources.get(&source) != Some(&parent.as_ref())
-                        || annotations.get(&target) != Some(&parent)
-                    {
-                        self.model += 1;
-                        continue;
-                    }
-                    let Some(edge) = self.edges.remove(&id) else {
+                Pending::Association(link) => {
+                    let Some(node) = link.resolve(&sources, &annotations, self.scopes.multiple())
+                    else {
                         self.model += 1;
                         continue;
                     };
-                    if !edge.matches(&source, &target, &self.shapes) {
+                    let Some(edge) = self.edges.remove(&link.id) else {
+                        self.model += 1;
+                        continue;
+                    };
+                    let matches = edge.matches(&link.source, &link.target, &self.shapes);
+                    if node.parent() != link.scope.parent.as_ref() {
+                        self.model += 1;
+                        if !matches || !self.shapes.contains_key(&link.source) {
+                            edge.layout()?;
+                            self.diagram += 1;
+                            continue;
+                        }
+                    } else if !matches {
                         self.diagram += 1;
                     }
-                    let shape_refs = edge.shape_refs();
-                    result.push(Artifact::Association {
-                        id,
-                        source,
-                        target,
-                        layout: edge.layout()?,
-                        explicit_none,
-                        parent,
-                        shape_refs,
-                    });
+                    result.push(link.attach(edge)?);
                 }
             }
         }

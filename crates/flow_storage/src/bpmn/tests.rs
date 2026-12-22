@@ -9,6 +9,89 @@ use std::fs::File;
 use std::io::Read;
 
 #[test]
+fn outer_notes_follow_the_visible_task_without_moving_the_note() -> Result<(), Failure> {
+    let input = sample_file("fixtures/outer-notes.bpmn")?;
+    for (shown, expected) in [("true", vec!["Guide", "Note"]), ("false", vec!["Note"])] {
+        let text = input.replace(
+            "isExpanded=\"true\"",
+            &alloc::format!(r#"isExpanded="{shown}""#),
+        );
+        let (p, access) = super::inspect(text.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(p.limits().unsupported_diagram(), 0);
+        assert_eq!(
+            p.visible_artifacts()
+                .map(|a| a.id().as_str())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(p.artifacts().len(), 2);
+        assert!(p.artifacts().iter().all(|a| a.parent().is_none()));
+        assert_eq!(p.artifacts()[0].layout().map(|l| l.points().len()), Some(2));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn outer_notes_reject_unrelated_di_and_hidden_non_tasks() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/outer-notes.bpmn")?;
+    for changed in [
+        sample.replace(
+            "sourceElement=\"FlowDI_S_Task_1\"",
+            "sourceElement=\"FlowDI_S_Task_2\"",
+        ),
+        sample.replace("targetElement=\"Box\"", "targetElement=\"FlowDI_S_Task_2\""),
+        sample
+            .replace(
+                "sourceRef=\"Task_1\" targetRef=\"Note\"",
+                "sourceRef=\"Start_2\" targetRef=\"Note\"",
+            )
+            .replace(
+                "sourceElement=\"FlowDI_S_Task_1\"",
+                "sourceElement=\"FlowDI_S_Start_2\"",
+            ),
+    ] {
+        let (p, _) = super::inspect(changed.as_bytes())?;
+        assert_eq!(p.limits().unsupported_diagram(), 1);
+        assert_eq!(p.artifacts().len(), 1);
+        assert_eq!(p.artifacts()[0].id(), &key("Note")?);
+    }
+    Ok(())
+}
+
+#[test]
+fn outer_notes_require_a_shared_process() -> Result<(), Failure> {
+    let sample=sample_file("fixtures/partners.bpmn")?.replace("</bpmndi:BPMNPlane>",r#"
+        <bpmndi:BPMNShape id="Box" bpmnElement="Note"><dc:Bounds x="200" y="25" width="100" height="24"/></bpmndi:BPMNShape>
+        <bpmndi:BPMNEdge id="Wire" bpmnElement="Guide"><di:waypoint x="225" y="108"/><di:waypoint x="225" y="49"/></bpmndi:BPMNEdge>
+        </bpmndi:BPMNPlane>"#);
+    let link = r#"<bpmn:association id="Guide" sourceRef="Send" targetRef="Note"/>"#;
+    let note = r#"<bpmn:textAnnotation id="Note"/>"#;
+    let both = alloc::format!("{link}{note}");
+    for (first, last, n) in [
+        (link, note, 1),
+        (note, link, 1),
+        ("", both.as_str(), 1),
+        (both.as_str(), "", 2),
+    ] {
+        let changed = sample
+            .replace(
+                r#"<bpmn:startEvent id="Start"/>"#,
+                &alloc::format!(r#"<bpmn:startEvent id="Start"/>{first}"#),
+            )
+            .replace(
+                r#"<bpmn:endEvent id="Done"/>"#,
+                &alloc::format!(r#"<bpmn:endEvent id="Done"/>{last}"#),
+            );
+        let (p, _) = super::inspect(changed.as_bytes())?;
+        assert_eq!(p.artifacts().len(), n);
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
 fn inner_annotations_keep_text_and_parent_after_closing_child() -> Result<(), Failure> {
     use flow_domain::Artifact;
     let input = sample_file("fixtures/inner-annotations.bpmn")?;
