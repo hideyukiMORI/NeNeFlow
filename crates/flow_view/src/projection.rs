@@ -135,15 +135,29 @@ const STORE_MARK: &[&[(u8, u8)]] = &[
 ];
 
 /// 単位は外接矩形に対する百分率。先頭の輪郭は閉じ、内側の線は別に描く。
-pub(crate) fn data_mark(object: bool) -> &'static [&'static [(u8, u8)]] {
-    if object {
+pub(crate) fn data_mark(
+    process: &flow_domain::Process,
+    target: &flow_domain::DataTarget,
+) -> impl Iterator<Item = &'static [(u8, u8)]> {
+    const COLLECTION: &[&[(u8, u8)]] = &[
+        &[(34, 66), (34, 90)],
+        &[(50, 66), (50, 90)],
+        &[(66, 66), (66, 90)],
+    ];
+    let shape: &'static [&[(u8, u8)]] = if target.is_object() {
         &[
             &[(0, 0), (72, 0), (100, 20), (100, 100), (0, 100), (0, 0)],
             &[(72, 0), (72, 20), (100, 20)],
         ]
     } else {
         STORE_MARK
-    }
+    };
+    let mark = if process.references_collection(target) {
+        COLLECTION
+    } else {
+        &[]
+    };
+    shape.iter().chain(mark).copied()
 }
 
 const USER_MARK: &[&[(u8, u8)]] = &[

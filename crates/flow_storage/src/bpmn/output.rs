@@ -368,12 +368,12 @@ impl Output {
             DataItem::Object {
                 id: key,
                 name,
-                explicit_single,
+                collection,
             } => {
                 self.push("    <bpmn:dataObject")?;
                 self.optional("id", Some(id(key)?))?;
                 self.optional("name", name.as_deref())?;
-                self.optional("isCollection", explicit_single.then_some("false"))?;
+                self.optional_bool("isCollection", *collection)?;
             }
             DataItem::Reference {
                 id: key,

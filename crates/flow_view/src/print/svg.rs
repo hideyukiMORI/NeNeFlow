@@ -30,7 +30,7 @@ pub(super) fn draw(
     }
     routes(out, p, false)?;
     for d in p.data_shapes() {
-        data_shape(out, d)?;
+        data_shape(out, p, d)?;
     }
     let starts = crate::projection::EventStarts::new(p);
     let insets = crate::projection::TaskInsets::new(p);
@@ -69,7 +69,7 @@ fn lanes(out: &mut String, p: &Process) -> Output<()> {
     Ok(())
 }
 
-fn data_shape(out: &mut String, d: &flow_domain::DataItem) -> Output<()> {
+fn data_shape(out: &mut String, p: &Process, d: &flow_domain::DataItem) -> Output<()> {
     let flow_domain::DataItem::Reference {
         target,
         name,
@@ -81,9 +81,9 @@ fn data_shape(out: &mut String, d: &flow_domain::DataItem) -> Output<()> {
     };
     let (x, y, w, h) = area(bounds)?;
     out.push_str("<path class='node' stroke-linejoin='round' d='");
-    for line in crate::projection::data_mark(target.is_object()) {
+    for line in crate::projection::data_mark(p, target) {
         out.push('M');
-        for (a, b) in *line {
+        for (a, b) in line {
             let u = x + w * f64::from(*a) / 100.;
             let v = y + h * f64::from(*b) / 100.;
             out.push_str(&format!("{u},{v} "));
