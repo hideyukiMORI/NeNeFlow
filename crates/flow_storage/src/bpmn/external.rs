@@ -58,6 +58,8 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
                         | "text"
                         | "script"
                         | "sourceRef"
+                        | "dataInputRefs"
+                        | "dataOutputRefs"
                         | "targetRef"
                 );
         } else if input == XmlEvent::EndDocument && expected == XmlEvent::EndDocument {

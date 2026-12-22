@@ -27,6 +27,7 @@ pub struct Process {
     data_links: Arc<Vec<crate::DataLink>>,
     link_indices: Arc<BTreeMap<ElementId, Vec<usize>>>,
     properties: Arc<BTreeMap<ElementId, Vec<crate::DataProperty>>>,
+    io: Arc<BTreeMap<ElementId, crate::IoSpecification>>,
     roots: Arc<Vec<crate::RootDefinition>>,
     preceding_roots: usize,
     category_keys: Arc<alloc::collections::BTreeMap<ElementId, (usize, usize)>>,
@@ -75,6 +76,7 @@ impl Process {
             data_links: Arc::new(Vec::new()),
             link_indices: Arc::new(BTreeMap::new()),
             properties: Arc::new(BTreeMap::new()),
+            io: Arc::new(BTreeMap::new()),
             roots: Arc::new(Vec::new()),
             preceding_roots: 0,
             category_keys: Arc::new(alloc::collections::BTreeMap::new()),
@@ -250,7 +252,18 @@ impl Process {
     }
 
     pub fn has_task_data(&self, task: &ElementId) -> bool {
-        self.properties.contains_key(task) || self.link_indices.contains_key(task)
+        self.properties.contains_key(task)
+            || self.link_indices.contains_key(task)
+            || self.io.contains_key(task)
+    }
+
+    pub fn with_task_io(mut self, specs: BTreeMap<ElementId, crate::IoSpecification>) -> Self {
+        self.io = Arc::new(specs);
+        self
+    }
+
+    pub fn task_io(&self, task: &ElementId) -> Option<&crate::IoSpecification> {
+        self.io.get(task)
     }
 
     pub fn data_shapes(&self) -> impl Iterator<Item = &crate::DataItem> {

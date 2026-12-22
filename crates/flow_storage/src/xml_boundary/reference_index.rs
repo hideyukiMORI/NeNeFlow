@@ -417,7 +417,7 @@ impl ReferenceIndex {
         }
         if node.kind().is_task() {
             self.data_links
-                .start(tag, id, (node.id(), self.scopes.ordinal()));
+                .start(tag, id, (node, self.scopes.ordinal()));
         }
         if tag.name.local_name == "script" && node.kind() == NodeKind::ScriptTask && id.is_none() {
             self.script_text = Some((tag.depth, String::new()));
@@ -808,6 +808,7 @@ impl ReferenceIndex {
             .unwrap_or(process);
         let document = document
             .with_properties(self.data_links.properties)
+            .with_task_io(self.data_links.specifications)
             .with_data_links(data_links)
             .with_plane_order(self.plane)
             .with_subplane(self.subplane);

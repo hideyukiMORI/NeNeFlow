@@ -11,7 +11,7 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 ## 初回申請までの最優先目標
 
 - [x] [#206](https://github.com/hideyukiMORI/NeNeFlow/issues/206) で初回申請の受入条件を決定し、main に統合した。
-- [ ] [Process Modeling 全範囲](../quality/process-modeling-206.md)の作図・編集・保存・再読込・比較・印刷を検証する。外部図の互換性から進める。読取専用・保持のみ・未検証の項目が残り、提出は保留中。
+- [ ] [#361](https://github.com/hideyukiMORI/NeNeFlow/issues/361) [Process Modeling 全範囲](../quality/process-modeling-206.md)の作図・編集・保存・再読込・比較・印刷を検証する。外部図の互換性から進める。読取専用・保持のみ・未検証の項目が残り、提出は保留中。
 
 ## 配布準備
 
@@ -20,6 +20,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 ## 実装と検証の記録
 
 ### Process Modeling の作図と相互運用
+
+- [x] [#362 タスクの入出力仕様と集合参照を別名保存](../quality/task-io-362.md)　ED-114。入出力仕様自体の比較と編集が残る。
 
 - [x] [#240 単純なデータ入出力を持つ外部図の別名保存](../quality/data-link-import-240.md)　ED-113。
 

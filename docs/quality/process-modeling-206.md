@@ -1,6 +1,6 @@
 # 初回 Store 申請に向けた Process Modeling 受入表
 
-2026-12-21　[#206](https://github.com/hideyukiMORI/NeNeFlow/issues/206)　**未達・申請保留**。[製品仕様 PM-001・002](../../SPECIFICATION.md)と[実装の現在地](../BPMN_COVERAGE.md)を照合する。公開済み v1.0.0 のタグは維持する。
+2026-12-23　[実装と受入 #361](https://github.com/hideyukiMORI/NeNeFlow/issues/361) · [条件決定 #206](https://github.com/hideyukiMORI/NeNeFlow/issues/206)　**未達・申請保留**。[製品仕様 PM-001・002](../../SPECIFICATION.md)と[実装の現在地](../BPMN_COVERAGE.md)を照合する。公開済み v1.0.0 のタグは維持する。
 
 ## 規格と製品の判定
 

@@ -2407,6 +2407,112 @@ fn check_data_paths(p: &Process) -> Result<(), Failure> {
     Ok(())
 }
 
+fn task_io_sample(spec: &str) -> Result<String, Failure> {
+    Ok(sample_file("fixtures/data-links.bpmn")?.replace(
+        r#"<bpmn:property id="field" name="__targetRef_placeholder"/>"#,
+        spec,
+    ))
+}
+
+const INPUT_ONLY: &str = r#"<bpmn:ioSpecification><bpmn:dataInput id="field"/><bpmn:inputSet><bpmn:dataInputRefs>field</bpmn:dataInputRefs></bpmn:inputSet><bpmn:outputSet/></bpmn:ioSpecification>"#;
+
+#[test]
+fn task_io_input_only_accepts_an_empty_output_set() -> Result<(), Failure> {
+    let input = task_io_sample(INPUT_ONLY)?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.names_only());
+    let spec = p
+        .task_io(&key("Task_1")?)
+        .ok_or(Failure::RoundTripMismatch)?;
+    assert_eq!(spec.inputs()[0].id, key("field")?);
+    assert_eq!(spec.input_sets()[0].members, [key("field")?]);
+    assert!(spec.outputs().is_empty());
+    assert!(spec.output_sets()[0].members.is_empty());
+    assert_eq!(p, read_bpmn(&write_bpmn(&p)?)?);
+    Ok(())
+}
+
+#[test]
+fn task_io_preserves_order_sets_and_associations_after_rename() -> Result<(), Failure> {
+    let input=task_io_sample(r#"<bpmn:ioSpecification id="spec">
+      <bpmn:dataInput id="field" name="品目 &amp; 数量" isCollection="true"/>
+      <bpmn:dataInput id="other"/>
+      <bpmn:dataOutput id="result" isCollection="false"/>
+      <bpmn:inputSet id="first" name="一括"><bpmn:dataInputRefs>other</bpmn:dataInputRefs><bpmn:dataInputRefs>field</bpmn:dataInputRefs></bpmn:inputSet>
+      <bpmn:inputSet><bpmn:dataInputRefs>field</bpmn:dataInputRefs></bpmn:inputSet>
+      <bpmn:outputSet id="last"><bpmn:dataOutputRefs>result</bpmn:dataOutputRefs></bpmn:outputSet>
+    </bpmn:ioSpecification>"#)?.replace("<bpmn:targetRef>store","<bpmn:sourceRef>result</bpmn:sourceRef><bpmn:targetRef>store");
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let task = key("Task_1")?;
+    check_io_spec(p.task_io(&task).ok_or(Failure::RoundTripMismatch)?)?;
+    assert_eq!(p.data_links()[1].slot, Some(key("result")?));
+    let renamed = p.renamed(&task, Some("確認")).map_err(Failure::Edit)?;
+    let copy = read_bpmn(&write_bpmn(&renamed)?)?;
+    assert_eq!(copy, renamed);
+    check_data_paths(&copy)?;
+    assert_eq!(comparison_report(&p, &copy)?.changes().count(), 1);
+    Ok(())
+}
+
+fn check_io_spec(spec: &flow_domain::IoSpecification) -> Result<(), Failure> {
+    assert_eq!(spec.id(), Some(&key("spec")?));
+    assert_eq!(spec.inputs()[0].name.as_deref(), Some("品目 & 数量"));
+    assert_eq!(spec.inputs()[0].collection, Some(true));
+    assert_eq!(spec.outputs()[0].collection, Some(false));
+    assert_eq!(spec.input_sets()[0].members, [key("other")?, key("field")?]);
+    assert_eq!(spec.input_sets()[1].members, [key("field")?]);
+    assert_eq!(spec.output_sets()[0].members, [key("result")?]);
+    assert_eq!(spec.input_sets()[0].name.as_deref(), Some("一括"));
+    assert_eq!(spec.output_sets()[0].id, Some(key("last")?));
+    Ok(())
+}
+
+#[test]
+fn task_io_rejects_members_of_another_task() -> Result<(), Failure> {
+    let other = INPUT_ONLY.replace("field", "foreign");
+    let sample=task_io_sample(INPUT_ONLY)?
+        .replace("</bpmn:process>",&alloc::format!(r#"<bpmn:task id="B">{other}</bpmn:task></bpmn:process>"#))
+        .replace("</bpmndi:BPMNPlane>",r#"<bpmndi:BPMNShape bpmnElement="B"><dc:Bounds x="20" y="360" width="100" height="80"/></bpmndi:BPMNShape></bpmndi:BPMNPlane>"#);
+    assert_eq!(
+        super::inspect(sample.as_bytes())?.1,
+        crate::DocumentAccess::Import
+    );
+    let changed = sample.replace(
+        ">field</bpmn:dataInputRefs>",
+        ">foreign</bpmn:dataInputRefs>",
+    );
+    let (p, access) = super::inspect(changed.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn task_io_incomplete_or_foreign_members_cannot_be_saved() -> Result<(), Failure> {
+    let original = task_io_sample(INPUT_ONLY)?;
+    let member = "<bpmn:dataInputRefs>field</bpmn:dataInputRefs>";
+    for changed in [
+        original.replace(member,""),
+        original.replace(member,&alloc::format!("{member}{member}")),
+        original.replace(member,"<bpmn:dataInputRefs>unknown</bpmn:dataInputRefs>"),
+        original.replace(member,"<bpmn:dataInputRefs>form</bpmn:dataInputRefs>"),
+        original.replace("dataInputRefs","dataOutputRefs"),
+        original.replace("<bpmn:outputSet/>",""),
+        original.replace("<bpmn:outputSet/>","<bpmn:outputSet><bpmn:dataOutputRefs>field</bpmn:dataOutputRefs></bpmn:outputSet>"),
+        original.replace("<bpmn:dataInput ",r#"<bpmn:dataInput itemSubjectRef="unknown" "#),
+        original.replace("</bpmn:inputSet>","<bpmn:optionalInputRefs>field</bpmn:optionalInputRefs></bpmn:inputSet>"),
+        original.replace("userTask","sendTask"),
+        original.replace("</bpmn:ioSpecification>","</bpmn:ioSpecification><bpmn:ioSpecification><bpmn:inputSet/><bpmn:outputSet/></bpmn:ioSpecification>"),
+    ] {
+        let (p,access)=super::inspect(changed.as_bytes())?;
+        assert!(matches!(access,crate::DocumentAccess::ReadOnly(_)),"{changed}");
+        assert_eq!(write_bpmn(&p),Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
 #[test]
 fn data_links_check_slots_and_owner() -> Result<(), Failure> {
     let sample = sample_file("fixtures/data-links.bpmn")?;
