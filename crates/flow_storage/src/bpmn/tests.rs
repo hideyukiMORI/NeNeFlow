@@ -660,6 +660,67 @@ fn invalid_drafts_cannot_bypass_edit_rules() -> Result<(), Failure> {
 }
 
 #[test]
+fn message_event_endpoints_match_editing_rules() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-events.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.nodes()[0].kind(), NodeKind::MessageStart);
+    assert_eq!(p.nodes()[3].kind(), NodeKind::MessageEnd);
+    assert_eq!(p.nodes()[0].message_ref(), Some(&key("Order")?));
+    assert_eq!(p.nodes()[3].message_ref(), Some(&key("Pickup")?));
+    for (a, b, ok) in [
+        ("Start_1", "Pool_1", false),
+        ("Pool_1", "End_1", false),
+        ("End_1", "Task_1", false),
+        ("Task_2", "Start_1", false),
+        ("Pool_1", "Start_1", true),
+        ("End_1", "Pool_2", true),
+    ] {
+        assert_eq!(p.connection_layout(&key(a)?, &key(b)?).is_ok(), ok);
+    }
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn message_event_import_rejects_reversed_connections() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-events.bpmn")?;
+    for (a, b) in [
+        (r#"targetRef="Start_1""#, r#"targetRef="End_1""#),
+        (r#"sourceRef="End_1""#, r#"sourceRef="Start_1""#),
+        (r#"sourceRef="Start_1""#, r#"sourceRef="End_1""#),
+        (r#"targetRef="End_1""#, r#"targetRef="Start_1""#),
+        (
+            r#"<bpmn:messageEventDefinition id="OrderEvent" messageRef="Order"/>"#,
+            "",
+        ),
+    ] {
+        let changed = text.replacen(a, b, 1);
+        assert_ne!(changed, text);
+        assert!(super::inspect(changed.as_bytes()).is_err(), "{a}");
+    }
+    Ok(())
+}
+
+#[test]
+fn message_event_intermediate_pool_direction_and_reconnect() -> Result<(), Failure> {
+    let text = sample_file("fixtures/message-events.bpmn")?
+        .replace("startEvent", "intermediateCatchEvent")
+        .replace("endEvent", "intermediateThrowEvent");
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let flow = key("Flow_4")?;
+    let pool = key("Pool_2")?;
+    let start = key("Start_1")?;
+    let end = key("End_1")?;
+    assert!(p.reconnected(&flow, &start, &pool).is_err());
+    assert!(p.reconnected(&flow, &pool, &end).is_err());
+    let edit = p.reconnected(&flow, &pool, &start).map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&edit)?)?, edit);
+    Ok(())
+}
+
+#[test]
 fn message_round_trip_and_external_protection() -> Result<(), Failure> {
     let sample = sample_file("fixtures/messages.bpmn")?;
     let p = read_bpmn(sample.as_bytes())?;

@@ -82,6 +82,8 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "全体",
     select: "選択・移動",
     start: "開始イベント",
+    message_start: "メッセージ開始",
+    message_end: "メッセージ終了",
     intermediate: [
         "中間受信イベント",
         "中間送出イベント",

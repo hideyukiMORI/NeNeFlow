@@ -82,6 +82,8 @@ pub(super) const TEXT: CanvasText = CanvasText {
     fit: "Vừa",
     select: "Chọn / di chuyển",
     start: "Bắt đầu",
+    message_start: "Bắt đầu bằng tin nhắn",
+    message_end: "Kết thúc bằng tin nhắn",
     intermediate: [
         "Sự kiện trung gian bắt",
         "Sự kiện trung gian phát",

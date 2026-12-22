@@ -1,6 +1,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeKind {
     Intermediate(crate::IntermediateEvent),
+    MessageStart,
+    MessageEnd,
     Start,
     End,
     Task,
@@ -14,23 +16,61 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    pub fn is_end(self) -> bool {
+        matches!(self, Self::End | Self::MessageEnd)
+    }
+    pub fn message_direction(self) -> Option<crate::MessageDirection> {
+        use crate::{IntermediateEvent as Event, MessageDirection};
+        match self {
+            Self::MessageStart | Self::Intermediate(Event::MessageCatch) => {
+                Some(MessageDirection::Receive)
+            }
+            Self::MessageEnd | Self::Intermediate(Event::MessageThrow) => {
+                Some(MessageDirection::Send)
+            }
+            Self::Intermediate(Event::Throw | Event::Catch)
+            | Self::Start
+            | Self::End
+            | Self::Pool
+            | Self::Task
+            | Self::UserTask
+            | Self::ServiceTask
+            | Self::ManualTask
+            | Self::Exclusive
+            | Self::Parallel
+            | Self::SubProcess => None,
+        }
+    }
+    pub fn can_start_connection(self) -> bool {
+        self.can_start_flow() || self.message_to(Self::Pool)
+    }
     pub fn is_event(self) -> bool {
-        matches!(self, Self::Start | Self::End | Self::Intermediate(_))
+        matches!(
+            self,
+            Self::Start | Self::MessageStart | Self::End | Self::MessageEnd | Self::Intermediate(_)
+        )
     }
     pub fn external_label(self) -> bool {
         self.is_event() || matches!(self, Self::Exclusive | Self::Parallel)
     }
     /// 外部参加者との接続は、送受信を担える工程または別の参加者に限る。
     pub fn message_to(self, other: Self) -> bool {
-        (self == Self::Pool && (other.is_task() || other == Self::Pool))
-            || (other == Self::Pool && self.is_task())
+        (self == Self::Pool
+            && (other.is_task()
+                || other == Self::Pool
+                || other.message_direction() == Some(crate::MessageDirection::Receive)))
+            || (other == Self::Pool
+                && (self.is_task()
+                    || self.message_direction() == Some(crate::MessageDirection::Send)))
     }
     pub fn is_task(self) -> bool {
         match self {
             Self::Task | Self::UserTask | Self::ServiceTask | Self::ManualTask => true,
             Self::Intermediate(_)
             | Self::Start
+            | Self::MessageStart
             | Self::End
+            | Self::MessageEnd
             | Self::Exclusive
             | Self::Parallel
             | Self::Pool
@@ -42,7 +82,11 @@ impl NodeKind {
         match self {
             Self::SubProcess => crate::Bounds::new(x, y, 540., 220.),
             Self::Pool => crate::Bounds::new(x, y, 320., 72.),
-            Self::Intermediate(_) | Self::Start | Self::End => crate::Bounds::new(x, y, 36., 36.),
+            Self::Intermediate(_)
+            | Self::Start
+            | Self::MessageStart
+            | Self::End
+            | Self::MessageEnd => crate::Bounds::new(x, y, 36., 36.),
             Self::Exclusive | Self::Parallel => crate::Bounds::new(x, y, 64., 64.),
             Self::Task | Self::UserTask | Self::ServiceTask | Self::ManualTask => {
                 crate::Bounds::new(x, y, 138., 76.)
@@ -53,6 +97,7 @@ impl NodeKind {
         match self {
             Self::Intermediate(_)
             | Self::Start
+            | Self::MessageStart
             | Self::Task
             | Self::UserTask
             | Self::ServiceTask
@@ -61,7 +106,7 @@ impl NodeKind {
             | Self::Pool
             | Self::SubProcess
             | Self::Parallel => true,
-            Self::End => false,
+            Self::End | Self::MessageEnd => false,
         }
     }
 
@@ -69,6 +114,7 @@ impl NodeKind {
         match self {
             Self::Intermediate(_)
             | Self::End
+            | Self::MessageEnd
             | Self::Task
             | Self::UserTask
             | Self::ServiceTask
@@ -77,7 +123,7 @@ impl NodeKind {
             | Self::Pool
             | Self::SubProcess
             | Self::Parallel => true,
-            Self::Start => false,
+            Self::Start | Self::MessageStart => false,
         }
     }
 
@@ -89,7 +135,13 @@ impl NodeKind {
             | Self::ManualTask
             | Self::Exclusive
             | Self::SubProcess => true,
-            Self::Intermediate(_) | Self::Start | Self::End | Self::Parallel | Self::Pool => false,
+            Self::Intermediate(_)
+            | Self::Start
+            | Self::MessageStart
+            | Self::End
+            | Self::MessageEnd
+            | Self::Parallel
+            | Self::Pool => false,
         }
     }
 }

@@ -47,8 +47,8 @@ fn node_tag(kind: NodeKind) -> &'static str {
                 crate::xml_boundary::THROW
             }
         }
-        NodeKind::Start => START,
-        NodeKind::End => END,
+        NodeKind::Start | NodeKind::MessageStart => START,
+        NodeKind::End | NodeKind::MessageEnd => END,
         NodeKind::Exclusive => GATEWAY,
         NodeKind::Parallel => PARALLEL,
     }
@@ -418,7 +418,7 @@ impl Output {
         let inputs = document.incoming_refs(node.id());
         let outputs = document.outgoing_refs(node.id());
         if node.kind() != NodeKind::SubProcess
-            && !matches!(node.kind(), NodeKind::Intermediate(event) if event.message())
+            && node.kind().message_direction().is_none()
             && notes.is_empty()
             && order.is_empty()
             && inputs.is_empty()
@@ -439,9 +439,7 @@ impl Output {
         for (_, route) in order {
             self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
         }
-        if let NodeKind::Intermediate(event) = node.kind()
-            && event.message()
-        {
+        if node.kind().message_direction().is_some() {
             self.push(&format!(
                 "      <bpmn:{}",
                 crate::xml_boundary::MESSAGE_EVENT

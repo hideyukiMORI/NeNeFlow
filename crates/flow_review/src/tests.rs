@@ -73,6 +73,32 @@ fn message_refs_change_needs_confirmation() -> Result<(), InvalidId> {
 }
 
 #[test]
+fn message_event_end_differs_from_plain_end() -> Result<(), InvalidId> {
+    use flow_domain::{FlowNode, NodeKind};
+    let process = Process::new(Some(ElementId::parse("p")?), None, vec![]);
+    let id = ElementId::parse("e")?;
+    let diagram = |kind| {
+        process
+            .clone()
+            .with_nodes(vec![FlowNode::new(id.clone(), kind, None)])
+    };
+    let old = diagram(NodeKind::End);
+    let new = diagram(NodeKind::MessageEnd);
+    let result = review_flows(
+        &crate::ReviewSession::<(), ()>::empty().begin(),
+        &old,
+        &new,
+        Origin::ConfirmedSame,
+    );
+    assert!(
+        result.is_ok_and(
+            |r| r.pending_count() == 1 && alloc::format!("{r}").contains("メッセージ終了")
+        )
+    );
+    Ok(())
+}
+
+#[test]
 fn intermediate_direction_change_needs_confirmation() -> Result<(), InvalidId> {
     use flow_domain::{FlowNode, IntermediateEvent as Event, NodeKind};
     let id = ElementId::parse("event")?;

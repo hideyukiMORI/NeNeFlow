@@ -421,12 +421,10 @@ impl Painter {
     }
     fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
         let area = rect([x - 6, y - 6, 12, 12]);
-        let line = |a: i32, b: i32, c: i32, d: i32| {
+        let point = |a: i32, b: i32| ((x + a) as f32, (y + b) as f32);
+        let line = |a, b, c, d| {
             cmd.stroke(
-                &mltg::line(
-                    ((x + a) as f32, (y + b) as f32),
-                    ((x + c) as f32, (y + d) as f32),
-                ),
+                &mltg::line(point(a, b), point(c, d)),
                 &self.control,
                 1.4,
                 None,
@@ -450,17 +448,20 @@ impl Painter {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
                     Self::task_symbol(cmd, kind, bounds, &self.control);
                 }
-                NodeKind::Intermediate(_) | NodeKind::Start | NodeKind::End => cmd.stroke(
+                NodeKind::Intermediate(_)
+                | NodeKind::MessageStart
+                | NodeKind::MessageEnd
+                | NodeKind::Start
+                | NodeKind::End => cmd.stroke(
                     &mltg::rounded_rect(area, (6_f32, 6_f32)),
                     &self.control,
-                    if kind == NodeKind::End { 3. } else { 1.5 },
+                    if kind.is_end() { 3. } else { 1.5 },
                     None,
                 ),
                 NodeKind::Exclusive | NodeKind::Parallel => {
-                    line(0, -7, 7, 0);
-                    line(7, 0, 0, 7);
-                    line(0, 7, -7, 0);
-                    line(-7, 0, 0, -7);
+                    for (x, y) in [(0, -7), (7, 0), (0, 7), (-7, 0)] {
+                        line(x, y, -y, x);
+                    }
                     for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
                         line(a, b, c, d);
                     }
@@ -1073,7 +1074,7 @@ impl Painter {
         }
         let source = p.nodes().iter().find(|n| n.id() == from)?;
         let ((l, t), (r, b)) = view.area(source.bounds()?);
-        let brush = if target.is_some() || !source.kind().can_start_flow() {
+        let brush = if target.is_some() || !source.kind().can_start_connection() {
             &self.accent
         } else {
             &self.control
