@@ -141,6 +141,11 @@ impl Editor {
         true
     }
     pub(crate) fn available(&self, tool: Tool) -> bool {
+        if self.sheet.process.collaboration_names_only()
+            && matches!(tool, Tool::Straighten | Tool::Condition | Tool::DefaultFlow)
+        {
+            return false;
+        }
         if self.sheet.process.collaboration_scope().is_some()
             && matches!(
                 tool,
@@ -253,7 +258,11 @@ impl Editor {
             Tool::Choose(lang) => lang.text().name.into(),
             Tool::Library => self.text().library.into(),
             Tool::Book(b) => self.library.label(&self.sheet, b),
-            Tool::Select if self.sheet.read_only() => self.text().select_only.into(),
+            Tool::Select
+                if self.sheet.read_only() || self.sheet.process.collaboration_names_only() =>
+            {
+                self.text().select_only.into()
+            }
             Tool::Canvas if self.sheet.read_only() => {
                 format!("{}　{}%", self.text().read_canvas, self.view.zoom)
             }
@@ -419,6 +428,9 @@ impl Editor {
     fn selection_hint(&self) -> &'static str {
         if self.sheet.read_only() {
             return self.text().read_hint;
+        }
+        if self.sheet.process.collaboration_names_only() {
+            return self.text().idle;
         }
         if self.flow().is_some() {
             return self.text().bend;

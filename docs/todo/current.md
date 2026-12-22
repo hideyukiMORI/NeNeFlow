@@ -16,6 +16,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#223 工程を含む協調図の改名](../quality/partner-tasks-223.md)　ED-096。開発版で検証。未統合。
+
 - [ ] [#222 内部プールの向き](../quality/pool-orientation-222.md)　ED-095。開発版で検証。未統合。
 
 - [ ] [#221 内部プールの見出しと種類](../quality/pool-labels-221.md)　ED-094。開発版で検証。未統合。

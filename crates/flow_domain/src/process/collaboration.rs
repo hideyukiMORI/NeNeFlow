@@ -1,7 +1,15 @@
 use super::Process;
 use crate::{Bounds, FlowNode, NodeKind};
 impl Process {
-    /// 工程のないプロセスと内部参加者が一対一で、通信だけを持つ協調図。
+    /// 編集用の協調図で工程を含むときは所属と配置を固定する。
+    pub fn collaboration_names_only(&self) -> bool {
+        !self.is_review_only()
+            && self
+                .collaboration_scope()
+                .is_some_and(|s| self.nodes().len() > s.processes().len())
+    }
+
+    /// 各内部参加者が固有の平坦なプロセスを参照し、参加者間で通信する図。
     pub fn pool_communication(&self) -> bool {
         let Some(scope) = self.collaboration_scope() else {
             return false;
@@ -13,39 +21,55 @@ impl Process {
             || !self.data().is_empty()
             || !self.artifacts().is_empty()
             || !self.data_links().is_empty()
-            || self.nodes().len() != scope.processes().len()
-            || self.flows().is_empty()
-            || scope.declarations().len() != self.nodes().len()
-            || scope.position() > self.nodes().len()
+            || self.pools().count() != scope.processes().len()
+            || !self.flows().iter().any(crate::SequenceFlow::is_message)
+            || scope.declarations().len() != scope.processes().len()
+            || scope.position() > scope.processes().len()
         {
             return false;
         }
+        self.communication_members(scope)
+    }
+
+    fn communication_members(&self, scope: &crate::CollaborationScope) -> bool {
         let mut owners = alloc::collections::BTreeSet::new();
         for n in self.nodes() {
             let Some(owner) = n.process_scope() else {
                 return false;
             };
-            if !n.internal_pool()
-                || n.bounds().is_none()
+            if n.bounds().is_none()
+                || n.parent().is_some()
                 || !scope.processes().contains_key(owner)
                 || scope.owner(n.id()) != Some(owner)
-                || !owners.insert(owner)
-                || self.execution_flag(owner) != crate::ExecutionFlag::NotEnabled
             {
+                return false;
+            }
+            if n.internal_pool() {
+                if !owners.insert(owner)
+                    || self.execution_flag(owner) != crate::ExecutionFlag::NotEnabled
+                {
+                    return false;
+                }
+            } else if !n.kind().is_task() && !matches!(n.kind(), NodeKind::Start | NodeKind::End) {
                 return false;
             }
         }
         self.flows().iter().all(|f| {
-            f.is_message()
-                && f.layout().is_some()
-                && scope.owner(f.id()) == Some(scope.id())
-                && scope
-                    .owner(f.source())
-                    .is_some_and(|id| owners.contains(id))
-                && scope
-                    .owner(f.target())
-                    .is_some_and(|id| owners.contains(id))
-                && f.source() != f.target()
+            let (Some(a), Some(b)) = (scope.owner(f.source()), scope.owner(f.target())) else {
+                return false;
+            };
+            if f.layout().is_none()
+                || f.parent().is_some()
+                || !owners.contains(a)
+                || !owners.contains(b)
+            {
+                return false;
+            }
+            if f.is_message() {
+                a != b && scope.owner(f.id()) == Some(scope.id())
+            } else {
+                a == b && scope.owner(f.id()) == Some(a)
+            }
         })
     }
 

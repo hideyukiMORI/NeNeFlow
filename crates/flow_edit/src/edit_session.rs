@@ -86,6 +86,8 @@ impl EditSession {
     /// 中止と差分なしは、やり直しを含めて元の履歴を保つ。
     pub fn apply(&self, edit: Edit<'_>) -> Result<Self, EditRejection> {
         if self.process.is_review_only()
+            || (self.process.collaboration_names_only()
+                && !matches!(edit, Edit::Rename { .. } | Edit::Cancel))
             || (self.process.collaboration_scope().is_some()
                 && !matches!(
                     edit,
