@@ -25,6 +25,24 @@ impl Painter {
             .map(Rc::new)
     }
 
+    pub(super) fn boundary_caption(
+        &self,
+        name: &str,
+        ((_, t), (_, b)): super::labels::Area,
+    ) -> Result<Rc<TextLayout>> {
+        if b - t < 24. {
+            self.fit_text(
+                name,
+                (136., 42.),
+                (&self.small_task, TextAlignment::Center, abbreviate),
+            )
+            .map(Rc::new)
+        } else {
+            self.fitted_caption(name, (154., 55.), TextAlignment::Center)
+                .map(Rc::new)
+        }
+    }
+
     pub(super) fn node_caption(&self, label: &str, zoom: i32) -> Result<Rc<TextLayout>> {
         if zoom >= 50 {
             return self.route_caption(label);
