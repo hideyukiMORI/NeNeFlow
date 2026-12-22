@@ -10,6 +10,8 @@ mod declaration;
 mod participant;
 pub use declaration::Declaration;
 pub use participant::Participant;
+mod gateway_direction;
+pub use gateway_direction::GatewayDirection;
 mod label_style;
 pub use label_style::LabelStyle;
 mod lane;

@@ -281,6 +281,10 @@ impl ReferenceIndex {
                         node_kind,
                         attribute(tag.attrs, "name").map(String::from),
                     )
+                    .with_direction(declarations::direction(&tag))
+                    .with_task_defaults(
+                        super::TASK_DEFAULTS.map(|(k, v)| attribute(tag.attrs, k) == Some(v)),
+                    )
                     .with_parent(self.sub.clone()),
                 );
                 if node_kind == NodeKind::SubProcess {

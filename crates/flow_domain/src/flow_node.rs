@@ -9,6 +9,8 @@ pub struct FlowNode {
     style: Option<ElementId>,
     collapsed: bool,
     marker: bool,
+    direction: Option<crate::GatewayDirection>,
+    task_defaults: [bool; 3],
     kind: NodeKind,
     name: Option<String>,
     bounds: Option<crate::Bounds>,
@@ -23,10 +25,34 @@ impl FlowNode {
             style: None,
             collapsed: false,
             marker: false,
+            direction: None,
+            task_defaults: [false; 3],
             kind,
             name,
             bounds: None,
         }
+    }
+    pub fn direction(&self) -> Option<crate::GatewayDirection> {
+        self.direction
+    }
+    pub fn with_direction(mut self, value: Option<crate::GatewayDirection>) -> Self {
+        self.set_direction(value);
+        self
+    }
+    pub(crate) fn set_direction(&mut self, value: Option<crate::GatewayDirection>) {
+        if matches!(self.kind, NodeKind::Exclusive | NodeKind::Parallel) {
+            self.direction = value;
+        }
+    }
+    /// 開始数量1、完了数量1、補償対象外の順に明示の有無を記録。
+    pub fn task_defaults(&self) -> [bool; 3] {
+        self.task_defaults
+    }
+    pub fn with_task_defaults(mut self, values: [bool; 3]) -> Self {
+        if self.kind.is_task() {
+            self.task_defaults = values;
+        }
+        self
     }
     pub fn with_explicit_marker(mut self, marker: bool) -> Self {
         self.marker = marker && self.kind == NodeKind::Exclusive;

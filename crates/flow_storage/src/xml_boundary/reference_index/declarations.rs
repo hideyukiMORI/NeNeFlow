@@ -2,10 +2,22 @@ use super::{ReferenceIndex, StartTag, attribute};
 use crate::xml_boundary::{RELATIVE_SCHEMA, SCHEMA, XSI};
 use flow_domain::{Declaration, Participant};
 
+pub(super) fn direction(tag: &StartTag<'_>) -> Option<flow_domain::GatewayDirection> {
+    use flow_domain::GatewayDirection as D;
+    let value = attribute(tag.attrs, "gatewayDirection")?;
+    [D::Diverging, D::Converging, D::Mixed, D::Unspecified]
+        .into_iter()
+        .find(|d| crate::xml_boundary::direction_name(*d) == value)
+}
+
 impl ReferenceIndex {
     pub(super) fn declaration(&mut self, tag: &StartTag<'_>) {
         match (tag.depth, tag.name.local_name.as_str()) {
             (1, "definitions") => {
+                if attribute(tag.attrs, "typeLanguage") == Some(crate::xml_boundary::TYPE_LANGUAGE)
+                {
+                    self.declarations.insert(Declaration::XmlSchemaTypes);
+                }
                 if let Some(attr) = tag.attrs.iter().find(|a| {
                     a.name.local_name == "schemaLocation"
                         && a.name.namespace.as_deref() == Some(XSI)
