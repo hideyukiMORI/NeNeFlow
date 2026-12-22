@@ -156,6 +156,7 @@ mod tests {
         let p = Process::new(Some(id("p")?), None, alloc::vec![]).with_nodes(alloc::vec![
             gateway("並列", NodeKind::Parallel, 0.)?,
             gateway("排他", NodeKind::Exclusive, 100.)?,
+            gateway("包含", NodeKind::Inclusive, 200.)?,
         ]);
         let sheet = Sheet::new(p, false, false);
         let html = print_preview(&sheet, Theme::NAVY, Language::Ja);
@@ -163,6 +164,8 @@ mod tests {
             html.is_ok_and(|doc| doc.contains("M20 35L50 35 M35 20L35 50")
                 && doc.contains("M125 25L145 45 M125 45L145 25")
                 && doc.contains("並列")
+                && doc.contains("包含")
+                && doc.contains("<circle cx='235' cy='35' r='16.8' fill='none'")
                 && doc.contains("排他"))
         );
         Ok(())

@@ -439,6 +439,15 @@ impl Painter {
         }
     }
 
+    fn gateway_symbol(kind: NodeKind, line: impl Fn(i32, i32, i32, i32)) {
+        for (x, y) in [(0, -7), (7, 0), (0, 7), (-7, 0)] {
+            line(x, y, -y, x);
+        }
+        for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
+            line(a, b, c, d);
+        }
+    }
+
     fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
         let area = rect([x - 6, y - 6, 12, 12]);
         let point = |a: i32, b: i32| ((x + a) as f32, (y + b) as f32);
@@ -484,13 +493,11 @@ impl Painter {
                     if kind.is_end() { 3. } else { 1.5 },
                     None,
                 ),
-                NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
-                    for (x, y) in [(0, -7), (7, 0), (0, 7), (-7, 0)] {
-                        line(x, y, -y, x);
-                    }
-                    for &[a, b, c, d] in crate::projection::gateway_mark(kind) {
-                        line(a, b, c, d);
-                    }
+                NodeKind::Inclusive
+                | NodeKind::EventBased
+                | NodeKind::Exclusive
+                | NodeKind::Parallel => {
+                    Self::gateway_symbol(kind, line);
                 }
             }
         } else {
@@ -515,7 +522,7 @@ impl Painter {
             if let Some(flow) = e.flow() {
                 self.caption(cmd, (x, 221), e.text().target)?;
                 self.text(cmd, (x + 54, 219), (flow.target().as_str(), |p| &p.ink))?;
-                if let FlowSource::Exclusive {
+                if let FlowSource::Branch {
                     outgoing: Some(order),
                     ..
                 } = flow.origin()

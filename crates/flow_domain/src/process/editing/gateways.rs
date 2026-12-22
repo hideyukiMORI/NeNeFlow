@@ -12,11 +12,11 @@ fn rank(index: usize) -> Result<NonZeroUsize, Reject> {
 
 fn prior_order(flow: &SequenceFlow) -> usize {
     match flow.origin() {
-        FlowSource::Exclusive {
+        FlowSource::Branch {
             outgoing: Some(order),
             ..
         } => order.get(),
-        FlowSource::Node(_) | FlowSource::Exclusive { outgoing: None, .. } => usize::MAX,
+        FlowSource::Node(_) | FlowSource::Branch { outgoing: None, .. } => usize::MAX,
     }
 }
 
@@ -37,7 +37,7 @@ fn assign_order(flows: &mut [SequenceFlow], indices: &[usize]) -> Result<(), Rej
         } else {
             BranchRole::Regular
         };
-        flow.set_origin(FlowSource::Exclusive {
+        flow.set_origin(FlowSource::Branch {
             id: flow.source().clone(),
             role,
             document: rank(document)?,
@@ -110,7 +110,7 @@ impl Process {
         let mut groups: BTreeMap<_, Vec<usize>> = self
             .nodes
             .iter()
-            .filter(|node| node.kind() == NodeKind::Exclusive)
+            .filter(|node| node.kind().is_conditional_gateway())
             .map(|node| (node.id(), Vec::new()))
             .collect();
         for (index, flow) in self.flows.iter().enumerate() {
@@ -126,7 +126,7 @@ impl Process {
     }
 
     pub fn with_outgoing(&self, gateway: &ElementId, order: &[ElementId]) -> Result<Self, Reject> {
-        if self.node(gateway)?.kind() != NodeKind::Exclusive {
+        if !self.node(gateway)?.kind().is_conditional_gateway() {
             return Err(Reject::InvalidOutgoing);
         }
         let mut ranks = BTreeMap::new();
@@ -157,7 +157,7 @@ impl Process {
         gateway: &ElementId,
         selected: Option<&ElementId>,
     ) -> Result<Self, Reject> {
-        if self.node(gateway)?.kind() != NodeKind::Exclusive {
+        if !self.node(gateway)?.kind().is_conditional_gateway() {
             return Err(Reject::InvalidDefault);
         }
         if let Some(id) = selected {

@@ -837,6 +837,67 @@ fn message_tasks_pool_direction() -> Result<(), Failure> {
 }
 
 #[test]
+fn inclusive_gateway_preserves_independent_orders() -> Result<(), Failure> {
+    use flow_domain::FlowSource;
+    let text = sample_file("fixtures/inclusive.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.nodes()[1].kind(), NodeKind::Inclusive);
+    assert_eq!(p.nodes()[5].kind(), NodeKind::Inclusive);
+    assert!(matches!(p.flows()[1].origin(),
+        FlowSource::Branch { document, outgoing:Some(rank), .. } if document.get()==1 && rank.get()==2
+    ));
+    assert!(p.flows()[5].is_default());
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
+fn inclusive_gateway_default_condition_and_order_edit() -> Result<(), Failure> {
+    let text = sample_file("fixtures/inclusive.bpmn")?;
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    let gateway = key("Gateway_1")?;
+    let next = key("Flow_2")?;
+    let order = [next.clone(), key("Flow_6")?, key("Flow_3")?];
+    assert_eq!(
+        p.with_default_flow(&gateway, Some(&next)),
+        Err(DiagramRejection::InvalidDefault)
+    );
+    assert_eq!(
+        p.with_outgoing(&gateway, &order[1..]),
+        Err(DiagramRejection::InvalidOutgoing)
+    );
+    let edit = p
+        .with_condition(&next, None)
+        .and_then(|p| p.with_default_flow(&gateway, Some(&next)))
+        .and_then(|p| p.with_outgoing(&gateway, &order))
+        .map_err(Failure::Edit)?;
+    assert!(edit.flows()[1].is_default() && !edit.flows()[5].is_default());
+    assert_eq!(read_bpmn(&write_bpmn(&edit)?)?, edit);
+    Ok(())
+}
+
+#[test]
+fn inclusive_gateway_rejects_bad_default_duplicate_and_unmodeled_attribute() -> Result<(), Failure>
+{
+    let text = sample_file("fixtures/inclusive.bpmn")?;
+    for changed in [
+        text.replace(r#"default="Flow_6""#, r#"default="Flow_8""#),
+        text.replace(">Flow_3<", ">Flow_2<"),
+    ] {
+        assert!(super::inspect(changed.as_bytes()).is_err());
+    }
+    let attr = text.replace(
+        "<bpmn:inclusiveGateway ",
+        r#"<bpmn:inclusiveGateway other="1" "#,
+    );
+    let (p, access) = super::inspect(attr.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
 fn event_gateway_roundtrip_and_edits() -> Result<(), Failure> {
     let text = sample_file("fixtures/event-gateway.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;
@@ -3191,7 +3252,7 @@ fn document_order_alone_does_not_create_explicit_order() -> Result<(), Failure> 
     let loaded = read_bpmn(implicit.as_bytes())?;
     assert!(matches!(
         loaded.flows()[2].origin(),
-        FlowSource::Exclusive { outgoing: None, .. }
+        FlowSource::Branch { outgoing: None, .. }
     ));
     assert_eq!(xml(&loaded)?, implicit);
     Ok(())

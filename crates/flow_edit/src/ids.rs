@@ -66,6 +66,7 @@ impl Ids {
             NodeKind::ReceiveTask
             | NodeKind::SendTask
             | NodeKind::EventBased
+            | NodeKind::Inclusive
             | NodeKind::Intermediate(_)
             | NodeKind::MessageStart
             | NodeKind::TimerStart

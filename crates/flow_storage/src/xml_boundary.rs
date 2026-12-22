@@ -29,6 +29,7 @@ pub(crate) const SERVICE_TASK: &str = "serviceTask";
 pub(crate) const SEND_TASK: &str = "sendTask";
 pub(crate) const RECEIVE_TASK: &str = "receiveTask";
 pub(crate) const MANUAL_TASK: &str = "manualTask";
+pub(crate) const INCLUSIVE: &str = "inclusiveGateway";
 pub(crate) const GATEWAY: &str = "exclusiveGateway";
 pub(crate) const EVENT_GATEWAY: &str = "eventBasedGateway";
 pub(crate) const PARALLEL: &str = "parallelGateway";

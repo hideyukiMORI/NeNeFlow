@@ -4,7 +4,7 @@ use core::num::NonZeroUsize;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FlowSource {
     Node(ElementId),
-    Exclusive {
+    Branch {
         id: ElementId,
         role: BranchRole,
         document: NonZeroUsize,
@@ -15,7 +15,7 @@ pub enum FlowSource {
 impl FlowSource {
     pub fn id(&self) -> &ElementId {
         match self {
-            Self::Node(id) | Self::Exclusive { id, .. } => id,
+            Self::Node(id) | Self::Branch { id, .. } => id,
         }
     }
 }

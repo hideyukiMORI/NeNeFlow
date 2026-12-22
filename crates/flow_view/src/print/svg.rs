@@ -285,6 +285,12 @@ fn gateway_shape(
         ));
     }
     out.push_str("'/>");
+    if kind == NodeKind::Inclusive {
+        let radius = w.min(h) * crate::projection::INCLUSIVE_RADIUS;
+        out.push_str(&format!(
+            "<circle cx='{cx}' cy='{cy}' r='{radius}' fill='none' stroke-width='2.5'/>"
+        ));
+    }
     if kind == NodeKind::EventBased {
         let scale = w.min(h) / 50.;
         out.push_str(&format!(
@@ -340,7 +346,7 @@ fn shape(out: &mut String, node: &FlowNode) -> Output<()> {
         | NodeKind::End => {
             event_shape(out, node, (cx, cy), (w, h));
         }
-        NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
+        NodeKind::Inclusive | NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
             gateway_shape(out, node.kind(), (x, y, w, h), (cx, cy));
         }
     }

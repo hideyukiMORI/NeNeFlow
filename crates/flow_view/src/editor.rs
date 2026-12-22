@@ -208,7 +208,7 @@ impl Editor {
             }
             Tool::DefaultFlow => self
                 .flow()
-                .is_some_and(|f| matches!(f.origin(), FlowSource::Exclusive { .. })),
+                .is_some_and(|f| matches!(f.origin(), FlowSource::Branch { .. })),
             Tool::Next | Tool::Previous => {
                 !self.sheet.process.nodes().is_empty() || !self.sheet.process.lanes().is_empty()
             }

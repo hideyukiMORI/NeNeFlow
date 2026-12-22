@@ -14,6 +14,7 @@ pub enum NodeKind {
     SendTask,
     ReceiveTask,
     Exclusive,
+    Inclusive,
     Parallel,
     EventBased,
     Pool,
@@ -21,6 +22,9 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    pub fn is_conditional_gateway(self) -> bool {
+        matches!(self, Self::Exclusive | Self::Inclusive)
+    }
     pub fn is_timer(self) -> bool {
         matches!(
             self,
@@ -50,6 +54,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::ManualTask
             | Self::Exclusive
+            | Self::Inclusive
             | Self::Parallel
             | Self::EventBased
             | Self::SubProcess => None,
@@ -71,7 +76,11 @@ impl NodeKind {
         )
     }
     pub fn external_label(self) -> bool {
-        self.is_event() || matches!(self, Self::Exclusive | Self::Parallel | Self::EventBased)
+        self.is_event()
+            || matches!(
+                self,
+                Self::Exclusive | Self::Inclusive | Self::Parallel | Self::EventBased
+            )
     }
     /// 外部参加者との接続は、送受信を担える工程または別の参加者に限る。
     pub fn message_to(self, other: Self) -> bool {
@@ -99,6 +108,7 @@ impl NodeKind {
             | Self::MessageEnd
             | Self::TerminateEnd
             | Self::Exclusive
+            | Self::Inclusive
             | Self::Parallel
             | Self::EventBased
             | Self::Pool
@@ -117,7 +127,7 @@ impl NodeKind {
             | Self::End
             | Self::MessageEnd
             | Self::TerminateEnd => crate::Bounds::new(x, y, 36., 36.),
-            Self::Exclusive | Self::Parallel | Self::EventBased => {
+            Self::Exclusive | Self::Inclusive | Self::Parallel | Self::EventBased => {
                 crate::Bounds::new(x, y, 64., 64.)
             }
             Self::Task
@@ -141,6 +151,7 @@ impl NodeKind {
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive
+            | Self::Inclusive
             | Self::Pool
             | Self::SubProcess
             | Self::Parallel
@@ -162,6 +173,7 @@ impl NodeKind {
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive
+            | Self::Inclusive
             | Self::Pool
             | Self::SubProcess
             | Self::Parallel
@@ -179,6 +191,7 @@ impl NodeKind {
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive
+            | Self::Inclusive
             | Self::SubProcess => true,
             Self::Intermediate(_)
             | Self::Start

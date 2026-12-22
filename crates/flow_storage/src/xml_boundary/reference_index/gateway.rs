@@ -84,7 +84,7 @@ impl Gateway {
             }
             false => BranchRole::Regular,
         };
-        Ok(FlowSource::Exclusive {
+        Ok(FlowSource::Branch {
             id: source,
             role,
             document,

@@ -282,6 +282,16 @@ impl Painter {
         ] {
             cmd.stroke(&mltg::line(a, b), stroke_color, 1.6, None);
         }
+        if kind == NodeKind::Inclusive {
+            let radius = unit_size * crate::projection::INCLUSIVE_RADIUS as f32;
+            let area = Rect::from_points((cx - radius, cy - radius), (cx + radius, cy + radius));
+            cmd.stroke(
+                &mltg::rounded_rect(area, (radius, radius)),
+                stroke_color,
+                2.5,
+                None,
+            );
+        }
         if kind == NodeKind::EventBased {
             Self::wait_mark(cmd, (cx, cy, unit_size / 50.), stroke_color);
         }
@@ -344,7 +354,10 @@ impl Painter {
                 );
                 self.event_mark(cmd, (cx, cy, w, h), (kind, stroke_color));
             }
-            NodeKind::EventBased | NodeKind::Exclusive | NodeKind::Parallel => {
+            NodeKind::Inclusive
+            | NodeKind::EventBased
+            | NodeKind::Exclusive
+            | NodeKind::Parallel => {
                 Self::gateway(cmd, ((x, y), (r, b)), (kind, stroke_color));
             }
         }
