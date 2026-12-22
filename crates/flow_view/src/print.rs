@@ -58,6 +58,7 @@ mod tests {
     #[test]
     fn annotation_prints_bracket_and_escaped_text_without_tasks() -> Result<(), DiagramRejection> {
         let item = flow_domain::Artifact::Annotation {
+            parent: None,
             id: ElementId::parse("note").map_err(|_| DiagramRejection::UnknownNode)?,
             bounds: flow_domain::Bounds::new(5., 7., 120., 60.)?,
             text: Some("A&B<伝票>".into()),

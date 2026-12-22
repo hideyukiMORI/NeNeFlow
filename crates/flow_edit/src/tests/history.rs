@@ -41,12 +41,14 @@ fn annotation_source_move_remove_and_undo() -> Result<(), EditRejection> {
         .collect::<Result<alloc::vec::Vec<_>, _>>()
         .map_err(EditRejection::InvalidLayout)?;
     let a = Artifact::Annotation {
+        parent: None,
         id: target.clone(),
         text: None,
         explicit_plain: false,
         bounds: Bounds::new(50., 180., 140., 50.).map_err(EditRejection::InvalidLayout)?,
     };
     let link = Artifact::Association {
+        parent: None,
         id: id("Flow_5")?,
         source: task.clone(),
         target,

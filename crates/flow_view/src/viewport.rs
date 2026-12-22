@@ -117,11 +117,10 @@ impl Viewport {
             .visible_nodes()
             .flat_map(|n| n.bounds().into_iter().chain(n.label_bounds()))
             .chain(process.visible_flows().filter_map(|f| f.label_bounds()))
-            .chain(process.artifacts().iter().filter_map(|a| a.bounds()))
+            .chain(process.visible_artifacts().filter_map(|a| a.bounds()))
             .chain(
                 process
-                    .artifacts()
-                    .iter()
+                    .visible_artifacts()
                     .filter_map(|a| a.label()?.bounds()),
             )
             .chain(process.data_shapes().flat_map(|d| {
@@ -141,7 +140,7 @@ impl Viewport {
         for point in process
             .visible_flows()
             .filter_map(|f| f.layout())
-            .chain(process.artifacts().iter().filter_map(|a| a.layout()))
+            .chain(process.visible_artifacts().filter_map(|a| a.layout()))
             .flat_map(|l| l.points())
         {
             left = left.min(point.x());

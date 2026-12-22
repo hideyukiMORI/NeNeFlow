@@ -11,12 +11,14 @@ pub enum Artifact {
         label: Option<crate::Label>,
     },
     Annotation {
+        parent: Option<ElementId>,
         id: ElementId,
         bounds: Bounds,
         text: Option<String>,
         explicit_plain: bool,
     },
     Association {
+        parent: Option<ElementId>,
         id: ElementId,
         source: ElementId,
         target: ElementId,
@@ -32,6 +34,13 @@ impl Artifact {
             Self::Group { id, .. } | Self::Annotation { id, .. } | Self::Association { id, .. } => {
                 id
             }
+        }
+    }
+
+    pub fn parent(&self) -> Option<&ElementId> {
+        match self {
+            Self::Group { .. } => None,
+            Self::Annotation { parent, .. } | Self::Association { parent, .. } => parent.as_ref(),
         }
     }
 

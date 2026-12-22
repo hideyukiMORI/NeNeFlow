@@ -128,6 +128,9 @@ impl Output {
         out.lanes(document)?;
         out.model(document)?;
         for item in document.artifacts() {
+            if item.parent().is_some() {
+                return Err(Failure::UnsupportedFormat);
+            }
             out.artifact(item)?;
         }
         out.push("  </bpmn:process>\n")?;

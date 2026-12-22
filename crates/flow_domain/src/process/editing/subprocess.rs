@@ -72,6 +72,17 @@ impl Process {
             .filter(move |n| !self.is_review_only() || n.bounds().is_some())
             .filter(move |n| n.parent().is_none_or(|p| !hidden.contains(p)))
     }
+    pub fn visible_artifacts(&self) -> impl Iterator<Item = &crate::Artifact> + Clone {
+        let hidden = if self.artifacts().iter().any(|a| a.parent().is_some()) {
+            self.collapsed_ids()
+        } else {
+            BTreeSet::new()
+        };
+        self.artifacts()
+            .iter()
+            .filter(move |a| a.parent().is_none_or(|p| !hidden.contains(p)))
+    }
+
     pub fn visible_flows(&self) -> impl DoubleEndedIterator<Item = &SequenceFlow> + Clone {
         let hidden = self.collapsed_ids();
         self.flows()

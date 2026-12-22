@@ -1,13 +1,13 @@
 use super::{ElementId, ReferenceIndex, StartTag, attribute, check_request};
 use crate::xml_boundary::XmlFailure;
-use alloc::{collections::BTreeSet, string::String, vec::Vec};
+use alloc::{collections::BTreeMap, string::String, vec::Vec};
 use flow_domain::Artifact;
 use xml::common::TextPosition;
 
 pub(super) enum Pending {
     Group(ElementId, Option<ElementId>),
-    Annotation(ElementId, Option<String>, bool),
-    Association(ElementId, ElementId, ElementId, bool),
+    Annotation(ElementId, Option<String>, bool, Option<ElementId>),
+    Association(ElementId, ElementId, ElementId, bool, Option<ElementId>),
 }
 
 impl ReferenceIndex {
@@ -68,19 +68,16 @@ impl ReferenceIndex {
         self.process?;
         let attr = |name| attribute(tag.attrs, name);
         let key = |name| ElementId::parse(attr(name)?).ok();
-        match (tag.depth, tag.name.local_name.as_str()) {
-            (3, "group") => {
-                let value = attr("categoryValueRef")
-                    .map(ElementId::parse)
-                    .transpose()
-                    .ok()?;
-                self.artifacts.push(Pending::Group(key("id")?, value));
-            }
+        let depth = tag.depth.checked_sub(self.sub.len())?;
+        let parent = self.sub.last();
+        match (depth, tag.name.local_name.as_str()) {
+            (3, "group") => self.record_group(tag, key("id")?)?,
             (3, "textAnnotation") if matches!(attr("textFormat"), None | Some("text/plain")) => {
                 self.artifacts.push(Pending::Annotation(
                     key("id")?,
                     None,
                     attr("textFormat").is_some(),
+                    parent.cloned(),
                 ));
                 self.annotation = true;
             }
@@ -90,22 +87,41 @@ impl ReferenceIndex {
                     key("sourceRef")?,
                     key("targetRef")?,
                     attr("associationDirection").is_some(),
+                    parent.cloned(),
                 ));
             }
-            (4, "text") if self.annotation => {
-                let Pending::Annotation(_, slot @ None, _) = self.artifacts.last_mut()? else {
-                    return None;
-                };
-                *slot = Some(String::new());
-                self.annotation_text = true;
-            }
+            (4, "text") => self.begin_annotation_text()?,
             _ => return None,
         }
         Some(())
     }
 
+    fn record_group(&mut self, tag: &StartTag<'_>, id: ElementId) -> Option<()> {
+        if !self.sub.is_empty() {
+            return None;
+        }
+        let value = attribute(tag.attrs, "categoryValueRef")
+            .map(ElementId::parse)
+            .transpose()
+            .ok()?;
+        self.artifacts.push(Pending::Group(id, value));
+        Some(())
+    }
+
+    fn begin_annotation_text(&mut self) -> Option<()> {
+        if !self.annotation {
+            return None;
+        }
+        let Pending::Annotation(_, slot @ None, ..) = self.artifacts.last_mut()? else {
+            return None;
+        };
+        *slot = Some(String::new());
+        self.annotation_text = true;
+        Some(())
+    }
+
     pub(super) fn append_annotation(&mut self, value: &str) {
-        if let Some(Pending::Annotation(_, Some(text), _)) = self.artifacts.last_mut() {
+        if let Some(Pending::Annotation(_, Some(text), ..)) = self.artifacts.last_mut() {
             if text.len() + value.len() <= crate::xml_boundary::VALUE {
                 text.push_str(value);
             } else {
@@ -114,15 +130,15 @@ impl ReferenceIndex {
         }
     }
 
-    fn available_annotations(&self) -> BTreeSet<ElementId> {
+    fn available_annotations(&self) -> BTreeMap<ElementId, Option<ElementId>> {
         self.artifacts
             .iter()
             .filter_map(|a| {
-                let Pending::Annotation(id, ..) = a else {
+                let Pending::Annotation(id, _, _, parent) = a else {
                     return None;
                 };
                 self.shapes.get(id)?.bounds.as_ref()?;
-                Some(id.clone())
+                Some((id.clone(), parent.clone()))
             })
             .collect()
     }
@@ -143,6 +159,16 @@ impl ReferenceIndex {
         })
     }
 
+    fn association_sources(
+        nodes: &[flow_domain::FlowNode],
+    ) -> BTreeMap<&ElementId, Option<&ElementId>> {
+        nodes
+            .iter()
+            .filter(|n| n.kind() != flow_domain::NodeKind::Pool)
+            .map(|n| (n.id(), n.parent()))
+            .collect()
+    }
+
     pub(super) fn take_artifacts(
         &mut self,
         cancelled: &dyn Fn() -> bool,
@@ -152,12 +178,7 @@ impl ReferenceIndex {
             return Ok(Vec::new());
         }
         let annotations = self.available_annotations();
-        let sources: BTreeSet<_> = self
-            .nodes
-            .iter()
-            .filter(|n| n.parent().is_none() && n.kind() != flow_domain::NodeKind::Pool)
-            .map(|n| n.id())
-            .collect();
+        let sources = Self::association_sources(&self.nodes);
         let mut result = Vec::new();
         for pending in core::mem::take(&mut self.artifacts) {
             check_request(cancelled, position)?;
@@ -168,20 +189,23 @@ impl ReferenceIndex {
                         None => self.model += 1,
                     }
                 }
-                Pending::Annotation(id, text, explicit_plain) => {
+                Pending::Annotation(id, text, explicit_plain, parent) => {
                     if let Some(bounds) = self.shapes.get(&id).and_then(|s| s.bounds.clone()) {
                         result.push(Artifact::Annotation {
                             id,
                             bounds,
                             text,
                             explicit_plain,
+                            parent,
                         });
                     } else {
                         self.model += 1;
                     }
                 }
-                Pending::Association(id, source, target, explicit_none) => {
-                    if !sources.contains(&source) || !annotations.contains(&target) {
+                Pending::Association(id, source, target, explicit_none, parent) => {
+                    if sources.get(&source) != Some(&parent.as_ref())
+                        || annotations.get(&target) != Some(&parent)
+                    {
                         self.model += 1;
                         continue;
                     }
@@ -199,14 +223,16 @@ impl ReferenceIndex {
                         target,
                         layout: edge.layout()?,
                         explicit_none,
+                        parent,
                         shape_refs,
                     });
                 }
             }
         }
-        for id in annotations {
+        for id in annotations.into_keys() {
             self.shapes.remove(&id);
         }
+        self.model += result.iter().filter(|a| a.parent().is_some()).count();
         Ok(result)
     }
 }
