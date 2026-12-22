@@ -52,6 +52,14 @@ impl Painter {
         self.fit_text(text, size, (font, TextAlignment::Leading, prefix))
     }
 
+    pub(super) fn property_caption(&self, text: &str, width: i32) -> Result<TextLayout> {
+        self.fit_text(
+            &one_line(text),
+            (width.max(1) as f32, 21.),
+            (&self.font, TextAlignment::Leading, prefix),
+        )
+    }
+
     fn fit_text(
         &self,
         text: &str,
@@ -92,6 +100,39 @@ impl Painter {
         }
         Ok(best)
     }
+}
+
+fn one_line(text: &str) -> alloc::borrow::Cow<'_, str> {
+    let separator = |ch| matches!(ch, '\r' | '\n' | '\t' | '\u{85}' | '\u{2028}' | '\u{2029}');
+    if !text.contains(separator) {
+        return alloc::borrow::Cow::Borrowed(text);
+    }
+    let mut line = String::with_capacity(text.len());
+    let mut gap = false;
+    for ch in text.chars() {
+        if separator(ch) {
+            gap = true;
+            continue;
+        }
+        if gap && !line.is_empty() && !line.ends_with(' ') && ch != ' ' {
+            line.push(' ');
+        }
+        gap = false;
+        line.push(ch);
+    }
+    alloc::borrow::Cow::Owned(line)
+}
+
+#[test]
+fn property_caption_joins_lines_without_rewriting_spaces_or_unicode() {
+    let name = "注文\r\n確認\t担当\u{2028}𠮷野";
+    assert_eq!(one_line(name), "注文 確認 担当 𠮷野");
+    assert_eq!(one_line("\n受注\n\n処理\r"), "受注 処理");
+    assert_eq!(one_line("A \nB  C"), "A B  C");
+    assert!(matches!(
+        one_line("記号 &  12,300円"),
+        alloc::borrow::Cow::Borrowed(_)
+    ));
 }
 
 fn prefix(value: &str, keep: usize) -> String {
