@@ -16,6 +16,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#235 スクリプトタスクの取込・比較](../quality/script-task-235.md)　ED-108。開発版で検証。未統合。
+
 - [ ] [#234 タスクの種類別に実装方式を比較](../quality/task-implementation-234.md)　ED-107。開発版で検証。未統合。
 
 - [ ] [#233 業務ルールタスクの取込と改名](../quality/business-rule-233.md)　ED-106。開発版で検証。未統合。

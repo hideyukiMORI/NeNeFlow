@@ -18,6 +18,7 @@ pub enum NodeKind {
     ServiceTask,
     ManualTask,
     BusinessRuleTask,
+    ScriptTask,
     SendTask,
     ReceiveTask,
     Exclusive,
@@ -140,6 +141,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::ManualTask
             | Self::BusinessRuleTask
+            | Self::ScriptTask
             | Self::Exclusive
             | Self::Inclusive
             | Self::Parallel
@@ -210,6 +212,7 @@ impl NodeKind {
             Self::ServiceTask | Self::SendTask | Self::ReceiveTask => Some("##WebService"),
             Self::Task
             | Self::ManualTask
+            | Self::ScriptTask
             | Self::Boundary(_)
             | Self::Intermediate(_)
             | Self::Start
@@ -240,6 +243,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::ManualTask
             | Self::BusinessRuleTask
+            | Self::ScriptTask
             | Self::SendTask
             | Self::ReceiveTask => true,
             Self::Boundary(_)
@@ -290,6 +294,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::ManualTask
             | Self::BusinessRuleTask
+            | Self::ScriptTask
             | Self::SendTask
             | Self::ReceiveTask => crate::Bounds::new(x, y, 138., 76.),
         }
@@ -308,6 +313,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::ManualTask
             | Self::BusinessRuleTask
+            | Self::ScriptTask
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive
@@ -340,6 +346,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::ManualTask
             | Self::BusinessRuleTask
+            | Self::ScriptTask
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive
@@ -365,6 +372,7 @@ impl NodeKind {
             | Self::ServiceTask
             | Self::ManualTask
             | Self::BusinessRuleTask
+            | Self::ScriptTask
             | Self::SendTask
             | Self::ReceiveTask
             | Self::Exclusive

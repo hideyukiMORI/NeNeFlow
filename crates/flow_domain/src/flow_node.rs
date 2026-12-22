@@ -27,6 +27,7 @@ pub struct FlowNode {
     name: Option<String>,
     omitted_task_name: bool,
     implementation: Option<alloc::boxed::Box<str>>,
+    script: Option<alloc::boxed::Box<crate::script::Script>>,
     bounds: Option<crate::Bounds>,
 }
 
@@ -57,6 +58,7 @@ impl FlowNode {
             name,
             omitted_task_name: false,
             implementation: None,
+            script: None,
             bounds: None,
         }
     }
@@ -309,6 +311,7 @@ impl FlowNode {
             | NodeKind::ServiceTask
             | NodeKind::ManualTask
             | NodeKind::BusinessRuleTask
+            | NodeKind::ScriptTask
             | NodeKind::SendTask
             | NodeKind::ReceiveTask
             | NodeKind::Exclusive
@@ -341,6 +344,40 @@ impl FlowNode {
     pub fn explicit_non_start(&self) -> bool {
         self.explicit_non_start
     }
+    pub fn script_format(&self) -> Option<&str> {
+        self.script.as_ref()?.format.as_deref()
+    }
+
+    pub fn script_body(&self) -> Option<&str> {
+        self.script.as_ref()?.body.as_deref()
+    }
+
+    fn script_mut(&mut self) -> &mut crate::script::Script {
+        self.script.get_or_insert_with(|| {
+            alloc::boxed::Box::new(crate::script::Script {
+                format: None,
+                body: None,
+            })
+        })
+    }
+
+    pub fn with_script_format(mut self, value: Option<&str>) -> Self {
+        if self.kind == NodeKind::ScriptTask
+            && let Some(text) = value
+        {
+            self.script_mut().format = Some(String::from(text));
+        }
+        self
+    }
+
+    pub fn define_script(&mut self, body: String) -> bool {
+        if self.kind != NodeKind::ScriptTask || self.script_body().is_some() {
+            return false;
+        }
+        self.script_mut().body = Some(body);
+        true
+    }
+
     pub fn implementation(&self) -> Option<&str> {
         self.implementation.as_deref()
     }

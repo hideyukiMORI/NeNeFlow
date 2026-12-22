@@ -15,6 +15,8 @@ pub(crate) enum NodeChange {
     Escalation,
     Message,
     Implementation,
+    ScriptFormat,
+    ScriptBody,
 }
 
 impl NodeChange {
@@ -34,6 +36,8 @@ impl NodeChange {
             (old.signal_ref() != new.signal_ref()).then_some(Self::Signal),
             (old.escalation_ref() != new.escalation_ref()).then_some(Self::Escalation),
             (old.message_ref() != new.message_ref()).then_some(Self::Message),
+            (old.script_format() != new.script_format()).then_some(Self::ScriptFormat),
+            (old.script_body() != new.script_body()).then_some(Self::ScriptBody),
             (old.effective_implementation() != new.effective_implementation())
                 .then_some(Self::Implementation),
         ]

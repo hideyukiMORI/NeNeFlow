@@ -55,7 +55,8 @@ fn boolean(name: &OwnedName, key: &str) -> bool {
             | USER_TASK
             | SERVICE_TASK
             | MANUAL_TASK
-            | super::BUSINESS_RULE_TASK,
+            | super::BUSINESS_RULE_TASK
+            | super::SCRIPT_TASK,
         ) => key == "isForCompensation",
         (Some(BPMNDI), "BPMNShape") => {
             matches!(key, "isHorizontal" | "isExpanded" | "isMarkerVisible")

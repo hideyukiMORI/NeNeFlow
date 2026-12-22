@@ -497,6 +497,7 @@ impl Painter {
                 | NodeKind::ServiceTask
                 | NodeKind::ManualTask
                 | NodeKind::BusinessRuleTask
+                | NodeKind::ScriptTask
                 | NodeKind::SendTask
                 | NodeKind::ReceiveTask => {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);

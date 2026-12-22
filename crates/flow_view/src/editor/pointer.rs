@@ -77,6 +77,7 @@ impl Editor {
                 | NodeKind::ServiceTask
                 | NodeKind::ManualTask
                 | NodeKind::BusinessRuleTask
+                | NodeKind::ScriptTask
                 | NodeKind::SendTask
                 | NodeKind::ReceiveTask => u.max(v) <= 1.,
             };

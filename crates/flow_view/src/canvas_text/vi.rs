@@ -116,6 +116,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     service_task: "Tác vụ dịch vụ",
     manual_task: "Tác vụ thủ công",
     business_rule_task: "Tác vụ quy tắc nghiệp vụ",
+    script_task: "Tác vụ tập lệnh",
     exclusive: "Rẽ nhánh loại trừ",
     parallel: "Cổng song song",
     event_based: "Cổng dựa trên sự kiện",

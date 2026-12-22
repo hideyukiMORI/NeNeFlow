@@ -116,6 +116,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     service_task: "服务任务",
     manual_task: "手动任务",
     business_rule_task: "业务规则任务",
+    script_task: "脚本任务",
     exclusive: "排他网关",
     parallel: "并行网关",
     event_based: "基于事件的网关",

@@ -120,6 +120,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     service_task: "Service task",
     manual_task: "Manual task",
     business_rule_task: "Business rule task",
+    script_task: "Script task",
     exclusive: "Exclusive gateway",
     parallel: "Parallel gateway",
     event_based: "Event-based gateway",

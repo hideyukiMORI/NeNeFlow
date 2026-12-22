@@ -250,6 +250,25 @@ const MANUAL_MARK: &[&[(u8, u8)]] = &[
     &[(12, 14), (16, 14)],
 ];
 
+const SCRIPT_MARK: &[&[(u8, u8)]] = &[
+    &[(2, 5), (2, 3), (4, 1), (16, 1), (18, 3), (18, 5), (14, 5)],
+    &[
+        (16, 1),
+        (14, 3),
+        (14, 17),
+        (12, 19),
+        (2, 19),
+        (1, 17),
+        (1, 15),
+        (5, 15),
+    ],
+    &[(5, 15), (5, 3), (4, 1)],
+    &[(5, 15), (10, 15), (10, 17), (12, 19)],
+    &[(7, 6), (12, 6)],
+    &[(7, 9), (12, 9)],
+    &[(7, 12), (12, 12)],
+];
+
 const RULE_MARK: &[&[(u8, u8)]] = &[
     &[(1, 2), (19, 2), (19, 18), (1, 18), (1, 2)],
     &[(1, 7), (19, 7)],
@@ -270,6 +289,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         NodeKind::ServiceTask => SERVICE_MARK,
         NodeKind::ManualTask => MANUAL_MARK,
         NodeKind::BusinessRuleTask => RULE_MARK,
+        NodeKind::ScriptTask => SCRIPT_MARK,
         NodeKind::ReceiveTask | NodeKind::SendTask => &[],
         NodeKind::Pool
         | NodeKind::SubProcess
@@ -332,6 +352,7 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind, visible: bool) -> &'stat
         | NodeKind::ServiceTask
         | NodeKind::ManualTask
         | NodeKind::BusinessRuleTask
+        | NodeKind::ScriptTask
         | NodeKind::SendTask
         | NodeKind::ReceiveTask => &[],
     }

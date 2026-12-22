@@ -67,6 +67,7 @@ fn node_tag(kind: NodeKind) -> &'static str {
         NodeKind::SendTask => crate::xml_boundary::SEND_TASK,
         NodeKind::ManualTask => MANUAL_TASK,
         NodeKind::BusinessRuleTask => crate::xml_boundary::BUSINESS_RULE_TASK,
+        NodeKind::ScriptTask => crate::xml_boundary::SCRIPT_TASK,
         NodeKind::Boundary(_) => crate::xml_boundary::BOUNDARY,
         NodeKind::Intermediate(event) => {
             if event.catching() {
@@ -549,6 +550,7 @@ impl Output {
         if node.kind().is_task() {
             self.optional("messageRef", node.message_ref().map(id).transpose()?)?;
             self.optional("implementation", node.implementation())?;
+            self.optional("scriptFormat", node.script_format())?;
             self.optional("instantiate", node.explicit_non_start().then_some("false"))?;
         }
         use flow_domain::SubprocessTrigger;
@@ -595,6 +597,7 @@ impl Output {
         let definition = event_definition(node.kind());
         if node.kind() != NodeKind::SubProcess
             && node.activity_loop().is_none()
+            && node.script_body().is_none()
             && definition.is_none()
             && notes.is_empty()
             && order.is_empty()
@@ -616,9 +619,7 @@ impl Output {
         for (_, route) in order {
             self.push(&format!("      <bpmn:outgoing>{route}</bpmn:outgoing>\n"))?;
         }
-        if let Some(value) = node.activity_loop() {
-            self.activity_loop(value)?;
-        }
+        self.activity_body(node)?;
         if let Some(name) = definition {
             self.push(&format!("      <bpmn:{name}"))?;
             self.optional("id", node.event_id().map(id).transpose()?)?;
@@ -633,6 +634,18 @@ impl Output {
             return Ok(());
         }
         self.push(&format!("    </bpmn:{tag}>\n"))
+    }
+
+    fn activity_body(&mut self, node: &FlowNode) -> Written {
+        if let Some(value) = node.activity_loop() {
+            self.activity_loop(value)?;
+        }
+        if let Some(body) = node.script_body() {
+            self.push("      <bpmn:script>")?;
+            self.value(body)?;
+            self.push("</bpmn:script>\n")?;
+        }
+        Ok(())
     }
 
     fn activity_loop(&mut self, value: &flow_domain::ActivityLoop) -> Written {
