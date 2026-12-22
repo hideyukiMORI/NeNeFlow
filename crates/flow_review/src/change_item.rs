@@ -23,6 +23,9 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             }
             FlowReview::Execution { .. } => fields[0] = Some(ChangeKind::Execution),
             FlowReview::Names(change) => fields[0] = Some(change.kind()),
+            FlowReview::DataLink { old, new, .. } => {
+                [fields[0], fields[1]] = link_changes(*old, *new);
+            }
             FlowReview::Data { old, new, .. } => {
                 [fields[0], fields[1]] = crate::DataValue::changes(*old, *new);
             }
@@ -71,6 +74,22 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             .into_iter()
             .flatten()
             .map(move |kind| Self { kind, row })
+    }
+}
+
+fn link_changes(
+    old: Option<&flow_domain::DataLink>,
+    new: Option<&flow_domain::DataLink>,
+) -> [Option<ChangeKind>; 2] {
+    match (old, new) {
+        (Some(a), Some(b)) if a.input == b.input => [
+            (a.task != b.task || a.data != b.data || a.slot != b.slot)
+                .then_some(ChangeKind::DataLink),
+            (a.layout != b.layout).then_some(ChangeKind::Layout),
+        ],
+        (Some(_), Some(_)) | (None, Some(_)) | (Some(_), None) | (None, None) => {
+            [Some(ChangeKind::Pending), None]
+        }
     }
 }
 

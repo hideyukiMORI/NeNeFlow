@@ -79,18 +79,18 @@ impl DataLinks {
             item.close_child();
         }
     }
-    fn data(&self, item: &Pending) -> Option<ElementId> {
+    fn endpoints(&self, item: &Pending) -> Option<(ElementId, Option<ElementId>)> {
         let (data, slot) = item.endpoints()?;
         if self.references.get(&data) != Some(&item.scope) {
             return None;
         }
-        if let Some(id) = slot {
-            let (task, direction) = self.slots.get(&id)?;
+        if let Some(id) = &slot {
+            let (task, direction) = self.slots.get(id)?;
             if task != &item.task || direction.is_some_and(|input| input != item.input) {
                 return None;
             }
         }
-        Some(data)
+        Some((data, slot))
     }
     pub(super) fn resolve(
         &mut self,
@@ -104,7 +104,7 @@ impl DataLinks {
                 continue;
             };
             check_request(cancelled, edge.position)?;
-            let Some(data) = self.data(&item) else {
+            let Some((data, slot)) = self.endpoints(&item) else {
                 continue;
             };
             let (source, target) = if item.input {
@@ -120,6 +120,7 @@ impl DataLinks {
                     id: item.id,
                     task: item.task,
                     data,
+                    slot,
                     input: item.input,
                     layout: edge.layout()?,
                 });

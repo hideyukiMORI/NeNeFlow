@@ -13,6 +13,11 @@ pub enum FlowReview<'a> {
         old: flow_domain::ExecutionFlag,
         new: flow_domain::ExecutionFlag,
     },
+    DataLink {
+        id: &'a flow_domain::ElementId,
+        old: Option<&'a flow_domain::DataLink>,
+        new: Option<&'a flow_domain::DataLink>,
+    },
     Data {
         id: &'a flow_domain::ElementId,
         old: Option<crate::DataValue<'a>>,

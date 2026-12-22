@@ -200,6 +200,7 @@ fn comparison_reason(reason: &flow_review::ReviewRejection) -> &'static str {
         }
         ReviewRejection::DuplicateNodeId => "ノードの ID が重複しています。",
         ReviewRejection::DuplicateAnnotationId => "注釈または関連の ID が重複しています。",
+        ReviewRejection::DuplicateDataLinkId => "データ関連の ID が重複しています。",
         ReviewRejection::DuplicateDataId => "データ要素の ID が重複しています。",
         ReviewRejection::DuplicateDefinitionId => {
             "メッセージなどの共通定義の ID が重複しています。"

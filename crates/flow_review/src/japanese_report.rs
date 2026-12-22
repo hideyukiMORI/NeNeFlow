@@ -59,6 +59,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     let mut notes = "";
     let mut annotations = "";
     let mut execution = "";
+    let mut links = "";
     let mut data = "";
     let mut definitions = "";
     for row in report.rows() {
@@ -72,6 +73,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
             FlowReview::Documentation { .. } => notes = "、プロセス・工程・経路の説明文",
             FlowReview::Annotation { .. } => annotations = "、図上の注釈・関連（配置を除く）",
             FlowReview::Execution { .. } => execution = "、実行指定",
+            FlowReview::DataLink { .. } => links = "、解決済みのデータ関連（変換は除く）",
             FlowReview::Data { .. } => data = "、データオブジェクト・データ参照",
             FlowReview::Definition { .. } => {
                 definitions = "、メッセージ・シグナル・エラー・エスカレーション・共通タスク・データストアの定義"
@@ -86,14 +88,14 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     if let Some(c) = report.collaboration() {
         return writeln!(
             f,
-            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{definitions}。文書全体の一致は判定しません。",
+            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{definitions}。文書全体の一致は判定しません。",
             c.id().as_str(),
             c.processes().len()
         );
     }
     writeln!(
         f,
-        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{definitions}。文書全体の一致は判定しません。"
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{definitions}。文書全体の一致は判定しません。"
     )
 }
 
@@ -121,12 +123,14 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Name => "名称",
         ChangeKind::Execution => "プロセスの実行指定",
         ChangeKind::Annotation => "図上の注釈・関連",
+        ChangeKind::DataLink => "データ関連の受渡先",
         ChangeKind::Data => "データの名称・集合指定・参照先",
         ChangeKind::Definition => "共通定義の変更",
         ChangeKind::Documentation => match row {
             FlowReview::Documentation { owner, .. } => documentation_label(*owner),
             FlowReview::Names(_)
             | FlowReview::Execution { .. }
+            | FlowReview::DataLink { .. }
             | FlowReview::Data { .. }
             | FlowReview::Definition { .. }
             | FlowReview::Annotation { .. }
@@ -151,6 +155,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Layout => match row {
             FlowReview::Execution { .. } => "実行指定",
             FlowReview::Names(_) => "名称",
+            FlowReview::DataLink { .. } => "データ関連の配置",
             FlowReview::Data { .. } => "データ参照の配置",
             FlowReview::Definition { .. } => "共通定義",
             FlowReview::Annotation { .. } => "図上の注釈・関連",
@@ -165,21 +170,19 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
 
 fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
     match item.row() {
-        FlowReview::Execution { id, old, new } => {
-            writeln!(
-                f,
-                "   根拠　プロセス ID {:?} が一致。実行可否は未検証。",
-                id.as_str()
-            )?;
-            writeln!(f, "   旧版　isExecutable　{}", execution_value(*old))?;
-            writeln!(f, "   新版　isExecutable　{}", execution_value(*new))
-        }
+        FlowReview::Execution { id, old, new } => describe_execution(f, id, *old, *new),
         FlowReview::Names(names) => describe_names(f, names),
         FlowReview::Data { id, old, new } => {
             identity_reason(f, "データ要素", id, item.kind())?;
             let layout = item.kind() == ChangeKind::Layout;
             data_value(f, "旧版", *old, layout)?;
             data_value(f, "新版", *new, layout)
+        }
+        FlowReview::DataLink { id, old, new } => {
+            identity_reason(f, "データ関連", id, item.kind())?;
+            let layout = item.kind() == ChangeKind::Layout;
+            link_value(f, "旧版", *old, layout)?;
+            link_value(f, "新版", *new, layout)
         }
         FlowReview::Definition { id, old, new } => {
             identity_reason(f, "共通定義", id, item.kind())?;
@@ -229,6 +232,48 @@ fn execution_value(value: flow_domain::ExecutionFlag) -> &'static str {
         ExecutionFlag::Enabled => "true（実行指定あり）",
         ExecutionFlag::NotEnabled => "false または指定なし",
         ExecutionFlag::Invalid => "真偽値として解釈できない指定",
+    }
+}
+
+fn describe_execution(
+    f: &mut Formatter<'_>,
+    id: &flow_domain::ElementId,
+    old: flow_domain::ExecutionFlag,
+    new: flow_domain::ExecutionFlag,
+) -> fmt::Result {
+    writeln!(
+        f,
+        "   根拠　プロセス ID {:?} が一致。実行可否は未検証。",
+        id.as_str()
+    )?;
+    writeln!(f, "   旧版　isExecutable　{}", execution_value(old))?;
+    writeln!(f, "   新版　isExecutable　{}", execution_value(new))
+}
+
+fn link_value(
+    f: &mut Formatter<'_>,
+    side: &str,
+    value: Option<&flow_domain::DataLink>,
+    layout: bool,
+) -> fmt::Result {
+    write!(f, "   {side}　")?;
+    let Some(link) = value else {
+        return writeln!(f, "解決済みの関連なし");
+    };
+    if layout {
+        route_points(f, &link.layout)?;
+        return writeln!(f);
+    }
+    let direction = if link.input { "入力" } else { "出力" };
+    write!(
+        f,
+        "{direction}　工程 {:?}　データ参照 {:?}　",
+        link.task.as_str(),
+        link.data.as_str()
+    )?;
+    match &link.slot {
+        Some(id) => writeln!(f, "工程内項目 {:?}", id.as_str()),
+        None => writeln!(f, "工程内項目の指定なし"),
     }
 }
 
@@ -494,6 +539,7 @@ fn value(
     match kind {
         ChangeKind::Name => name_value(f, flow.name()),
         ChangeKind::Execution
+        | ChangeKind::DataLink
         | ChangeKind::Data
         | ChangeKind::Definition
         | ChangeKind::Annotation
@@ -616,16 +662,17 @@ fn coordinates(f: &mut Formatter<'_>, flow: &SequenceFlow) -> fmt::Result {
     label_area(f, flow.label_bounds())?;
     match flow.layout() {
         None => f.write_str("図形なし"),
-        Some(layout) => {
-            for (index, point) in layout.points().iter().enumerate() {
-                if index > 0 {
-                    f.write_str(" → ")?;
-                }
-                write!(f, "({}, {})", point.x(), point.y())?;
-            }
-            Ok(())
-        }
+        Some(layout) => route_points(f, layout),
     }
+}
+fn route_points(f: &mut Formatter<'_>, layout: &flow_domain::EdgeLayout) -> fmt::Result {
+    for (index, point) in layout.points().iter().enumerate() {
+        if index > 0 {
+            f.write_str(" → ")?;
+        }
+        write!(f, "({}, {})", point.x(), point.y())?;
+    }
+    Ok(())
 }
 
 fn pending_node(
