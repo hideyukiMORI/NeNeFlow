@@ -164,7 +164,14 @@ fn check_namespaces(
     output: &Namespace,
     qualified: &crate::xml_boundary::Qualified,
 ) -> Result<bool, Limit> {
-    if ns.iter().any(|(_, uri)| {
+    use crate::xml_boundary::BPSIM;
+    if output.get("bpsim") == Some(BPSIM) && ns.get("bpsim") != Some(BPSIM) {
+        return Err(Limit::Extension);
+    }
+    if ns.iter().any(|(prefix, uri)| {
+        if uri == BPSIM {
+            return prefix != "bpsim" || output.get("bpsim") != Some(BPSIM);
+        }
         !matches!(
             uri,
             "" | NS_XML_URI | NS_XMLNS_URI | MODEL | BPMNDI | DC | DI | XSI

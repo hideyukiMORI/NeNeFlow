@@ -185,6 +185,9 @@ impl Output {
             (false, true) => Some(crate::xml_boundary::RELATIVE_SCHEMA),
             (false, false) => None,
         };
+        if p.declares(Declaration::BpsimNamespace) {
+            self.optional("xmlns:bpsim", Some(crate::xml_boundary::BPSIM))?;
+        }
         self.optional("xsi:schemaLocation", schema)?;
         if p.declares(Declaration::XmlSchemaTypes) {
             self.optional("typeLanguage", Some(crate::xml_boundary::TYPE_LANGUAGE))?;

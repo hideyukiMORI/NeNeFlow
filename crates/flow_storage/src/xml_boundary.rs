@@ -57,6 +57,7 @@ pub(crate) fn direction_name(value: flow_domain::GatewayDirection) -> &'static s
     }
 }
 pub(crate) const MODELER: &str = "http://camunda.org/schema/modeler/1.0";
+pub(crate) const BPSIM: &str = "http://www.bpsim.org/schemas/1.0";
 pub(crate) const VALUE: usize = 1024 * 1024;
 
 impl InputPair {
@@ -136,12 +137,14 @@ impl XmlBoundary {
                 }
                 self.qualified
                     .attributes(&name, &namespace, &mut attributes);
+                let bpsim = self.depth == 1 && namespace.get("bpsim") == Some(BPSIM);
                 if name.namespace.as_deref() == Some(MODEL)
                     && matches!(name.local_name.as_str(), "incoming" | "outgoing")
                 {
                     self.qname = Some((namespace, alloc::string::String::new()));
                 }
                 self.references.record(StartTag {
+                    bpsim,
                     name: &name,
                     attrs: &attributes,
                     position,

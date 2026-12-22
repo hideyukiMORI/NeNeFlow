@@ -14,6 +14,9 @@ impl ReferenceIndex {
     pub(super) fn declaration(&mut self, tag: &StartTag<'_>) {
         match (tag.depth, tag.name.local_name.as_str()) {
             (1, "definitions") => {
+                if tag.bpsim {
+                    self.declarations.insert(Declaration::BpsimNamespace);
+                }
                 if attribute(tag.attrs, "typeLanguage") == Some(crate::xml_boundary::TYPE_LANGUAGE)
                 {
                     self.declarations.insert(Declaration::XmlSchemaTypes);
