@@ -104,6 +104,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "Exclusive gateway",
     parallel: "Parallel gateway",
     event_based: "Event-based gateway",
+    boundary: [
+        "Boundary event",
+        "Boundary message",
+        "Boundary timer",
+        "Boundary escalation",
+    ],
     inclusive: "Inclusive gateway",
     send_task: "Send task",
     receive_task: "Receive task",

@@ -955,6 +955,72 @@ fn inclusive_gateway_rejects_bad_default_duplicate_and_unmodeled_attribute() -> 
 }
 
 #[test]
+fn boundary_event_hosts_types_and_protection() -> Result<(), Failure> {
+    use flow_domain::BoundaryEvent as B;
+    let text = sample_file("fixtures/boundary.bpmn")?;
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+    let message = &p.nodes()[2];
+    let timer = &p.nodes()[3];
+    assert_eq!(message.kind(), NodeKind::Boundary(B::Message));
+    assert_eq!(
+        message.attachment().map(|a| a.activity.as_str()),
+        Some("Host")
+    );
+    assert!(message.non_interrupting() && !timer.non_interrupting());
+    assert_eq!(timer.kind(), NodeKind::Boundary(B::Timer));
+    assert_eq!(timer.timer().map(|t| t.text.as_str()), Some("P1D"));
+    assert_eq!(p.flows()[2].source(), message.id());
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn boundary_event_qualified_host_and_escalation() -> Result<(), Failure> {
+    let text = sample_file("fixtures/boundary.bpmn")?
+        .replace(
+            "<bpmn:definitions ",
+            r#"<bpmn:definitions xmlns:m="urn:example:boundary" "#,
+        )
+        .replace(
+            r#"attachedToRef="Host" cancelActivity="false""#,
+            r#"attachedToRef="m:Host" cancelActivity="1" parallelMultiple="0""#,
+        )
+        .replace("messageEventDefinition", "escalationEventDefinition");
+    let (p, _access) = super::inspect(text.as_bytes())?;
+    let n = &p.nodes()[2];
+    assert_eq!(
+        n.kind(),
+        NodeKind::Boundary(flow_domain::BoundaryEvent::Escalation)
+    );
+    assert_eq!(n.event_id(), Some(&key("Reply")?));
+    assert_eq!(
+        n.attachment().map(|a| (a.cancel, a.parallel)),
+        Some((Some(true), Some(false)))
+    );
+    assert!(!n.non_interrupting());
+    assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    Ok(())
+}
+
+#[test]
+fn boundary_event_rejects_wrong_attachment_and_incoming() -> Result<(), Failure> {
+    let text = sample_file("fixtures/boundary.bpmn")?;
+    for changed in [
+        text.replace(" attachedToRef=\"Host\"", ""),
+        text.replace("attachedToRef=\"Host\"", "attachedToRef=\"Unknown\""),
+        text.replace("attachedToRef=\"Host\"", "attachedToRef=\"Start_1\""),
+        text.replace("attachedToRef=\"Host\"", "attachedToRef=\"Deadline\""),
+        text.replace("cancelActivity=\"false\"", "cancelActivity=\"none\""),
+        text.replace("targetRef=\"Host\"", "targetRef=\"Receive\""),
+    ] {
+        assert_ne!(changed, text);
+        assert!(super::inspect(changed.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn event_gateway_roundtrip_and_edits() -> Result<(), Failure> {
     let text = sample_file("fixtures/event-gateway.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;

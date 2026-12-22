@@ -2,6 +2,10 @@
 #![forbid(unsafe_code)]
 
 extern crate alloc;
+mod attachment;
+mod boundary_event;
+pub use attachment::Attachment;
+pub use boundary_event::BoundaryEvent;
 mod data_item;
 mod data_target;
 pub use data_item::DataItem;

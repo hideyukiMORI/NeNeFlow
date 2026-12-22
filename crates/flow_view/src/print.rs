@@ -274,6 +274,31 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn boundary_event_dashed_and_solid_rings() -> Result<(), DiagramRejection> {
+        use flow_domain::{Attachment, BoundaryEvent};
+        let key = |id| ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode);
+        let kind = NodeKind::Boundary(BoundaryEvent::Escalation);
+        let n = FlowNode::placed(key("alert")?, kind, None, kind.initial_bounds(0., 0.)?)?;
+        for cancel in [true, false] {
+            let attached = n.clone().with_attachment(Some(Attachment {
+                activity: key("host")?,
+                cancel: Some(cancel),
+                parallel: None,
+            }));
+            let p = Process::new(None, None, alloc::vec![]).with_nodes(alloc::vec![attached]);
+            let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+                .map_err(|_| DiagramRejection::UnknownNode)?;
+            assert_eq!(html.matches("<ellipse ").count(), 2);
+            assert_eq!(
+                html.matches("stroke-dasharray='5 3'").count(),
+                if cancel { 0 } else { 2 }
+            );
+            assert!(html.contains("points='0,-9 8,8 0,3 -8,8 0,-9 "));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn event_gateway_print() -> Result<(), DiagramRejection> {
         let kind = NodeKind::EventBased;
         let n = FlowNode::placed(

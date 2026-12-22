@@ -31,7 +31,8 @@ impl Editor {
                             || p.0 - x <= 7.
                             || r - p.0 <= 7.)
                 }
-                NodeKind::Intermediate(_)
+                NodeKind::Boundary(_)
+                | NodeKind::Intermediate(_)
                 | NodeKind::MessageStart
                 | NodeKind::TimerStart
                 | NodeKind::MessageEnd

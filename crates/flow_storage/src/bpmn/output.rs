@@ -56,6 +56,7 @@ fn node_tag(kind: NodeKind) -> &'static str {
         NodeKind::ReceiveTask => crate::xml_boundary::RECEIVE_TASK,
         NodeKind::SendTask => crate::xml_boundary::SEND_TASK,
         NodeKind::ManualTask => MANUAL_TASK,
+        NodeKind::Boundary(_) => crate::xml_boundary::BOUNDARY,
         NodeKind::Intermediate(event) => {
             if event.catching() {
                 crate::xml_boundary::CATCH

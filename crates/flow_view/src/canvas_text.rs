@@ -59,6 +59,7 @@ pub(crate) struct CanvasText {
     pub(crate) manual_task: &'static str,
     pub(crate) exclusive: &'static str,
     pub(crate) event_based: &'static str,
+    pub(crate) boundary: [&'static str; 4],
     pub(crate) inclusive: &'static str,
     pub(crate) send_task: &'static str,
     pub(crate) receive_task: &'static str,

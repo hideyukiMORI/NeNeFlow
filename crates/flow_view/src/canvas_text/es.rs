@@ -104,6 +104,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "Decisión exclusiva",
     parallel: "Compuerta paralela",
     event_based: "Compuerta basada en eventos",
+    boundary: [
+        "Evento de borde",
+        "Mensaje de borde",
+        "Temporizador de borde",
+        "Escalación de borde",
+    ],
     inclusive: "Compuerta inclusiva",
     send_task: "Tarea de envío",
     receive_task: "Tarea de recepción",

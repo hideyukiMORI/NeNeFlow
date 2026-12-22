@@ -196,7 +196,10 @@ impl Process {
         let mut kinds = BTreeMap::new();
         for node in self.nodes() {
             node.check_stored_name()?;
-            if node.kind() == NodeKind::Intermediate(crate::IntermediateEvent::Catch) {
+            if matches!(
+                node.kind(),
+                NodeKind::Boundary(_) | NodeKind::Intermediate(crate::IntermediateEvent::Catch)
+            ) {
                 return Err(Reject::InvalidTarget);
             }
             kinds.insert(node.id(), node.kind());

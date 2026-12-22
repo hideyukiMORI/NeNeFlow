@@ -104,6 +104,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "배타적 게이트웨이",
     parallel: "병렬 게이트웨이",
     event_based: "이벤트 기반 게이트웨이",
+    boundary: [
+        "경계 이벤트",
+        "경계 메시지",
+        "경계 타이머",
+        "경계 에스컬레이션",
+    ],
     inclusive: "포괄 게이트웨이",
     send_task: "송신 작업",
     receive_task: "수신 작업",

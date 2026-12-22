@@ -104,6 +104,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "排他网关",
     parallel: "并行网关",
     event_based: "基于事件的网关",
+    boundary: ["边界事件", "边界消息", "边界定时器", "边界升级"],
     inclusive: "包容网关",
     send_task: "发送任务",
     receive_task: "接收任务",

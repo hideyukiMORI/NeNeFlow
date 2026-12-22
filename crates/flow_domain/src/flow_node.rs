@@ -6,6 +6,7 @@ pub struct FlowNode {
     id: ElementId,
     parent: Option<ElementId>,
     event_id: Option<ElementId>,
+    attachment: Option<alloc::boxed::Box<crate::Attachment>>,
     timer: Option<alloc::boxed::Box<crate::TimerExpression>>,
     message_ref: Option<ElementId>,
     label: Option<crate::Label>,
@@ -28,6 +29,7 @@ impl FlowNode {
             parent: None,
             label: None,
             event_id: None,
+            attachment: None,
             timer: None,
             message_ref: None,
             collapsed: false,
@@ -48,6 +50,26 @@ impl FlowNode {
         node.omitted_task_name = kind.is_task() && node.name.is_none();
         node
     }
+    pub fn with_attachment(mut self, attachment: Option<crate::Attachment>) -> Self {
+        if matches!(self.kind, NodeKind::Boundary(_)) {
+            self.attachment = attachment.map(alloc::boxed::Box::new);
+        }
+        self
+    }
+    pub fn attachment(&self) -> Option<&crate::Attachment> {
+        self.attachment.as_deref()
+    }
+    pub fn non_interrupting(&self) -> bool {
+        self.attachment().is_some_and(|a| a.cancel == Some(false))
+    }
+    pub fn define_escalation(&mut self, id: Option<ElementId>) -> bool {
+        if self.kind != NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
+            return false;
+        }
+        self.kind = NodeKind::Boundary(crate::BoundaryEvent::Escalation);
+        self.event_id = id;
+        true
+    }
     pub fn event_id(&self) -> Option<&ElementId> {
         self.event_id.as_ref()
     }
@@ -56,7 +78,9 @@ impl FlowNode {
     }
     pub fn define_timer(&mut self, id: Option<ElementId>) -> bool {
         use crate::IntermediateEvent as Event;
-        if self.kind == NodeKind::Start {
+        if self.kind == NodeKind::Boundary(crate::BoundaryEvent::Unknown) {
+            self.kind = NodeKind::Boundary(crate::BoundaryEvent::Timer);
+        } else if self.kind == NodeKind::Start {
             self.kind = NodeKind::TimerStart;
         } else if self.kind == NodeKind::Intermediate(Event::Catch) {
             self.kind = NodeKind::Intermediate(Event::TimerCatch);
@@ -90,12 +114,20 @@ impl FlowNode {
     pub fn define_message(&mut self, id: Option<ElementId>, reference: Option<ElementId>) -> bool {
         use crate::IntermediateEvent as Event;
         self.kind = match self.kind {
+            NodeKind::Boundary(crate::BoundaryEvent::Unknown) => {
+                NodeKind::Boundary(crate::BoundaryEvent::Message)
+            }
             NodeKind::Start => NodeKind::MessageStart,
             NodeKind::End => NodeKind::MessageEnd,
             NodeKind::Intermediate(Event::Catch) => NodeKind::Intermediate(Event::MessageCatch),
             NodeKind::Intermediate(Event::Throw) => NodeKind::Intermediate(Event::MessageThrow),
             NodeKind::Intermediate(
                 Event::MessageCatch | Event::MessageThrow | Event::TimerCatch,
+            )
+            | NodeKind::Boundary(
+                crate::BoundaryEvent::Timer
+                | crate::BoundaryEvent::Escalation
+                | crate::BoundaryEvent::Message,
             )
             | NodeKind::MessageStart
             | NodeKind::TimerStart

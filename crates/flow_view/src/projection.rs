@@ -210,6 +210,7 @@ pub(crate) fn task_mark(kind: flow_domain::NodeKind) -> &'static [&'static [(u8,
         | NodeKind::SubProcess
         | NodeKind::Task
         | NodeKind::Start
+        | NodeKind::Boundary(_)
         | NodeKind::Intermediate(_)
         | NodeKind::MessageStart
         | NodeKind::TimerStart
@@ -243,6 +244,7 @@ pub(crate) fn gateway_mark(kind: flow_domain::NodeKind, visible: bool) -> &'stat
         NodeKind::Pool
         | NodeKind::SubProcess
         | NodeKind::Start
+        | NodeKind::Boundary(_)
         | NodeKind::Intermediate(_)
         | NodeKind::MessageStart
         | NodeKind::TimerStart
@@ -323,3 +325,4 @@ pub(crate) const CLOCK_LINES: [[i32; 4]; 14] = [
 pub(crate) const INCLUSIVE_RADIUS: f64 = 0.24;
 pub(crate) const WAIT_RINGS: [i32; 2] = [15, 12];
 pub(crate) const WAIT_MARK: [[i32; 2]; 6] = [[0, -9], [9, -3], [5, 7], [-5, 7], [-9, -3], [0, -9]];
+pub(crate) const ESCALATION_MARK: [[i32; 2]; 5] = [[0, -9], [8, 8], [0, 3], [-8, 8], [0, -9]];

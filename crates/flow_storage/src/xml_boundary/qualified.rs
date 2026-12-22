@@ -14,6 +14,7 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
             "bpmnElement"
         ) | (Some(BPMNDI), "BPMNEdge", "sourceElement" | "targetElement")
             | (Some(BPMNDI), "BPMNLabel", "labelStyle")
+            | (Some(MODEL), super::BOUNDARY, "attachedToRef")
             | (Some(MODEL), "participant", "processRef")
             | (Some(MODEL), "group", "categoryValueRef")
             | (Some(MODEL), "dataStoreReference", "dataStoreRef")
@@ -33,6 +34,7 @@ fn boolean(name: &OwnedName, key: &str) -> bool {
     use super::{DC, MANUAL_TASK, SERVICE_TASK, TASK, USER_TASK};
     match (name.namespace.as_deref(), name.local_name.as_str()) {
         (Some(MODEL), "sequenceFlow") => key == "isImmediate",
+        (Some(MODEL), super::BOUNDARY) => matches!(key, "cancelActivity" | "parallelMultiple"),
         (Some(MODEL), "dataObject") => key == "isCollection",
         (Some(MODEL), "process") => matches!(key, "isExecutable" | "isClosed"),
         (Some(MODEL), super::RECEIVE_TASK) => matches!(key, "isForCompensation" | "instantiate"),

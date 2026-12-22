@@ -104,6 +104,12 @@ pub(super) const TEXT: CanvasText = CanvasText {
     exclusive: "Choix exclusif",
     parallel: "Passerelle parallèle",
     event_based: "Passerelle événementielle",
+    boundary: [
+        "Événement de bord",
+        "Message de bord",
+        "Minuterie de bord",
+        "Escalade de bord",
+    ],
     inclusive: "Passerelle inclusive",
     send_task: "Tâche d’envoi",
     receive_task: "Tâche de réception",
