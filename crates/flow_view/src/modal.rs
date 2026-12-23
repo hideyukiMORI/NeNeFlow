@@ -9,6 +9,7 @@ pub(crate) struct Modal {
     pub(crate) setting: Option<StoreSetting>,
     pub(crate) unlimited: Option<bool>,
     pub(crate) store_id: Option<flow_domain::ElementId>,
+    pub(crate) parameters: Option<crate::parameter_panel::ParameterPanel>,
     pub(crate) stores: Option<crate::store_picker::StorePicker>,
     pub(crate) result: Option<String>,
     pub(crate) tool: Option<Tool>,
@@ -25,7 +26,9 @@ impl Modal {
     }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn actions(&self) -> &'static [Action] {
-        if let Some(p) = &self.stores {
+        if self.panel().is_some() {
+            &crate::parameter_panel::ParameterPanel::ACTIONS
+        } else if let Some(p) = &self.stores {
             if p.managing() {
                 &crate::store_picker::StorePicker::MANAGEMENT
             } else {
@@ -43,11 +46,33 @@ impl Modal {
             &Self::CONFIRM
         }
     }
+    pub(crate) fn panel(&self) -> Option<&crate::parameter_panel::ParameterPanel> {
+        if self.input.is_some() {
+            return None;
+        }
+        self.parameters.as_ref()
+    }
+    pub(crate) fn parameter_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
+        let panel = crate::parameter_panel::ParameterPanel::new(e)?;
+        let mut modal = Self::edit(Tool::Parameters, e.text().io, String::new(), previous);
+        modal.input = None;
+        modal.message = panel.heading.clone();
+        modal.parameters = Some(panel);
+        Some(modal)
+    }
+    pub(crate) fn dismiss_label(&self, t: &CanvasText) -> &'static str {
+        if self.panel().is_some() {
+            t.io_close
+        } else {
+            t.cancel
+        }
+    }
     pub(crate) fn store_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         Some(Self {
             setting: None,
             unlimited: None,
             store_id: None,
+            parameters: None,
             stores: Some(crate::store_picker::StorePicker::new(e)?),
             result: None,
             tool: Some(Tool::StoreTarget),
@@ -62,6 +87,7 @@ impl Modal {
             setting: None,
             unlimited: None,
             store_id: None,
+            parameters: None,
             stores: Some(crate::store_picker::StorePicker::management(e)?),
             result: None,
             tool: Some(Tool::ManageStores),
@@ -131,6 +157,7 @@ impl Modal {
             setting: None,
             unlimited: None,
             store_id: None,
+            parameters: None,
             stores: None,
             result: None,
             tool: Some(tool),
@@ -145,6 +172,7 @@ impl Modal {
             setting: None,
             unlimited: None,
             store_id: None,
+            parameters: None,
             stores: None,
             result: None,
             tool: Some(Tool::Language),
@@ -182,6 +210,7 @@ impl Modal {
             store_id: None,
             setting: None,
             unlimited: None,
+            parameters: None,
             stores: None,
             result: None,
             tool,
@@ -247,6 +276,8 @@ impl Modal {
             "保存先を選択"
         } else if self.tool == Some(Tool::Book(B::Recover)) {
             "復元元を選択"
+        } else if self.panel().is_some() {
+            t.io_add
         } else if self.stores.as_ref().is_some_and(|p| p.managing()) {
             t.store_rename
         } else if self.input.is_some() || self.stores.is_some() || self.choosing_limit() {

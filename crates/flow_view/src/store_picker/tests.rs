@@ -1,7 +1,9 @@
 use super::*;
+use crate::modal::Modal;
 use crate::{Sheet, controls::Controls, tool::Tool};
 use alloc::{boxed::Box, vec};
 use flow_domain::Process;
+use winsafe::co::VK;
 type Test<T = ()> = Result<T, &'static str>;
 
 fn id(s: &str) -> Test<ElementId> {
@@ -87,7 +89,7 @@ fn store_management_settings_restore_page_and_keep_capacity() -> Test {
         .as_mut()
         .and_then(|m| m.stores.as_mut())
         .ok_or("picker")?;
-    p.key(VK::END);
+    p.cursor.key(VK::END);
     edit_text(&mut s, StoreSetting::Capacity, "+0042")?;
     assert_eq!(s.stores().map(StorePicker::value), Some("d"));
     for value in [Some(true), Some(false), None] {
@@ -231,7 +233,7 @@ fn store_management_used_store_allows_rename_but_not_deletion() -> Test {
     assert_eq!(rename.value(), Some("倉庫"));
     assert_eq!(rename.store_id, Some(id("b")?));
     let p = m.stores.as_mut().ok_or("list")?;
-    assert_eq!(p.position(), "2 / 4");
+    assert_eq!(p.cursor.position(), "2 / 4");
     assert_eq!(p.chosen_store().map(|item| item.count), Some(1));
     Ok(())
 }
@@ -241,7 +243,7 @@ fn store_management_unused_confirmation() -> Test {
     let t = s.text();
     let m = s.modal.as_mut().ok_or("manager")?;
     let p = m.stores.as_mut().ok_or("list")?;
-    assert!(p.key(VK::HOME));
+    assert!(p.cursor.key(VK::HOME));
     assert_eq!(p.value(), "a");
     assert!(m.store_prompt(Action::Dismiss, t).is_none());
     let confirm = m.store_prompt(Action::StoreDelete, t).ok_or("confirm")?;
@@ -266,7 +268,8 @@ fn store_management_hit_areas() -> Test {
         .as_mut()
         .and_then(|m| m.stores.as_mut())
         .ok_or("list")?
-        .select(Action::StoreRow(0));
+        .cursor
+        .select(Action::ListRow(0));
     for (w, h) in [(680, 420), (1180, 720)] {
         s.width = w;
         s.height = h;
@@ -293,16 +296,16 @@ fn store_picker_selection_and_paging_preserve_ids() -> Test {
         Some(("✓  倉庫".into(), "ID   b".into()))
     );
     assert_eq!(p.row(1, "未設定"), Some(("倉庫".into(), "ID   a".into())));
-    p.select(Action::StorePage(true));
+    p.cursor.select(Action::ListPage(true));
     assert_eq!(p.value(), "c");
-    assert!(!p.enabled(Action::StoreRow(2)));
-    p.select(Action::StoreRow(2));
+    assert!(!p.enabled(Action::ListRow(2)));
+    p.cursor.select(Action::ListRow(2));
     assert_eq!(p.value(), "c");
-    p.select(Action::StoreRow(1));
+    p.cursor.select(Action::ListRow(1));
     assert_eq!(p.value(), "d");
-    p.select(Action::StorePage(false));
+    p.cursor.select(Action::ListPage(false));
     assert_eq!(p.value(), "");
-    assert_eq!(p.position(), "1 / 5");
+    assert_eq!(p.cursor.position(), "1 / 5");
     Ok(())
 }
 
@@ -324,10 +327,10 @@ fn store_picker_keyboard_stops_at_edges_and_skips_other_roots() -> Test {
         (VK::PRIOR, "a"),
         (VK::END, "d"),
     ] {
-        assert!(p.key(key));
+        assert!(p.cursor.key(key));
         assert_eq!(p.value(), expected);
     }
-    assert!(!p.key(VK::ESCAPE));
+    assert!(!p.cursor.key(VK::ESCAPE));
     assert_eq!(s.editor.as_ref().and_then(Editor::store_target), Some("b"));
     Ok(())
 }
@@ -338,7 +341,7 @@ fn store_picker_only_hits_modal_with_unique_accessible_targets() -> Test {
     for (w, h) in [(680, 420), (700, 590), (1180, 720)] {
         s.width = w;
         s.height = h;
-        let [x, y, width, height] = StorePicker::frame(w, h);
+        let [x, y, width, height] = ListCursor::frame(w, h);
         assert!(x >= 0 && y >= 0 && x + width <= w && y + height <= h);
         assert!(!s.enabled(Action::Draw(Tool::Canvas)));
         for &a in s.actions() {

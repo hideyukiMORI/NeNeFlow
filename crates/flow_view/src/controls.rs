@@ -6,6 +6,8 @@ use alloc::{
 };
 use winsafe::co;
 
+mod parameters;
+
 pub(super) struct Controls {
     pub(crate) modal: Option<crate::modal::Modal>,
     pub(crate) editor: Option<crate::editor::Editor>,
@@ -271,11 +273,34 @@ impl Controls {
         self.modal.as_ref()?.stores.as_ref()
     }
 
+    pub(crate) fn panel(&self) -> Option<&crate::parameter_panel::ParameterPanel> {
+        self.modal.as_ref()?.panel()
+    }
+    pub(crate) fn cursor(&self) -> Option<&crate::list_cursor::ListCursor> {
+        self.panel()
+            .map(|p| p.cursor())
+            .or_else(|| self.stores().map(|p| &p.cursor))
+    }
+    pub(crate) fn list_row(
+        &self,
+        row: usize,
+    ) -> Option<(alloc::string::String, alloc::string::String)> {
+        if let Some(p) = self.panel() {
+            p.row(row)
+        } else {
+            self.stores()?.row(row, self.text().unset)
+        }
+    }
     pub(super) fn available(&self, action: Action) -> bool {
-        if matches!(
-            action,
-            Action::StoreRow(_) | Action::StorePage(_) | Action::StoreDelete
-        ) {
+        if action == Action::Accept
+            && let Some(p) = self.panel()
+        {
+            return p.reason().is_none();
+        }
+        if matches!(action, Action::ListRow(_) | Action::ListPage(_)) {
+            return self.cursor().is_some_and(|c| c.enabled(action));
+        }
+        if action == Action::StoreDelete {
             return self.stores().is_some_and(|p| p.enabled(action));
         }
         if self.prior_files.is_some()
@@ -430,8 +455,9 @@ impl Controls {
                 return None;
             }
             Action::Draw(_)
-            | Action::StoreRow(_)
-            | Action::StorePage(_)
+            | Action::IoTab(_)
+            | Action::ListRow(_)
+            | Action::ListPage(_)
             | Action::StoreDelete
             | Action::StoreSetting(_)
             | Action::StoreChoice(_)

@@ -16,6 +16,9 @@ impl Painter {
         let (w, h) = (s.width, s.height);
         let [x, y, width, height] = if let Some(p) = &m.stores {
             p.panel(w, h)
+        } else if m.panel().is_some() {
+            let [x, y, w, h] = crate::list_cursor::ListCursor::frame(w, h);
+            [x, y - 64, w, h + 64]
         } else if m.choosing_limit() {
             let [x, y, w, h] = Modal::frame(w, h);
             [x, y - 64, w, h + 64]
@@ -39,6 +42,11 @@ impl Painter {
     pub(super) fn modal(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
         let (w, h) = (s.width, s.height);
         let [x, y, width, _] = self.modal_heading(cmd, s, m)?;
+        if let Some(p) = m.panel() {
+            self.parameter_tabs(cmd, s, p)?;
+            self.list_rows(cmd, s, p.cursor())?;
+            return self.modal_buttons(cmd, s, m);
+        }
         if let Some(stores) = &m.stores {
             self.store_rows(cmd, s, stores)?;
             return self.modal_buttons(cmd, s, m);
@@ -159,13 +167,59 @@ impl Painter {
         }
         Ok(())
     }
+    fn parameter_tabs(
+        &mut self,
+        cmd: &DrawCommand,
+        s: &Controls,
+        p: &crate::parameter_panel::ParameterPanel,
+    ) -> Result<()> {
+        let [x, y, _, _] = crate::list_cursor::ListCursor::frame(s.width, s.height);
+        let t = s.text();
+        let heading = self.fitted_caption(&p.heading, (270., 21.), TextAlignment::Leading)?;
+        cmd.fill(
+            &heading.position(((x + 140) as f32, (y - 53) as f32)),
+            &self.muted,
+        );
+        for input in [true, false] {
+            let a = Action::IoTab(input);
+            let b = a.bounds(s.width, s.height);
+            cmd.fill(
+                &rect(b),
+                if p.input == input {
+                    &self.focus
+                } else {
+                    &self.paper
+                },
+            );
+            cmd.stroke(
+                &rect(b),
+                if s.focus == a || s.hover == Some(a) {
+                    &self.control
+                } else {
+                    &self.rule
+                },
+                1.,
+                None,
+            );
+            if p.input == input {
+                cmd.fill(&rect([b[0], b[1] + b[3] - 3, b[2], 3]), &self.control);
+            }
+            self.centered(cmd, b, (&p.tab(input, t), |p| &p.ink))?;
+        }
+        let line = self.fitted_caption(&p.hint(t), (446., 21.), TextAlignment::Leading)?;
+        cmd.fill(
+            &line.position(((x + 16) as f32, (y + 22) as f32)),
+            &self.muted,
+        );
+        Ok(())
+    }
     fn store_rows(
         &mut self,
         cmd: &DrawCommand,
         s: &Controls,
         p: &crate::store_picker::StorePicker,
     ) -> Result<()> {
-        let [x, y, _, h] = p.panel(s.width, s.height);
+        let [x, y, _, _] = p.panel(s.width, s.height);
         let target = if p.managing()
             && let Some(item) = p.chosen_store()
         {
@@ -179,6 +233,15 @@ impl Painter {
             &short.position(((x + 224) as f32, (y + 11) as f32)),
             &self.muted,
         );
+        self.list_rows(cmd, s, &p.cursor)
+    }
+    fn list_rows(
+        &mut self,
+        cmd: &DrawCommand,
+        s: &Controls,
+        p: &crate::list_cursor::ListCursor,
+    ) -> Result<()> {
+        let [x, y, _, h] = crate::list_cursor::ListCursor::frame(s.width, s.height);
         self.centered(
             cmd,
             [x + 56, y + h - 44, 76, 28],
@@ -186,8 +249,8 @@ impl Painter {
         )?;
         for &a in s.actions() {
             let bounds = a.bounds(s.width, s.height);
-            if let Action::StoreRow(i) = a {
-                let Some((name, id)) = p.row(i, s.text().unset) else {
+            if let Action::ListRow(i) = a {
+                let Some((name, id)) = s.list_row(i) else {
                     continue;
                 };
                 cmd.fill(
@@ -198,8 +261,8 @@ impl Painter {
                         &self.paper
                     },
                 );
-                self.store_caption(cmd, bounds, (&name, &id, p.selected(i)))?;
-            } else if let Action::StorePage(next) = a {
+                self.list_caption(cmd, bounds, (&name, &id, p.selected(i)))?;
+            } else if let Action::ListPage(next) = a {
                 let label = if next { "→" } else { "←" };
                 self.centered(
                     cmd,
@@ -226,7 +289,7 @@ impl Painter {
         }
         Ok(())
     }
-    fn store_caption(
+    fn list_caption(
         &self,
         cmd: &DrawCommand,
         [x, y, w, h]: [i32; 4],
@@ -300,7 +363,7 @@ impl Painter {
             (Action::Keep, s.text().save),
             (Action::StoreDelete, s.text().delete),
             (Action::Accept, m.accept_label(s.text())),
-            (Action::Dismiss, s.text().cancel),
+            (Action::Dismiss, m.dismiss_label(s.text())),
         ] {
             if !s.actions().contains(&a) {
                 continue;
@@ -308,7 +371,8 @@ impl Painter {
             let bounds = a.bounds(w, h);
             let shape = rect(bounds);
             let primary = a == Action::Keep
-                || (a == Action::Accept && (m.value().is_some() || m.choosing_limit()));
+                || (a == Action::Accept
+                    && (m.value().is_some() || m.choosing_limit() || m.panel().is_some()));
             cmd.fill(
                 &shape,
                 if s.hover == Some(a) {

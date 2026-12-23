@@ -348,8 +348,9 @@ impl Painter {
         match action {
             Action::Draw(tool) => tool.label(state.text()).into(),
             Action::Keep
-            | Action::StoreRow(_)
-            | Action::StorePage(_)
+            | Action::ListRow(_)
+            | Action::IoTab(_)
+            | Action::ListPage(_)
             | Action::StoreDelete
             | Action::StoreSetting(_)
             | Action::StoreChoice(_)

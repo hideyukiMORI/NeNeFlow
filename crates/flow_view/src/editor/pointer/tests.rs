@@ -91,7 +91,8 @@ fn store_assignment_uses_selected_candidate_only_after_accept() -> TestResult {
         .stores
         .as_mut()
         .ok_or("list")?
-        .select(Action::StoreRow(0));
+        .cursor
+        .select(Action::ListRow(0));
     assert_eq!(picker.value(), Some(""));
     e.activate(Tool::StoreTarget, size, None);
     assert_eq!(e.store_target(), Some("target"));

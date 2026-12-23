@@ -53,9 +53,10 @@ impl Action {
 
     fn toggle(self, state: &Controls) -> Option<bool> {
         match self {
-            Self::StoreRow(i) => state.stores().map(|p| p.selected(i)),
+            Self::ListRow(i) => state.cursor().map(|p| p.selected(i)),
+            Self::IoTab(input) => state.panel().map(|p| p.input == input),
             Self::StoreChoice(value) => state.modal.as_ref().map(|m| m.unlimited == value),
-            Self::StorePage(_) | Self::StoreDelete | Self::StoreSetting(_) => None,
+            Self::ListPage(_) | Self::StoreDelete | Self::StoreSetting(_) => None,
             Self::Keep
             | Self::Field
             | Self::Accept
@@ -93,7 +94,11 @@ impl Action {
             Role::TextInput
         } else if matches!(
             self,
-            Self::Base(_) | Self::Accent(_) | Self::StoreRow(_) | Self::StoreChoice(_)
+            Self::Base(_)
+                | Self::Accent(_)
+                | Self::ListRow(_)
+                | Self::IoTab(_)
+                | Self::StoreChoice(_)
         ) {
             Role::RadioButton
         } else if toggle.is_some() {
@@ -121,14 +126,20 @@ impl Action {
             })
             .unwrap_or_default()
     }
+    fn row_label(state: &Controls, i: usize) -> alloc::string::String {
+        state
+            .list_row(i)
+            .map(|(name, id)| format!("{name} {id}"))
+            .unwrap_or_default()
+    }
     fn accessible_label(self, state: &Controls) -> alloc::string::String {
         match self {
-            Self::StoreRow(i) => state
-                .stores()
-                .and_then(|p| p.row(i, state.text().unset))
-                .map(|(name, id)| format!("{name} {id}"))
+            Self::IoTab(input) => state
+                .panel()
+                .map(|p| p.tab(input, state.text()))
                 .unwrap_or_default(),
-            Self::StorePage(next) => if next {
+            Self::ListRow(i) => Self::row_label(state, i),
+            Self::ListPage(next) => if next {
                 state.text().next
             } else {
                 state.text().previous
@@ -146,7 +157,11 @@ impl Action {
                 crate::store_setting::StoreSetting::choice_label(value, state.text()).into()
             }
             Self::StoreSetting(field) => Self::setting_label(state, field),
-            Self::Dismiss => state.text().cancel.into(),
+            Self::Dismiss => state
+                .modal
+                .as_ref()
+                .map_or(state.text().cancel, |m| m.dismiss_label(state.text()))
+                .into(),
             Self::Draw(tool) => state
                 .editor
                 .as_ref()
@@ -217,7 +232,7 @@ pub(super) fn tree_at_scale(state: &Controls, unit: f64) -> TreeUpdate {
     root.set_label("NeNe Flow　BPMN 変更レビュー");
     let mut nodes = Vec::new();
     for &a in state.actions() {
-        if matches!(a, Action::Base(_) | Action::StoreRow(_)) && !state.enabled(a) {
+        if matches!(a, Action::Base(_) | Action::ListRow(_)) && !state.enabled(a) {
             continue;
         }
         if let Action::Draw(tool) = a
@@ -228,6 +243,9 @@ pub(super) fn tree_at_scale(state: &Controls, unit: f64) -> TreeUpdate {
         nodes.push((a.node_id(), a.node(state, unit)));
     }
     if let Some(modal) = &state.modal {
+        if let Some(panel) = modal.panel() {
+            root.set_description(panel.hint(state.text()));
+        }
         root.set_label(format!(
             "NeNe Flow　{}　{}",
             modal.title,

@@ -3,6 +3,14 @@ use crate::{ElementId, IoParameter, IoSpecification};
 use alloc::sync::Arc;
 
 impl Process {
+    pub fn can_add_parameter(&self, task: &ElementId, input: bool) -> bool {
+        self.check_data_edit().is_ok()
+            && self.parameter_owner(task).is_ok()
+            && self
+                .task_io(task)
+                .is_none_or(|spec| spec.sets(input).len() == 1)
+    }
+
     pub(super) fn parameter_owner(&self, task: &ElementId) -> Result<&crate::Bounds, Reject> {
         let node = self.node(task)?;
         if node.parent().is_some() || !node.kind().supports_task_io() {

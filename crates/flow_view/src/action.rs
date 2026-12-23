@@ -3,8 +3,9 @@ pub(super) enum Action {
     Draw(crate::tool::Tool),
     Resume,
     Field,
-    StoreRow(usize),
-    StorePage(bool),
+    ListRow(usize),
+    ListPage(bool),
+    IoTab(bool),
     StoreDelete,
     StoreSetting(crate::store_setting::StoreSetting),
     StoreChoice(Option<bool>),
@@ -96,9 +97,10 @@ impl Action {
             .chain(
                 crate::store_picker::StorePicker::ACTIONS
                     .into_iter()
-                    .filter(|a| matches!(a, Self::StoreRow(_) | Self::StorePage(_))),
+                    .filter(|a| matches!(a, Self::ListRow(_) | Self::ListPage(_))),
             )
             .chain([Self::Keep, Self::StoreDelete])
+            .chain([Self::IoTab(true), Self::IoTab(false)])
             .chain(crate::store_setting::StoreSetting::ALL.map(Self::StoreSetting))
             .chain(
                 crate::store_setting::StoreSetting::OPTIONS
@@ -123,10 +125,16 @@ impl Action {
         let chip = (w - left - 14) / 6;
         match self {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
-            Self::StoreRow(row) => crate::store_picker::StorePicker::row_bounds(w, h, row),
+            Self::ListRow(row) => crate::list_cursor::ListCursor::row_bounds(w, h, row),
+            Self::IoTab(input) => [
+                mx + 16 + if input { 0 } else { 228 },
+                crate::list_cursor::ListCursor::frame(w, h)[1] - 12,
+                220,
+                28,
+            ],
             Self::StoreSetting(field) => [
                 mx + 16 + field.column() * 152,
-                crate::store_picker::StorePicker::frame(w, h)[1] - 12,
+                crate::list_cursor::ListCursor::frame(w, h)[1] - 12,
                 144,
                 56,
             ],
@@ -136,7 +144,7 @@ impl Action {
                 mw - 32,
                 34,
             ],
-            Self::StorePage(next) => [mx + 16 + if next { 116 } else { 0 }, my + mh - 44, 40, 28],
+            Self::ListPage(next) => [mx + 16 + if next { 116 } else { 0 }, my + mh - 44, 40, 28],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
             Self::Keep | Self::StoreDelete => [mx + mw - 296, my + mh - 44, 88, 28],
             Self::Accept => [mx + mw - 200, my + mh - 44, 88, 28],
