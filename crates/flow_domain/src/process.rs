@@ -1,10 +1,5 @@
 use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
-use alloc::{
-    collections::{BTreeMap, BTreeSet},
-    string::String,
-    sync::Arc,
-    vec::Vec,
-};
+use alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec};
 
 mod categories;
 mod collaboration;
@@ -23,7 +18,7 @@ pub struct Process {
     definitions: Arc<crate::Definitions>,
     diagram_info: Option<Arc<crate::DiagramInfo>>,
     data: Arc<Vec<crate::DataItem>>,
-    collections: Arc<BTreeSet<ElementId>>,
+    object_indices: Arc<BTreeMap<ElementId, usize>>,
     data_links: Arc<Vec<crate::DataLink>>,
     link_indices: Arc<BTreeMap<ElementId, Vec<usize>>>,
     properties: Arc<BTreeMap<ElementId, Vec<crate::DataProperty>>>,
@@ -72,7 +67,7 @@ impl Process {
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             diagram_info: None,
             data: Arc::new(Vec::new()),
-            collections: Arc::new(BTreeSet::new()),
+            object_indices: Arc::new(BTreeMap::new()),
             data_links: Arc::new(Vec::new()),
             link_indices: Arc::new(BTreeMap::new()),
             properties: Arc::new(BTreeMap::new()),
@@ -271,17 +266,25 @@ impl Process {
     }
 
     pub fn references_collection(&self, target: &crate::DataTarget) -> bool {
+        self.referenced_object(target)
+            .is_some_and(crate::DataItem::is_collection)
+    }
+
+    pub fn referenced_object(&self, target: &crate::DataTarget) -> Option<&crate::DataItem> {
         match target {
-            crate::DataTarget::Object(key) => self.collections.contains(key),
-            crate::DataTarget::Store(_) => false,
+            crate::DataTarget::Object(key) => self.data.get(*self.object_indices.get(key)?),
+            crate::DataTarget::Store(_) => None,
         }
     }
 
     pub fn with_data(mut self, data: Vec<crate::DataItem>) -> Self {
-        self.collections = Arc::new(
+        self.object_indices = Arc::new(
             data.iter()
-                .filter(|d| d.is_collection())
-                .map(|d| d.id().clone())
+                .enumerate()
+                .filter_map(|(i, d)| match d {
+                    crate::DataItem::Object { id, .. } => Some((id.clone(), i)),
+                    crate::DataItem::Reference { .. } => None,
+                })
                 .collect(),
         );
         self.data = Arc::new(data);

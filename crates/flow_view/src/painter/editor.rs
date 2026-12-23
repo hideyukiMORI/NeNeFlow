@@ -785,13 +785,7 @@ impl Painter {
         view: &crate::viewport::Viewport,
     ) -> Result<()> {
         for d in e.sheet.process.data_shapes() {
-            let flow_domain::DataItem::Reference {
-                target,
-                name,
-                bounds,
-                ..
-            } = d
-            else {
+            let flow_domain::DataItem::Reference { target, bounds, .. } = d else {
                 continue;
             };
             let ((l, t), (r, b)) = view.area(bounds);
@@ -820,10 +814,8 @@ impl Painter {
                     );
                 }
             }
-            if let Some(title) = name
-                && !title.is_empty()
-            {
-                let layout = self.node_caption(title, view.zoom)?;
+            if let Some(title) = crate::projection::data_caption(&e.sheet.process, d) {
+                let layout = self.node_caption(&title, view.zoom)?;
                 let center = d.label().and_then(flow_domain::Label::bounds).map_or(
                     ((l + r) / 2., b + layout.size().height / 2. + 4.),
                     |area| {

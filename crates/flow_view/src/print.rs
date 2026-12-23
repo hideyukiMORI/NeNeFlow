@@ -57,6 +57,89 @@ mod tests {
     use flow_domain::{DiagramRejection, ElementId, FlowNode, NodeKind, Process};
 
     #[test]
+    fn data_state_labels_use_definition_and_explicit_center() -> Result<(), DiagramRejection> {
+        use flow_domain::{Bounds, DataItem, DataState, DataTarget, Label};
+        let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let object = DataItem::Object {
+            id: id("doc")?,
+            name: Some("伝票 & 控".into()),
+            collection: Some(true),
+            state: Some(DataState {
+                id: None,
+                name: Some("定義側".into()),
+            }),
+        };
+        let reference = |key: &str, x, status: &str| -> Result<DataItem, DiagramRejection> {
+            Ok(DataItem::Reference {
+                id: id(key)?,
+                name: Some("別名".into()),
+                target: DataTarget::Object(id("doc")?),
+                state: Some(DataState {
+                    id: None,
+                    name: Some(status.into()),
+                }),
+                label: Some(Label::positioned(Bounds::new(x, 75., 160., 45.)?)),
+                bounds: Bounds::new(x + 60., 10., 40., 50.)?,
+            })
+        };
+        let p = Process::new(None, None, alloc::vec![]).with_data(alloc::vec![
+            reference("a", 10., "<提出>")?,
+            object,
+            reference("b", 210., "承認済")?,
+            reference("c", 410., "")?,
+        ]);
+        let labels: alloc::vec::Vec<_> = p
+            .data_shapes()
+            .filter_map(|d| crate::projection::data_caption(&p, d))
+            .collect();
+        assert_eq!(labels, ["伝票 & 控 [<提出>]", "伝票 & 控 [承認済]", "別名"]);
+        let sheet = Sheet::new(p, false, false);
+        let html = print_preview(&sheet, Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::UnknownNode)?;
+        assert!(
+            html.contains("x='90' y='97.5' data-w='160' data-h='45'>伝票 &amp; 控 [&lt;提出&gt;]")
+        );
+        assert!(html.contains("伝票 &amp; 控 [承認済]"));
+        assert!(!html.contains("定義側"));
+        Ok(())
+    }
+
+    #[test]
+    fn data_state_labels_keep_unnamed_and_store_separate() -> Result<(), DiagramRejection> {
+        use flow_domain::{Bounds, DataItem, DataState, DataTarget};
+        let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let item = |key: &str,
+                    x,
+                    name: Option<&str>,
+                    state: Option<&str>|
+         -> Result<DataItem, DiagramRejection> {
+            Ok(DataItem::Reference {
+                id: id(key)?,
+                name: name.map(String::from),
+                target: DataTarget::Store(None),
+                state: Some(DataState {
+                    id: Some(id(&format!("state_{key}"))?),
+                    name: state.map(String::from),
+                }),
+                label: None,
+                bounds: Bounds::new(x, 10., 50., 50.)?,
+            })
+        };
+        let p = Process::new(None, None, alloc::vec![]).with_data(alloc::vec![
+            item("a", 80., None, Some("照合中"))?,
+            item("b", 280., Some("台帳"), Some("確定"))?,
+            item("c", 480., None, None)?,
+            item("d", 680., Some("在庫"), Some("  "))?,
+        ]);
+        let sheet = Sheet::new(p, false, false);
+        let html = print_preview(&sheet, Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::UnknownNode)?;
+        assert!(html.contains(">[照合中]</text>") && html.contains(">台帳 [確定]</text>"));
+        assert!(html.contains(">在庫</text>") && !html.contains("state_c"));
+        Ok(())
+    }
+
+    #[test]
     fn annotation_prints_bracket_and_escaped_text_without_tasks() -> Result<(), DiagramRejection> {
         let item = flow_domain::Artifact::Annotation {
             parent: None,

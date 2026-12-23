@@ -164,14 +164,54 @@ impl Viewport {
             self.reset();
             return;
         }
-        self.zoom = ((f64::from(w - 48) / (right - left)).min(f64::from(h - 60) / (bottom - top))
-            * 100.) as i32;
-        self.zoom = self.zoom.clamp(1, 150);
+        self.zoom = fit_zoom(process, (w, h), (right - left, bottom - top));
         self.origin = (
             f64::from(x + w / 2) - (right + left) * self.scale() / 2.,
             f64::from(y + h / 2) - (bottom + top) * self.scale() / 2.,
         );
     }
+}
+
+fn fit_zoom(process: &Process, (w, h): (i32, i32), (width, height): (f64, f64)) -> i32 {
+    // 全体表示では、図の縮尺にかかわらず状態付きの見出し（最大112×38）を収める。
+    let (pad_x, pad_y) = if process
+        .data_shapes()
+        .any(|d| crate::projection::data_state_name(d).is_some())
+    {
+        (120, 92)
+    } else {
+        (48, 60)
+    };
+    let scale = (f64::from(w - pad_x) / width).min(f64::from(h - pad_y) / height);
+    ((scale * 100.) as i32).clamp(1, 150)
+}
+
+#[test]
+fn data_state_labels_fit_at_both_canvas_edges() -> Result<(), flow_domain::DiagramRejection> {
+    use flow_domain::{DataItem, DataState, DataTarget, DiagramRejection, ElementId};
+    let item = |id: &str, x| -> Result<DataItem, DiagramRejection> {
+        Ok(DataItem::Reference {
+            id: ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode)?,
+            name: Some("申請書".into()),
+            state: Some(DataState {
+                id: None,
+                name: Some("確認待ち".into()),
+            }),
+            target: DataTarget::Store(None),
+            label: None,
+            bounds: Bounds::new(x, 40., 40., 50.)?,
+        })
+    };
+    let p = Process::new(None, None, alloc::vec![])
+        .with_data(alloc::vec![item("a", 50.)?, item("b", 480.)?]);
+    let mut view = Viewport::initial();
+    view.fit(&p, (760, 600));
+    let [x, _, w, _] = Tool::Canvas.bounds(760, 600);
+    for point in [70., 500.] {
+        let center = view.screen(point, 90.).0;
+        assert!(center - 56. >= x as f32 && center + 56. <= (x + w) as f32);
+    }
+    Ok(())
 }
 
 #[test]
