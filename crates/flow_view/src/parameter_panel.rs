@@ -12,6 +12,7 @@ use winsafe::co::VK;
 mod tests;
 
 pub(crate) struct ParameterPanel {
+    pub(crate) links: Option<crate::association_panel::AssociationPanel>,
     pub(crate) task: ElementId,
     pub(crate) heading: String,
     pub(crate) input: bool,
@@ -21,7 +22,8 @@ pub(crate) struct ParameterPanel {
 }
 
 impl ParameterPanel {
-    pub(crate) const ACTIONS: [Action; 9] = [
+    pub(crate) const ACTIONS: [Action; 10] = [
+        Action::IoLinks,
         Action::IoTab(true),
         Action::IoTab(false),
         Action::ListRow(0),
@@ -56,6 +58,7 @@ impl ParameterPanel {
             }
         });
         Some(Self {
+            links: None,
             task: task.clone(),
             heading: format!("{}   ·   {}", task.as_str(), e.name()),
             input: true,
@@ -112,20 +115,38 @@ impl ParameterPanel {
     }
 
     pub(crate) fn cursor(&self) -> &ListCursor {
+        if let Some(links) = &self.links {
+            return links.cursor();
+        }
         &self.cursors[usize::from(!self.input)]
     }
     pub(crate) fn cursor_mut(&mut self) -> &mut ListCursor {
+        if let Some(links) = &mut self.links {
+            return links.cursor_mut();
+        }
         &mut self.cursors[usize::from(!self.input)]
     }
     pub(crate) fn row(&self, row: usize) -> Option<(String, String)> {
+        if let Some(links) = &self.links {
+            return links.row(row);
+        }
         self.rows[usize::from(!self.input)]
             .get(self.cursor().start() + row)
             .cloned()
     }
     pub(crate) fn reason(&self) -> Option<&'static str> {
+        if let Some(links) = &self.links {
+            return links.reason;
+        }
         self.reason[usize::from(!self.input)]
     }
     pub(crate) fn hint(&self, t: &crate::canvas_text::CanvasText) -> String {
+        if let Some(links) = &self.links {
+            if let Some(reason) = links.reason {
+                return format!("{}   ·   {}", reason, links.direction);
+            }
+            return links.direction.clone();
+        }
         if let Some(reason) = self.reason() {
             return reason.into();
         }
@@ -137,8 +158,31 @@ impl ParameterPanel {
         format!("{status}      ·      Insert   {}", t.io_add)
     }
     pub(crate) fn tab(&self, input: bool, t: &crate::canvas_text::CanvasText) -> String {
+        if let Some(links) = &self.links {
+            return links.tab(input, t);
+        }
         let label = if input { t.io_input } else { t.io_output };
         format!("{}   {}", label, self.cursors[usize::from(!input)].len())
+    }
+    pub(crate) fn heading(&self) -> &str {
+        self.links
+            .as_ref()
+            .map_or(&self.heading, |links| &links.heading)
+    }
+    pub(crate) fn left(&self) -> bool {
+        self.links
+            .as_ref()
+            .map_or(self.input, |links| links.candidates)
+    }
+    pub(crate) fn select_tab(&mut self, left: bool) {
+        if let Some(links) = &mut self.links {
+            links.candidates = left;
+        } else {
+            self.input = left;
+        }
+    }
+    pub(crate) fn confirming(&self) -> bool {
+        self.links.as_ref().is_some_and(|links| links.confirming)
     }
     pub(crate) fn focus(&self) -> Action {
         if self.cursor().len() == 0 && self.reason().is_none() {
@@ -149,17 +193,45 @@ impl ParameterPanel {
     }
     pub(crate) fn key(&mut self, key: VK) -> bool {
         if key == VK::LEFT || key == VK::RIGHT {
-            self.input = key == VK::LEFT;
+            self.select_tab(key == VK::LEFT);
             return true;
         }
         self.cursor_mut().key(key)
+    }
+    pub(crate) fn submit_link(&mut self, e: &mut Editor) -> Option<String> {
+        let links = self.links.as_mut()?;
+        links.check(e);
+        if links.reason.is_some() {
+            links.confirming = false;
+            return None;
+        }
+        if !links.candidates && !links.confirming {
+            let message = links.confirmation()?;
+            links.confirming = true;
+            return Some(message);
+        }
+        links.confirming = false;
+        if e.apply(crate::Drawing::Edit(links.edit()?)) {
+            self.refresh(e);
+        } else {
+            links.reason = Some(if e.notice.is_empty() {
+                e.text().io_unavailable
+            } else {
+                e.notice
+            });
+        }
+        None
     }
     pub(crate) fn refresh(&mut self, e: &Editor) {
         let Some(mut next) = Self::new(e) else { return };
         next.input = self.input;
         let other = usize::from(self.input);
         next.cursors[other].chosen = self.cursors[other].chosen;
-        next.cursor_mut().key(VK::END);
+        if self.links.is_some() {
+            next.cursor_mut().chosen = self.cursors[usize::from(!self.input)].chosen;
+        } else {
+            next.cursor_mut().key(VK::END);
+        }
         *self = next;
     }
 }
