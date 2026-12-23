@@ -77,6 +77,38 @@ pub(crate) fn lane_headers(
     }))
 }
 
+pub(crate) fn data_state_name(item: &flow_domain::DataItem) -> Option<&str> {
+    item.state()?
+        .name
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+}
+
+/// 表示専用。定義の状態は参照側に補わない。
+pub(crate) fn data_caption<'a>(
+    process: &'a flow_domain::Process,
+    item: &'a flow_domain::DataItem,
+) -> Option<alloc::borrow::Cow<'a, str>> {
+    use alloc::borrow::Cow;
+    use flow_domain::DataItem;
+    let DataItem::Reference { target, name, .. } = item else {
+        return None;
+    };
+    let alias = name.as_deref().filter(|s| !s.is_empty());
+    let Some(status) = data_state_name(item) else {
+        return alias.map(Cow::Borrowed);
+    };
+    let definition = match process.referenced_object(target) {
+        Some(DataItem::Object { name, .. }) => name.as_deref(),
+        Some(DataItem::Reference { .. }) | None => None,
+    };
+    let title = definition.filter(|s| !s.trim().is_empty()).or(alias);
+    Some(Cow::Owned(match title {
+        Some(title) if !title.trim().is_empty() => alloc::format!("{title} [{status}]"),
+        Some(_) | None => alloc::format!("[{status}]"),
+    }))
+}
+
 const STORE_MARK: &[&[(u8, u8)]] = &[
     &[
         (0, 12),

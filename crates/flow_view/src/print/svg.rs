@@ -74,13 +74,7 @@ fn lanes(out: &mut String, p: &Process) -> Output<()> {
 }
 
 fn data_shape(out: &mut String, p: &Process, d: &flow_domain::DataItem) -> Output<()> {
-    let flow_domain::DataItem::Reference {
-        target,
-        name,
-        bounds,
-        ..
-    } = d
-    else {
+    let flow_domain::DataItem::Reference { target, bounds, .. } = d else {
         return Ok(());
     };
     let (x, y, w, h) = area(bounds)?;
@@ -97,11 +91,13 @@ fn data_shape(out: &mut String, p: &Process, d: &flow_domain::DataItem) -> Outpu
     if out.len() > LIMIT {
         return Err(Failure::Large);
     }
-    if let Some(title) = name {
+    if let Some(title) = crate::projection::data_caption(p, d) {
         if let Some(frame) = d.label().and_then(flow_domain::Label::bounds) {
-            positioned(out, title, frame)?;
+            positioned(out, &title, frame)?;
+        } else if crate::projection::data_state_name(d).is_some() {
+            label(out, &title, (x + w / 2., y + h + 24.), (160., 46.))?;
         } else {
-            label(out, title, (x + w / 2., y + h + 16.), (130., 30.))?;
+            label(out, &title, (x + w / 2., y + h + 16.), (130., 30.))?;
         }
     }
     Ok(())
