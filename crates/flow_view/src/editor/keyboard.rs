@@ -85,6 +85,10 @@ impl Editor {
             return None;
         }
         if key == VK::ESCAPE {
+            if self.root.is_some() && self.tool == Tool::Select && self.drag.is_none() {
+                self.back(size);
+                return None;
+            }
             self.cancel();
             self.selected = None;
             return None;
@@ -122,6 +126,15 @@ impl Editor {
             self.bend_key(Some(key), (0, 0));
             return None;
         }
+        self.context_key(key)
+    }
+    fn context_key(&self, key: VK) -> Option<Tool> {
+        if key == VK::F3 && self.target().is_some() {
+            return Some(Tool::CallTarget);
+        }
+        if key == VK::F8 && self.available(Tool::CallPage) {
+            return Some(Tool::CallPage);
+        }
         if self.pair_name().is_some() {
             if key == VK::F8 {
                 return Some(Tool::VisitLink);
@@ -154,6 +167,7 @@ impl Editor {
             (VK::CHAR_8, Tool::Place(NodeKind::Pool)),
             (VK::CHAR_9, Tool::Place(NodeKind::SubProcess)),
             (VK::CHAR_0, Tool::ToggleSub),
+            (VK::CHAR_K, Tool::CALL),
             (VK::CHAR_T, Tool::Annotation),
             (VK::CHAR_A, Tool::Associate),
             (VK::CHAR_C, Tool::Connect),

@@ -443,27 +443,30 @@ impl Editor {
                 x: x - b.width() / 2.,
                 y: y - b.height() / 2.,
             };
-            let previous = self.sheet.process.clone();
-            if self.apply(Drawing::Edit(edit)) {
-                self.selected = self
-                    .sheet
-                    .process
-                    .nodes()
-                    .iter()
-                    .zip(
-                        previous
-                            .nodes()
-                            .iter()
-                            .map(Some)
-                            .chain(core::iter::once(None)),
-                    )
-                    .find(|(n, old)| old.is_none_or(|prior| prior.id() != n.id()))
-                    .map(|(n, _)| n)
-                    .map(|n| n.id().clone());
-            }
+            self.place_and_select(edit);
             return;
         }
         self.pick(self.hit(self.cursor));
+    }
+    pub(crate) fn place_and_select(&mut self, edit: Edit<'_>) {
+        let previous = self.sheet.process.clone();
+        if self.apply(Drawing::Edit(edit)) {
+            self.selected = self
+                .sheet
+                .process
+                .nodes()
+                .iter()
+                .zip(
+                    previous
+                        .nodes()
+                        .iter()
+                        .map(Some)
+                        .chain(core::iter::once(None)),
+                )
+                .find(|(n, old)| old.is_none_or(|prior| prior.id() != n.id()))
+                .map(|(n, _)| n)
+                .map(|n| n.id().clone());
+        }
     }
     pub(crate) fn pick(&mut self, id: Option<ElementId>) {
         self.notice = "";

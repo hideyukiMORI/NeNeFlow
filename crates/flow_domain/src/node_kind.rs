@@ -275,7 +275,8 @@ impl NodeKind {
 
     pub fn initial_bounds(self, x: f64, y: f64) -> Result<crate::Bounds, crate::LayoutRejection> {
         match self {
-            Self::CallActivity(_) | Self::SubProcess => crate::Bounds::new(x, y, 540., 220.),
+            Self::CallActivity(_) => crate::Bounds::new(x, y, 160., 96.),
+            Self::SubProcess => crate::Bounds::new(x, y, 540., 220.),
             Self::Pool => crate::Bounds::new(x, y, 320., 72.),
             Self::Boundary(_)
             | Self::Intermediate(_)

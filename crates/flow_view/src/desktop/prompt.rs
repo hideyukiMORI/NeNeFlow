@@ -80,7 +80,8 @@ impl Desktop {
             p.cursor.focus()
         } else if let Some(p) = modal.panel() {
             p.focus()
-        } else if modal.stores.is_some() || modal.choosing_boolean() {
+        } else if modal.stores.is_some() || modal.call_list().is_some() || modal.choosing_boolean()
+        {
             Action::Accept
         } else if modal.is_language() {
             Action::Draw(Tool::Choose(
@@ -113,9 +114,9 @@ impl Desktop {
             return self.redraw();
         }
         if matches!(action, Action::ListRow(_) | Action::ListPage(_))
-            && let Some(picker) = state.modal.as_mut().and_then(|m| m.stores.as_mut())
+            && let Some(picker) = state.modal.as_mut().and_then(Modal::choice_cursor)
         {
-            picker.cursor.select(action);
+            picker.select(action);
             state.focus = Action::Accept;
             drop(state);
             return self.redraw();
@@ -137,7 +138,10 @@ impl Desktop {
             drop(state);
             return self.redraw();
         }
-        if state.object_action(action) || state.parameter_action(action) {
+        if state.call_action(action)
+            || state.object_action(action)
+            || state.parameter_action(action)
+        {
             drop(state);
             return self.redraw();
         }
@@ -229,8 +233,8 @@ impl Desktop {
         if state
             .modal
             .as_mut()
-            .and_then(|m| m.stores.as_mut())
-            .is_some_and(|p| p.cursor.key(key))
+            .and_then(Modal::choice_cursor)
+            .is_some_and(|p| p.key(key))
         {
             state.focus = Action::Accept;
             drop(state);

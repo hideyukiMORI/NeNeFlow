@@ -11,6 +11,7 @@ pub(crate) struct Modal {
     pub(crate) store_id: Option<flow_domain::ElementId>,
     pub(crate) object: Option<crate::object_panel::ObjectPanel>,
     pub(crate) parameters: Option<crate::parameter_panel::ParameterPanel>,
+    pub(crate) calls: Option<crate::call_picker::CallPicker>,
     pub(crate) stores: Option<crate::store_picker::StorePicker>,
     pub(crate) result: Option<String>,
     pub(crate) tool: Option<Tool>,
@@ -26,7 +27,24 @@ impl Modal {
         self.input.is_none() && matches!(self.tool, None | Some(Tool::New | Tool::Open))
     }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
+    pub(crate) fn call_list(&self) -> Option<&crate::call_picker::CallPicker> {
+        self.calls
+            .as_ref()
+            .filter(|p| !p.confirming && self.input.is_none())
+    }
+    pub(crate) fn choice_cursor(&mut self) -> Option<&mut crate::list_cursor::ListCursor> {
+        if let Some(p) = &mut self.stores {
+            return Some(&mut p.cursor);
+        }
+        self.calls
+            .as_mut()
+            .filter(|p| !p.confirming && self.input.is_none())
+            .map(|p| &mut p.cursor)
+    }
     pub(crate) fn actions(&self) -> &'static [Action] {
+        if self.call_list().is_some() {
+            return &crate::store_picker::StorePicker::ACTIONS;
+        }
         if self.object_list().is_some() {
             &crate::object_panel::ObjectPanel::ACTIONS
         } else if let Some(p) = self.panel() {
@@ -104,6 +122,7 @@ impl Modal {
             store_id: None,
             object: None,
             parameters: None,
+            calls: None,
             stores: Some(crate::store_picker::StorePicker::new(e)?),
             result: None,
             tool: Some(Tool::StoreTarget),
@@ -120,6 +139,7 @@ impl Modal {
             store_id: None,
             object: None,
             parameters: None,
+            calls: None,
             stores: Some(crate::store_picker::StorePicker::management(e)?),
             result: None,
             tool: Some(Tool::ManageStores),
@@ -191,6 +211,7 @@ impl Modal {
             store_id: None,
             object: None,
             parameters: None,
+            calls: None,
             stores: None,
             result: None,
             tool: Some(tool),
@@ -207,6 +228,7 @@ impl Modal {
             store_id: None,
             object: None,
             parameters: None,
+            calls: None,
             stores: None,
             result: None,
             tool: Some(Tool::Language),
@@ -248,6 +270,7 @@ impl Modal {
             choice: None,
             object: None,
             parameters: None,
+            calls: None,
             stores: None,
             result: None,
             tool,
@@ -366,7 +389,11 @@ impl Modal {
             t.io_add
         } else if self.stores.as_ref().is_some_and(|p| p.managing()) {
             t.store_rename
-        } else if self.input.is_some() || self.stores.is_some() || self.choosing_boolean() {
+        } else if self.input.is_some()
+            || self.calls.is_some()
+            || self.stores.is_some()
+            || self.choosing_boolean()
+        {
             t.accept
         } else {
             self.confirm_label(t)

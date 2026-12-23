@@ -14,13 +14,18 @@ pub fn print_preview(sheet: &Sheet, theme: Theme, language: Language) -> Output<
     if p.is_review_only() || !p.has_drawing() {
         return Err(t.printing.unavailable);
     }
-    if p.nodes().len()
-        + p.lanes().len()
-        + p.flows().len()
-        + p.artifacts().len()
-        + p.data_shapes().count()
-        + p.data_links().len()
+    if p.diagrams()
+        .map(|p| {
+            p.nodes().len()
+                + p.lanes().len()
+                + p.flows().len()
+                + p.artifacts().len()
+                + p.data_shapes().count()
+                + p.data_links().len()
+        })
+        .sum::<usize>()
         > 10000
+        || p.diagrams().count() > 120
     {
         return Err(t.printing.large);
     }
@@ -29,17 +34,62 @@ pub fn print_preview(sheet: &Sheet, theme: Theme, language: Language) -> Output<
     html.push_str(&format!("<style>:root{{--paper:#{:06x};--panel:#{:06x};--ink:#{:06x};--muted:#{:06x};--accent:#{:06x};--rule:#{:06x}}}</style>",theme.paper(),theme.panel(),theme.ink(),theme.muted(),theme.control(),theme.focus()));
     html.push_str(&page::controls(t));
     html.push_str(&escape(sheet.title_for(t)));
-    html.push_str("</span></header><main></main><svg id='source' width='0' height='0' aria-hidden='true'><defs><marker id='circle' viewBox='0 0 10 10' refX='5' refY='5' markerWidth='6' markerHeight='6'><circle cx='5' cy='5' r='4' fill='white' stroke='#25415b' stroke-width='1.5'/></marker><marker id='open' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M1 1L9 5L1 9' stroke='#25415b' fill='none' stroke-width='1.5'/></marker><marker id='tip' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0L10 5L0 10Z' fill='#25415b'/></marker><g id='drawing'>");
-    svg::draw(&mut html, p, t).map_err(|error| match error {
-        svg::Failure::Missing => t.printing.missing,
-        svg::Failure::Large => t.printing.large,
-    })?;
-    html.push_str("</g></defs></svg>");
+    html.push_str("</span></header><main></main><svg id='source' width='0' height='0' aria-hidden='true'><defs><marker id='circle' viewBox='0 0 10 10' refX='5' refY='5' markerWidth='6' markerHeight='6'><circle cx='5' cy='5' r='4' fill='white' stroke='#25415b' stroke-width='1.5'/></marker><marker id='open' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M1 1L9 5L1 9' stroke='#25415b' fill='none' stroke-width='1.5'/></marker><marker id='tip' viewBox='0 0 10 10' refX='9' refY='5' markerWidth='7' markerHeight='7' orient='auto'><path d='M0 0L10 5L0 10Z' fill='#25415b'/></marker>");
+    diagrams(&mut html, p, t)?;
+    html.push_str("</defs></svg>");
     html.push_str(page::SCRIPT);
     if html.len() > LIMIT {
         return Err(t.printing.large);
     }
     Ok(html)
+}
+
+fn diagrams(
+    html: &mut String,
+    document: &flow_domain::Process,
+    t: &'static crate::canvas_text::CanvasText,
+) -> Output<()> {
+    let multiple = document.diagrams().nth(1).is_some();
+    let targets: alloc::collections::BTreeMap<_, _> = document
+        .call_targets()
+        .map(|(id, _, name)| (id, name.unwrap_or("")))
+        .collect();
+    for (index, p) in document.diagrams().enumerate() {
+        if multiple {
+            let key = p.id().ok_or(t.printing.missing)?;
+            html.push_str(&format!(
+                "<g id='drawing-{index}' data-process='{} [{}]'>",
+                escape(p.name().unwrap_or("")),
+                escape(key.as_str())
+            ));
+        } else {
+            html.push_str("<g id='drawing'>");
+        }
+        for node in p.nodes() {
+            if let Some(key) = node.called_element() {
+                let to = targets.get(key).ok_or(t.printing.missing)?;
+                html.push_str(&format!(
+                    "<desc>{} [{}] → {} [{}]</desc>",
+                    escape(node.name().unwrap_or("")),
+                    escape(node.id().as_str()),
+                    escape(to),
+                    escape(key.as_str())
+                ));
+                if html.len() > LIMIT {
+                    return Err(t.printing.large);
+                }
+            }
+        }
+        svg::draw(html, p, t).map_err(|error| match error {
+            svg::Failure::Missing => t.printing.missing,
+            svg::Failure::Large => t.printing.large,
+        })?;
+        html.push_str("</g>");
+        if html.len() > LIMIT {
+            return Err(t.printing.large);
+        }
+    }
+    Ok(())
 }
 
 fn escape(value: &str) -> String {
@@ -55,6 +105,28 @@ fn escape(value: &str) -> String {
 mod tests {
     use super::*;
     use flow_domain::{DiagramRejection, ElementId, FlowNode, NodeKind, Process};
+
+    #[test]
+    fn process_calls_print_distinct_diagrams_and_escaped_destinations()
+    -> Result<(), DiagramRejection> {
+        let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
+        let document = Process::new(Some(id("Main")?), None, alloc::vec![]).created_target(
+            id("Detail")?,
+            flow_domain::CallKind::Process,
+            "機材 & <準備>",
+        )?;
+        let target = document
+            .call_targets()
+            .nth(1)
+            .ok_or(DiagramRejection::UnknownNode)?;
+        let p = document.placed_call(id("Call")?, (80., 80.), target)?;
+        let html = print_preview(&Sheet::new(p, false, false), Theme::NAVY, Language::Ja)
+            .map_err(|_| DiagramRejection::InvalidTarget)?;
+        assert_eq!(html.matches(" data-process='").count(), 2);
+        assert!(html.contains("[Call] → 機材 &amp; &lt;準備&gt; [Detail]"));
+        assert!(html.contains("id='drawing-1'"));
+        Ok(())
+    }
 
     #[test]
     fn data_state_labels_use_definition_and_explicit_center() -> Result<(), DiagramRejection> {

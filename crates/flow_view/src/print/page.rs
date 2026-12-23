@@ -41,7 +41,7 @@ svg{font-family:"Yu Gothic UI",Meiryo,sans-serif}
 .node{fill:white;stroke:#203e5a;stroke-width:2}
 polyline{stroke:#25415b;stroke-width:1.9;stroke-linejoin:round;fill:none}
 text{stroke:none;fill:#122e48}
-#drawing text,.map text{text-anchor:middle;dominant-baseline:central;font-weight:600;font-size:15px}
+defs > g text,.map text{text-anchor:middle;dominant-baseline:central;font-weight:600;font-size:15px}
 .route text{paint-order:stroke;stroke:white;stroke-width:6;stroke-linejoin:round;fill:#00615d;font-size:14px}
 @media(max-width:760px){header,aside{position:static;width:auto}main{margin:0;padding:10px}aside{display:grid;grid-template-columns:1fr 1fr;gap:8px}aside p{grid-column:span 2}label{margin:0}}
 @media print{
@@ -105,9 +105,11 @@ const $ = id => document.getElementById(id)
 const main = document.querySelector('main')
 const summary = document.querySelector('output')
 const words = document.querySelector('aside').dataset
-const drawing = $('drawing')
+const diagrams = [...document.querySelectorAll('#source defs > g')]
 const NS = 'http://www.w3.org/2000/svg'
-const title = $('title').textContent.replace(/\.(bpmn|xml)$/i,'')
+const documentName = $('title').textContent.replace(/\.(bpmn|xml)$/i,'')
+function prepare(drawing){
+const title = drawing.dataset.process ? documentName+'   /   '+drawing.dataset.process : documentName
 const notes = []
 const lanes = [...drawing.querySelectorAll('.lane')]
 const cuts = lanes.slice(1).map(lane=>Number(lane.firstChild.getAttribute('y')))
@@ -148,19 +150,17 @@ function wrap(t){
     t.replaceChildren()
     rows.forEach((row,i)=>svg(t,'tspan',{x,y:y+(i-(rows.length-1)/2)*19},row))
 }
-function setup(){
-    if(cuts.length){
+
+    if(cuts.length && $('breaks').options.length===1){
         $('breaks').add(new Option(words.each,'each'))
-        lanes.slice(1).forEach((lane,i)=>{
+        if(diagrams.length===1)lanes.slice(1).forEach((lane,i)=>{
             const name=lane.querySelector('text').textContent
             $('breaks').add(new Option(words.before+' '+(i+2)+'  '+Array.from(name).slice(0,32).join(''),String(i)))
         })
     }
     drawing.querySelectorAll('text').forEach(wrap)
-    $('print').onclick=()=>window.print()
-    document.querySelectorAll('select').forEach(s=>s.onchange=layout)
-    layout()
-}
+    drawing.querySelectorAll('desc').forEach(el=>notes.push(el.textContent))
+    return render
 function split(start,end,capacity,axis){
     const avoid=[]
     if(end-start>capacity){
@@ -201,19 +201,12 @@ function addMap(page,t,scale,w,h){
     const width=t.dx*scale,height=t.dy*scale
     const view=svg(page,'svg',{x:48+(w-width)/2,y:86+(h-height)/2,width,height,
         viewBox:[t.x,t.y,t.dx,t.dy].join(' '),overflow:'hidden'})
-    svg(view,'use',{href:'#drawing',class:'map'})
+    svg(view,'use',{href:'#'+drawing.id,class:'map'})
 }
 function addNotes(page,rows,top){
     rows.forEach((line,i)=>svg(page,'text',{x:50,y:top+19+i*24,'font-size':15},line))
 }
-function layout(){
-    const portrait=$('orientation').selectedIndex===1
-    const paper=$('paper').value
-    let [mm,mmH]=paper==='A4'?[297,210]:[420,297]
-    if(portrait) [mm,mmH]=[mmH,mm]
-    $('paper-rule').textContent='@page{size:'+mm+'mm '+mmH+'mm;margin:0} :root{--pw:'+(mm-.5)+'mm;--ph:'+(mmH-.5)+'mm;--ratio:'+mm+'/'+mmH+'}'
-    const unit=96/25.4
-    const W=(mm-.5)*unit,H=(mmH-.5)*unit
+function render(W,H){
     const w=W-96,h=H-164
     const box=drawing.getBBox()
     const mode=$('breaks').value
@@ -222,8 +215,6 @@ function layout(){
     const width=box.width+28
     const height=Math.max(...edges.slice(1).map((end,i)=>end-edges[i]))
     const scale=Number($('scale').value)||Math.min(w/width,h/height,1.5)
-    main.replaceChildren()
-    $('print').disabled=true
     const tiles=tilesFor(box,edges,scale,w,h)
     if(!tiles || !tiles.length){
         summary.textContent=words.limit
@@ -233,7 +224,7 @@ function layout(){
     const room=h-tiles.at(-1).dy*scale
     const inline=extra.length===1 && extra[0].length*24+26<=room?extra.pop():[]
     const count=tiles.length+extra.length
-    if(count>120){summary.textContent=words.notesLimit;return}
+    if(count+main.childElementCount>120){summary.textContent=words.notesLimit;return}
     tiles.forEach((t,k)=>{
         const info=tiles.length===1?words.workflow:(boundaries.length?words.section+' '+(t.i+1)+'    ':'')+words.row+' '+(t.row+1)+'    '+words.column+' '+(t.col+1)
         const page=frame(W,H,info,k+1,count)
@@ -249,8 +240,7 @@ function layout(){
         const page=frame(W,H,words.appendix,tiles.length+k+1,count)
         addNotes(page,rows,86)
     })
-    summary.textContent=paper+'  '+$('orientation').value+'   /   '+Math.round(scale*1000)/10+'%   /   '+words.pages+' '+count
-    $('print').disabled=false
+    return scale
 }
 function appendix(w,h){
     const pages=[]
@@ -281,5 +271,29 @@ function frame(w,h,info,number,total){
     svg(page,'text',{x:w-48,y:h-39,'font-size':14,'text-anchor':'end'},number+'  /  '+total)
     return page
 }
-setup()
+}
+const views=diagrams.map(prepare)
+function layout(){
+    const portrait=$('orientation').selectedIndex===1
+    const paper=$('paper').value
+    let [mm,mmH]=paper==='A4'?[297,210]:[420,297]
+    if(portrait) [mm,mmH]=[mmH,mm]
+    $('paper-rule').textContent='@page{size:'+mm+'mm '+mmH+'mm;margin:0} :root{--pw:'+(mm-.5)+'mm;--ph:'+(mmH-.5)+'mm;--ratio:'+mm+'/'+mmH+'}'
+    const unit=96/25.4
+    const W=(mm-.5)*unit,H=(mmH-.5)*unit
+    main.replaceChildren()
+    $('print').disabled=true
+    const scales=new Set()
+    for(const view of views){
+        const scale=view(W,H)
+        if(!scale){main.replaceChildren();return}
+        scales.add(Math.round(scale*1000)/10)
+    }
+    const mode=scales.size===1?[...scales][0]+'%':$('scale').selectedOptions[0].textContent
+    summary.textContent=paper+'  '+$('orientation').value+'   /   '+mode+'   /   '+words.pages+' '+main.childElementCount
+    $('print').disabled=false
+}
+$('print').onclick=()=>window.print()
+document.querySelectorAll('select').forEach(s=>s.onchange=layout)
+layout()
 </script></body></html>"##;

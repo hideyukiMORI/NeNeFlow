@@ -16,6 +16,8 @@ impl Painter {
         let (w, h) = (s.width, s.height);
         let [x, y, width, height] = if let Some(p) = &m.stores {
             p.panel(w, h)
+        } else if m.call_list().is_some() {
+            crate::list_cursor::ListCursor::frame(w, h)
         } else if m.panel().is_some() || m.object_list().is_some() {
             let [x, y, w, h] = crate::list_cursor::ListCursor::frame(w, h);
             [x, y - 64, w, h + 64]
@@ -52,6 +54,15 @@ impl Painter {
         if let Some(p) = m.panel() {
             self.parameter_tabs(cmd, s, p)?;
             self.list_rows(cmd, s, p.cursor())?;
+            return self.modal_buttons(cmd, s, m);
+        }
+        if let Some(p) = m.call_list() {
+            let text = self.fitted_caption(&m.message, (176., 21.), TextAlignment::Leading)?;
+            cmd.fill(
+                &text.position(((x + 224) as f32, (y + 11) as f32)),
+                &self.muted,
+            );
+            self.list_rows(cmd, s, &p.cursor)?;
             return self.modal_buttons(cmd, s, m);
         }
         if let Some(stores) = &m.stores {

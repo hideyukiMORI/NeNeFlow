@@ -59,12 +59,10 @@ impl Process {
     }
 
     pub(super) fn valid_calls(&self) -> bool {
-        let processes = self
-            .diagrams()
-            .filter_map(Self::id)
-            .map(|id| (id, crate::CallKind::Process));
-        let targets: alloc::collections::BTreeMap<_, _> =
-            self.global_calls().chain(processes).collect();
+        let targets: alloc::collections::BTreeMap<_, _> = self
+            .call_targets()
+            .map(|(id, kind, _)| (id, kind))
+            .collect();
         self.diagrams().all(|page| {
             page.nodes().iter().all(|node| {
                 if let crate::NodeKind::CallActivity(kind) = node.kind() {

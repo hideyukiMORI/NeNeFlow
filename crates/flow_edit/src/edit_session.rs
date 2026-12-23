@@ -4,6 +4,7 @@ use flow_domain::{ElementId, FlowNode, NodeKind, Process};
 
 const HISTORY_LIMIT: usize = 32;
 
+mod calls;
 #[cfg(test)]
 mod scale;
 
@@ -168,6 +169,8 @@ impl EditSession {
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::OnPage(page, edit) => self.on_page(page, *edit, ids)?,
+            Edit::PlaceCall { .. } | Edit::AssignCall { .. } => self.call(None, edit, ids)?,
             Edit::Annotation(action) => self.annotate(action, ids)?,
             Edit::LinkFlow { flow, name } => diagram.linked_flow(flow, name, ids.link_pair()?)?,
             Edit::JoinLink(id) => diagram.joined_link(id)?,

@@ -4,6 +4,9 @@ use flow_domain::{ElementId, NodeKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Ids {
+    call: u64,
+    process: u64,
+    global: u64,
     note: u64,
     note_line: u64,
     link: u64,
@@ -27,6 +30,9 @@ pub(super) struct Ids {
 impl Ids {
     pub(super) fn fresh() -> Self {
         Self {
+            call: 1,
+            process: 1,
+            global: 1,
             note: 1,
             note_line: 1,
             link: 1,
@@ -65,6 +71,9 @@ impl Ids {
                 continue;
             };
             let serial = match prefix {
+                "Call" => &mut ids.call,
+                "Process" => &mut ids.process,
+                "Global" => &mut ids.global,
                 "Annotation" => &mut ids.note,
                 "Association" => &mut ids.note_line,
                 "Link" => &mut ids.link,
@@ -122,6 +131,20 @@ impl Ids {
         }
     }
 
+    pub(super) fn call(&mut self) -> Result<ElementId, EditRejection> {
+        issue("Call", &mut self.call)
+    }
+    pub(super) fn target(
+        &mut self,
+        kind: flow_domain::CallKind,
+    ) -> Result<ElementId, EditRejection> {
+        if kind == flow_domain::CallKind::Process {
+            self.process = self.process.max(2);
+            issue("Process", &mut self.process)
+        } else {
+            issue("Global", &mut self.global)
+        }
+    }
     pub(super) fn lane(&mut self) -> Result<ElementId, EditRejection> {
         issue("Lane", &mut self.lane)
     }
