@@ -2,6 +2,7 @@ use super::Process;
 use crate::{DiagramRejection as Reject, ElementId, FlowNode, SequenceFlow};
 use alloc::{sync::Arc, vec::Vec};
 
+mod associations;
 mod data;
 mod gateways;
 mod lanes;

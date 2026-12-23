@@ -39,7 +39,11 @@ fn port((bounds, pool): Endpoint<'_>, toward: &Waypoint) -> Result<Waypoint, Rej
     Ok(Waypoint::new(x, y)?)
 }
 
-fn route(from: Endpoint<'_>, to: Endpoint<'_>, bends: &[Waypoint]) -> Result<EdgeLayout, Reject> {
+pub(super) fn route(
+    from: Endpoint<'_>,
+    to: Endpoint<'_>,
+    bends: &[Waypoint],
+) -> Result<EdgeLayout, Reject> {
     // 同じ図形に戻る線も、手動の中間点がなければ外側を通す。
     let loop_bends;
     let bends = if from == to && bends.is_empty() {

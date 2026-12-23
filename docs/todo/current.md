@@ -21,6 +21,7 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [x] [#394 タスクの入出力とデータ参照を結ぶ関連の作成・削除 API](../quality/data-associations-394.md)　ED-130。
 - [x] [#392 関連のないタスクの項目の保持と入出力追加 API](../quality/task-parameters-392.md)　ED-129。
 - [x] [#390 ストア宣言の容量・無制限指定・状態名の画面編集](../quality/store-fields-390.md)　ED-128。
 - [x] [#388 ストア宣言の容量・無制限指定と状態の保持・編集 API・比較](../quality/store-attributes-388.md)　ED-127。

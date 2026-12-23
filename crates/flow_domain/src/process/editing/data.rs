@@ -4,9 +4,16 @@ use alloc::sync::Arc;
 
 impl Process {
     pub(super) fn check_data_edit(&self) -> Result<(), Reject> {
+        if !self.data_links().is_empty() {
+            return Err(Reject::InvalidTarget);
+        }
+        self.check_data_scope()
+    }
+
+    pub(super) fn check_data_scope(&self) -> Result<(), Reject> {
         if self.id().is_none()
             || self.is_review_only()
-            || self.names_only()
+            || self.has_nested_content()
             || self.collaboration_scope().is_some()
         {
             return Err(Reject::InvalidTarget);
@@ -105,6 +112,10 @@ impl Process {
     /// 有効なストア参照はプロセス直下のオブジェクト定義を持たない。
     fn checked_target(&self, index: usize) -> Result<Option<usize>, Reject> {
         self.check_data_edit()?;
+        self.reference_target(index)
+    }
+
+    pub(super) fn reference_target(&self, index: usize) -> Result<Option<usize>, Reject> {
         let DataItem::Reference { target, .. } = &self.data[index] else {
             return Err(Reject::InvalidTarget);
         };

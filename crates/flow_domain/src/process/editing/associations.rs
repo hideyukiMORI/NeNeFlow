@@ -1,0 +1,89 @@
+use super::{Process, Reject, routing::route};
+use crate::{DataConnection, DataLink, EdgeLayout, ElementId};
+use alloc::vec::Vec;
+
+impl Process {
+    fn data_route(&self, c: DataConnection<'_>) -> Result<EdgeLayout, Reject> {
+        let task = self.parameter_owner(c.task)?;
+        let spec = self.task_io(c.task).ok_or(Reject::InvalidTarget)?;
+        let slots = if c.input {
+            spec.inputs()
+        } else {
+            spec.outputs()
+        };
+        if !slots.iter().any(|p| &p.id == c.slot) {
+            return Err(Reject::InvalidTarget);
+        }
+        let index = self.data_index(c.data).ok_or(Reject::InvalidTarget)?;
+        self.reference_target(index)?;
+        let data = self.data()[index].bounds().ok_or(Reject::MissingBounds)?;
+        if task.overlaps(data) {
+            return Err(Reject::InvalidTarget);
+        }
+        let (from, to) = if c.input { (data, task) } else { (task, data) };
+        let layout = route((from, false), (to, false), &[])?;
+        if layout.points().first() == layout.points().last() {
+            return Err(Reject::InvalidTarget);
+        }
+        Ok(layout)
+    }
+
+    fn association_position(&self, c: DataConnection<'_>) -> usize {
+        let before: usize = self
+            .model()
+            .into_iter()
+            .take_while(|item| item.id() != c.task)
+            .map(|item| self.link_indices.get(item.id()).map_or(0, Vec::len))
+            .sum();
+        before
+            + self
+                .task_links(c.task)
+                .take_while(|link| !c.input || link.input)
+                .count()
+    }
+
+    pub fn connected_data(&self, id: ElementId, c: DataConnection<'_>) -> Result<Self, Reject> {
+        self.check_data_scope()?;
+        self.check_new_id(&id).map_err(Reject::DuplicateId)?;
+        let layout = self.data_route(c)?;
+        let link = DataLink {
+            id,
+            task: c.task.clone(),
+            data: c.data.clone(),
+            input: c.input,
+            slot: Some(c.slot.clone()),
+            shape_refs: (true, true),
+            layout,
+        };
+        let mut links = self.data_links().to_vec();
+        // BPMNPlane の重なり順をタスク内の入出力順に引きずらない。
+        let order = self
+            .plane()
+            .map(|item| item.id().clone())
+            .chain(core::iter::once(link.id.clone()))
+            .collect();
+        links.insert(self.association_position(c), link);
+        Ok(self.clone().with_data_links(links).with_plane_order(order))
+    }
+
+    pub fn removed_data_link(&self, id: &ElementId) -> Result<Self, Reject> {
+        self.check_data_scope()?;
+        let index = self
+            .data_links()
+            .iter()
+            .position(|l| &l.id == id)
+            .ok_or(Reject::UnknownFlow)?;
+        self.parameter_owner(&self.data_links()[index].task)?;
+        // 他種のタスクの property は関連がない文書では保存対象外。
+        if self.data_links().len() == 1
+            && self.nodes().iter().any(|node| {
+                !node.kind().supports_task_io() && !self.task_properties(node.id()).is_empty()
+            })
+        {
+            return Err(Reject::InvalidTarget);
+        }
+        let mut links = self.data_links().to_vec();
+        links.remove(index);
+        Ok(self.clone().with_data_links(links))
+    }
+}

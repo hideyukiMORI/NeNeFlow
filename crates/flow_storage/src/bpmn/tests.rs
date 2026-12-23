@@ -2911,6 +2911,52 @@ fn detached_task(content: &str) -> Result<String, Failure> {
 }
 
 #[test]
+fn data_links_append_input_before_existing_output_preserves_waypoints() -> Result<(), Failure> {
+    let (p, access) = super::inspect(task_io_sample(IO_RULES)?.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let id = key("added")?;
+    let connection = flow_domain::DataConnection {
+        task: &key("Task_1")?,
+        slot: &key("extra")?,
+        data: &key("store")?,
+        input: true,
+    };
+    let next = p
+        .connected_data(id.clone(), connection)
+        .map_err(Failure::Edit)?;
+    let copy = read_bpmn(&write_bpmn(&next)?)?;
+    assert_eq!(copy, next);
+    let [a, b, c] = copy.data_links() else {
+        return Err(Failure::RoundTripMismatch);
+    };
+    assert_eq!([a, c], [&p.data_links()[0], &p.data_links()[1]]);
+    assert_eq!(b.id, id);
+    assert_eq!(copy.plane().last().map(|item| item.id()), Some(&id));
+    assert_eq!(comparison_report(&p, &copy)?.pending_count(), 1);
+    assert_eq!(copy.removed_data_link(&id).map_err(Failure::Edit)?, p);
+    Ok(())
+}
+
+#[test]
+fn data_links_removing_last_keeps_property_without_assignment() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/data-links.bpmn")?;
+    let (p, access) = super::inspect(xml.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let less = p.removed_data_link(&key("load")?).map_err(Failure::Edit)?;
+    let reopened = read_bpmn(&write_bpmn(&less)?)?;
+    assert_eq!(less, reopened);
+    let empty = reopened
+        .removed_data_link(&key("send")?)
+        .map_err(Failure::Edit)?;
+    let copy = read_bpmn(&write_bpmn(&empty)?)?;
+    assert!(copy.data_links().is_empty());
+    assert_eq!(copy.task_properties(&key("Task_1")?)[0].id, key("field")?);
+    assert_eq!(copy.data(), p.data());
+    assert_eq!(empty, copy);
+    Ok(())
+}
+
+#[test]
 fn task_parameter_without_links_keeps_states_and_set_rules() -> Result<(), Failure> {
     let task = key("Task_1")?;
     let property = r#"<bpmn:property id="local"><bpmn:dataState id="Parameter_9" name="入力中"/></bpmn:property>"#;
