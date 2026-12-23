@@ -21,6 +21,7 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [x] [#398 入出力一覧からのデータ関連の接続・解除](../quality/data-link-panel-398.md)　ED-132。
 - [x] [#396 タスクの入出力項目の確認・追加画面](../quality/task-io-panel-396.md)　ED-131。
 - [x] [#394 タスクの入出力とデータ参照を結ぶ関連の作成・削除 API](../quality/data-associations-394.md)　ED-130。
 - [x] [#392 関連のないタスクの項目の保持と入出力追加 API](../quality/task-parameters-392.md)　ED-129。

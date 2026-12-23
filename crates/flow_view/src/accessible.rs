@@ -54,9 +54,9 @@ impl Action {
     fn toggle(self, state: &Controls) -> Option<bool> {
         match self {
             Self::ListRow(i) => state.cursor().map(|p| p.selected(i)),
-            Self::IoTab(input) => state.panel().map(|p| p.input == input),
+            Self::IoTab(input) => state.panel().map(|p| p.left() == input),
             Self::StoreChoice(value) => state.modal.as_ref().map(|m| m.unlimited == value),
-            Self::ListPage(_) | Self::StoreDelete | Self::StoreSetting(_) => None,
+            Self::ListPage(_) | Self::StoreDelete | Self::IoLinks | Self::StoreSetting(_) => None,
             Self::Keep
             | Self::Field
             | Self::Accept
@@ -153,6 +153,7 @@ impl Action {
                 .into(),
             Self::Keep => state.text().save.into(),
             Self::StoreDelete => state.text().delete.into(),
+            Self::IoLinks => state.text().io_links.into(),
             Self::StoreChoice(value) => {
                 crate::store_setting::StoreSetting::choice_label(value, state.text()).into()
             }

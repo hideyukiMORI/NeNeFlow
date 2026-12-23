@@ -292,6 +292,11 @@ impl Controls {
         }
     }
     pub(super) fn available(&self, action: Action) -> bool {
+        if action == Action::IoLinks {
+            return self
+                .panel()
+                .is_some_and(|p| p.links.is_none() && p.cursor().len() > 0);
+        }
         if action == Action::Accept
             && let Some(p) = self.panel()
         {
@@ -456,6 +461,7 @@ impl Controls {
             }
             Action::Draw(_)
             | Action::IoTab(_)
+            | Action::IoLinks
             | Action::ListRow(_)
             | Action::ListPage(_)
             | Action::StoreDelete

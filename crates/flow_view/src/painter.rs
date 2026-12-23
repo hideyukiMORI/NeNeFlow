@@ -350,6 +350,7 @@ impl Painter {
             Action::Keep
             | Action::ListRow(_)
             | Action::IoTab(_)
+            | Action::IoLinks
             | Action::ListPage(_)
             | Action::StoreDelete
             | Action::StoreSetting(_)

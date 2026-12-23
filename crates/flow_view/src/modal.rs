@@ -26,8 +26,12 @@ impl Modal {
     }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn actions(&self) -> &'static [Action] {
-        if self.panel().is_some() {
-            &crate::parameter_panel::ParameterPanel::ACTIONS
+        if let Some(p) = self.panel() {
+            if p.links.is_some() {
+                &crate::parameter_panel::ParameterPanel::ACTIONS[1..]
+            } else {
+                &crate::parameter_panel::ParameterPanel::ACTIONS
+            }
         } else if let Some(p) = &self.stores {
             if p.managing() {
                 &crate::store_picker::StorePicker::MANAGEMENT
@@ -50,7 +54,7 @@ impl Modal {
         if self.input.is_some() {
             return None;
         }
-        self.parameters.as_ref()
+        self.parameters.as_ref().filter(|p| !p.confirming())
     }
     pub(crate) fn parameter_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         let panel = crate::parameter_panel::ParameterPanel::new(e)?;
@@ -61,8 +65,12 @@ impl Modal {
         Some(modal)
     }
     pub(crate) fn dismiss_label(&self, t: &CanvasText) -> &'static str {
-        if self.panel().is_some() {
-            t.io_close
+        if let Some(p) = self.panel() {
+            if p.links.is_some() {
+                t.io_back
+            } else {
+                t.io_close
+            }
         } else {
             t.cancel
         }
@@ -276,6 +284,12 @@ impl Modal {
             "保存先を選択"
         } else if self.tool == Some(Tool::Book(B::Recover)) {
             "復元元を選択"
+        } else if let Some(links) = self.parameters.as_ref().and_then(|p| p.links.as_ref()) {
+            if links.candidates {
+                t.connect
+            } else {
+                t.io_unlink
+            }
         } else if self.panel().is_some() {
             t.io_add
         } else if self.stores.as_ref().is_some_and(|p| p.managing()) {

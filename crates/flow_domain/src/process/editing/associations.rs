@@ -3,6 +3,10 @@ use crate::{DataConnection, DataLink, EdgeLayout, ElementId};
 use alloc::vec::Vec;
 
 impl Process {
+    pub fn can_connect_data(&self, c: DataConnection<'_>) -> bool {
+        self.check_data_scope().is_ok() && self.data_route(c).is_ok()
+    }
+
     fn data_route(&self, c: DataConnection<'_>) -> Result<EdgeLayout, Reject> {
         let task = self.parameter_owner(c.task)?;
         let spec = self.task_io(c.task).ok_or(Reject::InvalidTarget)?;
@@ -66,7 +70,7 @@ impl Process {
         Ok(self.clone().with_data_links(links).with_plane_order(order))
     }
 
-    pub fn removed_data_link(&self, id: &ElementId) -> Result<Self, Reject> {
+    fn removable_link(&self, id: &ElementId) -> Result<usize, Reject> {
         self.check_data_scope()?;
         let index = self
             .data_links()
@@ -82,6 +86,15 @@ impl Process {
         {
             return Err(Reject::InvalidTarget);
         }
+        Ok(index)
+    }
+
+    pub fn can_remove_data_link(&self, id: &ElementId) -> bool {
+        self.removable_link(id).is_ok()
+    }
+
+    pub fn removed_data_link(&self, id: &ElementId) -> Result<Self, Reject> {
+        let index = self.removable_link(id)?;
         let mut links = self.data_links().to_vec();
         links.remove(index);
         Ok(self.clone().with_data_links(links))

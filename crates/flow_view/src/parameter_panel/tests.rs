@@ -15,21 +15,33 @@ fn fixture() -> Test<Process> {
     Ok(Process::new(Some(id("p")?), None, vec![]).with_nodes(vec![task]))
 }
 
+fn apply_edit(p: &Process, edit: flow_domain::Edit<'_>) -> Test<Process> {
+    use flow_domain::Edit;
+    let index = p.document_ids().count();
+    if let Edit::AddParameter { task, input, name } = edit {
+        p.added_parameter(task, id(&format!("item_{index}"))?, (input, name))
+            .map_err(|_| "invalid")
+    } else if let Edit::ConnectData(c) = edit {
+        p.connected_data(id(&format!("assoc_{index}"))?, c)
+            .map_err(|_| "link")
+    } else if let Edit::RemoveDataLink(link) = edit {
+        p.removed_data_link(link).map_err(|_| "remove")
+    } else {
+        Err("unknown edit")
+    }
+}
+
+mod links;
 fn open(p: Process) -> Test<Controls> {
     let process = core::cell::RefCell::new(p.clone());
     let mut e = Editor::new(
         Sheet::new(p, false, false),
         Box::new(move |_, request| {
-            let crate::Drawing::Edit(flow_domain::Edit::AddParameter { task, input, name }) =
-                request
-            else {
+            let crate::Drawing::Edit(edit) = request else {
                 return Err("edit");
             };
             let mut p = process.borrow_mut();
-            let index = p.document_ids().count();
-            *p = p
-                .added_parameter(task, id(&format!("item_{index}"))?, (input, name))
-                .map_err(|_| "invalid")?;
+            *p = apply_edit(&p, edit)?;
             Ok(Sheet::new(p.clone(), true, false))
         }),
     );

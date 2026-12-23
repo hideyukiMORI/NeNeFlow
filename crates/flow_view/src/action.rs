@@ -6,6 +6,7 @@ pub(super) enum Action {
     ListRow(usize),
     ListPage(bool),
     IoTab(bool),
+    IoLinks,
     StoreDelete,
     StoreSetting(crate::store_setting::StoreSetting),
     StoreChoice(Option<bool>),
@@ -99,7 +100,7 @@ impl Action {
                     .into_iter()
                     .filter(|a| matches!(a, Self::ListRow(_) | Self::ListPage(_))),
             )
-            .chain([Self::Keep, Self::StoreDelete])
+            .chain([Self::Keep, Self::StoreDelete, Self::IoLinks])
             .chain([Self::IoTab(true), Self::IoTab(false)])
             .chain(crate::store_setting::StoreSetting::ALL.map(Self::StoreSetting))
             .chain(
@@ -146,7 +147,7 @@ impl Action {
             ],
             Self::ListPage(next) => [mx + 16 + if next { 116 } else { 0 }, my + mh - 44, 40, 28],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
-            Self::Keep | Self::StoreDelete => [mx + mw - 296, my + mh - 44, 88, 28],
+            Self::Keep | Self::StoreDelete | Self::IoLinks => [mx + mw - 296, my + mh - 44, 88, 28],
             Self::Accept => [mx + mw - 200, my + mh - 44, 88, 28],
             Self::Draw(tool) => tool.bounds(w, h),
             Self::Resume => [w - 174, 4, 82, 26],

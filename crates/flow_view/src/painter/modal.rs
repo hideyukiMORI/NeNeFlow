@@ -175,7 +175,7 @@ impl Painter {
     ) -> Result<()> {
         let [x, y, _, _] = crate::list_cursor::ListCursor::frame(s.width, s.height);
         let t = s.text();
-        let heading = self.fitted_caption(&p.heading, (270., 21.), TextAlignment::Leading)?;
+        let heading = self.fitted_caption(p.heading(), (270., 21.), TextAlignment::Leading)?;
         cmd.fill(
             &heading.position(((x + 140) as f32, (y - 53) as f32)),
             &self.muted,
@@ -185,7 +185,7 @@ impl Painter {
             let b = a.bounds(s.width, s.height);
             cmd.fill(
                 &rect(b),
-                if p.input == input {
+                if p.left() == input {
                     &self.focus
                 } else {
                     &self.paper
@@ -201,7 +201,7 @@ impl Painter {
                 1.,
                 None,
             );
-            if p.input == input {
+            if p.left() == input {
                 cmd.fill(&rect([b[0], b[1] + b[3] - 3, b[2], 3]), &self.control);
             }
             self.centered(cmd, b, (&p.tab(input, t), |p| &p.ink))?;
@@ -362,6 +362,7 @@ impl Painter {
         for (a, label) in [
             (Action::Keep, s.text().save),
             (Action::StoreDelete, s.text().delete),
+            (Action::IoLinks, s.text().io_links),
             (Action::Accept, m.accept_label(s.text())),
             (Action::Dismiss, m.dismiss_label(s.text())),
         ] {

@@ -4,7 +4,13 @@ use winsafe::co::VK;
 
 impl Controls {
     pub(crate) fn parameter_key(&mut self, key: VK) -> bool {
-        if key == VK::INSERT && self.panel().is_some() {
+        let Some(p) = self.panel() else { return false };
+        if key == VK::CHAR_L && p.links.is_none() {
+            return self.parameter_action(Action::IoLinks);
+        }
+        if (key == VK::INSERT && p.links.is_none())
+            || (key == VK::DELETE && p.links.is_some() && !p.left())
+        {
             return self.parameter_action(Action::Accept);
         }
         let Some(modal) = self.modal.as_mut().filter(|m| m.input.is_none()) else {
@@ -17,6 +23,11 @@ impl Controls {
             return false;
         }
         self.hover = None;
+        if let Some(links) = panel.links.as_mut()
+            && let Some(e) = self.editor.as_ref()
+        {
+            links.check(e);
+        }
         self.focus = panel.focus();
         true
     }
@@ -29,7 +40,9 @@ impl Controls {
             return false;
         };
         self.focus = m.previous;
-        if m.input.is_some() {
+        if action == Action::IoLinks || m.parameters.as_ref().is_some_and(|p| p.links.is_some()) {
+            self.association_action(&mut m, action);
+        } else if m.input.is_some() {
             self.finish_parameter(&mut m, action);
         } else if action == Action::Dismiss {
             return true;
@@ -42,7 +55,7 @@ impl Controls {
                 self.focus = Action::Field;
             } else {
                 if let Action::IoTab(input) = action {
-                    p.input = input;
+                    p.select_tab(input);
                 } else {
                     p.cursor_mut().select(action);
                 }
@@ -51,6 +64,47 @@ impl Controls {
         }
         self.modal = Some(m);
         true
+    }
+
+    fn association_action(&mut self, m: &mut Modal, action: Action) {
+        let Some(p) = m.parameters.as_mut() else {
+            return;
+        };
+        let Some(e) = self.drawing() else { return };
+        if action == Action::IoLinks {
+            p.links = crate::association_panel::AssociationPanel::new(e, p);
+        } else if action == Action::Dismiss {
+            if let Some(links) = p.links.as_mut()
+                && links.confirming
+            {
+                links.confirming = false;
+            } else {
+                p.links = None;
+            }
+        } else if action == Action::Accept {
+            if let Some(message) = p.submit_link(e) {
+                m.title = e.text().io_confirm_unlink;
+                m.message = message;
+                self.focus = Action::Dismiss;
+                return;
+            }
+        } else {
+            if let Action::IoTab(left) = action {
+                p.select_tab(left);
+            } else {
+                p.cursor_mut().select(action);
+            }
+            if let Some(links) = p.links.as_mut() {
+                links.check(e);
+            }
+        }
+        m.title = if p.links.is_some() {
+            e.text().io_links
+        } else {
+            e.text().io
+        };
+        m.message = p.heading().into();
+        self.focus = p.focus();
     }
 
     fn finish_parameter(&mut self, m: &mut Modal, action: Action) {
