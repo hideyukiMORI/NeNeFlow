@@ -18,8 +18,6 @@ impl Process {
     pub fn can_add_process(&self) -> bool {
         self.id().is_some()
             && self.collaboration_scope().is_none()
-            && self.participant().is_none()
-            && self.pools().next().is_none()
             && self.subplane().is_none()
             && !self.is_review_only()
     }

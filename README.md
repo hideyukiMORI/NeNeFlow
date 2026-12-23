@@ -90,7 +90,8 @@ F6 の[管理画面](docs/design/StoreFields-390.png)では、選択したスト
 1. 左の「呼出アクティビティ」か K を選ぶ。図上をクリック、または矢印で位置を決めて Enter で[呼出先の一覧](docs/design/CallPicker-414.png)を開く。新しいプロセス・共通タスク・共通ユーザータスクのいずれかに名前を付けるか、既存の呼出先を種類と ID で選ぶ。
 2. [太枠の工程](docs/design/Calls-414.png)を選んで F2 で工程名を変える。F3 で呼出先を変更する。確定前に変更内容を確認できる。工程を削除しても呼出先は残る。
 3. 別プロセスへの呼出は F8 で[呼出先の図](docs/design/CalledProcess-414.png)を開いて編集する。選択を外して「呼出元に戻る」か F8、または選択ツールで Esc を押すと戻る。先頭図で選択を外して F8 を押すと、呼出工程を削除した後も図を選べる。
-4. 取消・再実行、保存、印刷は文書全体が対象。印刷ではプロセスごとにページが分かれる。独立したプロセス図とプールの混在には未対応。[検証記録](docs/quality/call-authoring-414.md)。
+4. 取消・再実行、保存、印刷は文書全体が対象。印刷ではプロセスごとにページが分かれる。[呼出の検証記録](docs/quality/call-authoring-414.md)。
+5. 先頭図には[外部プールと別プロセスへの呼出](docs/design/Collaboration-422.png)をどちらからでも配置できる。外部とのメッセージフローは先頭図の中で結ぶ。呼出先の図にはプールを置けない。[試せる図](crates/flow_storage/fixtures/collaboration-pages.bpmn)と[検証記録](docs/quality/collaboration-pages-422.md)。
 
 ### テキスト注釈を置いて工程と結ぶ
 

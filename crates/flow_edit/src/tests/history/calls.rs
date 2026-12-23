@@ -120,3 +120,49 @@ fn call_invalid_targets_and_page_changes_are_rejected() -> Result<(), EditReject
     );
     Ok(())
 }
+
+#[test]
+fn external_pool_and_process_call_work_in_either_order() -> Result<(), EditRejection> {
+    let pool = || Edit::Place {
+        kind: NodeKind::Pool,
+        name: Some("観測所"),
+        x: 80.,
+        y: 350.,
+    };
+    let call = || place(Target::Create(Kind::Process, "準備"));
+    for (first, second) in [(pool(), call()), (call(), pool())] {
+        let initial = EditSession::blank()?.apply(first)?;
+        let mixed = initial.apply(second)?;
+        let previous = mixed.undo().ok_or(Reject::UnknownNode)?;
+        assert_eq!(previous.process(), initial.process());
+        assert_eq!(
+            previous.redo().as_ref().map(EditSession::process),
+            Some(mixed.process())
+        );
+        assert_eq!(mixed.process().diagrams().count(), 2);
+        assert_eq!(mixed.process().pools().count(), 1);
+        let page = &id("Process_2")?;
+        assert!(mixed.apply(Edit::OnPage(page, Box::new(pool()))).is_err());
+        let child = mixed.apply(Edit::OnPage(
+            page,
+            Box::new(Edit::Place {
+                kind: NodeKind::Task,
+                name: Some("準備"),
+                x: 40.,
+                y: 60.,
+            }),
+        ))?;
+        assert!(
+            child
+                .apply(Edit::Connect {
+                    from: &id("Pool_1")?,
+                    to: &id("Task_1")?
+                })
+                .is_err()
+        );
+        let removed = child.apply(Edit::Remove(&id("Pool_1")?))?;
+        assert_eq!(removed.process().diagrams().count(), 2);
+        assert_eq!(removed.process().pools().count(), 0);
+    }
+    Ok(())
+}
