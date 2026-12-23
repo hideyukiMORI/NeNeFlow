@@ -92,6 +92,7 @@ fn guide_controls_have_unique_targets() {
         &GuideTool::ACTIONS[..],
         &Tool::PUBLISHED[..],
         &Tool::PUBLISHED_DATA[..],
+        &Tool::PUBLISHED_CALL[..],
     ] {
         for a in group {
             let [x, y, w, h] = a.bounds(680, 545);

@@ -190,11 +190,20 @@ impl Painter {
         self.text(cmd, (39, 7), ("NeNe Flow", |p| &p.ink))?;
         cmd.fill(&rect([134, 0, 186, 36]), &self.panel);
         cmd.fill(&rect([134, 34, 186, 2]), &self.control);
-        if self.tab_title.0 != e.sheet.title_for(e.text()) {
-            self.tab_title = (
-                e.sheet.title_for(e.text()).into(),
-                self.short_text(e.sheet.title_for(e.text()), 100.)?,
-            );
+        let title = if e.root.is_some() {
+            format!(
+                "› {}",
+                e.sheet
+                    .process
+                    .name()
+                    .or_else(|| e.sheet.process.id().map(|id| id.as_str()))
+                    .unwrap_or("")
+            )
+        } else {
+            e.sheet.title_for(e.text()).into()
+        };
+        if self.tab_title.0 != title {
+            self.tab_title = (title.clone(), self.short_text(&title, 100.)?);
         }
         let title = self.tab_title.1.clone();
         self.text(cmd, (146, 7), (&title, |p| &p.ink))?;
@@ -344,6 +353,8 @@ impl Painter {
                         | Tool::Spacing
                         | Tool::ManageStores
                         | Tool::Associate
+                        | Tool::CallTarget
+                        | Tool::CallPage
                         | Tool::LinkFlow
                         | Tool::LinkName
                         | Tool::VisitLink
@@ -374,6 +385,8 @@ impl Painter {
                 | Tool::StoreTarget
                 | Tool::NewStore
                 | Tool::Associate
+                | Tool::CallTarget
+                | Tool::CallPage
                 | Tool::LinkFlow
                 | Tool::LinkName
                 | Tool::VisitLink
@@ -393,6 +406,23 @@ impl Painter {
         [x, y, w, h]: [i32; 4],
     ) -> Result<()> {
         let enabled = e.available(tool);
+        if h < 16 {
+            let label = self.short_text(&e.label(tool), (w - 8) as f32)?;
+            let text = self.factory.create_text_layout(
+                &label,
+                &self.small_task,
+                mltg::TextAlignment::Leading,
+                None,
+            )?;
+            cmd.fill(
+                &text.position((
+                    (x + 8) as f32,
+                    y as f32 + (h as f32 - text.size().height) / 2.,
+                )),
+                if enabled { &self.ink } else { &self.muted },
+            );
+            return Ok(());
+        }
         let y = y + h / 2 - 12;
         if enabled {
             self.symbol(cmd, tool, (x + 12, y + 12));
@@ -436,7 +466,12 @@ impl Painter {
         }
         if matches!(
             tool,
-            Tool::LinkFlow | Tool::LinkName | Tool::VisitLink | Tool::JoinLink
+            Tool::CallTarget
+                | Tool::CallPage
+                | Tool::LinkFlow
+                | Tool::LinkName
+                | Tool::VisitLink
+                | Tool::JoinLink
         ) {
             return self.pair_caption(cmd, &e.label(tool), [x, y, w, h]);
         }
@@ -457,6 +492,15 @@ impl Painter {
             let label = format!("{}  {}", e.text().spacing, e.view.grid.spacing());
             return self.centered(cmd, [x, y, w, h], (&label, |p| &p.ink));
         }
+        self.fixed_label(cmd, (tool, e), [x, y, w, h])
+    }
+    fn fixed_label(
+        &mut self,
+        cmd: &DrawCommand,
+        (tool, e): (Tool, &Editor),
+        [x, y, w, h]: [i32; 4],
+    ) -> Result<()> {
+        let enabled = e.available(tool);
         let label = if tool == Tool::Grid {
             e.grid_label()
         } else if tool == Tool::DefaultFlow && e.is_default() {
@@ -603,6 +647,14 @@ impl Painter {
         line(-3, -2, 6, -2);
         line(-3, 2, 4, 2);
     }
+    fn call_symbol(&self, cmd: &DrawCommand, x: i32, y: i32) {
+        cmd.stroke(
+            &mltg::rounded_rect(rect([x - 8, y - 5, 16, 10]), (2_f32, 2_f32)),
+            &self.control,
+            2.6,
+            None,
+        );
+    }
     fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
         let area = rect([x - 6, y - 6, 12, 12]);
         let line = self.symbol_line(cmd, (x, y));
@@ -633,8 +685,8 @@ impl Painter {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
                     self.task_symbol(cmd, bounds, (kind, &self.control));
                 }
-                NodeKind::CallActivity(_)
-                | NodeKind::Boundary(_)
+                NodeKind::CallActivity(_) => self.call_symbol(cmd, x, y),
+                NodeKind::Boundary(_)
                 | NodeKind::Intermediate(_)
                 | NodeKind::SignalStart
                 | NodeKind::MessageStart

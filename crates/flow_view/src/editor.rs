@@ -9,6 +9,7 @@ use flow_domain::{Condition, Edit, ElementId, FlowNode, NodeKind, SequenceFlow};
 
 mod annotation;
 mod book;
+mod calls;
 mod connection;
 mod guides;
 mod maintenance;
@@ -22,6 +23,8 @@ type Dispatch = dyn Fn(crate::Language, Drawing<'_>) -> Result<Sheet, &'static s
 pub(crate) struct Editor {
     pub(crate) language: crate::language::Language,
     pub(crate) sheet: Sheet,
+    pub(crate) root: Option<flow_domain::Process>,
+    trail: alloc::vec::Vec<(ElementId, Option<ElementId>, Viewport)>,
     pub(crate) guides: crate::guides::Guides,
     pub(crate) library: crate::library::Library,
     pub(crate) active: bool,
@@ -42,6 +45,8 @@ impl Editor {
     pub(crate) fn new(sheet: Sheet, dispatch: Box<Dispatch>) -> Self {
         Self {
             sheet,
+            root: None,
+            trail: alloc::vec::Vec::new(),
             language: crate::language::Language::Ja,
             guides: crate::guides::Guides::new(),
             library: crate::library::Library::new(),
@@ -234,7 +239,9 @@ impl Editor {
         }
         if matches!(
             tool,
-            Tool::LinkFlow
+            Tool::CallTarget
+                | Tool::CallPage
+                | Tool::LinkFlow
                 | Tool::VisitLink
                 | Tool::JoinLink
                 | Tool::LinkName
@@ -268,6 +275,9 @@ impl Editor {
         self.tool = tool;
     }
     fn scope_allows(&self, tool: Tool) -> bool {
+        if tool == Tool::Place(NodeKind::Pool) && self.document().diagrams().nth(1).is_some() {
+            return false;
+        }
         if self.sheet.process.names_only()
             && !(tool == Tool::Straighten && self.editable_link())
             && matches!(
@@ -344,6 +354,7 @@ impl Editor {
                 tool,
                 Tool::New
                     | Tool::Parameters
+                    | Tool::CallPage
                     | Tool::Language
                     | Tool::Choose(_)
                     | Tool::Library
@@ -418,8 +429,10 @@ impl Editor {
                 self.sheet.status == crate::FileStatus::Idle
             }
             Tool::Print => {
-                self.sheet.status == crate::FileStatus::Idle && self.sheet.process.has_drawing()
+                self.sheet.status == crate::FileStatus::Idle && self.document().has_drawing()
             }
+            Tool::CallPage => self.page_available(),
+            Tool::CallTarget => self.can_assign_call(),
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name => self.can_rename(),
@@ -526,6 +539,8 @@ impl Editor {
             Tool::LinkFlow | Tool::VisitLink | Tool::JoinLink | Tool::LinkName => {
                 self.pair_label(tool)
             }
+            Tool::CallPage => self.page_label().into(),
+            Tool::CallTarget => self.call_label(),
             Tool::Definition => format!("{}  F5", self.text().object_title),
             Tool::NewStore => self.text().new_store.into(),
             Tool::ManageStores => format!("{}  F6", self.text().stores),
@@ -628,6 +643,10 @@ impl Editor {
             return self.book_description();
         }
         let p = &self.sheet.process;
+        let mut call = self.call_label();
+        if !call.is_empty() {
+            call.insert(0, '　');
+        }
         let guide = self.active_guide().map_or_else(String::new, |g| {
             format!("　担当 {}　手順書 {}", g.owner(), g.filename())
         });
@@ -638,7 +657,7 @@ impl Editor {
             t.selection
         };
         format!(
-            "{} {}　{} {}　{selection} {} {}　{}　{}　{}　{}　{}　{}{guide}",
+            "{} {}　{} {}　{selection} {} {}　{}　{}　{}　{}　{}　{}{guide}{call}",
             t.elements,
             self.shape_count(),
             t.flows,
@@ -754,13 +773,20 @@ impl Editor {
         self.notice = "";
     }
     pub(crate) fn apply(&mut self, request: Drawing<'_>) -> bool {
+        let reset = matches!(request, Drawing::New | Drawing::Book(_));
+        let page = self
+            .root
+            .as_ref()
+            .and_then(|_| self.sheet.process.id())
+            .cloned();
+        let request = self.routed(request, page.as_ref());
         match (self.dispatch)(self.language, request) {
             Err(reason) => {
                 self.notice = reason;
                 false
             }
             Ok(sheet) => {
-                self.sheet = sheet;
+                self.present_sheet(sheet, reset);
                 self.cancel();
                 if self.node().is_none()
                     && self.flow().is_none()
@@ -799,6 +825,8 @@ impl Editor {
             | Tool::Definition
             | Tool::Parameters
             | Tool::Print => {}
+            Tool::CallPage => self.visit(size),
+            Tool::CallTarget => {}
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
             Tool::Book(b) => self.book_action(b, size, value),

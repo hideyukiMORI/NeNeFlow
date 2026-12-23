@@ -1,6 +1,7 @@
 use crate::{DuplicateId, ElementId, FlowNode, SequenceFlow};
 use alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec};
 
+mod calls;
 mod categories;
 mod collaboration;
 mod directions;

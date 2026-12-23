@@ -47,6 +47,8 @@ pub(crate) enum Tool {
     LaneDown,
     Align,
     Straighten,
+    CallPage,
+    CallTarget,
     LinkFlow,
     LinkName,
     VisitLink,
@@ -55,7 +57,9 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 59] = [
+    pub(crate) const CALL: Self =
+        Self::Place(NodeKind::CallActivity(flow_domain::CallKind::Unspecified));
+    pub(crate) const ACTIONS: [Action; 62] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -88,6 +92,7 @@ impl Tool {
         Action::Draw(Self::DataObject),
         Action::Draw(Self::DataStore),
         Action::Draw(Self::Annotation),
+        Action::Draw(Self::CALL),
         Action::Draw(Self::Connect),
         Action::Draw(Self::Canvas),
         Action::Draw(Self::Previous),
@@ -112,6 +117,8 @@ impl Tool {
         Action::Draw(Self::LinkName),
         Action::Draw(Self::VisitLink),
         Action::Draw(Self::JoinLink),
+        Action::Draw(Self::CallTarget),
+        Action::Draw(Self::CallPage),
         Action::Draw(Self::Associate),
         Action::Draw(Self::Review),
         Action::Themes,
@@ -140,6 +147,17 @@ impl Tool {
         Action::Themes,
         Action::Draw(Self::SaveAs),
     ];
+    pub(crate) const PUBLISHED_CALL: [Action; Self::PUBLISHED.len()] = {
+        let mut actions = Self::PUBLISHED;
+        let mut i = 0;
+        while i < actions.len() {
+            if matches!(actions[i], Action::Draw(Self::Condition)) {
+                actions[i] = Action::Draw(Self::CallPage);
+            }
+            i += 1;
+        }
+        actions
+    };
     pub(crate) const PUBLISHED_DATA: [Action; Self::PUBLISHED.len() + 1] = {
         let mut list = [Action::Draw(Self::Collection); Self::PUBLISHED.len() + 1];
         let mut i = 0;
@@ -158,7 +176,7 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    pub(crate) const ROWS: i32 = 18;
+    pub(crate) const ROWS: i32 = 19;
     pub(crate) fn placing(self) -> bool {
         matches!(
             self,
@@ -168,7 +186,7 @@ impl Tool {
     /// 作図ツールの行高、選択とレーン操作の上端、下部の行高。
     pub(crate) fn palette(h: i32) -> (i32, i32, i32, i32) {
         let available = h - 96 - 28;
-        let pitch = ((available - 88) / Self::ROWS).clamp(12, 24);
+        let pitch = ((available - 88) / Self::ROWS).clamp(11, 24);
         let bottom = 96 + pitch * Self::ROWS;
         if h - 28 - bottom >= 148 {
             (pitch, bottom + 24, bottom + 76, 24)
@@ -198,8 +216,8 @@ impl Tool {
     fn placement(kind: NodeKind, row: impl Fn(i32) -> [i32; 4]) -> [i32; 4] {
         match kind {
             NodeKind::Start => row(1),
-            NodeKind::CallActivity(_)
-            | NodeKind::BusinessRuleTask
+            NodeKind::CallActivity(_) => row(17),
+            NodeKind::BusinessRuleTask
             | NodeKind::ScriptTask
             | NodeKind::EventBased
             | NodeKind::Boundary(_)
@@ -267,7 +285,7 @@ impl Tool {
             Self::DataObject => row(14),
             Self::DataStore => row(15),
             Self::Annotation => row(16),
-            Self::Connect => row(17),
+            Self::Connect => row(18),
             Self::Previous => [8, select, left / 2 - 10, button],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, button],
             Self::AddLane => [8, lanes, left - 16, button],
@@ -279,8 +297,8 @@ impl Tool {
             Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::LinkFlow if h < 452 => [right, 367, side - 24, 22],
             Self::LinkFlow => [right, 395 + extra, side - 24, 26],
-            Self::Associate | Self::LinkName => [right, 292, side - 24, 28],
-            Self::VisitLink => [right, 327, side - 24, 28],
+            Self::CallTarget | Self::Associate | Self::LinkName => [right, 292, side - 24, 28],
+            Self::CallPage | Self::VisitLink => [right, 327, side - 24, 28],
             Self::JoinLink => [right, 362, side - 24, 28],
             Self::Name => [right, 125, side - 24, 26],
             Self::DataState => [right, 289, side - 24, 26],
@@ -327,6 +345,8 @@ impl Tool {
             Self::LaneUp => t.up,
             Self::LaneDown => t.down,
             Self::Align => t.align,
+            Self::CallTarget => "呼出先",
+            Self::CallPage => "図を開く",
             Self::LinkFlow => t.pair_split,
             Self::VisitLink => t.pair_visit,
             Self::LinkName => t.pair_name,
@@ -456,6 +476,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::DataObject,
             Tool::DataStore,
             Tool::Annotation,
+            Tool::CALL,
             Tool::Connect,
             Tool::Previous,
             Tool::AddLane,

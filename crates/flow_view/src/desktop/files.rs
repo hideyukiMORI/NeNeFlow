@@ -99,7 +99,7 @@ impl Desktop {
         match (e.dispatch)(e.language, Drawing::Poll) {
             Ok(sheet) if sheet.status != FileStatus::Idle => return Ok(()),
             Ok(sheet) => {
-                e.sheet = sheet;
+                e.present_sheet(sheet, status == FileStatus::Opening);
                 if status == FileStatus::Opening {
                     e.cancel();
                     e.selected = None;

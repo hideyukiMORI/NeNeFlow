@@ -31,13 +31,30 @@ impl Desktop {
             (editor.prompt(tool), editor.confirm(tool))
         };
         let previous = self.state.borrow().focus;
-        if matches!(
-            tool,
-            Tool::StoreTarget | Tool::ManageStores | Tool::Parameters | Tool::Definition
-        ) {
+        if self.needs_list(tool) {
             let modal = self.list_modal(tool, previous)?;
             return self.open_modal(modal);
         }
+        self.draw_prompt(tool, prompt, question)
+    }
+    fn needs_list(&self, tool: Tool) -> bool {
+        self.state
+            .borrow()
+            .editor
+            .as_ref()
+            .is_some_and(|e| e.call_list(tool))
+            || matches!(
+                tool,
+                Tool::StoreTarget | Tool::ManageStores | Tool::Parameters | Tool::Definition
+            )
+    }
+    fn draw_prompt(
+        &self,
+        tool: Tool,
+        prompt: Option<(&'static str, alloc::string::String)>,
+        question: Option<alloc::string::String>,
+    ) -> w::AnyResult<()> {
+        let previous = self.state.borrow().focus;
         if tool == Tool::Language {
             return self.open_modal(Modal::languages(previous));
         }
@@ -287,7 +304,9 @@ impl Desktop {
             .editor
             .as_ref()
             .and_then(|e| {
-                if tool == Tool::Definition {
+                if e.call_list(tool) {
+                    Some(crate::call_picker::CallPicker::modal(e, tool, previous))
+                } else if tool == Tool::Definition {
                     Modal::definition(e, previous)
                 } else if tool == Tool::Parameters {
                     Modal::parameter_list(e, previous)

@@ -21,7 +21,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
-- [ ] [#414 別プロセスの呼出](https://github.com/hideyukiMORI/NeNeFlow/issues/414)、[#415 メッセージ受信](https://github.com/hideyukiMORI/NeNeFlow/issues/415)の作図を型設定の画面より先に進める。
+- [ ] [#415 メッセージ受信](https://github.com/hideyukiMORI/NeNeFlow/issues/415)の作図を型設定の画面より先に進める。
+- [x] [#414 呼出工程と呼出先の作図・移動・文書全体の印刷](../quality/call-authoring-414.md)　ED-142。
 - [x] [#418 同じ文書の別プロセスへの呼出を保存・再開・比較](../quality/process-diagrams-418.md)　ED-141。作図と移動は #414。
 - [x] [#413 複数行注釈と無向関連の作図・編集](../quality/annotations-413.md)　ED-036・140、FR-010。
 - [x] [#412 中間リンクの作図と順序フローへの復帰](../quality/link-pairs-412.md)　ED-081・139。
