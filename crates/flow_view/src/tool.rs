@@ -25,6 +25,7 @@ pub(crate) enum Tool {
     Select,
     Place(NodeKind),
     DataObject,
+    DataStore,
     Connect,
     Previous,
     Next,
@@ -43,7 +44,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 47] = [
+    pub(crate) const ACTIONS: [Action; 48] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -74,6 +75,7 @@ impl Tool {
         Action::Draw(Self::Place(NodeKind::Pool)),
         Action::Draw(Self::Place(NodeKind::SubProcess)),
         Action::Draw(Self::DataObject),
+        Action::Draw(Self::DataStore),
         Action::Draw(Self::Connect),
         Action::Draw(Self::Canvas),
         Action::Draw(Self::Previous),
@@ -134,14 +136,14 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    pub(crate) const ROWS: i32 = 16;
+    pub(crate) const ROWS: i32 = 17;
     pub(crate) fn placing(self) -> bool {
-        matches!(self, Self::Place(_) | Self::DataObject)
+        matches!(self, Self::Place(_) | Self::DataObject | Self::DataStore)
     }
     /// 作図ツールの行高、選択とレーン操作の上端、下部の行高。
     pub(crate) fn palette(h: i32) -> (i32, i32, i32, i32) {
         let available = h - 96 - 28;
-        let pitch = ((available - 88) / Self::ROWS).clamp(13, 24);
+        let pitch = ((available - 88) / Self::ROWS).clamp(12, 24);
         let bottom = 96 + pitch * Self::ROWS;
         if h - 28 - bottom >= 148 {
             (pitch, bottom + 24, bottom + 76, 24)
@@ -230,7 +232,8 @@ impl Tool {
             Self::Select => row(0),
             Self::Place(kind) => Self::placement(kind, row),
             Self::DataObject => row(14),
-            Self::Connect => row(15),
+            Self::DataStore => row(15),
+            Self::Connect => row(16),
             Self::Previous => [8, select, left / 2 - 10, button],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, button],
             Self::AddLane => [8, lanes, left - 16, button],
@@ -275,6 +278,7 @@ impl Tool {
             Self::Select => t.select,
             Self::Place(kind) => kind_label(kind, t),
             Self::DataObject => t.data_object,
+            Self::DataStore => t.data_store,
             Self::Connect => t.connect,
             Self::Previous => t.previous,
             Self::Next => t.next,
@@ -400,6 +404,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::Place(NodeKind::Pool),
             Tool::Place(NodeKind::SubProcess),
             Tool::DataObject,
+            Tool::DataStore,
             Tool::Connect,
             Tool::Previous,
             Tool::AddLane,

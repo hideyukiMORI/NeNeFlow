@@ -106,11 +106,11 @@ impl Ids {
         issue("Flow", &mut self.flow)
     }
 
+    pub(super) fn reference(&mut self) -> Result<ElementId, EditRejection> {
+        issue("DataReference", &mut self.reference)
+    }
     pub(super) fn data(&mut self) -> Result<(ElementId, ElementId), EditRejection> {
-        Ok((
-            issue("DataObject", &mut self.object)?,
-            issue("DataReference", &mut self.reference)?,
-        ))
+        Ok((issue("DataObject", &mut self.object)?, self.reference()?))
     }
 }
 

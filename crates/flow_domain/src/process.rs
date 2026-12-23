@@ -261,7 +261,7 @@ impl Process {
         self.io.get(task)
     }
 
-    pub fn data_shapes(&self) -> impl Iterator<Item = &crate::DataItem> {
+    pub fn data_shapes(&self) -> impl DoubleEndedIterator<Item = &crate::DataItem> + Clone {
         self.data().iter().filter(|item| item.bounds().is_some())
     }
 

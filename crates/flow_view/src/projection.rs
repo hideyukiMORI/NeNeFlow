@@ -165,20 +165,23 @@ pub(crate) fn data_mark(
         &[(50, 66), (50, 90)],
         &[(66, 66), (66, 90)],
     ];
-    let shape: &'static [&[(u8, u8)]] = if target.is_object() {
+    let mark = if process.references_collection(target) {
+        COLLECTION
+    } else {
+        &[]
+    };
+    data_outline(target.is_object()).iter().chain(mark).copied()
+}
+
+pub(crate) fn data_outline(object: bool) -> &'static [&'static [(u8, u8)]] {
+    if object {
         &[
             &[(0, 0), (72, 0), (100, 20), (100, 100), (0, 100), (0, 0)],
             &[(72, 0), (72, 20), (100, 20)],
         ]
     } else {
         STORE_MARK
-    };
-    let mark = if process.references_collection(target) {
-        COLLECTION
-    } else {
-        &[]
-    };
-    shape.iter().chain(mark).copied()
+    }
 }
 
 const USER_MARK: &[&[(u8, u8)]] = &[

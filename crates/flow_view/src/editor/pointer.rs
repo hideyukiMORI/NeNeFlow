@@ -93,7 +93,7 @@ impl Editor {
         }
         let p = (at.0 as f32, at.1 as f32);
         if self.tool != Tool::Connect
-            && let Some(item) = self.objects().rev().find(|item| {
+            && let Some(item) = self.sheet.process.data_shapes().rev().find(|item| {
                 item.bounds().is_some_and(|b| {
                     let ((x, y), (r, b)) = self.view.area(b);
                     (x..=r).contains(&p.0) && (y..=b).contains(&p.1)
@@ -242,10 +242,13 @@ impl Editor {
         let id = drag.target.as_ref()?;
         let p = &self.sheet.process;
         let node = p.nodes().iter().find(|n| n.id() == id);
-        if let Some(b) = node
-            .and_then(|n| n.bounds())
-            .or_else(|| self.objects().find(|d| d.id() == id)?.bounds())
-        {
+        if let Some(b) = node.and_then(|n| n.bounds()).or_else(|| {
+            self.sheet
+                .process
+                .data_shapes()
+                .find(|d| d.id() == id)?
+                .bounds()
+        }) {
             let delta = (drag.last.0 - drag.start.0, drag.last.1 - drag.start.1);
             let (x, y) = self.moved_origin(b, delta);
             let raw = Bounds::new(x, y, b.width(), b.height()).ok()?;
@@ -328,7 +331,7 @@ impl Editor {
         let Some(bounds) = self
             .node()
             .and_then(|n| n.bounds())
-            .or_else(|| self.object()?.bounds())
+            .or_else(|| self.data_reference()?.bounds())
         else {
             return;
         };
@@ -339,17 +342,27 @@ impl Editor {
         self.apply(Drawing::Edit(Edit::Move { id: &id, x, y }));
     }
     pub(super) fn click(&mut self, value: Option<&str>) {
-        if self.tool == Tool::DataObject {
+        if matches!(self.tool, Tool::DataObject | Tool::DataStore) {
             let Some(name) = value else { return };
             let (x, y) = self.placement_center();
-            let (w, h) = flow_domain::DataPlacement::SIZE;
-            let edit = Edit::PlaceData(flow_domain::DataPlacement {
-                name: (!name.is_empty()).then_some(name),
-                state: None,
-                collection: false,
-                x: x - w / 2.,
-                y: y - h / 2.,
-            });
+            let name = (!name.is_empty()).then_some(name);
+            let edit = if self.tool == Tool::DataStore {
+                let (w, h) = flow_domain::DataPlacement::STORE_SIZE;
+                Edit::PlaceStore {
+                    name,
+                    x: x - w / 2.,
+                    y: y - h / 2.,
+                }
+            } else {
+                let (w, h) = flow_domain::DataPlacement::SIZE;
+                Edit::PlaceData(flow_domain::DataPlacement {
+                    name,
+                    state: None,
+                    collection: false,
+                    x: x - w / 2.,
+                    y: y - h / 2.,
+                })
+            };
             if self.apply(Drawing::Edit(edit)) {
                 self.selected = self.sheet.process.data().last().map(|d| d.id().clone());
             }

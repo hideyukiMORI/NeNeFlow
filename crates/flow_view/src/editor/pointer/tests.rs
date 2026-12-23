@@ -19,6 +19,8 @@ fn data_editor() -> TestResult<Editor> {
             let mut p = process.borrow_mut();
             *p = if let Drawing::Edit(Edit::PlaceData(data)) = request {
                 p.placed_data((id("object")?, id("ref")?), data)
+            } else if let Drawing::Edit(Edit::PlaceStore { name, x, y }) = request {
+                p.placed_store(id("store")?, name, (x, y))
             } else if let Drawing::Edit(Edit::Move { id, x, y }) = request {
                 p.moved(id, x, y)
             } else if let Drawing::Edit(Edit::SetDataState { id, name }) = request {
@@ -32,6 +34,46 @@ fn data_editor() -> TestResult<Editor> {
             Ok(Sheet::new(p.clone(), true, false))
         }),
     ))
+}
+
+#[test]
+fn store_reference_tool_selects_store_and_omits_collection() -> TestResult {
+    use crate::tool::Tool;
+    let size = (700, 590);
+    let mut e = data_editor()?;
+    e.activate(Tool::DataStore, size, None);
+    e.motion((290, 230));
+    assert_eq!(
+        e.prompt(Tool::Canvas),
+        Some((e.text().name_label, e.text().data_store.into()))
+    );
+    e.click(None);
+    assert!(e.sheet.process.data().is_empty());
+    e.click(Some("仕入台帳"));
+    assert_eq!(e.selected_kind(), e.text().data_store);
+    assert_eq!(e.store_target(), Some(e.text().unset));
+    assert_eq!(e.hit((290, 230)), Some(id("store")?));
+    assert!(e.available(Tool::Name) && e.available(Tool::DataState));
+    assert!(!e.visible(Tool::Collection) && !e.available(Tool::Collection));
+    check_store_move_and_cycle(e, size)
+}
+
+fn check_store_move_and_cycle(mut e: Editor, size: (i32, i32)) -> TestResult {
+    use crate::tool::Tool;
+    e.activate(Tool::DataState, size, Some("更新済"));
+    e.press((290, 230));
+    assert!(!e.release((350, 270)));
+    assert_eq!(e.hit((350, 270)), Some(id("store")?));
+    assert_eq!(e.state_name(), "更新済");
+    e.activate(Tool::DataObject, size, None);
+    e.motion((200, 200));
+    e.click(Some("納品書"));
+    assert!(e.visible(Tool::Collection));
+    e.activate(Tool::Previous, size, None);
+    assert_eq!(e.name(), "仕入台帳");
+    e.activate(Tool::Connect, size, None);
+    assert!(e.hit((350, 270)).is_none() && !e.available(Tool::Next));
+    Ok(())
 }
 
 #[test]

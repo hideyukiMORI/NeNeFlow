@@ -493,21 +493,30 @@ impl Painter {
             cmd.stroke(&segment, &self.control, 1.4, None)
         }
     }
-    fn data_symbol(&self, cmd: &DrawCommand, at: (i32, i32)) {
-        let line = self.symbol_line(cmd, at);
-        line(-5, -7, 1, -7);
-        line(1, -7, 5, -3);
-        line(1, -7, 1, -3);
-        line(1, -3, 5, -3);
-        line(5, -3, 5, 7);
-        line(5, 7, -5, 7);
-        line(-5, 7, -5, -7);
+    fn data_symbol(&self, cmd: &DrawCommand, (x, y): (i32, i32), object: bool) {
+        let half = if object { 5. } else { 7. };
+        let point = |(u, v): (u8, u8)| {
+            (
+                x as f32 - half + f32::from(u) * half / 50.,
+                (y - 7) as f32 + f32::from(v) * 0.14,
+            )
+        };
+        for line in crate::projection::data_outline(object) {
+            for pair in line.windows(2) {
+                cmd.stroke(
+                    &mltg::line(point(pair[0]), point(pair[1])),
+                    &self.control,
+                    1.2,
+                    None,
+                );
+            }
+        }
     }
     fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
         let area = rect([x - 6, y - 6, 12, 12]);
         let line = self.symbol_line(cmd, (x, y));
-        if tool == Tool::DataObject {
-            return self.data_symbol(cmd, (x, y));
+        if matches!(tool, Tool::DataObject | Tool::DataStore) {
+            return self.data_symbol(cmd, (x, y), tool == Tool::DataObject);
         }
         if let Tool::Place(kind) = tool {
             match kind {
@@ -650,9 +659,15 @@ impl Painter {
     }
 
     fn placement(&mut self, cmd: &DrawCommand, e: &Editor, (x, width): (i32, i32)) -> Result<()> {
-        if e.object().is_some() {
+        if e.data_reference().is_some() {
             self.caption(cmd, (x, 269), e.text().data_state)?;
-            self.caption(cmd, (x, 316), &e.definition_label())?;
+            if let Some(target) = e.store_target() {
+                self.caption(cmd, (x, 316), e.text().store_target)?;
+                let text = self.property_caption(target, width)?;
+                cmd.fill(&text.position((x as f32, 337.)), &self.muted);
+            } else {
+                self.caption(cmd, (x, 316), &e.definition_label())?;
+            }
         }
         if e.node().is_some() && !e.sheet.process.lanes().is_empty() {
             self.caption(cmd, (x, 270), e.text().lane)?;
@@ -663,7 +678,7 @@ impl Painter {
         if let Some(b) = e
             .node()
             .and_then(|n| n.bounds())
-            .or_else(|| e.object()?.bounds())
+            .or_else(|| e.data_reference()?.bounds())
             .or_else(|| e.lane().map(|l| l.bounds()))
         {
             self.caption(cmd, (x, 222), e.text().position)?;
@@ -1065,7 +1080,7 @@ impl Painter {
             }
         })?;
         if hit.is_none() && e.hit(e.cursor).is_none() {
-            for d in e.objects().rev() {
+            for d in e.sheet.process.data_shapes().rev() {
                 if let Some(((x, y), layout)) = self.data_label(e, &e.view, d)?
                     && labels::contains(
                         ((x, y), (x + layout.size().width, y + layout.size().height)),
