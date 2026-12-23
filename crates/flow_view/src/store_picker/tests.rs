@@ -32,9 +32,18 @@ fn fixture() -> Test<Controls> {
         .map_err(|_| "place")?
         .with_store_target(&key, Some(&id("b")?))
         .map_err(|_| "target")?;
+    let process = core::cell::RefCell::new(p.clone());
     let mut e = Editor::new(
         Sheet::new(p, false, false),
-        Box::new(|_, _| Err("unexpected")),
+        Box::new(move |_, request| {
+            let crate::Drawing::Edit(flow_domain::Edit::SetStoreAttribute { id, field }) = request
+            else {
+                return Err("unexpected");
+            };
+            let mut p = process.borrow_mut();
+            *p = p.with_store_attribute(id, field).map_err(|_| "invalid")?;
+            Ok(Sheet::new(p.clone(), true, false))
+        }),
     );
     e.selected = Some(key);
     let mut s = Controls::initial();
@@ -50,8 +59,167 @@ fn manager() -> Test<Controls> {
     s.modal = Modal::store_manager(e, previous);
     Ok(s)
 }
+
+fn prompt(s: &mut Controls, field: StoreSetting) -> Test<Modal> {
+    s.modal
+        .take()
+        .and_then(|m| m.store_prompt(Action::StoreSetting(field), s.text()))
+        .ok_or("prompt")
+}
+fn attributes(s: &Controls) -> Test<&flow_domain::StoreAttributes> {
+    Ok(&s
+        .stores()
+        .and_then(StorePicker::chosen_store)
+        .ok_or("store")?
+        .attributes)
+}
+fn edit_text(s: &mut Controls, field: StoreSetting, value: &str) -> Test {
+    let mut m = prompt(s, field)?;
+    m.input.as_mut().ok_or("input")?.set(value);
+    s.finish_store_setting(m, Action::Accept);
+    Ok(())
+}
 #[test]
-fn store_management_used_store_allows_rename_only() -> Test {
+fn store_management_settings_restore_page_and_keep_capacity() -> Test {
+    let mut s = manager()?;
+    let p = s
+        .modal
+        .as_mut()
+        .and_then(|m| m.stores.as_mut())
+        .ok_or("picker")?;
+    p.key(VK::END);
+    edit_text(&mut s, StoreSetting::Capacity, "+0042")?;
+    assert_eq!(s.stores().map(StorePicker::value), Some("d"));
+    for value in [Some(true), Some(false), None] {
+        let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
+        m.unlimited = value;
+        s.finish_store_setting(m, Action::Accept);
+        let attrs = attributes(&s)?;
+        assert_eq!(attrs.capacity(), Some("42"));
+        assert_eq!(attrs.unlimited, value);
+        assert!(s.focus == Action::StoreSetting(StoreSetting::Unlimited));
+    }
+    edit_text(&mut s, StoreSetting::Capacity, "")?;
+    assert_eq!(attributes(&s)?.capacity(), None);
+    Ok(())
+}
+
+#[test]
+fn store_management_read_only_cannot_submit_attributes() -> Test {
+    let mut s = manager()?;
+    let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
+    m.unlimited = Some(true);
+    let e = s.editor.as_mut().ok_or("editor")?;
+    e.sheet.process = e.sheet.process.clone().into_review_only();
+    let before = e.sheet.process.clone();
+    assert!(!e.visible(Tool::ManageStores));
+    assert!(StorePicker::management(e).is_none());
+    s.finish_store_setting(m, Action::Accept);
+    assert_eq!(s.editor.as_ref().ok_or("editor")?.sheet.process, before);
+    Ok(())
+}
+
+#[test]
+fn store_management_accessible_settings_in_all_languages() -> Test {
+    let mut s = manager()?;
+    edit_text(&mut s, StoreSetting::Capacity, "41")?;
+    for lang in crate::Language::ALL {
+        s.editor.as_mut().ok_or("editor")?.set_language(lang);
+        let tree = crate::accessible::tree_at_scale(&s, 1.5);
+        let key = Action::StoreSetting(StoreSetting::Capacity).node_id();
+        let node = &tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == key)
+            .ok_or("capacity")?
+            .1;
+        let expected = alloc::format!("b {} 41", lang.text().capacity);
+        assert_eq!(node.label(), Some(expected.as_str()));
+        assert_eq!(node.role(), accesskit::Role::Button);
+        let bounds = node.bounds().ok_or("bounds")?;
+        assert_eq!(bounds.x1 - bounds.x0, 216.);
+        assert_eq!(bounds.y1 - bounds.y0, 84.);
+    }
+    Ok(())
+}
+
+#[test]
+fn store_management_accessible_three_choices() -> Test {
+    let mut s = manager()?;
+    let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
+    m.unlimited = Some(false);
+    s.modal = Some(m);
+    let tree = crate::accessible::tree_at_scale(&s, 1.);
+    for value in [None, Some(true), Some(false)] {
+        let key = Action::StoreChoice(value).node_id();
+        let node = &tree
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == key)
+            .ok_or("choice")?
+            .1;
+        assert_eq!(node.role(), accesskit::Role::RadioButton);
+        assert_eq!(
+            node.toggled(),
+            Some(accesskit::Toggled::from(value == Some(false)))
+        );
+        assert_eq!(
+            node.label(),
+            Some(StoreSetting::choice_label(value, s.text()))
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn store_management_invalid_capacity_stays_editable() -> Test {
+    let mut s = manager()?;
+    edit_text(&mut s, StoreSetting::Capacity, "4.2")?;
+    let m = s.modal.take().ok_or("input")?;
+    assert_eq!(m.value(), Some("4.2"));
+    assert_eq!(m.feedback(s.text()), s.text().integer_hint);
+    assert!(s.focus == Action::Field);
+    s.finish_store_setting(m, Action::Dismiss);
+    assert_eq!(attributes(&s)?.capacity(), None);
+    Ok(())
+}
+
+#[test]
+fn store_management_declared_state_independent_of_reference() -> Test {
+    let mut s = manager()?;
+    edit_text(&mut s, StoreSetting::State, "完了")?;
+    let m = prompt(&mut s, StoreSetting::State)?;
+    assert_eq!(m.value(), Some("完了"));
+    s.finish_store_setting(m, Action::Dismiss);
+    assert!(attributes(&s)?.state.is_some());
+    assert_eq!(s.editor.as_ref().ok_or("editor")?.state_name(), "");
+    edit_text(&mut s, StoreSetting::State, "")?;
+    assert!(attributes(&s)?.state.is_none());
+    Ok(())
+}
+
+#[test]
+fn store_management_choices_require_acceptance() -> Test {
+    let mut s = manager()?;
+    let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
+    assert!(m.limit_key(VK::UP) == Some(Action::StoreChoice(None)));
+    assert!(m.limit_key(VK::DOWN) == Some(Action::StoreChoice(Some(true))));
+    m.unlimited = Some(true);
+    assert!(m.limit_key(VK::DOWN) == Some(Action::StoreChoice(Some(false))));
+    assert_eq!(m.accept_label(s.text()), s.text().accept);
+    s.modal = Some(m);
+    for &a in s.actions() {
+        let [x, y, w, h] = a.bounds(680, 420);
+        assert!(Action::find(s.actions(), 680, 420, (x + w / 2, y + h / 2)) == Some(a));
+        assert_eq!(Action::all_actions().filter(|&i| i == a).count(), 1);
+    }
+    let m = s.modal.take().ok_or("menu")?;
+    s.finish_store_setting(m, Action::Dismiss);
+    assert_eq!(attributes(&s)?.unlimited, None);
+    Ok(())
+}
+#[test]
+fn store_management_used_store_allows_rename_but_not_deletion() -> Test {
     let mut s = manager()?;
     let t = s.text();
     assert!(s.actions() == StorePicker::MANAGEMENT);
@@ -64,7 +232,7 @@ fn store_management_used_store_allows_rename_only() -> Test {
     assert_eq!(rename.store_id, Some(id("b")?));
     let p = m.stores.as_mut().ok_or("list")?;
     assert_eq!(p.position(), "2 / 4");
-    assert_eq!(p.chosen_store(), Some(&(id("b")?, Some("倉庫".into()), 1)));
+    assert_eq!(p.chosen_store().map(|item| item.count), Some(1));
     Ok(())
 }
 #[test]

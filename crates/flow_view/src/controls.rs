@@ -68,6 +68,50 @@ impl Controls {
         self.editor.as_mut().filter(|e| e.active)
     }
 
+    pub(crate) fn finish_store_setting(&mut self, mut prompt: crate::modal::Modal, action: Action) {
+        let (Some(field), Some(id)) = (prompt.setting, prompt.store_id.as_ref()) else {
+            return;
+        };
+        let Some(e) = self.drawing() else {
+            return;
+        };
+        if !e.available(crate::tool::Tool::ManageStores) {
+            return;
+        }
+        if action == Action::Accept {
+            let field = field.field(prompt.value(), prompt.unlimited);
+            e.notice = "";
+            if !e.apply(crate::Drawing::Edit(flow_domain::Edit::SetStoreAttribute {
+                id,
+                field,
+            })) {
+                let reason = core::mem::take(&mut e.notice);
+                prompt.message = if let flow_domain::StoreField::Capacity(Some(text)) = field
+                    && flow_domain::StoreAttributes::integer(text).is_none()
+                {
+                    e.text().integer_hint.into()
+                } else {
+                    reason.into()
+                };
+                self.focus = if prompt.choosing_limit() {
+                    Action::Accept
+                } else {
+                    Action::Field
+                };
+                self.modal = Some(prompt);
+                return;
+            }
+        }
+        let Some(mut list) = crate::modal::Modal::store_manager(e, prompt.previous) else {
+            return;
+        };
+        if let Some(p) = list.stores.as_mut() {
+            p.restore(id);
+        }
+        self.modal = Some(list);
+        self.focus = Action::StoreSetting(field);
+    }
+
     pub(super) fn visibility(&self) -> LayoutVisibility {
         if self.hidden {
             LayoutVisibility::Hidden
@@ -193,21 +237,7 @@ impl Controls {
     }
     pub(super) fn actions(&self) -> &'static [Action] {
         if let Some(modal) = &self.modal {
-            return if let Some(p) = &modal.stores {
-                if p.managing() {
-                    &crate::store_picker::StorePicker::MANAGEMENT
-                } else {
-                    &crate::store_picker::StorePicker::ACTIONS
-                }
-            } else if modal.is_language() {
-                &crate::language::Language::ACTIONS
-            } else if modal.input.is_some() {
-                &crate::modal::Modal::INPUT
-            } else if modal.unsaved() {
-                &crate::modal::Modal::UNSAVED
-            } else {
-                &crate::modal::Modal::CONFIRM
-            };
+            return modal.actions();
         }
         if self.preview.is_some() {
             &Action::PICKER
@@ -403,6 +433,8 @@ impl Controls {
             | Action::StoreRow(_)
             | Action::StorePage(_)
             | Action::StoreDelete
+            | Action::StoreSetting(_)
+            | Action::StoreChoice(_)
             | Action::Keep
             | Action::Dismiss
             | Action::Accept

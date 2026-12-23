@@ -351,6 +351,8 @@ impl Painter {
             | Action::StoreRow(_)
             | Action::StorePage(_)
             | Action::StoreDelete
+            | Action::StoreSetting(_)
+            | Action::StoreChoice(_)
             | Action::Field
             | Action::Dismiss
             | Action::Accept => String::new(),

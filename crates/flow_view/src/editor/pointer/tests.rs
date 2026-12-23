@@ -64,10 +64,10 @@ fn store_management_without_shapes() -> TestResult {
         e.selected.is_none() && e.visible(Tool::ManageStores) && e.available(Tool::ManageStores)
     );
     let p = crate::store_picker::StorePicker::management(&e).ok_or("manager")?;
-    assert_eq!(
-        p.chosen_store(),
-        Some(&(target.clone(), Some("変更".into()), 0))
-    );
+    let item = p.chosen_store().ok_or("item")?;
+    assert_eq!(item.id, target);
+    assert_eq!(item.name.as_deref(), Some("変更"));
+    assert_eq!(item.count, 0);
     e.edit_store(&target, None);
     assert!(!e.visible(Tool::ManageStores) && !e.available(Tool::ManageStores));
     Ok(())

@@ -6,6 +6,8 @@ pub(super) enum Action {
     StoreRow(usize),
     StorePage(bool),
     StoreDelete,
+    StoreSetting(crate::store_setting::StoreSetting),
+    StoreChoice(Option<bool>),
     Dismiss,
     Accept,
     Keep,
@@ -97,6 +99,12 @@ impl Action {
                     .filter(|a| matches!(a, Self::StoreRow(_) | Self::StorePage(_))),
             )
             .chain([Self::Keep, Self::StoreDelete])
+            .chain(crate::store_setting::StoreSetting::ALL.map(Self::StoreSetting))
+            .chain(
+                crate::store_setting::StoreSetting::OPTIONS
+                    .into_iter()
+                    .filter(|a| matches!(a, Self::StoreChoice(_))),
+            )
             .chain(
                 crate::language::Language::ALL
                     .map(|lang| Self::Draw(crate::tool::Tool::Choose(lang))),
@@ -116,6 +124,18 @@ impl Action {
         match self {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
             Self::StoreRow(row) => crate::store_picker::StorePicker::row_bounds(w, h, row),
+            Self::StoreSetting(field) => [
+                mx + 16 + field.column() * 152,
+                crate::store_picker::StorePicker::frame(w, h)[1] - 12,
+                144,
+                56,
+            ],
+            Self::StoreChoice(value) => [
+                mx + 16,
+                my - 12 + crate::store_setting::StoreSetting::choice_index(value) * 39,
+                mw - 32,
+                34,
+            ],
             Self::StorePage(next) => [mx + 16 + if next { 116 } else { 0 }, my + mh - 44, 40, 28],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
             Self::Keep | Self::StoreDelete => [mx + mw - 296, my + mh - 44, 88, 28],

@@ -1,10 +1,13 @@
 use crate::book_tool::BookTool as B;
 use crate::canvas_text::CanvasText;
 use crate::guide_tool::GuideTool as G;
+use crate::store_setting::StoreSetting;
 use crate::{action::Action, input::Input, tool::Tool};
 use alloc::string::String;
 
 pub(crate) struct Modal {
+    pub(crate) setting: Option<StoreSetting>,
+    pub(crate) unlimited: Option<bool>,
     pub(crate) store_id: Option<flow_domain::ElementId>,
     pub(crate) stores: Option<crate::store_picker::StorePicker>,
     pub(crate) result: Option<String>,
@@ -21,8 +24,29 @@ impl Modal {
         self.input.is_none() && matches!(self.tool, None | Some(Tool::New | Tool::Open))
     }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
+    pub(crate) fn actions(&self) -> &'static [Action] {
+        if let Some(p) = &self.stores {
+            if p.managing() {
+                &crate::store_picker::StorePicker::MANAGEMENT
+            } else {
+                &crate::store_picker::StorePicker::ACTIONS
+            }
+        } else if self.choosing_limit() {
+            &StoreSetting::OPTIONS
+        } else if self.is_language() {
+            &crate::language::Language::ACTIONS
+        } else if self.input.is_some() {
+            &Self::INPUT
+        } else if self.unsaved() {
+            &Self::UNSAVED
+        } else {
+            &Self::CONFIRM
+        }
+    }
     pub(crate) fn store_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         Some(Self {
+            setting: None,
+            unlimited: None,
             store_id: None,
             stores: Some(crate::store_picker::StorePicker::new(e)?),
             result: None,
@@ -35,6 +59,8 @@ impl Modal {
     }
     pub(crate) fn store_manager(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         Some(Self {
+            setting: None,
+            unlimited: None,
             store_id: None,
             stores: Some(crate::store_picker::StorePicker::management(e)?),
             result: None,
@@ -50,8 +76,28 @@ impl Modal {
         if !p.managing() {
             return None;
         }
-        let (id, name, count) = p.chosen_store()?;
-        let mut next = if action == Action::Accept {
+        let item = p.chosen_store()?;
+        let crate::store_entry::StoreEntry {
+            id,
+            name,
+            count,
+            attributes,
+        } = item;
+        let mut next = if let Action::StoreSetting(field) = action {
+            let mut prompt = Self::edit(
+                Tool::ManageStores,
+                field.label(attributes, t),
+                field.value(attributes).unwrap_or("").into(),
+                self.previous,
+            );
+            prompt.setting = Some(field);
+            prompt.unlimited = attributes.unlimited;
+            prompt.message = alloc::format!("ID   {}", id.as_str());
+            if prompt.choosing_limit() {
+                prompt.input = None;
+            }
+            prompt
+        } else if action == Action::Accept {
             let mut rename = Self::edit(
                 Tool::ManageStores,
                 t.store_rename,
@@ -82,6 +128,8 @@ impl Modal {
     }
     pub(crate) fn edit(tool: Tool, title: &'static str, value: String, previous: Action) -> Self {
         Self {
+            setting: None,
+            unlimited: None,
             store_id: None,
             stores: None,
             result: None,
@@ -94,6 +142,8 @@ impl Modal {
     }
     pub(crate) fn languages(previous: Action) -> Self {
         Self {
+            setting: None,
+            unlimited: None,
             store_id: None,
             stores: None,
             result: None,
@@ -130,6 +180,8 @@ impl Modal {
         };
         Self {
             store_id: None,
+            setting: None,
+            unlimited: None,
             stores: None,
             result: None,
             tool,
@@ -138,6 +190,24 @@ impl Modal {
             input: None,
             previous,
         }
+    }
+    pub(crate) fn choosing_limit(&self) -> bool {
+        self.setting == Some(StoreSetting::Unlimited)
+    }
+    pub(crate) fn limit_key(&self, key: winsafe::co::VK) -> Option<Action> {
+        use winsafe::co::VK;
+        if !self.choosing_limit() {
+            return None;
+        }
+        let index = StoreSetting::choice_index(self.unlimited);
+        let next = if key == VK::UP {
+            (index - 1).max(0)
+        } else if key == VK::DOWN {
+            (index + 1).min(2)
+        } else {
+            return None;
+        };
+        Some(StoreSetting::OPTIONS[next as usize])
     }
     pub(crate) fn feedback(&self, t: &CanvasText) -> &str {
         if self.input.as_ref().is_some_and(|i| i.overflow) {
@@ -179,7 +249,7 @@ impl Modal {
             "復元元を選択"
         } else if self.stores.as_ref().is_some_and(|p| p.managing()) {
             t.store_rename
-        } else if self.input.is_some() || self.stores.is_some() {
+        } else if self.input.is_some() || self.stores.is_some() || self.choosing_limit() {
             t.accept
         } else {
             self.confirm_label(t)
