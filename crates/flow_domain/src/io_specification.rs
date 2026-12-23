@@ -1,3 +1,4 @@
+mod editing;
 use crate::{ElementId, IoParameter, IoSet};
 use alloc::{collections::BTreeSet, vec::Vec};
 
@@ -43,6 +44,7 @@ impl IoSpecification {
     pub(crate) fn with_parameter(
         spec: Option<&Self>,
         input: bool,
+        index: Option<usize>,
         parameter: IoParameter,
     ) -> Option<Self> {
         let mut next = spec.cloned().unwrap_or_else(|| Self {
@@ -57,8 +59,10 @@ impl IoSpecification {
         } else {
             (&mut next.outputs, &mut next.output_sets)
         };
-        let [set] = sets.as_mut_slice() else {
-            return None;
+        let set = match index {
+            Some(i) => sets.get_mut(i)?,
+            None if sets.len() == 1 => sets.first_mut()?,
+            None => return None,
         };
         set.members.push(parameter.id.clone());
         items.push(parameter);
@@ -160,9 +164,7 @@ impl IoSpecification {
             ParameterChange::Remove => {
                 items.remove(index);
                 for set in sets {
-                    set.members.retain(|key| key != id);
-                    set.optional.retain(|key| key != id);
-                    set.while_executing.retain(|key| key != id);
+                    set.detach(id);
                 }
                 if next.inputs.is_empty() && next.outputs.is_empty() {
                     return Ok(None);

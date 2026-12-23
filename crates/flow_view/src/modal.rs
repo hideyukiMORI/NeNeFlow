@@ -27,13 +27,7 @@ impl Modal {
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn actions(&self) -> &'static [Action] {
         if let Some(p) = self.panel() {
-            if p.details.is_some() {
-                &crate::parameter_details::ParameterDetails::ACTIONS
-            } else if p.links.is_some() {
-                &crate::parameter_panel::ParameterPanel::ACTIONS[2..]
-            } else {
-                &crate::parameter_panel::ParameterPanel::ACTIONS
-            }
+            p.actions()
         } else if let Some(p) = &self.stores {
             if p.managing() {
                 &crate::store_picker::StorePicker::MANAGEMENT
@@ -70,7 +64,7 @@ impl Modal {
     }
     pub(crate) fn dismiss_label(&self, t: &CanvasText) -> &'static str {
         if let Some(p) = self.panel() {
-            if p.links.is_some() || p.details.is_some() {
+            if p.links.is_some() || p.details.is_some() || p.sets.is_some() {
                 t.io_back
             } else {
                 t.io_close
@@ -304,6 +298,9 @@ impl Modal {
         }
     }
     fn edit_label(&self, t: &CanvasText) -> &'static str {
+        if let Some(s) = self.parameters.as_ref().and_then(|p| p.sets.as_ref()) {
+            return s.accept_label(t);
+        }
         if self.parameter_prompt() == Some(crate::parameter_prompt::ParameterPrompt::Remove) {
             t.delete
         } else if self.panel().is_some_and(|p| p.details.is_some()) {

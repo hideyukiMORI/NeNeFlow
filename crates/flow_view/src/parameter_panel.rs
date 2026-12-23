@@ -12,6 +12,7 @@ use winsafe::co::VK;
 mod tests;
 
 pub(crate) struct ParameterPanel {
+    pub(crate) sets: Option<crate::set_panel::SetPanel>,
     pub(crate) details: Option<crate::parameter_details::ParameterDetails>,
     pub(crate) links: Option<crate::association_panel::AssociationPanel>,
     pub(crate) task: ElementId,
@@ -23,7 +24,8 @@ pub(crate) struct ParameterPanel {
 }
 
 impl ParameterPanel {
-    pub(crate) const ACTIONS: [Action; 11] = [
+    pub(crate) const ACTIONS: [Action; 12] = [
+        Action::Set(crate::set_action::SetAction::Sets),
         Action::IoDetails,
         Action::IoLinks,
         Action::IoTab(true),
@@ -37,6 +39,17 @@ impl ParameterPanel {
         Action::Dismiss,
     ];
 
+    pub(crate) fn actions(&self) -> &'static [Action] {
+        if let Some(s) = &self.sets {
+            s.actions()
+        } else if self.details.is_some() {
+            &crate::parameter_details::ParameterDetails::ACTIONS
+        } else if self.links.is_some() {
+            &Self::ACTIONS[3..]
+        } else {
+            &Self::ACTIONS
+        }
+    }
     pub(crate) fn new(e: &Editor) -> Option<Self> {
         if !e.available(Tool::Parameters) {
             return None;
@@ -60,6 +73,7 @@ impl ParameterPanel {
             }
         });
         Some(Self {
+            sets: None,
             links: None,
             details: None,
             task: task.clone(),
@@ -135,6 +149,9 @@ impl ParameterPanel {
     }
 
     pub(crate) fn cursor(&self) -> &ListCursor {
+        if let Some(s) = &self.sets {
+            return s.cursor();
+        }
         if let Some(d) = &self.details {
             return &d.cursor;
         }
@@ -144,6 +161,9 @@ impl ParameterPanel {
         &self.cursors[usize::from(!self.input)]
     }
     pub(crate) fn cursor_mut(&mut self) -> &mut ListCursor {
+        if let Some(s) = &mut self.sets {
+            return s.cursor_mut();
+        }
         if let Some(d) = &mut self.details {
             return &mut d.cursor;
         }
@@ -157,6 +177,9 @@ impl ParameterPanel {
         row: usize,
         t: &crate::canvas_text::CanvasText,
     ) -> Option<(String, String)> {
+        if let Some(s) = &self.sets {
+            return s.row(row, t);
+        }
         if let Some(d) = &self.details {
             return d.row(row, t);
         }
@@ -177,6 +200,9 @@ impl ParameterPanel {
         self.reason[usize::from(!self.input)]
     }
     pub(crate) fn hint(&self, t: &crate::canvas_text::CanvasText) -> String {
+        if let Some(s) = &self.sets {
+            return s.hint(t);
+        }
         if let Some(links) = &self.links {
             if let Some(reason) = links.reason {
                 return format!("{}   ·   {}", reason, links.direction);
@@ -194,6 +220,9 @@ impl ParameterPanel {
         format!("{status}      ·      Insert   {}", t.io_add)
     }
     pub(crate) fn tab(&self, input: bool, t: &crate::canvas_text::CanvasText) -> String {
+        if let Some(s) = &self.sets {
+            return s.tab(input, t);
+        }
         if let Some(links) = &self.links {
             return links.tab(input, t);
         }
@@ -201,6 +230,9 @@ impl ParameterPanel {
         format!("{}   {}", label, self.cursors[usize::from(!input)].len())
     }
     pub(crate) fn heading(&self) -> &str {
+        if let Some(s) = &self.sets {
+            return &s.heading;
+        }
         if let Some(d) = &self.details {
             return &d.heading;
         }
@@ -209,11 +241,17 @@ impl ParameterPanel {
             .map_or(&self.heading, |links| &links.heading)
     }
     pub(crate) fn left(&self) -> bool {
+        if let Some(s) = &self.sets {
+            return s.left();
+        }
         self.links
             .as_ref()
             .map_or(self.input, |links| links.candidates)
     }
     pub(crate) fn select_tab(&mut self, left: bool) {
+        if let Some(s) = &mut self.sets {
+            return s.select_tab(left);
+        }
         if let Some(links) = &mut self.links {
             links.candidates = left;
         } else {
@@ -221,14 +259,46 @@ impl ParameterPanel {
         }
     }
     pub(crate) fn confirming(&self) -> bool {
-        self.links.as_ref().is_some_and(|links| links.confirming)
+        self.sets.as_ref().is_some_and(|s| s.prompt.is_some())
+            || self.links.as_ref().is_some_and(|links| links.confirming)
     }
     pub(crate) fn focus(&self) -> Action {
+        if let Some(s) = &self.sets
+            && self.cursor().len() == 0
+        {
+            let b = crate::set_action::SetAction::Parameter;
+            return if s.available(b) {
+                Action::Set(b)
+            } else {
+                Action::Dismiss
+            };
+        }
         if self.cursor().len() == 0 && self.reason().is_none() {
             Action::Accept
         } else {
             self.cursor().focus()
         }
+    }
+    pub(crate) fn shortcut(&self, key: VK) -> Option<Action> {
+        if let Some(s) = &self.sets {
+            return s.shortcut(key);
+        }
+        if self.details.is_some() {
+            return (key == VK::DELETE).then_some(Action::IoDelete);
+        }
+        if self.links.is_some() {
+            return (key == VK::DELETE && !self.left()).then_some(Action::Accept);
+        }
+        if key == VK::CHAR_S {
+            return Some(Action::Set(crate::set_action::SetAction::Sets));
+        }
+        if key == VK::F2 {
+            return Some(Action::IoDetails);
+        }
+        if key == VK::CHAR_L {
+            return Some(Action::IoLinks);
+        }
+        (key == VK::INSERT).then_some(Action::Accept)
     }
     pub(crate) fn key(&mut self, key: VK) -> bool {
         if self.details.is_none() && (key == VK::LEFT || key == VK::RIGHT) {
@@ -266,7 +336,7 @@ impl ParameterPanel {
         next.input = self.input;
         let other = usize::from(self.input);
         next.cursors[other].chosen = self.cursors[other].chosen;
-        if self.links.is_some() || self.details.is_some() {
+        if self.links.is_some() || self.details.is_some() || self.sets.is_some() {
             let last = next.cursor().len().saturating_sub(1);
             next.cursor_mut().chosen = self.cursors[usize::from(!self.input)].chosen.min(last);
         } else {

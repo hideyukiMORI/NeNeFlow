@@ -8,6 +8,7 @@ use winsafe::co;
 
 mod details;
 mod parameters;
+mod sets;
 
 pub(super) struct Controls {
     pub(crate) modal: Option<crate::modal::Modal>,
@@ -293,6 +294,9 @@ impl Controls {
         }
     }
     pub(super) fn available(&self, action: Action) -> bool {
+        if let Action::Set(b) = action {
+            return self.set_available(b);
+        }
         if action == Action::IoDelete {
             return self
                 .panel()
@@ -307,7 +311,10 @@ impl Controls {
         if action == Action::Accept
             && let Some(p) = self.panel()
         {
-            return p.reason().is_none();
+            return p
+                .sets
+                .as_ref()
+                .map_or_else(|| p.reason().is_none(), crate::set_panel::SetPanel::accept);
         }
         if matches!(action, Action::ListRow(_) | Action::ListPage(_)) {
             return self.cursor().is_some_and(|c| c.enabled(action));
@@ -471,6 +478,7 @@ impl Controls {
             }
             Action::Draw(_)
             | Action::IoTab(_)
+            | Action::Set(_)
             | Action::IoLinks
             | Action::IoDelete
             | Action::IoDetails

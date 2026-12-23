@@ -5,19 +5,8 @@ use winsafe::co::VK;
 impl Controls {
     pub(crate) fn parameter_key(&mut self, key: VK) -> bool {
         let Some(p) = self.panel() else { return false };
-        if key == VK::F2 && p.details.is_none() {
-            return self.parameter_action(Action::IoDetails);
-        }
-        if key == VK::DELETE && p.details.is_some() {
-            return self.parameter_action(Action::IoDelete);
-        }
-        if key == VK::CHAR_L && p.links.is_none() {
-            return self.parameter_action(Action::IoLinks);
-        }
-        if (key == VK::INSERT && p.links.is_none() && p.details.is_none())
-            || (key == VK::DELETE && p.links.is_some() && !p.left())
-        {
-            return self.parameter_action(Action::Accept);
+        if let Some(a) = p.shortcut(key) {
+            return self.parameter_action(a);
         }
         let Some(modal) = self.modal.as_mut().filter(|m| m.input.is_none()) else {
             return false;
@@ -46,7 +35,12 @@ impl Controls {
             return false;
         };
         self.focus = m.previous;
-        if action == Action::IoDetails || m.parameters.as_ref().is_some_and(|p| p.details.is_some())
+        if matches!(action, Action::Set(_))
+            || m.parameters.as_ref().is_some_and(|p| p.sets.is_some())
+        {
+            self.set_action(&mut m, action);
+        } else if action == Action::IoDetails
+            || m.parameters.as_ref().is_some_and(|p| p.details.is_some())
         {
             self.details_action(&mut m, action);
         } else if action == Action::IoLinks
@@ -57,7 +51,15 @@ impl Controls {
             self.finish_parameter(&mut m, action);
         } else if action == Action::Dismiss {
             return true;
-        } else if let Some(p) = m.parameters.as_mut() {
+        } else {
+            self.list_action(&mut m, action);
+        }
+        self.modal = Some(m);
+        true
+    }
+
+    fn list_action(&mut self, m: &mut Modal, action: Action) {
+        if let Some(p) = m.parameters.as_mut() {
             if action == Action::Accept {
                 let t = self.text();
                 m.title = if p.input { t.io_input } else { t.io_output };
@@ -73,8 +75,6 @@ impl Controls {
                 self.focus = p.focus();
             }
         }
-        self.modal = Some(m);
-        true
     }
 
     fn association_action(&mut self, m: &mut Modal, action: Action) {

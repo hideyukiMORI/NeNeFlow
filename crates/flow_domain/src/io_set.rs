@@ -23,4 +23,10 @@ impl IoSet {
             counterparts: Vec::new(),
         }
     }
+
+    pub(crate) fn detach(&mut self, id: &ElementId) {
+        self.members.retain(|key| key != id);
+        self.optional.retain(|key| key != id);
+        self.while_executing.retain(|key| key != id);
+    }
 }

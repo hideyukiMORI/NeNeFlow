@@ -7,6 +7,7 @@ pub(super) enum Action {
     ListPage(bool),
     IoTab(bool),
     IoLinks,
+    Set(crate::set_action::SetAction),
     IoDetails,
     IoDelete,
     StoreDelete,
@@ -109,6 +110,7 @@ impl Action {
                 Self::IoDetails,
                 Self::IoDelete,
             ])
+            .chain(crate::set_action::SetAction::ALL.map(Self::Set))
             .chain([Self::IoTab(true), Self::IoTab(false)])
             .chain(crate::store_setting::StoreSetting::ALL.map(Self::StoreSetting))
             .chain(
@@ -136,6 +138,7 @@ impl Action {
         match self {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
             Self::ListRow(row) => crate::list_cursor::ListCursor::row_bounds(w, h, row),
+            Self::Set(b) => b.bounds(w, h),
             Self::IoDetails => [mx + mw - 104, top + 20, 88, 26],
             Self::IoTab(input) => [mx + 16 + if input { 0 } else { 228 }, top - 12, 220, 28],
             Self::StoreSetting(field) => [mx + 16 + field.column() * 152, top - 12, 144, 56],

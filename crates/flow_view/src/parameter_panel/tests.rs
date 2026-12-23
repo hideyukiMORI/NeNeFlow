@@ -18,7 +18,17 @@ fn fixture() -> Test<Process> {
 fn apply_edit(p: &Process, edit: flow_domain::Edit<'_>) -> Test<Process> {
     use flow_domain::Edit;
     let index = p.document_ids().count();
-    if let Edit::AddParameter { task, input, name } = edit {
+    if let Edit::ChangeIoSet(target, change) = edit {
+        let spec = p.task_io(target.task).ok_or("spec")?;
+        let issue = matches!(change, flow_domain::IoSetChange::Parameter(_))
+            || spec.needs_set_id(target.input, change);
+        let issued = if issue {
+            Some(id(&format!("set_item_{index}"))?)
+        } else {
+            None
+        };
+        p.changed_io_set(target, change, issued).map_err(|_| "set")
+    } else if let Edit::AddParameter { task, input, name } = edit {
         p.added_parameter(task, id(&format!("item_{index}"))?, (input, name))
             .map_err(|_| "invalid")
     } else if let Edit::ChangeParameter { task, id, change } = edit {
@@ -35,6 +45,7 @@ fn apply_edit(p: &Process, edit: flow_domain::Edit<'_>) -> Test<Process> {
 
 mod fields;
 mod links;
+mod sets;
 fn open(p: Process) -> Test<Controls> {
     let process = core::cell::RefCell::new(p.clone());
     let mut e = Editor::new(

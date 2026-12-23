@@ -47,6 +47,8 @@ mod modal;
 mod parameter_details;
 mod parameter_panel;
 mod parameter_prompt;
+mod set_action;
+mod set_panel;
 mod sheet;
 mod tool;
 mod viewport;

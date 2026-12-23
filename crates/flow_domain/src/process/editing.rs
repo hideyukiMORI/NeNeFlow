@@ -5,6 +5,7 @@ use alloc::{sync::Arc, vec::Vec};
 mod associations;
 mod data;
 mod gateways;
+mod io_sets;
 mod lanes;
 mod links;
 mod parameters;
