@@ -76,6 +76,10 @@ impl DataLinks {
                 self.spec = Some((tag.depth, owner.0.clone()));
             }
             ("property", Some(key)) => {
+                let Some(subject) = super::subject(tag) else {
+                    self.complex = true;
+                    return;
+                };
                 self.other_property_owner |= !kind.supports_task_io();
                 self.complex |= tag.depth != 4;
                 if tag.depth == 4 {
@@ -84,6 +88,7 @@ impl DataLinks {
                 self.slots.insert(key.clone(), (owner.0.clone(), None));
                 self.properties.entry(owner.0.clone()).or_default().push(
                     flow_domain::DataProperty {
+                        subject,
                         id: key.clone(),
                         state: None,
                         name: attribute(tag.attrs, "name").map(alloc::string::String::from),

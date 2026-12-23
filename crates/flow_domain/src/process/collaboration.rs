@@ -91,6 +91,23 @@ impl Process {
         self.participant = value.map(alloc::sync::Arc::new);
         self
     }
+    fn root_ids(&self) -> impl Iterator<Item = &crate::ElementId> {
+        self.categories()
+            .flat_map(crate::Category::ids)
+            .chain(self.global_calls().map(|(id, _)| id))
+            .chain(self.message_ids())
+            .chain(self.escalation_ids())
+            .chain(self.signal_ids())
+            .chain(self.error_ids())
+            .chain(self.store_ids())
+            .chain(self.roots.iter().filter_map(crate::RootDefinition::item_id))
+            .chain(self.roots.iter().filter_map(|item| {
+                let crate::RootDefinition::Store { attributes, .. } = item else {
+                    return None;
+                };
+                attributes.state.as_ref()?.id.as_ref()
+            }))
+    }
     /// プロセス内の作図・採番で再利用してはいけない文書側の識別子。
     pub fn document_ids(&self) -> impl Iterator<Item = &crate::ElementId> {
         self.definitions()
@@ -118,19 +135,7 @@ impl Process {
                 self.lane_parent()
                     .and_then(|parent| parent.child_set.as_ref()),
             )
-            .chain(self.categories().flat_map(crate::Category::ids))
-            .chain(self.global_calls().map(|(id, _)| id))
-            .chain(self.message_ids())
-            .chain(self.escalation_ids())
-            .chain(self.signal_ids())
-            .chain(self.error_ids())
-            .chain(self.store_ids())
-            .chain(self.roots.iter().filter_map(|item| {
-                let crate::RootDefinition::Store { attributes, .. } = item else {
-                    return None;
-                };
-                attributes.state.as_ref()?.id.as_ref()
-            }))
+            .chain(self.root_ids())
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().flat_map(|item| {
                 core::iter::once(item.id()).chain(item.state().and_then(|s| s.id.as_ref()))

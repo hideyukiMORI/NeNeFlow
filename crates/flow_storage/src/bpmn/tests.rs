@@ -8,6 +8,8 @@ use flow_domain::{
 use std::fs::File;
 use std::io::Read;
 
+mod item_types;
+
 fn comparison_report<'a>(
     old: &'a Process,
     new: &'a Process,

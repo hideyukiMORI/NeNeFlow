@@ -54,6 +54,7 @@ impl Process {
             .entry(task.clone())
             .or_default()
             .push(crate::DataProperty {
+                subject: None,
                 id,
                 name: name.map(Into::into),
                 state: None,
@@ -161,6 +162,9 @@ impl Process {
             io.insert(task.clone(), value);
         } else {
             io.remove(task);
+        }
+        if matches!(change, crate::ParameterChange::Collection(_)) {
+            next.check_item_types()?;
         }
         Ok(next)
     }

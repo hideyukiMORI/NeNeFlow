@@ -80,7 +80,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
             FlowReview::Property { .. } => properties = "、タスク内プロパティ",
             FlowReview::Data { .. } => data = "、データオブジェクト・データ参照",
             FlowReview::Definition { .. } => {
-                definitions = "、メッセージ・シグナル・エラー・エスカレーション・共通タスク・データストアの定義"
+                definitions = "、項目型・メッセージ・シグナル・エラー・エスカレーション・共通タスク・データストアの定義"
             }
         }
     }
@@ -297,10 +297,22 @@ fn describe_property(
     for (side, item) in [("旧版", old), ("新版", new)] {
         write!(f, "   {side}　")?;
         if let Some(value) = item {
-            item_value(f, value.name.as_deref(), value.state.as_ref())?;
+            item_value(
+                f,
+                value.name.as_deref(),
+                value.state.as_ref(),
+                value.subject.as_ref(),
+            )?;
         } else {
             writeln!(f, "宣言なし")?;
         }
+    }
+    Ok(())
+}
+
+fn subject_value(f: &mut Formatter<'_>, id: Option<&flow_domain::ElementId>) -> fmt::Result {
+    if let Some(key) = id {
+        write!(f, "　型 ID {:?}", key.as_str())?;
     }
     Ok(())
 }
@@ -309,8 +321,10 @@ fn item_value(
     f: &mut Formatter<'_>,
     name: Option<&str>,
     state: Option<&flow_domain::DataState>,
+    subject: Option<&flow_domain::ElementId>,
 ) -> fmt::Result {
     name_value(f, name)?;
+    subject_value(f, subject)?;
     state_value(f, state)?;
     writeln!(f)
 }
@@ -349,7 +363,12 @@ fn task_io(
                 "単体"
             };
             write!(f, "     {label}項目 {:?}　{kind}　", item.id.as_str())?;
-            item_value(f, item.name.as_deref(), item.state.as_ref())?;
+            item_value(
+                f,
+                item.name.as_deref(),
+                item.state.as_ref(),
+                item.subject.as_ref(),
+            )?;
         }
         for (i, set) in sets.iter().enumerate() {
             write!(f, "     {label}集合 {}", i + 1)?;
@@ -449,6 +468,7 @@ fn data_value(
     };
     write!(f, "{kind}　")?;
     name_value(f, v.name)?;
+    subject_value(f, v.subject)?;
     state_value(f, v.state)?;
     match target {
         None => writeln!(f),
@@ -489,6 +509,14 @@ fn definition(
     write!(f, "   {side}　")?;
     let (kind, name, code) = match value {
         None => return writeln!(f, "定義なし"),
+        Some(DefinitionValue::Item(kind, collection)) => {
+            let nature = match kind {
+                flow_domain::ItemKind::Information => "情報",
+                flow_domain::ItemKind::Physical => "物理",
+            };
+            let quantity = if collection { "集合" } else { "単体" };
+            return writeln!(f, "項目型　{nature}　{quantity}");
+        }
         Some(DefinitionValue::GlobalTask(name)) => ("共通タスク", name, None),
         Some(DefinitionValue::GlobalUserTask(name)) => ("共通ユーザータスク", name, None),
         Some(DefinitionValue::Store(name, attributes)) => {
@@ -504,6 +532,7 @@ fn definition(
                 "　容量 {}　無制限 {unlimited}",
                 attributes.capacity().unwrap_or("指定なし")
             )?;
+            subject_value(f, attributes.subject.as_ref())?;
             state_value(f, attributes.state.as_ref())?;
             return writeln!(f);
         }

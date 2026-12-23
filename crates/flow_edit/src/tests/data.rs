@@ -60,6 +60,7 @@ fn shared() -> Result<EditSession, EditRejection> {
     items.insert(
         0,
         DataItem::Reference {
+            subject: None,
             id: id("DataObject_5")?,
             name: Some("控え".into()),
             target: DataTarget::Object(id("DataObject_1")?),
@@ -180,6 +181,7 @@ fn data_properties_guard_scope_and_target() -> Result<(), EditRejection> {
 
 fn check_property_link(s: &EditSession, key: &ElementId) -> Result<EditSession, EditRejection> {
     let prop = flow_domain::DataProperty {
+        subject: None,
         id: id("field")?,
         name: None,
         state: None,

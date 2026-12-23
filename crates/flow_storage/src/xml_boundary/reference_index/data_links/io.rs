@@ -26,6 +26,19 @@ fn declare<T>(inputs: &mut Vec<T>, outputs: &mut Vec<T>, output: bool, item: T) 
     Some(())
 }
 
+fn parameter(tag: &StartTag<'_>, id: ElementId, name: Option<String>) -> Option<IoParameter> {
+    Some(IoParameter {
+        id,
+        name,
+        subject: super::super::subject(tag)?,
+        collection: attribute(tag.attrs, "isCollection")
+            .map(str::parse)
+            .transpose()
+            .ok()?,
+        state: None,
+    })
+}
+
 impl Io {
     pub fn new(id: Option<ElementId>) -> Self {
         Self {
@@ -52,16 +65,7 @@ impl Io {
             (5, "dataInput" | "dataOutput")
                 if self.input_sets.is_empty() && self.output_sets.is_empty() =>
             {
-                let collection = attribute(tag.attrs, "isCollection")
-                    .map(str::parse)
-                    .transpose()
-                    .ok()?;
-                let item = IoParameter {
-                    id: id?,
-                    name,
-                    collection,
-                    state: None,
-                };
+                let item = parameter(tag, id?, name)?;
                 declare(
                     &mut self.inputs,
                     &mut self.outputs,

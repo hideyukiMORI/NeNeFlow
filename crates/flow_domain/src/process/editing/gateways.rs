@@ -207,6 +207,7 @@ impl Process {
     pub fn check_edit_rules(&self) -> Result<(), Reject> {
         self.check_scopes()?;
         self.check_boundaries()?;
+        self.check_item_types()?;
         if self
             .lanes()
             .iter()

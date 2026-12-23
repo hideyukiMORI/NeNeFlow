@@ -61,6 +61,7 @@ mod tests {
         use flow_domain::{Bounds, DataItem, DataState, DataTarget, Label};
         let id = |s: &str| ElementId::parse(s).map_err(|_| DiagramRejection::UnknownNode);
         let object = DataItem::Object {
+            subject: None,
             id: id("doc")?,
             name: Some("伝票 & 控".into()),
             collection: Some(true),
@@ -71,6 +72,7 @@ mod tests {
         };
         let reference = |key: &str, x, status: &str| -> Result<DataItem, DiagramRejection> {
             Ok(DataItem::Reference {
+                subject: None,
                 id: id(key)?,
                 name: Some("別名".into()),
                 target: DataTarget::Object(id("doc")?),
@@ -114,6 +116,7 @@ mod tests {
                     state: Option<&str>|
          -> Result<DataItem, DiagramRejection> {
             Ok(DataItem::Reference {
+                subject: None,
                 id: id(key)?,
                 name: name.map(String::from),
                 target: DataTarget::Store(None),

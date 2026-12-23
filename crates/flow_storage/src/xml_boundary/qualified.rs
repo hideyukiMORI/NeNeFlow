@@ -24,6 +24,17 @@ fn attribute(name: &OwnedName, key: &str) -> bool {
             | (Some(MODEL), "dataStoreReference", "dataStoreRef")
             | (
                 Some(MODEL),
+                "dataObject"
+                    | "dataObjectReference"
+                    | "dataStore"
+                    | "dataStoreReference"
+                    | "dataInput"
+                    | "dataOutput"
+                    | "property",
+                "itemSubjectRef"
+            )
+            | (
+                Some(MODEL),
                 super::MESSAGE_EVENT | super::SEND_TASK | super::RECEIVE_TASK | "messageFlow",
                 "messageRef"
             )
@@ -42,7 +53,9 @@ fn boolean(name: &OwnedName, key: &str) -> bool {
         (Some(MODEL), "sequenceFlow") => key == "isImmediate",
         (Some(MODEL), super::START) => key == "isInterrupting",
         (Some(MODEL), super::BOUNDARY) => matches!(key, "cancelActivity" | "parallelMultiple"),
-        (Some(MODEL), "dataObject") => key == "isCollection",
+        (Some(MODEL), "dataObject" | "itemDefinition" | "dataInput" | "dataOutput") => {
+            key == "isCollection"
+        }
         (Some(MODEL), "dataStore") => key == "isUnlimited",
         (Some(MODEL), "process") => matches!(key, "isExecutable" | "isClosed"),
         (Some(MODEL), super::SUB_PROCESS) => {

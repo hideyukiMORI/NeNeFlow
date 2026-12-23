@@ -839,6 +839,13 @@ impl ReferenceIndex {
     }
 }
 
+fn subject(tag: &StartTag<'_>) -> Option<Option<ElementId>> {
+    attribute(tag.attrs, "itemSubjectRef")
+        .map(ElementId::parse)
+        .transpose()
+        .ok()
+}
+
 fn attribute<'a>(attrs: &'a [OwnedAttribute], local: &str) -> Option<&'a str> {
     attrs
         .iter()

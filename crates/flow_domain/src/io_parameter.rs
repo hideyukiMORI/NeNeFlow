@@ -6,6 +6,7 @@ use alloc::string::String;
 pub struct IoParameter {
     pub id: ElementId,
     pub name: Option<String>,
+    pub subject: Option<ElementId>,
     pub collection: Option<bool>,
     pub state: Option<crate::DataState>,
 }
@@ -16,6 +17,7 @@ impl IoParameter {
             id,
             name: name.map(Into::into),
             collection: None,
+            subject: None,
             state: None,
         }
     }

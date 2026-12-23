@@ -108,6 +108,7 @@ impl Process {
                     return Err(Reject::DuplicateId(crate::DuplicateId));
                 }
                 items.push(DataItem::Object {
+                    subject: None,
                     id: id.clone(),
                     name: data.name.map(Into::into),
                     collection: data.collection.then_some(true),
@@ -117,6 +118,7 @@ impl Process {
             }
         };
         items.push(DataItem::Reference {
+            subject: None,
             id: reference,
             name: data.name.map(Into::into),
             target,
@@ -398,7 +400,10 @@ impl Process {
         match field {
             ObjectField::Name(value) => *name = value.map(Into::into),
             ObjectField::StateName(value) => DataState::rename(state, value),
-            ObjectField::Collection(value) => *collection = value,
+            ObjectField::Collection(value) => {
+                *collection = value;
+                next.check_item_types()?;
+            }
         }
         Ok(next)
     }
@@ -448,7 +453,9 @@ impl Process {
 
     pub(super) fn removed_data(&self, index: usize) -> Result<Self, Reject> {
         let paired = self.checked_target(index)?.filter(|&object| {
-            self.paired_object(index, object) && self.data[object].state().is_none()
+            self.paired_object(index, object)
+                && self.data[object].state().is_none()
+                && self.data[object].subject().is_none()
         });
         let mut items = self.data().to_vec();
         items.remove(index);

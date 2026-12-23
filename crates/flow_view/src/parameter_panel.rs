@@ -129,6 +129,7 @@ impl ParameterPanel {
             return Some(flow_domain::IoParameter {
                 id: p.id.clone(),
                 name: p.name.clone(),
+                subject: p.subject.clone(),
                 state: p.state.clone(),
                 collection: None,
             });

@@ -142,6 +142,7 @@ fn multiple_sets_lock_only_one_direction() -> Test {
     let mut set = IoSet::new(None, None);
     set.members.push(id("i")?);
     let field = IoParameter {
+        subject: None,
         id: id("i")?,
         name: None,
         collection: None,

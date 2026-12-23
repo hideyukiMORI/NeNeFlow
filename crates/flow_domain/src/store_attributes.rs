@@ -6,6 +6,7 @@ use alloc::string::String;
 pub struct StoreAttributes {
     capacity: Option<String>,
     pub unlimited: Option<bool>,
+    pub subject: Option<crate::ElementId>,
     pub state: Option<DataState>,
 }
 
@@ -13,6 +14,7 @@ impl StoreAttributes {
     pub const EMPTY: Self = Self {
         capacity: None,
         unlimited: None,
+        subject: None,
         state: None,
     };
 

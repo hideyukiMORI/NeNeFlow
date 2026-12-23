@@ -9,6 +9,7 @@ use kind::Kind;
 pub(super) struct Pending {
     id: ElementId,
     name: Option<String>,
+    subject: Option<ElementId>,
     kind: Kind,
     state: Option<flow_domain::DataState>,
 }
@@ -64,6 +65,7 @@ impl ReferenceIndex {
             )),
             _ => return None,
         };
+        let subject = super::subject(tag)?;
         self.declaration_order.push(id.clone());
         if matches!(kind, Kind::Reference(..)) {
             self.data_links.reference(id, self.scopes.ordinal());
@@ -72,6 +74,7 @@ impl ReferenceIndex {
             id: id.clone(),
             name: attr("name").map(String::from),
             kind,
+            subject,
             state: None,
         });
         Some(())
@@ -124,6 +127,7 @@ impl ReferenceIndex {
                 id,
                 name,
                 kind,
+                subject,
                 state,
             } = entry;
             match kind {
@@ -131,6 +135,7 @@ impl ReferenceIndex {
                     id,
                     name,
                     collection,
+                    subject,
                     state,
                 }),
                 Kind::Reference(target) => {
@@ -149,6 +154,7 @@ impl ReferenceIndex {
                         id,
                         name,
                         target,
+                        subject,
                         state,
                         bounds,
                         label,

@@ -398,6 +398,7 @@ impl Output {
                 tag
             }
         };
+        self.subject(d.subject())?;
         self.data_state(tag, "    ", d.state())
     }
 
@@ -418,6 +419,25 @@ impl Output {
         use flow_domain::RootDefinition;
         for item in items {
             let (tag, key, name) = match item {
+                RootDefinition::Item {
+                    id: key,
+                    kind,
+                    collection,
+                } => {
+                    use flow_domain::ItemKind;
+                    self.push("  <bpmn:itemDefinition")?;
+                    self.optional("id", Some(id(key)?))?;
+                    self.optional(
+                        "itemKind",
+                        kind.map(|v| match v {
+                            ItemKind::Information => "Information",
+                            ItemKind::Physical => "Physical",
+                        }),
+                    )?;
+                    self.optional_bool("isCollection", *collection)?;
+                    self.push("/>\n")?;
+                    continue;
+                }
                 RootDefinition::Category(category) => {
                     self.category(category)?;
                     continue;
@@ -434,6 +454,7 @@ impl Output {
             self.optional("id", Some(id(key)?))?;
             self.optional("name", name.as_deref())?;
             if let RootDefinition::Store { attributes, .. } = item {
+                self.subject(attributes.subject.as_ref())?;
                 self.optional("capacity", attributes.capacity())?;
                 self.optional_bool("isUnlimited", attributes.unlimited)?;
                 self.data_state(tag, "  ", attributes.state.as_ref())?;
@@ -665,6 +686,7 @@ impl Output {
             self.push("      <bpmn:property")?;
             self.optional("id", Some(id(&property.id)?))?;
             self.optional("name", property.name.as_deref())?;
+            self.subject(property.subject.as_ref())?;
             self.data_state("property", "      ", property.state.as_ref())?;
         }
         // tActivity は全入力のあとに出力を並べる。外部の宣言順を暗黙に変えない。
@@ -698,6 +720,9 @@ impl Output {
         Ok(())
     }
 
+    fn subject(&mut self, key: Option<&ElementId>) -> Written {
+        self.optional("itemSubjectRef", key.map(id).transpose()?)
+    }
     fn data_state(
         &mut self,
         tag: &str,
@@ -721,6 +746,7 @@ impl Output {
                 self.push(&format!("        <bpmn:{tag}"))?;
                 self.optional("id", Some(id(&item.id)?))?;
                 self.optional("name", item.name.as_deref())?;
+                self.subject(item.subject.as_ref())?;
                 self.optional_bool("isCollection", item.collection)?;
                 self.data_state(tag, "        ", item.state.as_ref())?;
             }
