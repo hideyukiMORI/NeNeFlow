@@ -1,5 +1,6 @@
 use crate::{Edit, EditRejection, EditSession};
 mod annotations;
+mod boundary;
 mod calls;
 mod items;
 mod link_pairs;

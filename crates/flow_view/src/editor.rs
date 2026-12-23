@@ -776,6 +776,12 @@ impl Editor {
         if self.lane().is_some() {
             return self.text().lane_reorder;
         }
+        if self
+            .node()
+            .is_some_and(|n| n.attachment().is_some() && n.kind().is_message_event())
+        {
+            return "H で割込を変更　F3 でメッセージを設定　移動は取付先と一緒";
+        }
         if self.connection_handles().is_some() && !self.sheet.process.lanes().is_empty() {
             return self.text().lane_connect;
         }

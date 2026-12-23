@@ -168,9 +168,39 @@ impl EditSession {
         })
     }
 
+    fn boundary(
+        &self,
+        change: flow_domain::BoundaryChange<'_>,
+        ids: &mut Ids,
+    ) -> Result<Process, EditRejection> {
+        use flow_domain::BoundaryChange as B;
+        Ok(match change {
+            B::AttachMessage {
+                activity,
+                interrupt,
+            } => self
+                .process
+                .attached_message(activity, ids.boundary()?, interrupt)?,
+            B::SetInterrupting { id, interrupt } => {
+                self.process.changed_interrupt(id, interrupt)?
+            }
+        })
+    }
+
+    fn io_set(
+        &self,
+        target: flow_domain::IoSetTarget<'_>,
+        change: flow_domain::IoSetChange<'_>,
+        ids: &mut Ids,
+    ) -> Result<Process, EditRejection> {
+        let issued = ids.for_io_change(&self.process, target, change)?;
+        Ok(self.process.changed_io_set(target, change, issued)?)
+    }
+
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::Boundary(change) => self.boundary(change, ids)?,
             Edit::Item(change) => self.item(None, change, ids)?,
             Edit::SetMessage { node, target } => self.message(None, (node, target), ids)?,
             Edit::RemoveMessage(id) => diagram.removed_message(id)?,
@@ -185,10 +215,7 @@ impl EditSession {
             }
             Edit::ReconnectData { id, target } => diagram.reconnected_data(id, target)?,
             Edit::RemoveDataLink(id) => diagram.removed_data_link(id)?,
-            Edit::ChangeIoSet(target, change) => {
-                let issued = ids.for_io_change(diagram, target, change)?;
-                diagram.changed_io_set(target, change, issued)?
-            }
+            Edit::ChangeIoSet(target, change) => self.io_set(target, change, ids)?,
             Edit::ChangeParameter { task, id, change } => {
                 diagram.changed_parameter(task, id, change)?
             }

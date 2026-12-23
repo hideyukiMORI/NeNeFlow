@@ -4,6 +4,7 @@ use alloc::{sync::Arc, vec::Vec};
 
 mod annotations;
 mod associations;
+mod boundary;
 mod data;
 mod gateways;
 mod io_sets;

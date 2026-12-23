@@ -5,6 +5,7 @@ use flow_domain::{ElementId, NodeKind};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Ids {
     item: u64,
+    boundary: u64,
     message: u64,
     catch: u64,
     throw: u64,
@@ -35,6 +36,7 @@ impl Ids {
     pub(super) fn fresh() -> Self {
         Self {
             item: 1,
+            boundary: 1,
             message: 1,
             catch: 1,
             throw: 1,
@@ -80,6 +82,7 @@ impl Ids {
             };
             let serial = match prefix {
                 "Item" => &mut ids.item,
+                "Boundary" => &mut ids.boundary,
                 "Message" => &mut ids.message,
                 "Catch" => &mut ids.catch,
                 "Throw" => &mut ids.throw,
@@ -109,6 +112,9 @@ impl Ids {
             *serial = (*serial).max(value.saturating_add(1));
         }
         ids
+    }
+    pub(super) fn boundary(&mut self) -> Result<ElementId, EditRejection> {
+        issue("Boundary", &mut self.boundary)
     }
     pub(super) fn node(&mut self, kind: NodeKind) -> Result<ElementId, EditRejection> {
         match kind {

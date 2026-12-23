@@ -94,6 +94,63 @@ fn pool_ports_follow_the_other_end_and_leave_corner_space() -> Result<(), Reject
     Ok(())
 }
 
+// 反対側のプールから受けると矢印が活動の裏に隠れる。新規の線だけ外側を通す。
+fn boundary_approach(
+    pool: &Bounds,
+    event: &Bounds,
+    activity: &Bounds,
+) -> Result<Option<[Waypoint; 2]>, Reject> {
+    let (x, y) = event.center();
+    let (cx, cy) = activity.center();
+    let (px, py) = pool.center();
+    let horizontal = (y - cy).abs() >= activity.height() / 2. - 0.5;
+    let (along, normal, mid, origin, side, extent, depth) = if horizontal {
+        (x, y, cx, cy, py, activity.width(), activity.height())
+    } else {
+        (y, x, cy, cx, px, activity.height(), activity.width())
+    };
+    let sign = (normal - origin).signum();
+    if (side - origin) * sign >= -depth / 2. {
+        return Ok(None);
+    }
+    let offset = if along >= mid { -1. } else { 1. };
+    let outside = mid + offset * (extent / 2. + 32.);
+    let point = |a, b| {
+        if horizontal {
+            Waypoint::new(a, b)
+        } else {
+            Waypoint::new(b, a)
+        }
+    };
+    Ok(Some([
+        point(outside, origin - sign * (depth / 2. + 20.))?,
+        point(outside, normal + sign * 14.)?,
+    ]))
+}
+
+#[test]
+fn boundary_approach_only_bends_on_the_far_side() -> Result<(), Reject> {
+    let activity = Bounds::new(100., 100., 120., 80.)?;
+    for (x, y, px, py) in [
+        (190., 180., 160., 20.),
+        (130., 100., 160., 260.),
+        (100., 140., 320., 140.),
+        (220., 140., 20., 140.),
+    ] {
+        let event = Bounds::new(x - 18., y - 18., 36., 36.)?;
+        let pool = Bounds::new(px - 10., py - 10., 20., 20.)?;
+        let [a, b] = boundary_approach(&pool, &event, &activity)?.ok_or(Reject::InvalidTarget)?;
+        assert!(if px == 160. {
+            a.x() == b.x() && (b.x() - 160.).abs() > 60.
+        } else {
+            a.y() == b.y() && (b.y() - 140.).abs() > 40.
+        });
+        let near = Bounds::new(320. - px - 10., 280. - py - 10., 20., 20.)?;
+        assert!(boundary_approach(&near, &event, &activity)?.is_none());
+    }
+    Ok(())
+}
+
 fn bends(flow: &SequenceFlow) -> &[Waypoint] {
     match flow.layout() {
         Some(layout) => &layout.points()[1..layout.points().len() - 1],
@@ -126,6 +183,20 @@ impl Process {
         Ok(false)
     }
 
+    fn initial_route(&self, from: &ElementId, to: &ElementId) -> Result<EdgeLayout, Reject> {
+        let source = self.shape(from)?;
+        let target = self.shape(to)?;
+        if source.1
+            && let Some(a) = self.node(to)?.attachment()
+        {
+            let owner = self.shape(&a.activity)?.0;
+            if let Some(points) = boundary_approach(source.0, target.0, owner)? {
+                return route(source, target, &points);
+            }
+        }
+        route(source, target, &[])
+    }
+
     pub fn connection_layout(
         &self,
         from: &ElementId,
@@ -134,7 +205,7 @@ impl Process {
         if !self.check_connection(from, to)? {
             self.check_event_connections(Some((from, to)))?;
         }
-        route(self.shape(from)?, self.shape(to)?, &[])
+        self.initial_route(from, to)
     }
     pub fn with_connection(
         &self,
@@ -144,7 +215,7 @@ impl Process {
     ) -> Result<Self, Reject> {
         self.check_new_id(&id).map_err(Reject::DuplicateId)?;
         let message = self.check_connection(from, to)?;
-        let layout = route(self.shape(from)?, self.shape(to)?, &[])?;
+        let layout = self.initial_route(from, to)?;
         let flow = SequenceFlow::new(id, FlowSource::Node(from.clone()), to.clone(), None);
         let mut next = self.clone();
         let flows = next.edit_flows();
@@ -170,7 +241,7 @@ impl Process {
         if self.check_connection(from, to)? {
             return Err(Reject::InvalidTarget);
         }
-        let layout = route(self.shape(from)?, self.shape(to)?, &[])?;
+        let layout = self.initial_route(from, to)?;
         let flow = &mut self.edit_flows()[index];
         flow.set_layout(layout);
         flow.set_target(to.clone());
