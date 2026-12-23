@@ -87,7 +87,7 @@ impl Action {
             | Self::Down => None,
         }
     }
-    fn node(self, state: &Controls) -> Node {
+    fn node(self, state: &Controls, unit: f64) -> Node {
         let toggle = self.toggle(state);
         let mut node = Node::new(if matches!(self, Self::Field | Self::Search) {
             Role::TextInput
@@ -105,7 +105,7 @@ impl Action {
             node.set_toggled(Toggled::from(on));
         }
         node.set_label(self.accessible_label(state));
-        self.configure_node(state, node)
+        self.configure_node(state, node, unit)
     }
 
     fn setting_label(
@@ -177,7 +177,7 @@ impl Action {
             Self::Down => "変更表を下へ".into(),
         }
     }
-    fn configure_node(self, state: &Controls, mut node: Node) -> Node {
+    fn configure_node(self, state: &Controls, mut node: Node, unit: f64) -> Node {
         if self == Self::Search {
             node.set_value(state.picker.query.as_str());
             node.add_action(accesskit::Action::SetValue);
@@ -194,13 +194,12 @@ impl Action {
         } else {
             node.set_disabled();
         }
-        node.set_bounds(scale(self.bounds(state.width, state.height)));
+        node.set_bounds(scale(self.bounds(state.width, state.height), unit));
         node
     }
 }
 
-fn scale([x, y, w, h]: [i32; 4]) -> Rect {
-    let unit = f64::from(winsafe::gui::dpi_x(100)) / 100.;
+fn scale([x, y, w, h]: [i32; 4], unit: f64) -> Rect {
     Rect {
         x0: f64::from(x) * unit,
         y0: f64::from(y) * unit,
@@ -210,6 +209,10 @@ fn scale([x, y, w, h]: [i32; 4]) -> Rect {
 }
 
 pub(super) fn tree(state: &Controls) -> TreeUpdate {
+    tree_at_scale(state, f64::from(winsafe::gui::dpi_x(100)) / 100.)
+}
+
+pub(super) fn tree_at_scale(state: &Controls, unit: f64) -> TreeUpdate {
     let mut root = Node::new(Role::Window);
     root.set_label("NeNe Flow　BPMN 変更レビュー");
     let mut nodes = Vec::new();
@@ -222,7 +225,7 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
         {
             continue;
         }
-        nodes.push((a.node_id(), a.node(state)));
+        nodes.push((a.node_id(), a.node(state, unit)));
     }
     if let Some(modal) = &state.modal {
         root.set_label(format!(
@@ -252,7 +255,7 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
             ));
         }
         report.set_value(state.lines.join("\n"));
-        report.set_bounds(scale(state.report_bounds()));
+        report.set_bounds(scale(state.report_bounds(), unit));
         nodes.push((NodeId(1000), report));
     }
     root.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());

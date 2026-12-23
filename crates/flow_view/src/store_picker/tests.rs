@@ -125,7 +125,7 @@ fn store_management_accessible_settings_in_all_languages() -> Test {
     edit_text(&mut s, StoreSetting::Capacity, "41")?;
     for lang in crate::Language::ALL {
         s.editor.as_mut().ok_or("editor")?.set_language(lang);
-        let tree = crate::accessible::tree(&s);
+        let tree = crate::accessible::tree_at_scale(&s, 1.5);
         let key = Action::StoreSetting(StoreSetting::Capacity).node_id();
         let node = &tree
             .nodes
@@ -136,6 +136,9 @@ fn store_management_accessible_settings_in_all_languages() -> Test {
         let expected = alloc::format!("b {} 41", lang.text().capacity);
         assert_eq!(node.label(), Some(expected.as_str()));
         assert_eq!(node.role(), accesskit::Role::Button);
+        let bounds = node.bounds().ok_or("bounds")?;
+        assert_eq!(bounds.x1 - bounds.x0, 216.);
+        assert_eq!(bounds.y1 - bounds.y0, 84.);
     }
     Ok(())
 }
@@ -146,7 +149,7 @@ fn store_management_accessible_three_choices() -> Test {
     let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
     m.unlimited = Some(false);
     s.modal = Some(m);
-    let tree = crate::accessible::tree(&s);
+    let tree = crate::accessible::tree_at_scale(&s, 1.);
     for value in [None, Some(true), Some(false)] {
         let key = Action::StoreChoice(value).node_id();
         let node = &tree
