@@ -9,6 +9,7 @@ pub(crate) struct Modal {
     pub(crate) setting: Option<StoreSetting>,
     pub(crate) choice: Option<bool>,
     pub(crate) store_id: Option<flow_domain::ElementId>,
+    pub(crate) object: Option<crate::object_panel::ObjectPanel>,
     pub(crate) parameters: Option<crate::parameter_panel::ParameterPanel>,
     pub(crate) stores: Option<crate::store_picker::StorePicker>,
     pub(crate) result: Option<String>,
@@ -26,7 +27,9 @@ impl Modal {
     }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn actions(&self) -> &'static [Action] {
-        if let Some(p) = self.panel() {
+        if self.object_list().is_some() {
+            &crate::object_panel::ObjectPanel::ACTIONS
+        } else if let Some(p) = self.panel() {
             p.actions()
         } else if let Some(p) = &self.stores {
             if p.managing() {
@@ -53,6 +56,22 @@ impl Modal {
         self.parameters
             .as_ref()
             .filter(|p| !p.confirming() && p.prompt().is_none())
+    }
+    pub(crate) fn definition(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
+        let panel = crate::object_panel::ObjectPanel::new(e)?;
+        let mut m = Self::edit(
+            Tool::Definition,
+            e.text().object_title,
+            String::new(),
+            previous,
+        );
+        m.input = None;
+        m.message = panel.heading(e.text());
+        m.object = Some(panel);
+        Some(m)
+    }
+    pub(crate) fn object_list(&self) -> Option<&crate::object_panel::ObjectPanel> {
+        self.object.as_ref().filter(|p| p.browsing())
     }
     pub(crate) fn parameter_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         let panel = crate::parameter_panel::ParameterPanel::new(e)?;
@@ -83,6 +102,7 @@ impl Modal {
             setting: None,
             choice: None,
             store_id: None,
+            object: None,
             parameters: None,
             stores: Some(crate::store_picker::StorePicker::new(e)?),
             result: None,
@@ -98,6 +118,7 @@ impl Modal {
             setting: None,
             choice: None,
             store_id: None,
+            object: None,
             parameters: None,
             stores: Some(crate::store_picker::StorePicker::management(e)?),
             result: None,
@@ -168,6 +189,7 @@ impl Modal {
             setting: None,
             choice: None,
             store_id: None,
+            object: None,
             parameters: None,
             stores: None,
             result: None,
@@ -183,6 +205,7 @@ impl Modal {
             setting: None,
             choice: None,
             store_id: None,
+            object: None,
             parameters: None,
             stores: None,
             result: None,
@@ -221,6 +244,7 @@ impl Modal {
             store_id: None,
             setting: None,
             choice: None,
+            object: None,
             parameters: None,
             stores: None,
             result: None,
@@ -232,6 +256,9 @@ impl Modal {
         }
     }
     pub(crate) fn parameter_prompt(&self) -> Option<crate::parameter_prompt::ParameterPrompt> {
+        if self.object.as_ref().is_some_and(|p| p.choosing()) {
+            return Some(crate::parameter_prompt::ParameterPrompt::Collection);
+        }
         self.parameters.as_ref()?.prompt()
     }
     pub(crate) fn choice_label(&self, value: Option<bool>, t: &CanvasText) -> &'static str {
@@ -288,6 +315,9 @@ impl Modal {
         true
     }
     pub(crate) fn accept_label(&self, t: &CanvasText) -> &'static str {
+        if let Some(p) = &self.object {
+            return if p.browsing() { t.edit } else { t.accept };
+        }
         if self.tool == Some(Tool::Book(B::Record)) {
             if self.result.is_some() {
                 "記録する"

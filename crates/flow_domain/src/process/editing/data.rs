@@ -1,6 +1,8 @@
 use super::{Process, Reject};
 use crate::{Bounds, DataItem, DataPlacement, DataState, DataTarget, ElementId, NodeKind};
 use alloc::sync::Arc;
+mod reference_source;
+use reference_source::ReferenceSource;
 
 impl Process {
     pub(super) fn check_data_edit(&self) -> Result<(), Reject> {
@@ -22,7 +24,7 @@ impl Process {
     }
 
     fn check_data_position(&self, bounds: &Bounds) -> Result<(), Reject> {
-        self.check_data_edit()?;
+        self.check_data_scope()?;
         if self.nodes().iter().any(|n| {
             matches!(n.kind(), NodeKind::SubProcess | NodeKind::Pool)
                 && n.parent().is_none()
@@ -38,7 +40,8 @@ impl Process {
         (object, reference): (ElementId, ElementId),
         data: DataPlacement<'_>,
     ) -> Result<Self, Reject> {
-        self.placed_reference(Some(object), reference, data)
+        self.check_data_edit()?;
+        self.placed_reference(ReferenceSource::New(object), reference, data)
     }
 
     pub fn placed_store(
@@ -47,8 +50,29 @@ impl Process {
         name: Option<&str>,
         (x, y): (f64, f64),
     ) -> Result<Self, Reject> {
+        self.check_data_edit()?;
         self.placed_reference(
-            None,
+            ReferenceSource::Store,
+            reference,
+            DataPlacement {
+                name,
+                x,
+                y,
+                state: None,
+                collection: false,
+            },
+        )
+    }
+
+    pub fn placed_object_reference(
+        &self,
+        object: &ElementId,
+        reference: ElementId,
+        (name, x, y): (Option<&str>, f64, f64),
+    ) -> Result<Self, Reject> {
+        self.object_index(object)?;
+        self.placed_reference(
+            ReferenceSource::Existing(object.clone()),
             reference,
             DataPlacement {
                 name,
@@ -62,34 +86,35 @@ impl Process {
 
     fn placed_reference(
         &self,
-        object: Option<ElementId>,
+        source: ReferenceSource,
         reference: ElementId,
         data: DataPlacement<'_>,
     ) -> Result<Self, Reject> {
-        let (width, height) = if object.is_some() {
+        let (width, height) = if !matches!(source, ReferenceSource::Store) {
             DataPlacement::SIZE
         } else {
             DataPlacement::STORE_SIZE
         };
         let bounds = Bounds::new(data.x, data.y, width, height)?;
         self.check_data_position(&bounds)?;
-        for id in object.iter().chain([&reference]) {
-            self.check_new_id(id).map_err(Reject::DuplicateId)?;
-        }
-        if object.as_ref() == Some(&reference) {
-            return Err(Reject::DuplicateId(crate::DuplicateId));
-        }
+        self.check_new_id(&reference).map_err(Reject::DuplicateId)?;
         let mut items = self.data().to_vec();
-        let target = if let Some(id) = object {
-            items.push(DataItem::Object {
-                id: id.clone(),
-                name: data.name.map(Into::into),
-                collection: data.collection.then_some(true),
-                state: None,
-            });
-            DataTarget::Object(id)
-        } else {
-            DataTarget::Store(None)
+        let target = match source {
+            ReferenceSource::Store => DataTarget::Store(None),
+            ReferenceSource::Existing(id) => DataTarget::Object(id),
+            ReferenceSource::New(id) => {
+                self.check_new_id(&id).map_err(Reject::DuplicateId)?;
+                if id == reference {
+                    return Err(Reject::DuplicateId(crate::DuplicateId));
+                }
+                items.push(DataItem::Object {
+                    id: id.clone(),
+                    name: data.name.map(Into::into),
+                    collection: data.collection.then_some(true),
+                    state: None,
+                });
+                DataTarget::Object(id)
+            }
         };
         items.push(DataItem::Reference {
             id: reference,
@@ -305,8 +330,19 @@ impl Process {
         self.editable_data(id).is_ok()
     }
 
+    fn state_index(&self, id: &ElementId) -> Result<usize, Reject> {
+        self.check_data_scope()?;
+        let index = self.data_index(id).ok_or(Reject::InvalidTarget)?;
+        if self.reference_target(index)?.is_none() {
+            self.check_data_edit()?;
+        }
+        Ok(index)
+    }
+    pub fn can_set_data_state(&self, id: &ElementId) -> bool {
+        self.state_index(id).is_ok()
+    }
     pub fn with_data_state(&self, id: &ElementId, name: Option<&str>) -> Result<Self, Reject> {
-        let (index, _) = self.editable_data(id)?;
+        let index = self.state_index(id)?;
         let mut next = self.clone();
         let DataItem::Reference { state, .. } = &mut Arc::make_mut(&mut next.data)[index] else {
             return Err(Reject::InvalidTarget);
@@ -324,11 +360,46 @@ impl Process {
         if self.data[object].is_collection() == value {
             return Ok(self.clone());
         }
+        self.changed_object(
+            self.data[object].id(),
+            crate::ObjectField::Collection(value.then_some(true)),
+        )
+    }
+
+    fn object_index(&self, id: &ElementId) -> Result<usize, Reject> {
+        self.check_data_scope()?;
+        self.object_indices
+            .get(id)
+            .copied()
+            .ok_or(Reject::InvalidTarget)
+    }
+
+    pub fn can_change_object(&self, id: &ElementId) -> bool {
+        self.object_index(id).is_ok()
+    }
+
+    pub fn changed_object(
+        &self,
+        id: &ElementId,
+        field: crate::ObjectField<'_>,
+    ) -> Result<Self, Reject> {
+        use crate::ObjectField;
+        let index = self.object_index(id)?;
         let mut next = self.clone();
-        let DataItem::Object { collection, .. } = &mut Arc::make_mut(&mut next.data)[object] else {
+        let DataItem::Object {
+            name,
+            collection,
+            state,
+            ..
+        } = &mut Arc::make_mut(&mut next.data)[index]
+        else {
             return Err(Reject::InvalidTarget);
         };
-        *collection = value.then_some(true);
+        match field {
+            ObjectField::Name(value) => *name = value.map(Into::into),
+            ObjectField::StateName(value) => DataState::rename(state, value),
+            ObjectField::Collection(value) => *collection = value,
+        }
         Ok(next)
     }
 

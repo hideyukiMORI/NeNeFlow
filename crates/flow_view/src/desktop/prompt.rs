@@ -76,7 +76,9 @@ impl Desktop {
     }
     pub(super) fn open_modal(&self, modal: Modal) -> w::AnyResult<()> {
         let mut state = self.state.borrow_mut();
-        state.focus = if let Some(p) = modal.panel() {
+        state.focus = if let Some(p) = modal.object_list() {
+            p.cursor.focus()
+        } else if let Some(p) = modal.panel() {
             p.focus()
         } else if modal.stores.is_some() || modal.choosing_boolean() {
             Action::Accept
@@ -135,7 +137,7 @@ impl Desktop {
             drop(state);
             return self.redraw();
         }
-        if state.parameter_action(action) {
+        if state.object_action(action) || state.parameter_action(action) {
             drop(state);
             return self.redraw();
         }
@@ -234,7 +236,7 @@ impl Desktop {
             drop(state);
             return self.redraw();
         }
-        if state.parameter_key(key) {
+        if state.object_key(key) || state.parameter_key(key) {
             drop(state);
             return self.redraw();
         }

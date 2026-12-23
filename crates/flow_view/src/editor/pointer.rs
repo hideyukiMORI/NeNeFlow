@@ -357,32 +357,43 @@ impl Editor {
         let (x, y) = self.moved_origin(bounds, delta);
         self.apply(Drawing::Edit(Edit::Move { id: &id, x, y }));
     }
+    fn click_data(&mut self, value: Option<&str>) {
+        let existing = self.sharing.clone();
+        let Some(name) = value else { return };
+        let (x, y) = self.placement_center();
+        let name = (!name.is_empty()).then_some(name);
+        let edit = if self.tool == Tool::DataStore {
+            let (w, h) = flow_domain::DataPlacement::STORE_SIZE;
+            Edit::PlaceStore {
+                name,
+                x: x - w / 2.,
+                y: y - h / 2.,
+            }
+        } else if let Some(object) = existing.as_ref() {
+            let (w, h) = flow_domain::DataPlacement::SIZE;
+            Edit::PlaceReference {
+                object,
+                name,
+                x: x - w / 2.,
+                y: y - h / 2.,
+            }
+        } else {
+            let (w, h) = flow_domain::DataPlacement::SIZE;
+            Edit::PlaceData(flow_domain::DataPlacement {
+                name,
+                state: None,
+                collection: false,
+                x: x - w / 2.,
+                y: y - h / 2.,
+            })
+        };
+        if self.apply(Drawing::Edit(edit)) {
+            self.selected = self.sheet.process.data().last().map(|d| d.id().clone());
+        }
+    }
     pub(super) fn click(&mut self, value: Option<&str>) {
         if matches!(self.tool, Tool::DataObject | Tool::DataStore) {
-            let Some(name) = value else { return };
-            let (x, y) = self.placement_center();
-            let name = (!name.is_empty()).then_some(name);
-            let edit = if self.tool == Tool::DataStore {
-                let (w, h) = flow_domain::DataPlacement::STORE_SIZE;
-                Edit::PlaceStore {
-                    name,
-                    x: x - w / 2.,
-                    y: y - h / 2.,
-                }
-            } else {
-                let (w, h) = flow_domain::DataPlacement::SIZE;
-                Edit::PlaceData(flow_domain::DataPlacement {
-                    name,
-                    state: None,
-                    collection: false,
-                    x: x - w / 2.,
-                    y: y - h / 2.,
-                })
-            };
-            if self.apply(Drawing::Edit(edit)) {
-                self.selected = self.sheet.process.data().last().map(|d| d.id().clone());
-            }
-            return;
+            return self.click_data(value);
         }
         if let Tool::Place(kind) = self.tool {
             let (x, y) = self.placement_center();

@@ -105,6 +105,9 @@ impl Editor {
             self.bend_key(Some(key), (0, 0));
             return None;
         }
+        if key == VK::F5 && self.definition().is_some() {
+            return Some(Tool::Definition);
+        }
         if key == VK::F4 && self.store_target().is_some() {
             return Some(Tool::StoreTarget);
         }

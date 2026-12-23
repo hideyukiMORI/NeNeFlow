@@ -94,6 +94,9 @@ impl EditSession {
                         | Edit::Cancel
                         | Edit::ConnectData(_)
                         | Edit::ReconnectData { .. }
+                        | Edit::PlaceReference { .. }
+                        | Edit::ChangeObject { .. }
+                        | Edit::SetDataState { .. }
                         | Edit::AddProperty { .. }
                         | Edit::AddParameter { .. }
                         | Edit::ChangeParameter { .. }
@@ -130,6 +133,23 @@ impl EditSession {
         })
     }
 
+    fn place_node(
+        &self,
+        ids: &mut Ids,
+        kind: flow_domain::NodeKind,
+        (name, x, y): (Option<&str>, f64, f64),
+    ) -> Result<Process, EditRejection> {
+        let node = FlowNode::placed(
+            ids.node(kind)?,
+            kind,
+            name,
+            kind.initial_bounds(x, y)
+                .map_err(EditRejection::InvalidLayout)?,
+        )?;
+        self.process
+            .with_added_node(self.process.scoped_node(node)?)
+            .map_err(EditRejection::DuplicateId)
+    }
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
@@ -152,6 +172,10 @@ impl EditSession {
             Edit::AddParameter { task, input, name } => {
                 diagram.added_parameter(task, ids.parameter()?, (input, name))?
             }
+            Edit::PlaceReference { object, name, x, y } => {
+                diagram.placed_object_reference(object, ids.reference()?, (name, x, y))?
+            }
+            Edit::ChangeObject { id, field } => diagram.changed_object(id, field)?,
             Edit::PlaceData(data) => diagram.placed_data(ids.data()?, data)?,
             Edit::RenameStore { id, name } => diagram.renamed_store(id, name)?,
             Edit::RemoveStore(id) => diagram.removed_store(id)?,
@@ -166,18 +190,7 @@ impl EditSession {
             Edit::AddLane(name) => diagram.add_lane(ids.lane()?, name)?,
             Edit::ShiftLane { id, up } => diagram.shift_lane(id, up)?,
             Edit::AlignLane(id) => diagram.align_lane(id)?,
-            Edit::Place { kind, name, x, y } => {
-                let node = FlowNode::placed(
-                    ids.node(kind)?,
-                    kind,
-                    name,
-                    kind.initial_bounds(x, y)
-                        .map_err(EditRejection::InvalidLayout)?,
-                )?;
-                diagram
-                    .with_added_node(diagram.scoped_node(node)?)
-                    .map_err(EditRejection::DuplicateId)?
-            }
+            Edit::Place { kind, name, x, y } => self.place_node(ids, kind, (name, x, y))?,
             Edit::Move { id, x, y } => diagram.moved(id, x, y)?,
             Edit::Rename { id, name } => diagram.renamed(id, name)?,
             Edit::ToggleSubProcess(id) => diagram.toggled(id)?,

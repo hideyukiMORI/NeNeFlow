@@ -326,19 +326,7 @@ impl Painter {
             tool == e.tool || (tool == Tool::Grid && e.view.grid.enabled() && !e.sheet.read_only());
         let enabled = e.available(tool);
         let hover = s.hover == Some(a) || s.focus == a;
-        if matches!(
-            tool,
-            Tool::Name
-                | Tool::DataState
-                | Tool::Collection
-                | Tool::StoreTarget
-                | Tool::NewStore
-                | Tool::Parameters
-                | Tool::Condition
-                | Tool::DefaultFlow
-                | Tool::Straighten
-                | Tool::ToggleSub
-        ) {
+        if Self::contextual_tool(tool) {
             if !e.visible(tool) {
                 return Ok(());
             }
@@ -355,6 +343,7 @@ impl Painter {
                         | Tool::New
                         | Tool::Spacing
                         | Tool::ManageStores
+                        | Tool::Definition
                         | Tool::Parameters
                 )
                 || matches!(tool, Tool::Guide(_)))
@@ -370,6 +359,22 @@ impl Painter {
             cmd.stroke(&area, &self.ink, 1., None);
         }
         self.tool_label(cmd, (tool, e), [x, y, w, h])
+    }
+    fn contextual_tool(tool: Tool) -> bool {
+        matches!(
+            tool,
+            Tool::Name
+                | Tool::DataState
+                | Tool::Collection
+                | Tool::StoreTarget
+                | Tool::NewStore
+                | Tool::Definition
+                | Tool::Parameters
+                | Tool::Condition
+                | Tool::DefaultFlow
+                | Tool::Straighten
+                | Tool::ToggleSub
+        )
     }
     fn palette_label(
         &mut self,
@@ -419,7 +424,10 @@ impl Painter {
         ) {
             return self.field_label(cmd, (tool, e), [x, y, w, h]);
         }
-        if matches!(tool, Tool::ManageStores | Tool::Parameters) {
+        if matches!(
+            tool,
+            Tool::Definition | Tool::ManageStores | Tool::Parameters
+        ) {
             return self.centered(
                 cmd,
                 [x, y, w, h],

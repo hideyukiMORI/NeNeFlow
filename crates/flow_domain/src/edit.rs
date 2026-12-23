@@ -24,6 +24,16 @@ pub enum Edit<'a> {
         input: bool,
         name: Option<&'a str>,
     },
+    PlaceReference {
+        object: &'a ElementId,
+        name: Option<&'a str>,
+        x: f64,
+        y: f64,
+    },
+    ChangeObject {
+        id: &'a ElementId,
+        field: crate::ObjectField<'a>,
+    },
     PlaceData(crate::DataPlacement<'a>),
     RenameStore {
         id: &'a ElementId,
