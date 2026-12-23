@@ -206,3 +206,80 @@ fn check_access(s: &EditSession, c: DataConnection<'_>) -> Result<(), EditReject
     );
     Ok(())
 }
+
+#[test]
+fn connected_parameters_change_without_touching_routes() -> Result<(), EditRejection> {
+    use flow_domain::ParameterChange as Change;
+    let task = key("Task_1")?;
+    let id = key("Parameter_1")?;
+    let linked = diagram()?.apply(Edit::ConnectData(input(
+        &task,
+        &id,
+        &key("DataReference_1")?,
+    )))?;
+    let change = |change| Edit::ChangeParameter {
+        task: &task,
+        id: &id,
+        change,
+    };
+    check_link_guards(&linked, &task, &id)?;
+    let next = linked
+        .apply(change(Change::StateName(Some("未処理"))))?
+        .apply(change(Change::Collection(Some(false))))?
+        .apply(change(Change::Name(Some("注文"))))?
+        .apply(Edit::AddParameter {
+            task: &task,
+            input: true,
+            name: Some("注文"),
+        })?;
+    let spec = next
+        .process()
+        .task_io(&task)
+        .ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(spec.inputs().len(), 2);
+    let first = &spec.inputs()[0];
+    assert_eq!(first.name.as_deref(), Some("注文"));
+    assert_eq!(first.collection, Some(false));
+    assert_eq!(
+        first.state.as_ref().and_then(|s| s.name.as_deref()),
+        Some("未処理")
+    );
+    assert_eq!(next.process().data_links(), linked.process().data_links());
+    let removed = next.apply(Edit::ChangeParameter {
+        task: &task,
+        id: &spec.inputs()[1].id,
+        change: Change::Remove,
+    })?;
+    let back = removed.undo().ok_or(EditRejection::ReadOnly)?;
+    let same = back.apply(change(Change::Collection(Some(false))))?;
+    assert_eq!(
+        same.redo().as_ref().map(EditSession::process),
+        Some(removed.process())
+    );
+    assert_eq!(same.process(), next.process());
+    Ok(())
+}
+
+fn check_link_guards(
+    linked: &EditSession,
+    task: &ElementId,
+    id: &ElementId,
+) -> Result<(), EditRejection> {
+    use flow_domain::ParameterChange as Change;
+    let change = |change| Edit::ChangeParameter { task, id, change };
+    assert!(linked.apply(change(Change::Remove)).is_err());
+    assert!(
+        linked
+            .apply(Edit::ChangeParameter {
+                task: &key("Task_2")?,
+                id,
+                change: Change::Name(None)
+            })
+            .is_err()
+    );
+    assert_eq!(
+        EditSession::inspect(linked.process().clone()).apply(change(Change::StateName(Some("a")))),
+        Err(EditRejection::ReadOnly)
+    );
+    Ok(())
+}

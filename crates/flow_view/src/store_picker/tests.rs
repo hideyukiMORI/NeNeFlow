@@ -94,7 +94,7 @@ fn store_management_settings_restore_page_and_keep_capacity() -> Test {
     assert_eq!(s.stores().map(StorePicker::value), Some("d"));
     for value in [Some(true), Some(false), None] {
         let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
-        m.unlimited = value;
+        m.choice = value;
         s.finish_store_setting(m, Action::Accept);
         let attrs = attributes(&s)?;
         assert_eq!(attrs.capacity(), Some("42"));
@@ -110,7 +110,7 @@ fn store_management_settings_restore_page_and_keep_capacity() -> Test {
 fn store_management_read_only_cannot_submit_attributes() -> Test {
     let mut s = manager()?;
     let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
-    m.unlimited = Some(true);
+    m.choice = Some(true);
     let e = s.editor.as_mut().ok_or("editor")?;
     e.sheet.process = e.sheet.process.clone().into_review_only();
     let before = e.sheet.process.clone();
@@ -149,11 +149,11 @@ fn store_management_accessible_settings_in_all_languages() -> Test {
 fn store_management_accessible_three_choices() -> Test {
     let mut s = manager()?;
     let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
-    m.unlimited = Some(false);
+    m.choice = Some(false);
     s.modal = Some(m);
     let tree = crate::accessible::tree_at_scale(&s, 1.);
     for value in [None, Some(true), Some(false)] {
-        let key = Action::StoreChoice(value).node_id();
+        let key = Action::BooleanChoice(value).node_id();
         let node = &tree
             .nodes
             .iter()
@@ -204,10 +204,10 @@ fn store_management_declared_state_independent_of_reference() -> Test {
 fn store_management_choices_require_acceptance() -> Test {
     let mut s = manager()?;
     let mut m = prompt(&mut s, StoreSetting::Unlimited)?;
-    assert!(m.limit_key(VK::UP) == Some(Action::StoreChoice(None)));
-    assert!(m.limit_key(VK::DOWN) == Some(Action::StoreChoice(Some(true))));
-    m.unlimited = Some(true);
-    assert!(m.limit_key(VK::DOWN) == Some(Action::StoreChoice(Some(false))));
+    assert!(m.choice_key(VK::UP) == Some(Action::BooleanChoice(None)));
+    assert!(m.choice_key(VK::DOWN) == Some(Action::BooleanChoice(Some(true))));
+    m.choice = Some(true);
+    assert!(m.choice_key(VK::DOWN) == Some(Action::BooleanChoice(Some(false))));
     assert_eq!(m.accept_label(s.text()), s.text().accept);
     s.modal = Some(m);
     for &a in s.actions() {

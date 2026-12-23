@@ -78,7 +78,7 @@ impl Desktop {
         let mut state = self.state.borrow_mut();
         state.focus = if let Some(p) = modal.panel() {
             p.focus()
-        } else if modal.stores.is_some() || modal.choosing_limit() {
+        } else if modal.stores.is_some() || modal.choosing_boolean() {
             Action::Accept
         } else if modal.is_language() {
             Action::Draw(Tool::Choose(
@@ -102,10 +102,10 @@ impl Desktop {
         }
         state.hover = None;
         self.changed.set(true);
-        if let Action::StoreChoice(value) = action
+        if let Action::BooleanChoice(value) = action
             && let Some(m) = state.modal.as_mut()
         {
-            m.unlimited = value;
+            m.choice = value;
             state.focus = Action::Accept;
             drop(state);
             return self.redraw();
@@ -238,7 +238,7 @@ impl Desktop {
             drop(state);
             return self.redraw();
         }
-        if let Some(choice) = state.modal.as_ref().and_then(|m| m.limit_key(key)) {
+        if let Some(choice) = state.modal.as_ref().and_then(|m| m.choice_key(key)) {
             drop(state);
             return self.modal_action(choice);
         }

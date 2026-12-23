@@ -5,6 +5,11 @@ use crate::{ElementId, Expression, NodeKind, Waypoint};
 pub enum Edit<'a> {
     ConnectData(crate::DataConnection<'a>),
     RemoveDataLink(&'a ElementId),
+    ChangeParameter {
+        task: &'a ElementId,
+        id: &'a ElementId,
+        change: crate::ParameterChange<'a>,
+    },
     AddParameter {
         task: &'a ElementId,
         input: bool,

@@ -96,3 +96,130 @@ fn task_parameter_rejects_read_only_collisions_and_other_kinds() -> Result<(), E
     );
     Ok(())
 }
+
+fn key(value: &str) -> Result<ElementId, EditRejection> {
+    ElementId::parse(value).map_err(EditRejection::InvalidId)
+}
+
+#[test]
+fn last_parameter_removes_only_minimal_spec() -> Result<(), EditRejection> {
+    use flow_domain::{IoSpecification, ParameterChange};
+    let start = EditSession::blank()?.place_task("確認", 40., 40.)?;
+    let task = start.process().nodes()[0].id();
+    let output = start.apply(parameter(task, false))?;
+    let p = output.process();
+    let spec = p.task_io(task).ok_or(EditRejection::ReadOnly)?;
+    let id = &spec.outputs()[0].id;
+    let change = || Edit::ChangeParameter {
+        task,
+        id,
+        change: ParameterChange::Remove,
+    };
+    let deleted = output.apply(change())?;
+    assert_eq!(deleted.process(), start.process());
+    assert_eq!(deleted.undo().as_ref().map(EditSession::process), Some(p));
+    let mut named = spec.output_sets().to_vec();
+    named[0].name = Some("結果".into());
+    let sets = spec.output_sets().to_vec();
+    for (key, output_sets) in [
+        (Some(key("spec")?), sets.clone()),
+        (None, named),
+        (
+            None,
+            alloc::vec![sets[0].clone(), flow_domain::IoSet::new(None, None)],
+        ),
+    ] {
+        let io = IoSpecification::new(
+            key,
+            (alloc::vec![], spec.input_sets().to_vec()),
+            (spec.outputs().to_vec(), output_sets),
+        )
+        .ok_or(EditRejection::ReadOnly)?;
+        let external = p.clone().with_task_io([(task.clone(), io)].into());
+        assert!(!external.can_remove_parameter(task, id));
+        assert!(
+            external
+                .changed_parameter(task, id, ParameterChange::Remove)
+                .is_err()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn all_sets_and_state_identity_survive_updates() -> Result<(), EditRejection> {
+    use flow_domain::{DataState, IoSet, ParameterChange};
+    let start = EditSession::blank()?.place_task("受付", 10., 10.)?;
+    let task = start.process().nodes()[0].id();
+    let diagram = start
+        .apply(parameter(task, true))?
+        .apply(parameter(task, true))?;
+    let spec = diagram
+        .process()
+        .task_io(task)
+        .ok_or(EditRejection::ReadOnly)?;
+    let io = multiple_sets(spec)?;
+    let output = io.output_sets().to_vec();
+    let a = &spec.inputs()[0].id;
+    let b = &spec.inputs()[1].id;
+    let p = diagram
+        .process()
+        .clone()
+        .with_task_io([(task.clone(), io)].into());
+    let next = EditSession::resume(p)
+        .ok_or(EditRejection::ReadOnly)?
+        .apply(Edit::ChangeParameter {
+            task,
+            id: b,
+            change: ParameterChange::StateName(None),
+        })?
+        .apply(Edit::ChangeParameter {
+            task,
+            id: a,
+            change: ParameterChange::Remove,
+        })?;
+    let io = next
+        .process()
+        .task_io(task)
+        .ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(
+        io.inputs()[0].state,
+        Some(DataState {
+            id: Some(key("state")?),
+            name: None
+        })
+    );
+    assert_eq!(io.output_sets(), &output);
+    assert_eq!(io.input_sets()[0].members, alloc::vec![b.clone()]);
+    assert_eq!(io.input_sets()[0].while_executing, alloc::vec![b.clone()]);
+    assert!(io.input_sets()[0].optional.is_empty());
+    assert_eq!(io.input_sets()[1], IoSet::new(Some(key("other")?), None));
+    Ok(())
+}
+
+fn multiple_sets(
+    spec: &flow_domain::IoSpecification,
+) -> Result<flow_domain::IoSpecification, EditRejection> {
+    use flow_domain::{DataState, IoSet, IoSpecification};
+    let mut items = spec.inputs().to_vec();
+    let a = &spec.inputs()[0].id;
+    let b = &spec.inputs()[1].id;
+    items[1].state = Some(DataState {
+        id: Some(key("state")?),
+        name: Some("元".into()),
+    });
+    let mut set = spec.input_sets()[0].clone();
+    set.optional.push(a.clone());
+    set.while_executing.push(b.clone());
+    let mut other = IoSet::new(Some(key("other")?), None);
+    other.members.push(a.clone());
+    other.while_executing.push(a.clone());
+    let mut output = spec.output_sets().to_vec();
+    output[0].counterparts.push(key("other")?);
+    IoSpecification::new(
+        None,
+        (items, alloc::vec![set, other]),
+        (alloc::vec![], output),
+    )
+    .ok_or(EditRejection::ReadOnly)
+}

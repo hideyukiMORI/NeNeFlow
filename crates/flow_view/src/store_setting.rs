@@ -11,9 +11,9 @@ pub(crate) enum StoreSetting {
 impl StoreSetting {
     pub(crate) const ALL: [Self; 3] = [Self::Capacity, Self::Unlimited, Self::State];
     pub(crate) const OPTIONS: [Action; 5] = [
-        Action::StoreChoice(None),
-        Action::StoreChoice(Some(true)),
-        Action::StoreChoice(Some(false)),
+        Action::BooleanChoice(None),
+        Action::BooleanChoice(Some(true)),
+        Action::BooleanChoice(Some(false)),
         Action::Accept,
         Action::Dismiss,
     ];

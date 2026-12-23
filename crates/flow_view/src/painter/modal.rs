@@ -19,7 +19,7 @@ impl Painter {
         } else if m.panel().is_some() {
             let [x, y, w, h] = crate::list_cursor::ListCursor::frame(w, h);
             [x, y - 64, w, h + 64]
-        } else if m.choosing_limit() {
+        } else if m.choosing_boolean() {
             let [x, y, w, h] = Modal::frame(w, h);
             [x, y - 64, w, h + 64]
         } else if m.is_language() {
@@ -51,8 +51,8 @@ impl Painter {
             self.store_rows(cmd, s, stores)?;
             return self.modal_buttons(cmd, s, m);
         }
-        if m.choosing_limit() {
-            self.store_choices(cmd, s, m)?;
+        if m.choosing_boolean() {
+            self.boolean_choices(cmd, s, m)?;
             return self.modal_buttons(cmd, s, m);
         }
         if m.is_language() {
@@ -99,7 +99,7 @@ impl Painter {
         }
         self.modal_buttons(cmd, s, m)
     }
-    fn store_choices(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
+    fn boolean_choices(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
         let [x, y, _, _] = Modal::frame(s.width, s.height);
         let info = self.fitted_caption(&m.message, (178., 21.), TextAlignment::Leading)?;
         cmd.fill(
@@ -107,10 +107,10 @@ impl Painter {
             &self.muted,
         );
         for &a in s.actions() {
-            let Action::StoreChoice(value) = a else {
+            let Action::BooleanChoice(value) = a else {
                 continue;
             };
-            let selected = m.unlimited == value;
+            let selected = m.choice == value;
             let bounds = a.bounds(s.width, s.height);
             let face = rect(bounds);
             cmd.fill(&face, if selected { &self.focus } else { &self.paper });
@@ -124,7 +124,7 @@ impl Painter {
                 1.,
                 None,
             );
-            let label = crate::store_setting::StoreSetting::choice_label(value, s.text());
+            let label = m.choice_label(value, s.text());
             if selected {
                 cmd.fill(&rect([bounds[0], bounds[1], 3, bounds[3]]), &self.control);
                 self.text(cmd, (bounds[0] + 12, bounds[1] + 7), ("✓", |p| &p.control))?;
@@ -180,6 +180,21 @@ impl Painter {
             &heading.position(((x + 140) as f32, (y - 53) as f32)),
             &self.muted,
         );
+        if let Some(d) = &p.details {
+            let name = d.item.name.as_deref().unwrap_or(t.io_unnamed);
+            let line = self.fitted_caption(name, (446., 24.), TextAlignment::Leading)?;
+            cmd.fill(
+                &line.position(((x + 16) as f32, (y - 10) as f32)),
+                &self.ink,
+            );
+            let hint = d.protected.unwrap_or(t.edit);
+            let info = self.fitted_caption(hint, (446., 21.), TextAlignment::Leading)?;
+            cmd.fill(
+                &info.position(((x + 16) as f32, (y + 22) as f32)),
+                &self.muted,
+            );
+            return Ok(());
+        }
         for input in [true, false] {
             let a = Action::IoTab(input);
             let b = a.bounds(s.width, s.height);
@@ -206,7 +221,8 @@ impl Painter {
             }
             self.centered(cmd, b, (&p.tab(input, t), |p| &p.ink))?;
         }
-        let line = self.fitted_caption(&p.hint(t), (446., 21.), TextAlignment::Leading)?;
+        let width = if p.links.is_none() { 350. } else { 446. };
+        let line = self.fitted_caption(&p.hint(t), (width, 21.), TextAlignment::Leading)?;
         cmd.fill(
             &line.position(((x + 16) as f32, (y + 22) as f32)),
             &self.muted,
@@ -363,6 +379,8 @@ impl Painter {
             (Action::Keep, s.text().save),
             (Action::StoreDelete, s.text().delete),
             (Action::IoLinks, s.text().io_links),
+            (Action::IoDetails, s.text().edit),
+            (Action::IoDelete, s.text().delete),
             (Action::Accept, m.accept_label(s.text())),
             (Action::Dismiss, m.dismiss_label(s.text())),
         ] {
@@ -373,7 +391,7 @@ impl Painter {
             let shape = rect(bounds);
             let primary = a == Action::Keep
                 || (a == Action::Accept
-                    && (m.value().is_some() || m.choosing_limit() || m.panel().is_some()));
+                    && (m.value().is_some() || m.choosing_boolean() || m.panel().is_some()));
             cmd.fill(
                 &shape,
                 if s.hover == Some(a) {

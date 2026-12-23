@@ -12,6 +12,7 @@ use winsafe::co::VK;
 mod tests;
 
 pub(crate) struct ParameterPanel {
+    pub(crate) details: Option<crate::parameter_details::ParameterDetails>,
     pub(crate) links: Option<crate::association_panel::AssociationPanel>,
     pub(crate) task: ElementId,
     pub(crate) heading: String,
@@ -22,7 +23,8 @@ pub(crate) struct ParameterPanel {
 }
 
 impl ParameterPanel {
-    pub(crate) const ACTIONS: [Action; 10] = [
+    pub(crate) const ACTIONS: [Action; 11] = [
+        Action::IoDetails,
         Action::IoLinks,
         Action::IoTab(true),
         Action::IoTab(false),
@@ -59,6 +61,7 @@ impl ParameterPanel {
         });
         Some(Self {
             links: None,
+            details: None,
             task: task.clone(),
             heading: format!("{}   ·   {}", task.as_str(), e.name()),
             input: true,
@@ -71,6 +74,23 @@ impl ParameterPanel {
         })
     }
 
+    pub(crate) fn writable(&self, e: &Editor) -> bool {
+        !e.sheet.read_only()
+            && e.sheet.status == crate::FileStatus::Idle
+            && e.selected.as_ref() == Some(&self.task)
+    }
+    pub(crate) fn item<'a>(&self, e: &'a Editor) -> Option<&'a flow_domain::IoParameter> {
+        let spec = e.sheet.process.task_io(&self.task)?;
+        let items = if self.input {
+            spec.inputs()
+        } else {
+            spec.outputs()
+        };
+        items.get(self.cursors[usize::from(!self.input)].chosen)
+    }
+    pub(crate) fn prompt(&self) -> Option<crate::parameter_prompt::ParameterPrompt> {
+        self.details.as_ref()?.prompt
+    }
     fn rows(e: &Editor, task: &ElementId, input: bool) -> Vec<(String, String)> {
         let p = &e.sheet.process;
         let Some(spec) = p.task_io(task) else {
@@ -115,18 +135,31 @@ impl ParameterPanel {
     }
 
     pub(crate) fn cursor(&self) -> &ListCursor {
+        if let Some(d) = &self.details {
+            return &d.cursor;
+        }
         if let Some(links) = &self.links {
             return links.cursor();
         }
         &self.cursors[usize::from(!self.input)]
     }
     pub(crate) fn cursor_mut(&mut self) -> &mut ListCursor {
+        if let Some(d) = &mut self.details {
+            return &mut d.cursor;
+        }
         if let Some(links) = &mut self.links {
             return links.cursor_mut();
         }
         &mut self.cursors[usize::from(!self.input)]
     }
-    pub(crate) fn row(&self, row: usize) -> Option<(String, String)> {
+    pub(crate) fn row(
+        &self,
+        row: usize,
+        t: &crate::canvas_text::CanvasText,
+    ) -> Option<(String, String)> {
+        if let Some(d) = &self.details {
+            return d.row(row, t);
+        }
         if let Some(links) = &self.links {
             return links.row(row);
         }
@@ -135,6 +168,9 @@ impl ParameterPanel {
             .cloned()
     }
     pub(crate) fn reason(&self) -> Option<&'static str> {
+        if let Some(d) = &self.details {
+            return d.reason;
+        }
         if let Some(links) = &self.links {
             return links.reason;
         }
@@ -165,6 +201,9 @@ impl ParameterPanel {
         format!("{}   {}", label, self.cursors[usize::from(!input)].len())
     }
     pub(crate) fn heading(&self) -> &str {
+        if let Some(d) = &self.details {
+            return &d.heading;
+        }
         self.links
             .as_ref()
             .map_or(&self.heading, |links| &links.heading)
@@ -192,7 +231,7 @@ impl ParameterPanel {
         }
     }
     pub(crate) fn key(&mut self, key: VK) -> bool {
-        if key == VK::LEFT || key == VK::RIGHT {
+        if self.details.is_none() && (key == VK::LEFT || key == VK::RIGHT) {
             self.select_tab(key == VK::LEFT);
             return true;
         }
@@ -227,8 +266,9 @@ impl ParameterPanel {
         next.input = self.input;
         let other = usize::from(self.input);
         next.cursors[other].chosen = self.cursors[other].chosen;
-        if self.links.is_some() {
-            next.cursor_mut().chosen = self.cursors[usize::from(!self.input)].chosen;
+        if self.links.is_some() || self.details.is_some() {
+            let last = next.cursor().len().saturating_sub(1);
+            next.cursor_mut().chosen = self.cursors[usize::from(!self.input)].chosen.min(last);
         } else {
             next.cursor_mut().key(VK::END);
         }
