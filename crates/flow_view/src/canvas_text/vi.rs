@@ -110,6 +110,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     data_object: "Đối tượng dữ liệu",
     data_store: "Kho dữ liệu",
     store_target: "ID kho dữ liệu",
+    new_store: "Kho mới",
     data_state: "Trạng thái tham chiếu",
     data_definition: "Định nghĩa",
     shared_definition: "Tham chiếu chung",

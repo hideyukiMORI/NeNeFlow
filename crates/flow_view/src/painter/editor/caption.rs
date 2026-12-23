@@ -69,7 +69,7 @@ impl Painter {
         Ok(layout)
     }
 
-    pub(super) fn fitted_caption(
+    pub(in crate::painter) fn fitted_caption(
         &self,
         text: &str,
         (w, h): (f32, f32),
@@ -99,7 +99,11 @@ impl Painter {
         self.fit_text(text, size, (font, TextAlignment::Leading, prefix))
     }
 
-    pub(super) fn property_caption(&self, text: &str, width: i32) -> Result<TextLayout> {
+    pub(in crate::painter) fn property_caption(
+        &self,
+        text: &str,
+        width: i32,
+    ) -> Result<TextLayout> {
         self.fit_text(
             &one_line(text),
             (width.max(1) as f32, 21.),

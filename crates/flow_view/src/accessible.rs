@@ -53,6 +53,8 @@ impl Action {
 
     fn toggle(self, state: &Controls) -> Option<bool> {
         match self {
+            Self::StoreRow(i) => state.stores().map(|p| p.selected(i)),
+            Self::StorePage(_) => None,
             Self::Keep
             | Self::Field
             | Self::Accept
@@ -88,7 +90,7 @@ impl Action {
         let toggle = self.toggle(state);
         let mut node = Node::new(if matches!(self, Self::Field | Self::Search) {
             Role::TextInput
-        } else if matches!(self, Self::Base(_) | Self::Accent(_)) {
+        } else if matches!(self, Self::Base(_) | Self::Accent(_) | Self::StoreRow(_)) {
             Role::RadioButton
         } else if toggle.is_some() {
             Role::CheckBox
@@ -104,6 +106,17 @@ impl Action {
 
     fn accessible_label(self, state: &Controls) -> alloc::string::String {
         match self {
+            Self::StoreRow(i) => state
+                .stores()
+                .and_then(|p| p.row(i, state.text().unset))
+                .map(|(name, id)| format!("{name} {id}"))
+                .unwrap_or_default(),
+            Self::StorePage(next) => if next {
+                state.text().next
+            } else {
+                state.text().previous
+            }
+            .into(),
             Self::Field => state.modal.as_ref().map_or("", |m| m.title).into(),
             Self::Accept => state
                 .modal
@@ -179,7 +192,7 @@ pub(super) fn tree(state: &Controls) -> TreeUpdate {
     root.set_label("NeNe Flow　BPMN 変更レビュー");
     let mut nodes = Vec::new();
     for &a in state.actions() {
-        if matches!(a, Action::Base(_)) && !state.enabled(a) {
+        if matches!(a, Action::Base(_) | Action::StoreRow(_)) && !state.enabled(a) {
             continue;
         }
         if let Action::Draw(tool) = a

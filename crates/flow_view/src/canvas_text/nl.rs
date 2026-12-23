@@ -114,6 +114,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     data_object: "Gegevensobject",
     data_store: "Gegevensopslag",
     store_target: "Opslag-ID",
+    new_store: "Nieuwe opslag",
     data_state: "Referentiestatus",
     data_definition: "Definitie",
     shared_definition: "Gedeelde verwijzingen",

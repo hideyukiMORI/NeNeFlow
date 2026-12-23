@@ -92,6 +92,9 @@ impl Editor {
             .find(|(code, _)| *code == key)
             .map(|(_, t)| t);
         }
+        if key == VK::F4 && self.store_target().is_some() {
+            return Some(Tool::StoreTarget);
+        }
         Self::tool_key(key)
     }
     fn tool_key(key: VK) -> Option<Tool> {
@@ -119,6 +122,7 @@ impl Editor {
             (VK::F2, Tool::Name),
             (VK::F3, Tool::DataState),
             (VK::F4, Tool::Collection),
+            (VK::F5, Tool::NewStore),
             (VK::PRIOR, Tool::Previous),
             (VK::NEXT, Tool::Next),
             (VK::HOME, Tool::Fit),
@@ -167,6 +171,7 @@ impl Editor {
 fn data_tool_key_is_distinct_from_connections_and_delete() {
     assert!(Editor::tool_key(VK::F3) == Some(Tool::DataState));
     assert!(Editor::tool_key(VK::F4) == Some(Tool::Collection));
+    assert!(Editor::tool_key(VK::F5) == Some(Tool::NewStore));
     assert!(Editor::tool_key(VK::CHAR_D) == Some(Tool::DataObject));
     assert!(Editor::tool_key(VK::CHAR_B) == Some(Tool::DataStore));
     assert!(Editor::tool_key(VK::DELETE) == Some(Tool::Delete));

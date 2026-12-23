@@ -115,16 +115,67 @@ impl Process {
                 .copied()
                 .map(Some)
                 .ok_or(Reject::InvalidTarget),
-            DataTarget::Store(key) => {
-                if key
-                    .as_ref()
-                    .is_some_and(|id| !self.store_ids().any(|k| k == id))
-                {
-                    return Err(Reject::InvalidTarget);
-                }
-                Ok(None)
-            }
+            DataTarget::Store(key) => self.check_store(key.as_ref()).map(|()| None),
         }
+    }
+
+    fn check_store(&self, key: Option<&ElementId>) -> Result<(), Reject> {
+        if key.is_some_and(|id| !self.store_ids().any(|k| k == id)) {
+            return Err(Reject::InvalidTarget);
+        }
+        Ok(())
+    }
+
+    fn store_index(&self, id: &ElementId) -> Result<usize, Reject> {
+        let (index, object) = self.editable_data(id)?;
+        if object.is_some() {
+            return Err(Reject::InvalidTarget);
+        }
+        Ok(index)
+    }
+
+    fn assign_store(&mut self, index: usize, store: Option<ElementId>) -> Result<(), Reject> {
+        let DataItem::Reference {
+            target: DataTarget::Store(current),
+            ..
+        } = &mut Arc::make_mut(&mut self.data)[index]
+        else {
+            return Err(Reject::InvalidTarget);
+        };
+        *current = store;
+        Ok(())
+    }
+
+    pub fn with_store_target(
+        &self,
+        id: &ElementId,
+        store: Option<&ElementId>,
+    ) -> Result<Self, Reject> {
+        let index = self.store_index(id)?;
+        self.check_store(store)?;
+        let mut next = self.clone();
+        next.assign_store(index, store.cloned())?;
+        Ok(next)
+    }
+
+    pub fn with_new_store(
+        &self,
+        id: &ElementId,
+        store: ElementId,
+        name: &str,
+    ) -> Result<Self, Reject> {
+        let index = self.store_index(id)?;
+        if name.trim().is_empty() {
+            return Err(Reject::InvalidTarget);
+        }
+        self.check_new_id(&store).map_err(Reject::DuplicateId)?;
+        let mut next = self.clone();
+        Arc::make_mut(&mut next.roots).push(crate::RootDefinition::Store {
+            id: store.clone(),
+            name: Some(name.into()),
+        });
+        next.assign_store(index, Some(store))?;
+        Ok(next)
     }
 
     pub(super) fn moved_data(&self, index: usize, x: f64, y: f64) -> Result<Self, Reject> {

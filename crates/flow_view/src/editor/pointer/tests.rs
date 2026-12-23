@@ -27,6 +27,10 @@ fn data_editor() -> TestResult<Editor> {
                 p.with_data_state(id, name)
             } else if let Drawing::Edit(Edit::SetCollection { id, collection }) = request {
                 p.with_collection(id, collection)
+            } else if let Drawing::Edit(Edit::CreateStore { id: key, name }) = request {
+                p.with_new_store(key, id("target")?, name)
+            } else if let Drawing::Edit(Edit::AssignStore { id, store }) = request {
+                p.with_store_target(id, store)
             } else {
                 return Err("unexpected edit");
             }
@@ -34,6 +38,35 @@ fn data_editor() -> TestResult<Editor> {
             Ok(Sheet::new(p.clone(), true, false))
         }),
     ))
+}
+
+#[test]
+fn store_assignment_uses_selected_candidate_only_after_accept() -> TestResult {
+    use crate::{action::Action, modal::Modal, tool::Tool};
+    let size = (700, 590);
+    let mut e = data_editor()?;
+    e.activate(Tool::DataStore, size, None);
+    e.click(Some("記録"));
+    assert!(!e.available(Tool::StoreTarget) && e.available(Tool::NewStore));
+    e.activate(Tool::NewStore, size, Some("　"));
+    assert_eq!(e.notice, e.text().invalid);
+    e.activate(Tool::NewStore, size, Some("新規"));
+    assert_eq!(e.store_target(), Some("target"));
+    let mut picker = Modal::store_list(&e, Action::Field).ok_or("picker")?;
+    assert_eq!(picker.value(), Some("target"));
+    picker
+        .stores
+        .as_mut()
+        .ok_or("list")?
+        .select(Action::StoreRow(0));
+    assert_eq!(picker.value(), Some(""));
+    e.activate(Tool::StoreTarget, size, None);
+    assert_eq!(e.store_target(), Some("target"));
+    e.activate(Tool::StoreTarget, size, picker.value());
+    assert_eq!(e.store_target(), Some(e.text().unset));
+    assert!(e.available(Tool::StoreTarget));
+    assert_eq!(e.name(), "記録");
+    Ok(())
 }
 
 #[test]

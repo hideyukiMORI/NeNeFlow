@@ -110,6 +110,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     data_object: "数据对象",
     data_store: "数据存储",
     store_target: "存储 ID",
+    new_store: "新建存储",
     data_state: "当前引用的状态",
     data_definition: "定义类型",
     shared_definition: "共享引用数",

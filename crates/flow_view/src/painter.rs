@@ -347,7 +347,12 @@ impl Painter {
     fn button_label(state: &Controls, action: Action) -> String {
         match action {
             Action::Draw(tool) => tool.label(state.text()).into(),
-            Action::Keep | Action::Field | Action::Dismiss | Action::Accept => String::new(),
+            Action::Keep
+            | Action::StoreRow(_)
+            | Action::StorePage(_)
+            | Action::Field
+            | Action::Dismiss
+            | Action::Accept => String::new(),
             Action::Resume if state.prior_files.is_some() => "一覧に戻る".into(),
             Action::Resume => "作図に戻る".into(),
             Action::Themes => state.text().themes.into(),

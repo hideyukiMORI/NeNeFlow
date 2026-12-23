@@ -3,6 +3,8 @@ pub(super) enum Action {
     Draw(crate::tool::Tool),
     Resume,
     Field,
+    StoreRow(usize),
+    StorePage(bool),
     Dismiss,
     Accept,
     Keep,
@@ -88,6 +90,11 @@ impl Action {
                     .map(|b| Self::Draw(crate::tool::Tool::Book(b))),
             )
             .chain(crate::modal::Modal::INPUT)
+            .chain(
+                crate::store_picker::StorePicker::ACTIONS
+                    .into_iter()
+                    .filter(|a| matches!(a, Self::StoreRow(_) | Self::StorePage(_))),
+            )
             .chain([Self::Keep])
             .chain(
                 crate::language::Language::ALL
@@ -107,6 +114,8 @@ impl Action {
         let chip = (w - left - 14) / 6;
         match self {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
+            Self::StoreRow(row) => crate::store_picker::StorePicker::row_bounds(w, h, row),
+            Self::StorePage(next) => [mx + 16 + if next { 144 } else { 0 }, my + mh - 44, 44, 28],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
             Self::Keep => [mx + mw - 296, my + mh - 44, 88, 28],
             Self::Accept => [mx + mw - 200, my + mh - 44, 88, 28],
