@@ -7,6 +7,9 @@ use alloc::{
 
 impl Process {
     pub fn scoped_node(&self, node: FlowNode) -> Result<FlowNode, Reject> {
+        if node.kind() == NodeKind::Pool && !self.pages.is_empty() {
+            return Err(Reject::InvalidTarget);
+        }
         let b = node.bounds().ok_or(Reject::MissingBounds)?;
         let parent = self.scope_at(&node, b)?;
         if node.kind().is_start()

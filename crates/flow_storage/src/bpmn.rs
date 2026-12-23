@@ -76,7 +76,7 @@ fn complete_diagram(p: &Process) -> bool {
 /// 同名保存の資格と、別名での取り込み可否を切り分ける。
 pub(crate) fn inspect(bytes: &[u8]) -> Result<(Process, DocumentAccess), Failure> {
     let process = parse(bytes)?;
-    if !complete_diagram(&process) {
+    if !process.diagrams().all(complete_diagram) {
         return Err(Failure::MissingDiagram);
     }
     let limit = match Output::encode(&process) {

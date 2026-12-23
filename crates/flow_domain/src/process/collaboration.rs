@@ -110,6 +110,10 @@ impl Process {
     }
     /// プロセス内の作図・採番で再利用してはいけない文書側の識別子。
     pub fn document_ids(&self) -> impl Iterator<Item = &crate::ElementId> {
+        self.local_ids()
+            .chain(self.pages.iter().flat_map(Self::page_ids))
+    }
+    pub(super) fn local_ids(&self) -> impl Iterator<Item = &crate::ElementId> {
         self.definitions()
             .id()
             .into_iter()

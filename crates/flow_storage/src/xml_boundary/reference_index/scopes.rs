@@ -79,6 +79,13 @@ impl Scopes {
         }
         Ok(map)
     }
+    pub(super) fn own_plane(&self, process: Option<&ElementId>) -> bool {
+        self.diagrams == 1
+            && self.planes == 1
+            && self.collaborations == 0
+            && process.is_some()
+            && self.plane.as_ref() == process
+    }
     fn single_plane(&self, collaboration: Option<&ElementId>) -> bool {
         self.diagrams == 1
             && self.planes == 1

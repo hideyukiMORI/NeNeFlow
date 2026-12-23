@@ -8,7 +8,7 @@ pub(crate) use qualified::Qualified;
 mod reference_index;
 pub(crate) use reference_index::FLAGS;
 mod start_tag;
-use reference_index::ReferenceIndex;
+use reference_index::Pages;
 use start_tag::StartTag;
 use xml::common::{Position, TextPosition};
 use xml::name::OwnedName;
@@ -74,7 +74,7 @@ pub(crate) const BPSIM: &str = "http://www.bpsim.org/schemas/1.0";
 pub(crate) const VALUE: usize = 1024 * 1024;
 
 impl InputPair {
-    /// 構文と順序フローの参照を確認する。複数プロセスは単一平面の協調図だけを部分表示する。
+    /// 構文と順序フローの参照を確認する。協調図と独立したプロセス図を区別する。
     pub fn parse_bpmn(
         &self,
         request: &flow_review::ReviewRequest,
@@ -90,7 +90,7 @@ struct XmlBoundary {
     depth: usize,
     elements: usize,
     text_size: usize,
-    references: ReferenceIndex,
+    references: Pages,
     qualified: Qualified,
     qname: Option<(Namespace, alloc::string::String)>,
 }
@@ -111,14 +111,7 @@ pub(crate) fn reader(bytes: &[u8]) -> xml::reader::EventReader<&[u8]> {
 
 pub(crate) fn parse(cancelled: &dyn Fn() -> bool, bytes: &[u8]) -> Result<Process, XmlFailure> {
     let mut reader = reader(bytes);
-    let mut state = XmlBoundary {
-        depth: 0,
-        elements: 0,
-        text_size: 0,
-        references: ReferenceIndex::new(),
-        qualified: Qualified::new(),
-        qname: None,
-    };
+    let mut state = XmlBoundary::new();
     loop {
         if cancelled() {
             return Err(XmlFailure::at(XmlRejection::Cancelled, reader.position()));
@@ -129,6 +122,12 @@ pub(crate) fn parse(cancelled: &dyn Fn() -> bool, bytes: &[u8]) -> Result<Proces
         if event == XmlEvent::EndDocument {
             return state.references.finish(cancelled, reader.position());
         }
+        if state.depth == 1 {
+            state
+                .references
+                .select(&event, bytes, cancelled)
+                .map_err(|reason| XmlFailure::at(reason, reader.position()))?;
+        }
         state
             .accept(event, reader.position())
             .map_err(|reason| XmlFailure::at(reason, reader.position()))?;
@@ -136,6 +135,16 @@ pub(crate) fn parse(cancelled: &dyn Fn() -> bool, bytes: &[u8]) -> Result<Proces
 }
 
 impl XmlBoundary {
+    fn new() -> Self {
+        Self {
+            depth: 0,
+            elements: 0,
+            text_size: 0,
+            references: Pages::new(),
+            qualified: Qualified::new(),
+            qname: None,
+        }
+    }
     fn accept(&mut self, event: XmlEvent, position: TextPosition) -> Result<(), XmlRejection> {
         match event {
             XmlEvent::Doctype { .. } => Err(XmlRejection::Doctype),
@@ -156,7 +165,7 @@ impl XmlBoundary {
                 {
                     self.qname = Some((namespace, alloc::string::String::new()));
                 }
-                self.references.record(StartTag {
+                self.references.active().record(StartTag {
                     bpsim,
                     name: &name,
                     attrs: &attributes,
@@ -167,9 +176,9 @@ impl XmlBoundary {
             XmlEvent::EndElement { .. } => {
                 if let Some((ns, mut value)) = self.qname.take() {
                     self.qualified.resolve(&ns, &mut value);
-                    self.references.text(&value);
+                    self.references.active().text(&value);
                 }
-                self.references.close(self.depth)?;
+                self.references.active().close(self.depth)?;
                 self.depth -= 1;
                 self.text_size = 0;
                 Ok(())
@@ -180,7 +189,7 @@ impl XmlBoundary {
                 if let Some((_, value)) = &mut self.qname {
                     value.push_str(&text);
                 } else {
-                    self.references.text(&text);
+                    self.references.active().text(&text);
                 }
                 Ok(())
             }

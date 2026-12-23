@@ -9,6 +9,7 @@ use std::fs::File;
 use std::io::Read;
 
 mod item_types;
+mod process_pages;
 
 fn comparison_report<'a>(
     old: &'a Process,

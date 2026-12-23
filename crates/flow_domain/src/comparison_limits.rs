@@ -15,6 +15,14 @@ impl ComparisonLimits {
             opaque,
         }
     }
+    pub(crate) fn plus(self, other: Self) -> Self {
+        Self::new(
+            self.model + other.model,
+            self.extensions + other.extensions,
+            self.diagram + other.diagram,
+            self.opaque + other.opaque,
+        )
+    }
     pub(crate) fn excluding(mut self, model: usize, diagram: usize) -> Self {
         self.model += model;
         self.diagram += diagram;
