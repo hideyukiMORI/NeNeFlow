@@ -1,4 +1,5 @@
 use crate::{Edit, EditRejection, EditSession};
+mod link_pairs;
 use flow_domain::{
     BranchRole, Condition, DiagramRejection as Reject, ElementId, Expression, FlowSource, NodeKind,
     Waypoint,

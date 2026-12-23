@@ -14,6 +14,7 @@ mod maintenance;
 use crate::guide_tool::GuideTool as G;
 mod keyboard;
 mod link;
+mod link_pair;
 mod pointer;
 type Dispatch = dyn Fn(crate::Language, Drawing<'_>) -> Result<Sheet, &'static str>;
 
@@ -222,7 +223,14 @@ impl Editor {
         }
         if matches!(
             tool,
-            Tool::Condition | Tool::DefaultFlow | Tool::Straighten | Tool::ToggleSub
+            Tool::LinkFlow
+                | Tool::VisitLink
+                | Tool::JoinLink
+                | Tool::LinkName
+                | Tool::Condition
+                | Tool::DefaultFlow
+                | Tool::Straighten
+                | Tool::ToggleSub
         ) {
             return self.available(tool);
         }
@@ -350,6 +358,9 @@ impl Editor {
             Tool::Name => self.can_rename(),
             Tool::ManageStores => self.sheet.process.can_manage_stores(),
             Tool::Parameters => self.field_visible(tool),
+            Tool::LinkFlow | Tool::VisitLink | Tool::LinkName | Tool::JoinLink => {
+                self.pair_enabled(tool)
+            }
             Tool::Definition
             | Tool::DataState
             | Tool::Collection
@@ -366,12 +377,7 @@ impl Editor {
             Tool::DefaultFlow => self
                 .flow()
                 .is_some_and(|f| self.sheet.process.can_set_default(f)),
-            Tool::Next | Tool::Previous => {
-                !self.sheet.process.nodes().is_empty()
-                    || (self.tool != Tool::Connect
-                        && (!self.sheet.process.lanes().is_empty()
-                            || self.sheet.process.data_shapes().next().is_some()))
-            }
+            Tool::Next | Tool::Previous => self.can_cycle(),
             Tool::AddLane => self.sheet.process.can_add_lane(),
             Tool::LaneUp => {
                 self.lane().is_some() && self.lane() != self.sheet.process.lanes().first()
@@ -395,6 +401,12 @@ impl Editor {
             | Tool::Select
             | Tool::Connect => true,
         }
+    }
+    fn can_cycle(&self) -> bool {
+        !self.sheet.process.nodes().is_empty()
+            || (self.tool != Tool::Connect
+                && (!self.sheet.process.lanes().is_empty()
+                    || self.sheet.process.data_shapes().next().is_some()))
     }
     fn canvas_label(&self) -> String {
         if self.sheet.read_only() {
@@ -442,6 +454,9 @@ impl Editor {
                 self.text().store_target,
                 self.store_target().unwrap_or("")
             ),
+            Tool::LinkFlow | Tool::VisitLink | Tool::JoinLink | Tool::LinkName => {
+                self.pair_label(tool)
+            }
             Tool::Definition => format!("{}  F5", self.text().object_title),
             Tool::NewStore => self.text().new_store.into(),
             Tool::ManageStores => format!("{}  F6", self.text().stores),
@@ -717,14 +732,11 @@ impl Editor {
                 .view
                 .zoom_at(if tool == Tool::ZoomIn { 10 } else { -10 }, self.cursor),
             Tool::Grid => return Some(crate::Intent::SaveGrid(self.view.grid.toggled())),
-            Tool::Spacing => {
-                let Some(grid) = self.view.grid.with_input(value?) else {
-                    self.notice = self.text().invalid;
-                    return None;
-                };
-                return Some(crate::Intent::SaveGrid(grid));
-            }
+            Tool::Spacing => return self.grid_intent(value?),
             Tool::Fit => self.view.fit(&self.sheet.process, size),
+            Tool::LinkFlow | Tool::VisitLink | Tool::LinkName | Tool::JoinLink => {
+                self.pair_action(tool, size, value)
+            }
             Tool::Next | Tool::Previous => self.cycle(tool, size),
             Tool::NewStore | Tool::StoreTarget => self.change_store(tool, value?),
             Tool::Name
@@ -742,6 +754,13 @@ impl Editor {
             self.motion(self.cursor);
         }
         None
+    }
+    fn grid_intent(&mut self, value: &str) -> Option<crate::Intent> {
+        let Some(grid) = self.view.grid.with_input(value) else {
+            self.notice = self.text().invalid;
+            return None;
+        };
+        Some(crate::Intent::SaveGrid(grid))
     }
     pub(crate) fn edit_store(&mut self, id: &ElementId, value: Option<&str>) {
         if self.available(Tool::ManageStores) {
@@ -871,6 +890,9 @@ impl Editor {
     }
 
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if matches!(tool, Tool::LinkFlow | Tool::LinkName) {
+            return Some((self.text().pair_name, self.pair_name().unwrap_or("").into()));
+        }
         if tool == Tool::Canvas && self.sharing.is_some() {
             return Some((self.text().object_alias, String::new()));
         }
@@ -946,6 +968,14 @@ impl Editor {
                 "業務 {:04} の第{}版を新しい下書きに復元しますか？　現行版は変わりません。",
                 v.id().business().number(),
                 v.id().number()
+            ));
+        }
+        if tool == Tool::JoinLink {
+            return Some(format!(
+                "{}\n{} → {}",
+                self.text().pair_confirm,
+                self.pair_name()?,
+                self.peer()?.id().as_str()
             ));
         }
         if tool != Tool::Delete {

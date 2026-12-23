@@ -197,6 +197,9 @@ impl FlowNode {
     pub fn link_name(&self) -> Option<&str> {
         self.link_name.as_deref()
     }
+    pub(crate) fn set_link_name(&mut self, name: &str) {
+        self.link_name = Some(name.into());
+    }
     pub fn define_link(&mut self, id: Option<ElementId>, name: &str) -> bool {
         use crate::IntermediateEvent as E;
         if name.trim().is_empty() {
@@ -209,7 +212,7 @@ impl FlowNode {
         } else {
             return false;
         }
-        self.link_name = Some(name.into());
+        self.set_link_name(name);
         self.event_id = id;
         true
     }

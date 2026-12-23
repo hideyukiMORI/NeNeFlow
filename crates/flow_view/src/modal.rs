@@ -233,6 +233,8 @@ impl Modal {
             "担当・手順書の確認"
         } else if tool == Some(Tool::Book(B::Restore)) {
             "旧版の復元"
+        } else if tool == Some(Tool::JoinLink) {
+            t.pair_join
         } else if tool == Some(Tool::ManageStores) {
             t.remove_store
         } else if tool == Some(Tool::Delete) {
@@ -367,6 +369,8 @@ impl Modal {
             "解除"
         } else if self.tool == Some(Tool::Book(B::Restore)) {
             "復元"
+        } else if self.tool == Some(Tool::JoinLink) {
+            t.accept
         } else if matches!(self.tool, Some(Tool::Delete | Tool::ManageStores)) {
             t.delete
         } else {

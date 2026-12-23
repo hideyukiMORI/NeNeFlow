@@ -45,11 +45,15 @@ pub(crate) enum Tool {
     LaneDown,
     Align,
     Straighten,
+    LinkFlow,
+    LinkName,
+    VisitLink,
+    JoinLink,
     Canvas,
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 53] = [
+    pub(crate) const ACTIONS: [Action; 57] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -101,6 +105,10 @@ impl Tool {
         Action::Draw(Self::Definition),
         Action::Draw(Self::ManageStores),
         Action::Draw(Self::Parameters),
+        Action::Draw(Self::LinkFlow),
+        Action::Draw(Self::LinkName),
+        Action::Draw(Self::VisitLink),
+        Action::Draw(Self::JoinLink),
         Action::Draw(Self::Review),
         Action::Themes,
     ];
@@ -218,7 +226,7 @@ impl Tool {
         let row = |i| [4, 96 + pitch * i, left - 8, pitch];
         let right = w - side + 12;
         let grid = w - if Self::compact_status(w) { 142 } else { 306 };
-        let extra = (h - 420).clamp(0, 36);
+        let extra = (h - 452).clamp(0, 36);
         match self {
             Self::Open => [324, 4, 44, 26],
             Self::Save => [370, 4, 52, 26],
@@ -250,7 +258,14 @@ impl Tool {
             Self::LaneUp => [8, lanes + button, left / 2 - 10, button],
             Self::LaneDown => [left / 2 + 2, lanes + button, left / 2 - 10, button],
             Self::Align => [8, lanes + 2 * button, left - 16, button],
+            Self::DefaultFlow if h < 452 => [right, 319, side - 24, 22],
+            Self::Straighten if h < 452 => [right, 343, side - 24, 22],
             Self::Straighten => [right, 363 + extra, side - 24, 26],
+            Self::LinkFlow if h < 452 => [right, 367, side - 24, 22],
+            Self::LinkFlow => [right, 395 + extra, side - 24, 26],
+            Self::LinkName => [right, 292, side - 24, 28],
+            Self::VisitLink => [right, 327, side - 24, 28],
+            Self::JoinLink => [right, 362, side - 24, 28],
             Self::Name => [right, 125, side - 24, 26],
             Self::DataState => [right, 289, side - 24, 26],
             Self::Collection | Self::StoreTarget => [right, 335, side - 24, 26],
@@ -299,6 +314,10 @@ impl Tool {
             Self::LaneUp => t.up,
             Self::LaneDown => t.down,
             Self::Align => t.align,
+            Self::LinkFlow => t.pair_split,
+            Self::VisitLink => t.pair_visit,
+            Self::LinkName => t.pair_name,
+            Self::JoinLink => t.pair_join,
             Self::Straighten => t.straighten,
             Self::Name => t.rename,
             Self::DataState => t.data_state,

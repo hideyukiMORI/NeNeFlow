@@ -164,6 +164,19 @@ impl Process {
         Ok(next)
     }
 
+    pub(super) fn direct_target(&mut self, id: &ElementId, to: &ElementId) -> Result<(), Reject> {
+        let index = self.flow_index(id)?;
+        let from = self.flows[index].source();
+        if self.check_connection(from, to)? {
+            return Err(Reject::InvalidTarget);
+        }
+        let layout = route(self.shape(from)?, self.shape(to)?, &[])?;
+        let flow = &mut self.edit_flows()[index];
+        flow.set_layout(layout);
+        flow.set_target(to.clone());
+        Ok(())
+    }
+
     pub fn reconnected(
         &self,
         id: &ElementId,
