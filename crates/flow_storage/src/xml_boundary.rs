@@ -1,7 +1,9 @@
 use crate::{InputPair, PairFailure, ParsedPair, XmlFailure, XmlRejection};
 use flow_domain::Process;
 use xml::attribute::OwnedAttribute;
+mod io_reference;
 mod qualified;
+pub(crate) use io_reference::IoReference;
 pub(crate) use qualified::Qualified;
 mod reference_index;
 pub(crate) use reference_index::FLAGS;

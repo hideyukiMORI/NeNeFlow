@@ -702,20 +702,22 @@ impl Output {
                 self.push("/>\n")?;
             }
         }
-        for (tag, entry, sets) in [
-            ("inputSet", "dataInputRefs", spec.input_sets()),
-            ("outputSet", "dataOutputRefs", spec.output_sets()),
+        for (tag, input, sets) in [
+            ("inputSet", true, spec.input_sets()),
+            ("outputSet", false, spec.output_sets()),
         ] {
             for set in sets {
                 self.push(&format!("        <bpmn:{tag}"))?;
                 self.optional("id", set.id.as_ref().map(id).transpose()?)?;
                 self.optional("name", set.name.as_deref())?;
                 self.push(">\n")?;
-                for key in &set.members {
-                    self.push(&format!(
-                        "          <bpmn:{entry}>{}</bpmn:{entry}>\n",
-                        id(key)?
-                    ))?;
+                for (entry, kind) in crate::xml_boundary::IoReference::elements(input) {
+                    for key in kind.keys(set) {
+                        self.push(&format!(
+                            "          <bpmn:{entry}>{}</bpmn:{entry}>\n",
+                            id(key)?
+                        ))?;
+                    }
                 }
                 self.push(&format!("        </bpmn:{tag}>\n"))?;
             }

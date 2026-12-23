@@ -1,4 +1,5 @@
 use super::{ElementId, MODEL, StartTag, attribute};
+use crate::xml_boundary::IoReference;
 use alloc::{string::String, vec::Vec};
 use flow_domain::{IoParameter, IoSet, IoSpecification};
 
@@ -10,6 +11,7 @@ pub(super) struct Io {
     input_sets: Vec<IoSet>,
     output_sets: Vec<IoSet>,
     member: Option<String>,
+    kind: Option<IoReference>,
 }
 
 impl Io {
@@ -21,6 +23,7 @@ impl Io {
             input_sets: Vec::new(),
             output_sets: Vec::new(),
             member: None,
+            kind: None,
         }
     }
     pub fn start(&mut self, tag: &StartTag<'_>) -> Option<()> {
@@ -53,11 +56,8 @@ impl Io {
                 }
             }
             (5, "inputSet" | "outputSet") => {
-                let set = IoSet {
-                    id,
-                    name,
-                    members: Vec::new(),
-                };
+                let set = IoSet::new(id, name);
+                self.kind = None;
                 if local == "outputSet" {
                     self.output_sets.push(set);
                 } else if self.output_sets.is_empty() {
@@ -66,10 +66,12 @@ impl Io {
                     return None;
                 }
             }
-            (6, "dataInputRefs") if !self.input_sets.is_empty() && self.output_sets.is_empty() => {
-                self.member = Some(String::new())
-            }
-            (6, "dataOutputRefs") if !self.output_sets.is_empty() => {
+            (6, name) if !self.input_sets.is_empty() => {
+                let kind = IoReference::named(self.output_sets.is_empty(), name)?;
+                if self.kind.is_some_and(|last| last > kind) {
+                    return None;
+                }
+                self.kind = Some(kind);
                 self.member = Some(String::new())
             }
             _ => return None,
@@ -94,7 +96,7 @@ impl Io {
             .output_sets
             .last_mut()
             .or_else(|| self.input_sets.last_mut())?;
-        set.members.push(ElementId::parse(value.trim()).ok()?);
+        self.kind?.append(set, ElementId::parse(value.trim()).ok()?);
         Some(())
     }
 
