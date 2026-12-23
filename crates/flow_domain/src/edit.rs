@@ -3,6 +3,15 @@ use crate::{ElementId, Expression, NodeKind, Waypoint};
 /// 一回の確定に対応する編集意図。座標はすべて文書単位。
 #[derive(Debug)]
 pub enum Edit<'a> {
+    LinkFlow {
+        flow: &'a ElementId,
+        name: &'a str,
+    },
+    RenameLink {
+        id: &'a ElementId,
+        name: &'a str,
+    },
+    JoinLink(&'a ElementId),
     ConnectData(crate::DataConnection<'a>),
     ReconnectData {
         id: &'a ElementId,

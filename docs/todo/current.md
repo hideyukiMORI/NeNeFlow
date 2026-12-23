@@ -21,6 +21,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [ ] [#413 注釈と関連](https://github.com/hideyukiMORI/NeNeFlow/issues/413)、[#414 別プロセスの呼出](https://github.com/hideyukiMORI/NeNeFlow/issues/414)、[#415 メッセージ受信](https://github.com/hideyukiMORI/NeNeFlow/issues/415)の作図を型設定の画面より先に進める。
+- [x] [#412 中間リンクの作図と順序フローへの復帰](../quality/link-pairs-412.md)　ED-081・139。
 - [x] [#410 データの型定義と文書内参照の保存・再開・比較](../quality/item-definitions-410.md)　ED-138。
 - [x] [#408 データオブジェクトの複数参照と共有定義の編集](../quality/shared-objects-408.md)　ED-123・137。
 - [x] [#406 タスク内プロパティの作成・編集と入出力の関連](../quality/task-properties-406.md)　ED-136。

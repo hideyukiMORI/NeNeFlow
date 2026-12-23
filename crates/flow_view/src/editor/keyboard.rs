@@ -49,6 +49,9 @@ impl Editor {
             self.locate_link(id, size);
             return;
         }
+        self.locate_shape(id, size);
+    }
+    pub(super) fn locate_shape(&mut self, id: flow_domain::ElementId, size: (i32, i32)) {
         self.selected = Some(id);
         if let Some(b) = self
             .node()
@@ -105,6 +108,14 @@ impl Editor {
             self.bend_key(Some(key), (0, 0));
             return None;
         }
+        if self.pair_name().is_some() {
+            if key == VK::F8 {
+                return Some(Tool::VisitLink);
+            }
+            if key == VK::F3 {
+                return Some(Tool::LinkName);
+            }
+        }
         if key == VK::F5 && self.definition().is_some() {
             return Some(Tool::Definition);
         }
@@ -141,6 +152,8 @@ impl Editor {
             (VK::F5, Tool::NewStore),
             (VK::F6, Tool::ManageStores),
             (VK::F7, Tool::Parameters),
+            (VK::F8, Tool::LinkFlow),
+            (VK::F9, Tool::JoinLink),
             (VK::PRIOR, Tool::Previous),
             (VK::NEXT, Tool::Next),
             (VK::HOME, Tool::Fit),

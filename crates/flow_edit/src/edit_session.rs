@@ -153,6 +153,9 @@ impl EditSession {
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::LinkFlow { flow, name } => diagram.linked_flow(flow, name, ids.link_pair()?)?,
+            Edit::JoinLink(id) => diagram.joined_link(id)?,
+            Edit::RenameLink { id, name } => diagram.renamed_link(id, name)?,
             Edit::ConnectData(connection) => {
                 diagram.connected_data(ids.association()?, connection)?
             }

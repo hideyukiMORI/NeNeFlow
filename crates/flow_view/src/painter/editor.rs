@@ -343,6 +343,10 @@ impl Painter {
                         | Tool::New
                         | Tool::Spacing
                         | Tool::ManageStores
+                        | Tool::LinkFlow
+                        | Tool::LinkName
+                        | Tool::VisitLink
+                        | Tool::JoinLink
                         | Tool::Definition
                         | Tool::Parameters
                 )
@@ -368,6 +372,10 @@ impl Painter {
                 | Tool::Collection
                 | Tool::StoreTarget
                 | Tool::NewStore
+                | Tool::LinkFlow
+                | Tool::LinkName
+                | Tool::VisitLink
+                | Tool::JoinLink
                 | Tool::Definition
                 | Tool::Parameters
                 | Tool::Condition
@@ -426,6 +434,12 @@ impl Painter {
         }
         if matches!(
             tool,
+            Tool::LinkFlow | Tool::LinkName | Tool::VisitLink | Tool::JoinLink
+        ) {
+            return self.pair_caption(cmd, &e.label(tool), [x, y, w, h]);
+        }
+        if matches!(
+            tool,
             Tool::Definition | Tool::ManageStores | Tool::Parameters
         ) {
             return self.centered(
@@ -453,6 +467,20 @@ impl Painter {
             [x, y, w, h],
             (label, if enabled { |p| &p.ink } else { |p| &p.muted }),
         )
+    }
+    fn pair_caption(&self, cmd: &DrawCommand, label: &str, [x, y, w, h]: [i32; 4]) -> Result<()> {
+        let text =
+            self.fitted_caption(label, ((w - 8) as f32, 21.), mltg::TextAlignment::Center)?;
+        let offset = (w as f32 - text.size().width) / 2.;
+        cmd.fill(
+            &text.position((
+                x as f32 + offset,
+                y as f32 + (h as f32 - text.size().height) / 2.,
+            )),
+            &self.ink,
+        );
+
+        Ok(())
     }
     fn field_label(
         &mut self,
@@ -1457,6 +1485,7 @@ impl Painter {
         let insets = crate::projection::TaskInsets::new(&e.sheet.process);
         let headings = crate::projection::HeadingLimits::new(&e.sheet.process);
         let gates = crate::projection::GatewayLabels::new(&e.sheet.process);
+        let peer = e.peer().map(|n| n.id());
         for n in crate::projection::paint_order(&e.sheet.process) {
             let Some(bounds) = n.bounds() else {
                 continue;
@@ -1474,6 +1503,8 @@ impl Painter {
                 if valid { &self.mint } else { &self.accent }
             } else if selected {
                 &self.control
+            } else if peer == Some(n.id()) {
+                &self.mint
             } else {
                 &self.muted
             };
