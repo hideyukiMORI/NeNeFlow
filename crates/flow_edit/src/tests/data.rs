@@ -149,19 +149,7 @@ fn data_properties_guard_scope_and_target() -> Result<(), EditRejection> {
         *target = DataTarget::Store(Some(id("DataObject_1")?));
     }
     let store = EditSession::resume(p.clone().with_data(items)).ok_or(EditRejection::ReadOnly)?;
-    let prop = flow_domain::DataProperty {
-        id: id("field")?,
-        name: None,
-        state: None,
-    };
-    let task = s.place_task("確認", 250., 100.)?;
-    let task_id = task.process().nodes()[0].id().clone();
-    let limited = EditSession::resume(
-        task.process()
-            .clone()
-            .with_properties([(task_id, alloc::vec![prop])].into()),
-    )
-    .ok_or(EditRejection::ReadOnly)?;
+    let limited = check_property_link(&s, key)?;
     assert!(limited.process().names_only());
     assert!(limited.apply(store_at(120.)).is_err());
     assert!(store.apply(Edit::Remove(key)).is_err());
@@ -191,6 +179,47 @@ fn data_properties_guard_scope_and_target() -> Result<(), EditRejection> {
         );
     }
     Ok(())
+}
+
+fn check_property_link(s: &EditSession, key: &ElementId) -> Result<EditSession, EditRejection> {
+    let prop = flow_domain::DataProperty {
+        id: id("field")?,
+        name: None,
+        state: None,
+    };
+    let task = s.place_task("確認", 250., 100.)?;
+    let task_id = task.process().nodes()[0].id().clone();
+    let detached = EditSession::resume(
+        task.process()
+            .clone()
+            .with_properties([(task_id.clone(), alloc::vec![prop])].into()),
+    )
+    .ok_or(EditRejection::ReadOnly)?;
+    assert!(detached.process().can_edit_data(key));
+    assert!(detached.apply(Edit::Remove(&task_id)).is_err());
+    let drawn = detached.apply(store_at(120.))?;
+    assert_eq!(
+        drawn.process().task_properties(&task_id),
+        detached.process().task_properties(&task_id)
+    );
+    let point = |x| flow_domain::Waypoint::new(x, 140.).map_err(EditRejection::InvalidLayout);
+    let link = flow_domain::DataLink {
+        id: id("load")?,
+        task: task_id,
+        data: key.clone(),
+        input: true,
+        slot: Some(id("field")?),
+        shape_refs: (false, false),
+        layout: flow_domain::EdgeLayout::new(alloc::vec![point(86.)?, point(250.)?])
+            .map_err(EditRejection::InvalidLayout)?,
+    };
+    EditSession::resume(
+        detached
+            .process()
+            .clone()
+            .with_data_links(alloc::vec![link]),
+    )
+    .ok_or(EditRejection::ReadOnly)
 }
 
 #[test]
