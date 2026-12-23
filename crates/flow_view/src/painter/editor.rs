@@ -343,6 +343,7 @@ impl Painter {
                         | Tool::New
                         | Tool::Spacing
                         | Tool::ManageStores
+                        | Tool::Associate
                         | Tool::LinkFlow
                         | Tool::LinkName
                         | Tool::VisitLink
@@ -372,6 +373,7 @@ impl Painter {
                 | Tool::Collection
                 | Tool::StoreTarget
                 | Tool::NewStore
+                | Tool::Associate
                 | Tool::LinkFlow
                 | Tool::LinkName
                 | Tool::VisitLink
@@ -590,11 +592,22 @@ impl Painter {
             }
         }
     }
+    fn artifact_symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
+        if tool != Tool::Annotation {
+            return self.data_symbol(cmd, (x, y), tool == Tool::DataObject);
+        }
+        let line = self.symbol_line(cmd, (x, y));
+        line(0, -6, -6, -6);
+        line(-6, -6, -6, 6);
+        line(-6, 6, 0, 6);
+        line(-3, -2, 6, -2);
+        line(-3, 2, 4, 2);
+    }
     fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
         let area = rect([x - 6, y - 6, 12, 12]);
         let line = self.symbol_line(cmd, (x, y));
-        if matches!(tool, Tool::DataObject | Tool::DataStore) {
-            return self.data_symbol(cmd, (x, y), tool == Tool::DataObject);
+        if matches!(tool, Tool::Annotation | Tool::DataObject | Tool::DataStore) {
+            return self.artifact_symbol(cmd, tool, (x, y));
         }
         if let Tool::Place(kind) = tool {
             match kind {
@@ -697,7 +710,14 @@ impl Painter {
                 cmd.pop_clip();
                 return Ok(());
             }
-            self.caption(cmd, (x, 103), e.text().name_label)?;
+            let title = if e.note().is_some() {
+                e.text().annotation
+            } else if e.note_line().is_some() {
+                e.text().association
+            } else {
+                e.text().name_label
+            };
+            self.caption(cmd, (x, 103), title)?;
             self.property_kind(cmd, e, (x, width))?;
             self.caption(cmd, (x, 188), "ID")?;
             self.text(cmd, (x + 54, 186), (id.as_str(), |p| &p.muted))?;
@@ -780,6 +800,12 @@ impl Painter {
         Ok(())
     }
     fn placement(&mut self, cmd: &DrawCommand, e: &Editor, (x, width): (i32, i32)) -> Result<()> {
+        if let Some(flow_domain::Artifact::Association { source, target, .. }) = e.note_line() {
+            for (y, id) in [(124, source), (222, target)] {
+                let text = self.property_caption(id.as_str(), width)?;
+                cmd.fill(&text.position((x as f32, y as f32)), &self.ink);
+            }
+        }
         if e.data_reference().is_some() {
             self.caption(cmd, (x, 269), e.text().data_state)?;
             if let Some(target) = e.store_target() {
@@ -806,6 +832,7 @@ impl Painter {
             .node()
             .and_then(|n| n.bounds())
             .or_else(|| e.data_reference()?.bounds())
+            .or_else(|| e.note_bounds())
             .or_else(|| e.lane().map(|l| l.bounds()))
         {
             self.caption(cmd, (x, 222), e.text().position)?;
@@ -1062,14 +1089,14 @@ impl Painter {
         &self,
         cmd: &DrawCommand,
         view: &crate::viewport::Viewport,
-        layout: &flow_domain::EdgeLayout,
+        (layout, selected): (&flow_domain::EdgeLayout, bool),
     ) {
         let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
         for pair in layout.points().windows(2) {
             cmd.stroke(
                 &mltg::line(screen(&pair[0]), screen(&pair[1])),
-                &self.muted,
-                1.6,
+                if selected { &self.control } else { &self.muted },
+                if selected { 3. } else { 1.6 },
                 Some(&self.association_dash),
             );
         }
@@ -1119,6 +1146,19 @@ impl Painter {
         cmd.fill(&handle, if active { &self.control } else { &self.paper });
         cmd.stroke(&handle, &self.control, 1.5, None);
     }
+    fn note_frame(
+        &self,
+        cmd: &DrawCommand,
+        (e, item): (&Editor, &flow_domain::Artifact),
+        ((x, y), (r, b)): ((f32, f32), (f32, f32)),
+    ) {
+        if e.selected.as_ref() == Some(item.id()) || e.note_target.as_ref() == Some(item.id()) {
+            cmd.stroke(&Rect::from_points((x, y), (r, b)), &self.control, 1.5, None);
+            if e.tool == Tool::Select && e.available(Tool::Annotation) {
+                cmd.fill(&Rect::new((r - 4., b - 4.), (8_f32, 8_f32)), &self.control);
+            }
+        }
+    }
     fn artifacts(
         &self,
         cmd: &DrawCommand,
@@ -1131,7 +1171,7 @@ impl Painter {
             if e.selected.as_ref() == Some(&link.id) || e.route_preview(&link.id).is_some() {
                 continue;
             }
-            self.association_line(cmd, view, &link.layout);
+            self.association_line(cmd, view, (&link.layout, false));
             let points = link.layout.points();
             if let Some(b) = points.last()
                 && let Some(a) = points.iter().rev().find(|p| screen(p) != screen(b))
@@ -1154,10 +1194,12 @@ impl Painter {
                     }
                 }
                 Artifact::Association { layout, .. } => {
-                    self.association_line(cmd, view, layout);
+                    let selected = e.selected.as_ref() == Some(item.id());
+                    self.association_line(cmd, view, (layout, selected));
                 }
                 Artifact::Annotation { bounds, text, .. } => {
                     let ((x, y), (r, b)) = view.area(bounds);
+                    self.note_frame(cmd, (e, item), ((x, y), (r, b)));
                     let end = (x + 10.).min(r);
                     for (a, z) in [((end, y), (x, y)), ((x, y), (x, b)), ((x, b), (end, b))] {
                         cmd.stroke(&mltg::line(a, z), &self.muted, 1.6, None);
@@ -1486,6 +1528,7 @@ impl Painter {
         let headings = crate::projection::HeadingLimits::new(&e.sheet.process);
         let gates = crate::projection::GatewayLabels::new(&e.sheet.process);
         let peer = e.peer().map(|n| n.id());
+        let notes = e.note_sources();
         for n in crate::projection::paint_order(&e.sheet.process) {
             let Some(bounds) = n.bounds() else {
                 continue;
@@ -1503,7 +1546,8 @@ impl Painter {
                 if valid { &self.mint } else { &self.accent }
             } else if selected {
                 &self.control
-            } else if peer == Some(n.id()) {
+            } else if peer == Some(n.id()) || notes.as_ref().is_some_and(|ids| ids.contains(n.id()))
+            {
                 &self.mint
             } else {
                 &self.muted

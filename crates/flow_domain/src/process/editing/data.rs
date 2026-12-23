@@ -23,7 +23,7 @@ impl Process {
         Ok(())
     }
 
-    fn check_data_position(&self, bounds: &Bounds) -> Result<(), Reject> {
+    pub(super) fn check_root_position(&self, bounds: &Bounds) -> Result<(), Reject> {
         self.check_data_scope()?;
         if self.nodes().iter().any(|n| {
             matches!(n.kind(), NodeKind::SubProcess | NodeKind::Pool)
@@ -96,7 +96,7 @@ impl Process {
             DataPlacement::STORE_SIZE
         };
         let bounds = Bounds::new(data.x, data.y, width, height)?;
-        self.check_data_position(&bounds)?;
+        self.check_root_position(&bounds)?;
         self.check_new_id(&reference).map_err(Reject::DuplicateId)?;
         let mut items = self.data().to_vec();
         let target = match source {
@@ -304,7 +304,7 @@ impl Process {
             return Err(Reject::InvalidTarget);
         };
         let new = Bounds::new(x, y, bounds.width(), bounds.height())?;
-        self.check_data_position(&new)?;
+        self.check_root_position(&new)?;
         if let Some(l) = label {
             *l = l.shifted(x - bounds.origin().x(), y - bounds.origin().y())?;
         }

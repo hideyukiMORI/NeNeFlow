@@ -47,6 +47,14 @@ impl Desktop {
         }
         if let Some((title, initial)) = prompt {
             let mut modal = Modal::edit(tool, title, initial, previous);
+            if let Some(input) = &mut modal.input {
+                input.multiline = self
+                    .state
+                    .borrow()
+                    .editor
+                    .as_ref()
+                    .is_some_and(|editor| editor.note_input(tool));
+            }
             if tool == Tool::Book(crate::book_tool::BookTool::Publish)
                 && let Some(editor) = self.state.borrow().editor.as_ref()
                 && let Some(item) = editor.library.chosen(&editor.sheet)

@@ -2,6 +2,7 @@ use super::Process;
 use crate::{DiagramRejection as Reject, ElementId, FlowNode, SequenceFlow};
 use alloc::{sync::Arc, vec::Vec};
 
+mod annotations;
 mod associations;
 mod data;
 mod gateways;
@@ -76,6 +77,9 @@ impl Process {
     }
 
     pub fn removed(&self, id: &ElementId) -> Result<Self, Reject> {
+        if self.annotation(id).is_some() || self.annotation_line(id).is_some() {
+            return self.remove_annotation_part(id);
+        }
         if let Some(index) = self.data_index(id) {
             return self.removed_data(index);
         }

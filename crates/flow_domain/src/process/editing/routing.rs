@@ -14,7 +14,7 @@ fn endpoint(n: &crate::FlowNode) -> Option<Endpoint<'_>> {
 }
 
 // プールの辺は丸と矢印が角に掛からない範囲で相手に寄せる。
-fn port((bounds, pool): Endpoint<'_>, toward: &Waypoint) -> Result<Waypoint, Reject> {
+pub(super) fn port((bounds, pool): Endpoint<'_>, toward: &Waypoint) -> Result<Waypoint, Reject> {
     let along = |delta: f64, length: f64| {
         if !pool {
             return 0.;
@@ -238,6 +238,9 @@ impl Process {
     }
 
     pub fn moved(&self, id: &ElementId, x: f64, y: f64) -> Result<Self, Reject> {
+        if let Some(b) = self.annotation(id).and_then(crate::Artifact::bounds) {
+            return self.reshape_annotation(id, Bounds::new(x, y, b.width(), b.height())?);
+        }
         if let Some(index) = self.data_index(id) {
             return self.moved_data(index, x, y);
         }

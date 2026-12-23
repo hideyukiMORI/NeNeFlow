@@ -3,6 +3,7 @@ use crate::{ElementId, Expression, NodeKind, Waypoint};
 /// 一回の確定に対応する編集意図。座標はすべて文書単位。
 #[derive(Debug)]
 pub enum Edit<'a> {
+    Annotation(crate::AnnotationEdit<'a>),
     LinkFlow {
         flow: &'a ElementId,
         name: &'a str,

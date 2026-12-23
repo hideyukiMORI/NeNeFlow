@@ -7,6 +7,7 @@ use crate::{
 use alloc::{boxed::Box, format, string::String};
 use flow_domain::{Condition, Edit, ElementId, FlowNode, NodeKind, SequenceFlow};
 
+mod annotation;
 mod book;
 mod connection;
 mod guides;
@@ -28,6 +29,7 @@ pub(crate) struct Editor {
     pub(crate) free_move: bool,
     pub(crate) tool: Tool,
     bend: usize,
+    pub(crate) note_target: Option<ElementId>,
     pub(crate) sharing: Option<ElementId>,
     pub(crate) selected: Option<ElementId>,
     pub(crate) source: Option<ElementId>,
@@ -49,6 +51,7 @@ impl Editor {
             free_move: false,
             tool: Tool::Select,
             bend: 0,
+            note_target: None,
             sharing: None,
             selected: None,
             source: None,
@@ -144,6 +147,7 @@ impl Editor {
             .and_then(FlowNode::name)
             .or_else(|| self.flow().and_then(SequenceFlow::name))
             .or_else(|| self.lane().map(flow_domain::Lane::name))
+            .or_else(|| self.note_text())
             .or_else(|| self.reference_name())
             .unwrap_or("")
     }
@@ -179,6 +183,8 @@ impl Editor {
                     | Tool::Place(_)
                     | Tool::DataObject
                     | Tool::DataStore
+                    | Tool::Annotation
+                    | Tool::Associate
                     | Tool::Connect
                     | Tool::Select
             )
@@ -192,11 +198,16 @@ impl Editor {
             return self.flow().is_some() && !self.condition().is_empty();
         }
         if tool == Tool::Name {
-            return self.selected.is_some() && self.data_link().is_none();
+            return self.selected.is_some()
+                && self.data_link().is_none()
+                && self.note_line().is_none();
         }
         self.field_visible(tool)
     }
     fn field_visible(&self, tool: Tool) -> bool {
+        if tool == Tool::Associate {
+            return self.note().is_some() && self.available(tool);
+        }
         if tool == Tool::Parameters {
             if self.data_link().is_some() {
                 return self.editable_link();
@@ -236,7 +247,27 @@ impl Editor {
         }
         true
     }
-    pub(crate) fn available(&self, tool: Tool) -> bool {
+    fn can_delete(&self) -> bool {
+        self.selected.is_some()
+            && ((self.note().is_none() && self.note_line().is_none())
+                || self.available(Tool::Annotation))
+            && (self.lane().is_none() || self.sheet.process.lane_parent().is_none())
+    }
+    fn store_label(&self) -> String {
+        format!(
+            "{}　{}",
+            self.text().store_target,
+            self.store_target().unwrap_or("")
+        )
+    }
+    fn begin_tool(&mut self, tool: Tool) {
+        self.cancel();
+        if tool == Tool::Associate {
+            self.note_target = self.selected.clone();
+        }
+        self.tool = tool;
+    }
+    fn scope_allows(&self, tool: Tool) -> bool {
         if self.sheet.process.names_only()
             && !(tool == Tool::Straighten && self.editable_link())
             && matches!(
@@ -252,11 +283,44 @@ impl Editor {
                 Tool::Place(_)
                     | Tool::DataObject
                     | Tool::DataStore
+                    | Tool::Annotation
+                    | Tool::Associate
                     | Tool::Connect
                     | Tool::AddLane
                     | Tool::Delete
             )
         {
+            return false;
+        }
+
+        true
+    }
+    fn note_initial(&self, tool: Tool) -> String {
+        if tool == Tool::Name {
+            self.name().into()
+        } else {
+            String::new()
+        }
+    }
+    fn note_removal(&self) -> Option<String> {
+        if self.note_line().is_some() {
+            return Some(self.text().io_confirm_unlink.into());
+        }
+        if let Some(note) = self.note() {
+            let count=self.sheet.process.artifacts().iter().filter(|a|matches!(a,flow_domain::Artifact::Association{target,..} if target==note.id())).count();
+            return Some(format!(
+                "{}  {}\n{}  {}",
+                self.text().annotation,
+                note.id().as_str(),
+                self.text().association,
+                count
+            ));
+        }
+
+        None
+    }
+    pub(crate) fn available(&self, tool: Tool) -> bool {
+        if !self.scope_allows(tool) {
             return false;
         }
         if self.sheet.status == crate::FileStatus::Opening {
@@ -299,6 +363,9 @@ impl Editor {
         self.can_activate(tool)
     }
     fn can_rename(&self) -> bool {
+        if self.note().is_some() || self.note_line().is_some() {
+            return self.note().is_some() && self.available(Tool::Annotation);
+        }
         self.selected.is_some()
             && self.data_link().is_none()
             && self
@@ -356,6 +423,10 @@ impl Editor {
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name => self.can_rename(),
+            Tool::Annotation => {
+                self.sheet.status == crate::FileStatus::Idle && self.sheet.process.can_annotate()
+            }
+            Tool::Associate => self.can_associate(),
             Tool::ManageStores => self.sheet.process.can_manage_stores(),
             Tool::Parameters => self.field_visible(tool),
             Tool::LinkFlow | Tool::VisitLink | Tool::LinkName | Tool::JoinLink => {
@@ -366,10 +437,7 @@ impl Editor {
             | Tool::Collection
             | Tool::StoreTarget
             | Tool::NewStore => self.can_edit_field(tool),
-            Tool::Delete => {
-                self.selected.is_some()
-                    && (self.lane().is_none() || self.sheet.process.lane_parent().is_none())
-            }
+            Tool::Delete => self.can_delete(),
             Tool::Condition => self
                 .flow()
                 .is_some_and(|flow| self.sheet.process.check_flow_condition(flow).is_ok()),
@@ -406,7 +474,12 @@ impl Editor {
         !self.sheet.process.nodes().is_empty()
             || (self.tool != Tool::Connect
                 && (!self.sheet.process.lanes().is_empty()
-                    || self.sheet.process.data_shapes().next().is_some()))
+                    || self.sheet.process.data_shapes().next().is_some()
+                    || self
+                        .sheet
+                        .process
+                        .visible_artifacts()
+                        .any(|a| matches!(a, flow_domain::Artifact::Annotation { .. }))))
     }
     fn canvas_label(&self) -> String {
         if self.sheet.read_only() {
@@ -449,11 +522,7 @@ impl Editor {
             Tool::Name => format!("{}　{}", self.text().rename, self.name()),
             Tool::DataState => format!("{}　{}", self.text().data_state, self.state_name()),
             Tool::Collection => format!("{}　{}", self.definition_label(), self.collection_label()),
-            Tool::StoreTarget => format!(
-                "{}　{}",
-                self.text().store_target,
-                self.store_target().unwrap_or("")
-            ),
+            Tool::StoreTarget => self.store_label(),
             Tool::LinkFlow | Tool::VisitLink | Tool::JoinLink | Tool::LinkName => {
                 self.pair_label(tool)
             }
@@ -485,6 +554,8 @@ impl Editor {
             | Tool::LaneDown
             | Tool::Align
             | Tool::Straighten
+            | Tool::Annotation
+            | Tool::Associate
             | Tool::Connect => tool.label(self.text()).into(),
         }
     }
@@ -505,6 +576,12 @@ impl Editor {
     }
     pub(crate) fn selected_kind(&self) -> &'static str {
         let text = self.text();
+        if self.note().is_some() {
+            return text.annotation;
+        }
+        if self.note_line().is_some() {
+            return text.association;
+        }
         if let Some(node) = self.node() {
             return crate::tool::node_kind_label(node, text);
         }
@@ -608,6 +685,9 @@ impl Editor {
         {
             return notice.message(self.text());
         }
+        if self.tool == Tool::Associate {
+            return self.text().note_pick;
+        }
         if self.source.is_some() {
             return self.text().choose;
         }
@@ -642,6 +722,12 @@ impl Editor {
         if self.sheet.process.names_only() {
             return self.text().idle;
         }
+        if self.note_line().is_some() {
+            return self.text().io_unlink;
+        }
+        if self.note().is_some() {
+            return self.text().note_hint;
+        }
         if self.flow().is_some() {
             return self.text().bend;
         }
@@ -660,6 +746,7 @@ impl Editor {
         self.text().idle
     }
     pub(crate) fn cancel(&mut self) {
+        self.note_target = None;
         self.sharing = None;
         self.tool = Tool::Select;
         self.source = None;
@@ -680,6 +767,8 @@ impl Editor {
                     && self.lane().is_none()
                     && self.data_reference().is_none()
                     && self.data_link().is_none()
+                    && self.note().is_none()
+                    && self.note_line().is_none()
                 {
                     self.selected = None;
                 }
@@ -713,10 +802,13 @@ impl Editor {
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
             Tool::Book(b) => self.book_action(b, size, value),
-            Tool::Select | Tool::Place(_) | Tool::DataObject | Tool::DataStore | Tool::Connect => {
-                self.cancel();
-                self.tool = tool;
-            }
+            Tool::Associate
+            | Tool::Select
+            | Tool::Place(_)
+            | Tool::DataObject
+            | Tool::DataStore
+            | Tool::Annotation
+            | Tool::Connect => self.begin_tool(tool),
             Tool::Review => {
                 self.cancel();
                 self.active = false;
@@ -875,7 +967,9 @@ impl Editor {
             return;
         };
         let name = (!text.is_empty()).then_some(text);
-        let edit = if tool == Tool::Name {
+        let edit = if tool == Tool::Name && self.note().is_some() {
+            Edit::Annotation(flow_domain::AnnotationEdit::SetText { id: &id, text })
+        } else if tool == Tool::Name {
             Edit::Rename { id: &id, name }
         } else if tool == Tool::DataState {
             Edit::SetDataState { id: &id, name }
@@ -889,21 +983,33 @@ impl Editor {
         self.apply(Drawing::Edit(edit));
     }
 
+    fn placement_prompt(&self) -> Option<(&'static str, String)> {
+        if self.sharing.is_some() {
+            return Some((self.text().object_alias, String::new()));
+        }
+        if matches!(self.tool, Tool::DataObject | Tool::DataStore) {
+            return Some((self.text().name_label, self.tool.label(self.text()).into()));
+        }
+        if self.tool == Tool::Place(NodeKind::SubProcess) {
+            return Some((self.text().name_label, self.text().subprocess.into()));
+        }
+        if self.tool == Tool::Place(NodeKind::Pool) {
+            return Some((self.text().name_label, self.text().pool.into()));
+        }
+
+        None
+    }
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if self.note_input(tool) {
+            return Some((self.text().annotation, self.note_initial(tool)));
+        }
         if matches!(tool, Tool::LinkFlow | Tool::LinkName) {
             return Some((self.text().pair_name, self.pair_name().unwrap_or("").into()));
         }
-        if tool == Tool::Canvas && self.sharing.is_some() {
-            return Some((self.text().object_alias, String::new()));
-        }
-        if tool == Tool::Canvas && matches!(self.tool, Tool::DataObject | Tool::DataStore) {
-            return Some((self.text().name_label, self.tool.label(self.text()).into()));
-        }
-        if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::SubProcess) {
-            return Some((self.text().name_label, self.text().subprocess.into()));
-        }
-        if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::Pool) {
-            return Some((self.text().name_label, self.text().pool.into()));
+        if tool == Tool::Canvas
+            && let Some(prompt) = self.placement_prompt()
+        {
+            return Some(prompt);
         }
         if tool == Tool::Spacing {
             return Some((
@@ -980,6 +1086,9 @@ impl Editor {
         }
         if tool != Tool::Delete {
             return None;
+        }
+        if let Some(text) = self.note_removal() {
+            return Some(text);
         }
         if let Some(lane) = self.lane() {
             return Some(format!("{}\n{}", self.text().delete_lane, lane.name()));

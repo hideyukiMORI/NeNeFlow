@@ -6,6 +6,7 @@ use winsafe::{
 };
 
 pub(crate) struct Input {
+    pub(crate) multiline: bool,
     pub(crate) text: String,
     pub(crate) caret: usize,
     anchor: usize,
@@ -17,6 +18,7 @@ pub(crate) struct Input {
 impl Input {
     pub(crate) fn new(text: String) -> Self {
         Self {
+            multiline: false,
             caret: text.len(),
             text,
             anchor: 0,
@@ -40,7 +42,16 @@ impl Input {
         if value.is_empty() && range.is_empty() {
             return;
         }
-        let clean: String = value.chars().filter(|ch| !ch.is_control()).collect();
+        let clean: String = if self.multiline {
+            value
+                .replace("\r\n", "\n")
+                .replace('\r', "\n")
+                .chars()
+                .filter(|ch| !ch.is_control() || matches!(ch, '\n' | '\t'))
+                .collect()
+        } else {
+            value.chars().filter(|ch| !ch.is_control()).collect()
+        };
         self.overflow = self.text.len() - range.len() + clean.len() > 16384;
         if self.overflow {
             return;
@@ -71,12 +82,67 @@ impl Input {
             }
         }
     }
+    pub(crate) const LINE_HEIGHT: i32 = 22;
+    pub(crate) const EXTRA: i32 = Self::LINE_HEIGHT * 4;
+
+    pub(crate) fn rows(&self) -> impl Iterator<Item = (usize, &str)> {
+        let line = self.text[..self.caret].matches('\n').count();
+        let first = if self.multiline {
+            line.saturating_sub(3)
+        } else {
+            0
+        };
+        self.text
+            .split(|ch| self.multiline && ch == '\n')
+            .scan(0, |start, s| {
+                let row = (*start, s);
+                *start += s.len() + 1;
+                Some(row)
+            })
+            .skip(first)
+            .take(if self.multiline { 5 } else { 1 })
+    }
+
+    fn vertical(&self, key: VK) -> Option<usize> {
+        let (before, after) = self.text.split_at(self.caret);
+        let prefix = before.rsplit('\n').next()?;
+        let start = before.len() - prefix.len();
+        let end = before.len() + after.split('\n').next()?.len();
+        if key == VK::HOME {
+            return Some(start);
+        }
+        if key == VK::END {
+            return Some(end);
+        }
+        let (offset, row) = if key == VK::UP {
+            let row = self.text[..start.checked_sub(1)?].rsplit('\n').next()?;
+            (start - 1 - row.len(), row)
+        } else if key == VK::DOWN {
+            let row = self.text.get(end + 1..)?.split('\n').next()?;
+            (end + 1, row)
+        } else {
+            return None;
+        };
+        Some(
+            offset
+                + row
+                    .char_indices()
+                    .nth(prefix.chars().count())
+                    .map_or(row.len(), |(i, _)| i),
+        )
+    }
     pub(crate) fn key(&mut self, key: VK, hwnd: &HWND) {
         if winsafe::GetKeyState(VK::CONTROL).0 {
             self.shortcut(key, hwnd);
             return;
         }
         let extend = winsafe::GetKeyState(VK::SHIFT).0;
+        if self.multiline
+            && let Some(i) = self.vertical(key)
+        {
+            self.position(i, extend);
+            return;
+        }
         let range = self.selection();
         let left = self.text[..self.caret]
             .char_indices()
@@ -196,4 +262,27 @@ fn committed_utf16_replaces_selection_and_keeps_separate_history() {
     field.set(&"x".repeat(16385));
     assert!(field.overflow);
     assert_eq!(field.text, "部長承認");
+}
+
+#[test]
+fn annotation_lines_track_utf8_and_keep_single_line_fields_clean() {
+    let mut f = Input::new("".into());
+    f.multiline = true;
+    f.replace("記載📎\r\n行\r末尾");
+    assert_eq!(f.text, "記載📎\n行\n末尾");
+    assert_eq!(f.vertical(VK::UP), Some("記載📎\n行".len()));
+    f.position("記載📎\n".len(), false);
+    assert_eq!(f.vertical(VK::UP), Some(0));
+    assert_eq!(f.vertical(VK::DOWN), Some("記載📎\n行\n".len()));
+    f.position("記載📎\n行".len(), true);
+    f.replace("📎\nA");
+    assert_eq!(f.text, "記載📎\n📎\nA\n末尾");
+    f.history_key(VK::CHAR_Z);
+    assert_eq!(f.text, "記載📎\n行\n末尾");
+    f.set("1\n2\n3\n4\n5\n6\n");
+    assert_eq!(f.rows().next(), Some((6, "4")));
+    assert_eq!(f.rows().last(), Some((12, "")));
+    let mut name = Input::new("".into());
+    name.replace("A\r\nB");
+    assert_eq!(name.text, "AB");
 }

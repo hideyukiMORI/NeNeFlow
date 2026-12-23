@@ -26,6 +26,8 @@ pub(crate) enum Tool {
     Place(NodeKind),
     DataObject,
     DataStore,
+    Annotation,
+    Associate,
     Connect,
     Previous,
     Next,
@@ -53,7 +55,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 57] = [
+    pub(crate) const ACTIONS: [Action; 59] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -85,6 +87,7 @@ impl Tool {
         Action::Draw(Self::Place(NodeKind::SubProcess)),
         Action::Draw(Self::DataObject),
         Action::Draw(Self::DataStore),
+        Action::Draw(Self::Annotation),
         Action::Draw(Self::Connect),
         Action::Draw(Self::Canvas),
         Action::Draw(Self::Previous),
@@ -109,6 +112,7 @@ impl Tool {
         Action::Draw(Self::LinkName),
         Action::Draw(Self::VisitLink),
         Action::Draw(Self::JoinLink),
+        Action::Draw(Self::Associate),
         Action::Draw(Self::Review),
         Action::Themes,
     ];
@@ -154,9 +158,12 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    pub(crate) const ROWS: i32 = 17;
+    pub(crate) const ROWS: i32 = 18;
     pub(crate) fn placing(self) -> bool {
-        matches!(self, Self::Place(_) | Self::DataObject | Self::DataStore)
+        matches!(
+            self,
+            Self::Place(_) | Self::DataObject | Self::DataStore | Self::Annotation
+        )
     }
     /// 作図ツールの行高、選択とレーン操作の上端、下部の行高。
     pub(crate) fn palette(h: i32) -> (i32, i32, i32, i32) {
@@ -175,7 +182,7 @@ impl Tool {
             )
         } else {
             // 作図の下に区切り2本と選択・レーンの4行を確保する。
-            let button = ((h - 28 - bottom - 8) / 4).clamp(19, 24);
+            let button = ((h - 28 - bottom - 8) / 4).clamp(18, 24);
             (pitch, bottom + 4, bottom + 8 + button, button)
         }
     }
@@ -220,6 +227,14 @@ impl Tool {
             NodeKind::SubProcess => row(13),
         }
     }
+    fn condition_area(right: i32, side: i32, extra: i32) -> [i32; 4] {
+        [
+            right,
+            289 - Self::CONDITION_HEADER,
+            side - 24,
+            26 + extra + Self::CONDITION_HEADER,
+        ]
+    }
     pub(crate) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         let (left, side) = Self::panel_widths(w);
         let (pitch, select, lanes, button) = Self::palette(h);
@@ -251,7 +266,8 @@ impl Tool {
             Self::Place(kind) => Self::placement(kind, row),
             Self::DataObject => row(14),
             Self::DataStore => row(15),
-            Self::Connect => row(16),
+            Self::Annotation => row(16),
+            Self::Connect => row(17),
             Self::Previous => [8, select, left / 2 - 10, button],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, button],
             Self::AddLane => [8, lanes, left - 16, button],
@@ -263,7 +279,7 @@ impl Tool {
             Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::LinkFlow if h < 452 => [right, 367, side - 24, 22],
             Self::LinkFlow => [right, 395 + extra, side - 24, 26],
-            Self::LinkName => [right, 292, side - 24, 28],
+            Self::Associate | Self::LinkName => [right, 292, side - 24, 28],
             Self::VisitLink => [right, 327, side - 24, 28],
             Self::JoinLink => [right, 362, side - 24, 28],
             Self::Name => [right, 125, side - 24, 26],
@@ -272,12 +288,7 @@ impl Tool {
             Self::NewStore | Self::Definition => [right, 364, side - 24, 26],
             Self::ManageStores => [w - 108, 70, 96, 22],
             Self::Parameters => [right, 298, side - 24, 28],
-            Self::Condition => [
-                right,
-                289 - Self::CONDITION_HEADER,
-                side - 24,
-                26 + extra + Self::CONDITION_HEADER,
-            ],
+            Self::Condition => Self::condition_area(right, side, extra),
             Self::DefaultFlow | Self::ToggleSub => [right, 326 + extra, side - 24, 26],
             Self::Canvas => [left, 68, w - left - side, h - 96],
         }
@@ -308,6 +319,8 @@ impl Tool {
             Self::DataObject => t.data_object,
             Self::DataStore => t.data_store,
             Self::Connect => t.connect,
+            Self::Annotation => t.annotation,
+            Self::Associate => t.associate,
             Self::Previous => t.previous,
             Self::Next => t.next,
             Self::AddLane => t.add_lane,
@@ -442,6 +455,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::Place(NodeKind::SubProcess),
             Tool::DataObject,
             Tool::DataStore,
+            Tool::Annotation,
             Tool::Connect,
             Tool::Previous,
             Tool::AddLane,

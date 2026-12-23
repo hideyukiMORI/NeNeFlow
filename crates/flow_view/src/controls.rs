@@ -388,7 +388,22 @@ impl Controls {
         self.pressed == Some(action) && self.hover == Some(action)
     }
 
+    pub(crate) fn field_bounds(&self) -> [i32; 4] {
+        let [x, y, w, h] = Action::Field.bounds(self.width, self.height);
+        let extra = if self.modal.as_ref().is_some_and(|m| m.multiline()) {
+            crate::input::Input::EXTRA
+        } else {
+            0
+        };
+        [x, y - extra, w, h + extra]
+    }
     pub(super) fn hit(&self, x: i32, y: i32) -> Option<Action> {
+        if self.modal.as_ref().is_some_and(|m| m.multiline()) {
+            let [l, t, w, h] = self.field_bounds();
+            if (l..l + w).contains(&x) && (t..t + h).contains(&y) {
+                return Some(Action::Field);
+            }
+        }
         Action::hits(self.actions(), self.width, self.height, (x, y)).find(|a| {
             if let Action::Draw(tool) = a {
                 return self.editor.as_ref().is_none_or(|e| e.visible(*tool));

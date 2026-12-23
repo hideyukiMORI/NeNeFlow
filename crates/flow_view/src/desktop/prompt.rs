@@ -257,6 +257,13 @@ impl Desktop {
             drop(state);
             return self.modal_action(Action::Dismiss);
         }
+        if key == VK::RETURN
+            && state.focus == Action::Field
+            && !w::GetKeyState(VK::CONTROL).0
+            && state.modal.as_mut().is_some_and(Modal::insert_break)
+        {
+            return self.redraw();
+        }
         if key == VK::RETURN || (key == VK::SPACE && state.focus != Action::Field) {
             let action = if state.focus == Action::Field {
                 Action::Accept
@@ -280,12 +287,12 @@ impl Desktop {
         if state.hit(point.0, point.1) != Some(Action::Field) {
             return Ok(false);
         }
-        let [x, _, w, _] = Action::Field.bounds(state.width, state.height);
+        let [x, y, w, _] = state.field_bounds();
         state.focus = Action::Field;
         if let Some(input) = state.modal.as_mut().and_then(|m| m.input.as_mut())
             && let Some(surface) = self.surface.borrow().as_ref()
         {
-            let pos = surface.field_hit(input, (point.0 - x - 8, w - 16))?;
+            let pos = surface.field_hit(input, (point.0 - x - 8, point.1 - y - 5, w - 16))?;
             input.position(pos, w::GetKeyState(VK::SHIFT).0);
         }
         self.changed.set(true);

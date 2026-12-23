@@ -56,6 +56,8 @@ pub use definition_value::DefinitionValue;
 pub use root_definition::RootDefinition;
 mod collaboration_scope;
 pub use collaboration_scope::CollaborationScope;
+mod annotation_edit;
+pub use annotation_edit::AnnotationEdit;
 mod artifact;
 pub use artifact::Artifact;
 mod model_item;

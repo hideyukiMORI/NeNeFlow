@@ -289,9 +289,21 @@ impl Modal {
         };
         Some(StoreSetting::OPTIONS[next as usize])
     }
-    pub(crate) fn feedback(&self, t: &CanvasText) -> &str {
+    pub(crate) fn insert_break(&mut self) -> bool {
+        if let Some(input) = self.input.as_mut().filter(|i| i.multiline) {
+            input.replace("\n");
+            return true;
+        }
+        false
+    }
+    pub(crate) fn multiline(&self) -> bool {
+        self.input.as_ref().is_some_and(|i| i.multiline)
+    }
+    pub(crate) fn feedback<'a>(&'a self, t: &'a CanvasText) -> &'a str {
         if self.input.as_ref().is_some_and(|i| i.overflow) {
             t.input_limit
+        } else if self.multiline() && self.message.is_empty() {
+            t.note_keys
         } else {
             &self.message
         }
