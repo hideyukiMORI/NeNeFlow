@@ -364,16 +364,18 @@ impl Output {
 
     fn data(&mut self, d: &flow_domain::DataItem) -> Written {
         use flow_domain::DataItem;
-        match d {
+        let tag = match d {
             DataItem::Object {
                 id: key,
                 name,
                 collection,
+                ..
             } => {
                 self.push("    <bpmn:dataObject")?;
                 self.optional("id", Some(id(key)?))?;
                 self.optional("name", name.as_deref())?;
                 self.optional_bool("isCollection", *collection)?;
+                "dataObject"
             }
             DataItem::Reference {
                 id: key,
@@ -393,9 +395,10 @@ impl Output {
                 self.optional("id", Some(id(key)?))?;
                 self.optional("name", name.as_deref())?;
                 self.optional(attr, reference.map(id).transpose()?)?;
+                tag
             }
-        }
-        self.push("/>\n")
+        };
+        self.data_state(tag, "    ", d.state())
     }
 
     fn documentation(&mut self, notes: &[flow_domain::Documentation], indent: &str) -> Written {

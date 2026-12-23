@@ -21,6 +21,7 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [x] [#372 データ定義と参照の状態を個別に保存・比較](../quality/data-state-372.md)　ED-119。
 - [x] [#370 タスク内プロパティの状態を保存・比較](../quality/property-state-370.md)　ED-118。
 
 - [x] [#368 タスクの入出力項目の状態を保存・比較](../quality/io-state-368.md)　ED-117。

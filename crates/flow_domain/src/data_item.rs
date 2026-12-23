@@ -8,16 +8,25 @@ pub enum DataItem {
         id: ElementId,
         name: Option<String>,
         collection: Option<bool>,
+        state: Option<crate::DataState>,
     },
     Reference {
         id: ElementId,
         name: Option<String>,
         target: crate::DataTarget,
+        state: Option<crate::DataState>,
         bounds: Bounds,
         label: Option<Label>,
     },
 }
 impl DataItem {
+    /// この要素に直接指定された状態。参照先の状態は引き継がない。
+    pub fn state(&self) -> Option<&crate::DataState> {
+        match self {
+            Self::Object { state, .. } | Self::Reference { state, .. } => state.as_ref(),
+        }
+    }
+
     pub fn is_collection(&self) -> bool {
         matches!(
             self,

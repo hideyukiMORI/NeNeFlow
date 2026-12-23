@@ -1910,6 +1910,111 @@ fn data_collection_shares_one_definition_across_references() -> Result<(), Failu
 }
 
 #[test]
+fn data_state_is_local_to_each_owner() -> Result<(), Failure> {
+    let input = sample_file("fixtures/data-links.bpmn")?
+        .replace(r#"id="formData"/>"#, r#"id="formData"><bpmn:dataState id="draft" name="作成 &amp; 確認"/></bpmn:dataObject>"#)
+        .replace(r#"dataObjectRef="formData"/>"#, r#"dataObjectRef="formData"><bpmn:dataState name="照合中"/></bpmn:dataObjectReference>"#)
+        .replace(r#"name="申請台帳"/>"#, r#"name="申請台帳"><bpmn:dataState/></bpmn:dataStoreReference>"#);
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let renamed = p
+        .renamed(&key("Task_1")?, Some("登録"))
+        .map_err(Failure::Edit)?;
+    let saved = read_bpmn(&write_bpmn(&renamed)?)?;
+    assert_eq!(saved, renamed);
+    assert_eq!(saved.data_links().len(), 2);
+    let state = |id| {
+        saved
+            .data()
+            .iter()
+            .find(|d| d.id().as_str() == id)
+            .and_then(flow_domain::DataItem::state)
+    };
+    assert_eq!(
+        state("formData").and_then(|s| s.name.as_deref()),
+        Some("作成 & 確認")
+    );
+    assert_eq!(
+        state("form").and_then(|s| s.name.as_deref()),
+        Some("照合中")
+    );
+    assert!(state("store").is_some_and(|s| s.name.is_none() && s.id.is_none()));
+    check_data_state_changes(&input, &p)
+}
+
+fn check_data_state_changes(input: &str, p: &Process) -> Result<(), Failure> {
+    for revised in [
+        input.replace("draft", "ready"),
+        input.replace("照合中", "照合済み"),
+        input.replace("<bpmn:dataState/>", ""),
+    ] {
+        let (q, _) = super::inspect(revised.as_bytes())?;
+        let report = comparison_report(p, &q)?;
+        assert_eq!(report.changes().count(), 1);
+        assert_eq!(report.count(flow_review::ChangeKind::Data), 1);
+        assert!(alloc::format!("{}", report.without_layout()).contains("状態"));
+    }
+    Ok(())
+}
+
+#[test]
+fn data_state_shared_object_changes_only_one_reference() -> Result<(), Failure> {
+    use flow_review::{ChangeKind, LayoutVisibility};
+    let sample = sample_file("fixtures/data-shipping.bpmn")?
+        .replace(r#"<bpmn:dataStoreReference id="Archive_1" name="配送記録"/>"#,
+            r#"<bpmn:dataObjectReference id="Archive_1" dataObjectRef="Doc_1"><bpmn:dataState name="未発送"/></bpmn:dataObjectReference>"#);
+    let (p, _) = super::inspect(sample.as_bytes())?;
+    assert_eq!(p.data_shapes().count(), 2);
+    assert_eq!(
+        p.data()
+            .iter()
+            .filter_map(flow_domain::DataItem::state)
+            .count(),
+        1
+    );
+    let changed = sample
+        .replace("未発送", "発送中")
+        .replace(r#"x="745""#, r#"x="765""#);
+    let (q, access) = super::inspect(changed.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(read_bpmn(&write_bpmn(&q)?)?, q);
+    let report = comparison_report(&p, &q)?;
+    assert_eq!(report.count(ChangeKind::Data), 1);
+    assert_eq!(report.count(ChangeKind::Layout), 1);
+    assert_eq!(report.visible_changes(LayoutVisibility::Hidden).count(), 1);
+    let text = alloc::format!("{}", report.without_layout());
+    assert!(text.contains("未発送") && text.contains("発送中"));
+    assert!(text.contains("Archive_1") && !text.contains("Ref_1"));
+    Ok(())
+}
+
+#[test]
+fn data_state_protects_unsupported_content_and_collisions() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/data-links.bpmn")?;
+    let with = |content: &str| {
+        sample.replace(
+            r#"id="formData"/>"#,
+            &alloc::format!(r#"id="formData">{content}</bpmn:dataObject>"#),
+        )
+    };
+    for input in [
+        with("<bpmn:dataState/><bpmn:dataState/>"),
+        with("<bpmn:dataState><bpmn:documentation/></bpmn:dataState>"),
+        with("<bpmn:dataState>状態</bpmn:dataState>"),
+        with(r#"<bpmn:dataState other="x"/>"#),
+        with(r#"<di:dataState/>"#),
+        sample.replace("</bpmn:process>", "<bpmn:dataState/></bpmn:process>"),
+        sample.replace("</bpmn:userTask>", "<bpmn:dataState/></bpmn:userTask>"),
+    ] {
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    assert!(super::inspect(with(r#"<bpmn:dataState id="store"/>"#).as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
 fn data_references_protect_unresolved_and_unsupported_content() -> Result<(), Failure> {
     let text = sample_file("fixtures/data-shipping.bpmn")?;
     for (from, to) in [

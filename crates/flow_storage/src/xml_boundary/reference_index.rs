@@ -41,6 +41,7 @@ pub(super) struct ReferenceIndex {
     in_category: bool,
     artifacts: Vec<artifact::Pending>,
     data: Vec<data::Pending>,
+    open_data: Option<data::Pending>,
     data_links: data_links::DataLinks,
     annotation: bool,
     annotation_text: bool,
@@ -99,6 +100,7 @@ impl ReferenceIndex {
             in_category: false,
             artifacts: Vec::new(),
             data: Vec::new(),
+            open_data: None,
             data_links: data_links::DataLinks::new(),
             annotation: false,
             annotation_text: false,
@@ -271,6 +273,11 @@ impl ReferenceIndex {
         Ok(false)
     }
     pub(super) fn record(&mut self, tag: StartTag<'_>) -> Result<(), XmlRejection> {
+        if let Some(item) = &mut self.open_data
+            && item.child(&tag).is_none()
+        {
+            self.open_data = None;
+        }
         self.data_links.child(&tag);
         if self.start_note(&tag)? {
             return Ok(());
@@ -608,6 +615,9 @@ impl ReferenceIndex {
     }
 
     pub(super) fn text(&mut self, value: &str) {
+        if self.open_data.is_some() && !value.trim_matches([' ', '\t', '\r', '\n']).is_empty() {
+            self.open_data = None;
+        }
         if let Some(text) = self
             .script_text
             .as_mut()
@@ -656,7 +666,7 @@ impl ReferenceIndex {
             self.model -= 1;
         }
         self.close_note(depth);
-        self.data_links.close(depth);
+        self.close_data(depth);
         self.links.close(depth)?;
         self.lanes.close(depth);
         let node_depth = 3 + self.sub.len();

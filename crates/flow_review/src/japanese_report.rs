@@ -304,6 +304,11 @@ fn item_value(
     state: Option<&flow_domain::DataState>,
 ) -> fmt::Result {
     name_value(f, name)?;
+    state_value(f, state)?;
+    writeln!(f)
+}
+
+fn state_value(f: &mut Formatter<'_>, state: Option<&flow_domain::DataState>) -> fmt::Result {
     if let Some(state) = state {
         write!(f, "　状態 ")?;
         if let Some(id) = &state.id {
@@ -311,7 +316,7 @@ fn item_value(
         }
         name_value(f, state.name.as_deref())?;
     }
-    writeln!(f)
+    Ok(())
 }
 fn task_io(
     f: &mut Formatter<'_>,
@@ -437,6 +442,7 @@ fn data_value(
     };
     write!(f, "{kind}　")?;
     name_value(f, v.name)?;
+    state_value(f, v.state)?;
     match target {
         None => writeln!(f),
         Some(None) => writeln!(f, "　参照先未指定"),

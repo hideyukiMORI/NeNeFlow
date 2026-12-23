@@ -5,7 +5,7 @@ mod io;
 mod pending;
 use pending::Pending;
 
-fn read_state(tag: &StartTag<'_>) -> Option<flow_domain::DataState> {
+pub(super) fn read_state(tag: &StartTag<'_>) -> Option<flow_domain::DataState> {
     if tag
         .attrs
         .iter()
