@@ -450,7 +450,7 @@ impl Painter {
         Ok(())
     }
 
-    fn event_mark(
+    pub(super) fn event_mark(
         &self,
         cmd: &DrawCommand,
         (cx, cy, w, h): (f32, f32, f32, f32),

@@ -38,15 +38,12 @@ impl Desktop {
         self.draw_prompt(tool, prompt, question)
     }
     fn needs_list(&self, tool: Tool) -> bool {
-        self.state
-            .borrow()
-            .editor
-            .as_ref()
-            .is_some_and(|e| e.call_list(tool) || matches!(tool, Tool::Message | Tool::Items))
-            || matches!(
-                tool,
-                Tool::StoreTarget | Tool::ManageStores | Tool::Parameters | Tool::Definition
-            )
+        self.state.borrow().editor.as_ref().is_some_and(|e| {
+            e.call_list(tool) || matches!(tool, Tool::Events | Tool::Message | Tool::Items)
+        }) || matches!(
+            tool,
+            Tool::StoreTarget | Tool::ManageStores | Tool::Parameters | Tool::Definition
+        )
     }
     fn draw_prompt(
         &self,
@@ -304,7 +301,9 @@ impl Desktop {
             .editor
             .as_ref()
             .and_then(|e| {
-                if tool == Tool::Items {
+                if tool == Tool::Events {
+                    Some(crate::event_picker::EventPicker::modal(e, previous))
+                } else if tool == Tool::Items {
                     Some(crate::item_picker::ItemPicker::modal(e, previous))
                 } else if tool == Tool::Message {
                     crate::message_picker::MessagePicker::modal(e, previous)

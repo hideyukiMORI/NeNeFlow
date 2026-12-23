@@ -135,3 +135,135 @@ fn catch_uses_global_messages_inside_a_called_process() -> Result<(), EditReject
     removed.process().check_edit_rules()?;
     Ok(())
 }
+
+fn event(kind: NodeKind, x: f64) -> Edit<'static> {
+    Edit::Place {
+        kind,
+        name: Some("通知"),
+        x,
+        y: 100.,
+    }
+}
+
+#[test]
+fn message_events_share_a_declaration_and_undo_the_last_change() -> Result<(), EditRejection> {
+    let mut s = EditSession::blank()?
+        .apply(event(NodeKind::MessageStart, 80.))?
+        .apply(catch(200.))?
+        .apply(event(
+            NodeKind::Intermediate(IntermediateEvent::MessageThrow),
+            320.,
+        ))?
+        .apply(event(NodeKind::MessageEnd, 440.))?;
+    let key = &id("Message_1")?;
+    for name in ["Start_1", "Catch_1", "Throw_1", "End_1"] {
+        let target = if name == "Start_1" {
+            Target::Create("記録")
+        } else {
+            Target::Existing(key)
+        };
+        s = s.apply(Edit::SetMessage {
+            node: &id(name)?,
+            target,
+        })?;
+    }
+    assert_eq!(s.process().message_usage().get(key), Some(&4));
+    let p = s.apply(Edit::SetMessage {
+        node: &id("End_1")?,
+        target: Target::Clear,
+    })?;
+    assert_eq!(p.process().message_usage().get(key), Some(&3));
+    let next = p.undo().ok_or(Reject::UnknownNode)?;
+    assert_eq!(next.process(), s.process());
+    assert_eq!(
+        next.redo().ok_or(Reject::UnknownNode)?.process(),
+        p.process()
+    );
+    let resumed = EditSession::resume(p.process().clone()).ok_or(Reject::UnknownNode)?;
+    let extra = resumed.apply(event(
+        NodeKind::Intermediate(IntermediateEvent::MessageThrow),
+        550.,
+    ))?;
+    assert!(
+        extra
+            .process()
+            .nodes()
+            .iter()
+            .any(|n| n.id().as_str() == "Throw_2")
+    );
+    Ok(())
+}
+
+#[test]
+fn message_events_separate_sequence_and_communication_directions() -> Result<(), EditRejection> {
+    let mut s = EditSession::blank()?
+        .apply(event(NodeKind::MessageStart, 80.))?
+        .apply(event(
+            NodeKind::Intermediate(IntermediateEvent::MessageThrow),
+            230.,
+        ))?
+        .apply(event(NodeKind::MessageEnd, 380.))?
+        .apply(Edit::Place {
+            kind: NodeKind::Pool,
+            name: Some("外部"),
+            x: 80.,
+            y: 340.,
+        })?;
+    for (a, b) in [
+        ("Start_1", "Pool_1"),
+        ("Pool_1", "Throw_1"),
+        ("Pool_1", "End_1"),
+        ("Throw_1", "Start_1"),
+        ("End_1", "Throw_1"),
+    ] {
+        assert!(
+            s.apply(Edit::Connect {
+                from: &id(a)?,
+                to: &id(b)?
+            })
+            .is_err()
+        );
+    }
+    for (a, b) in [
+        ("Pool_1", "Start_1"),
+        ("Start_1", "Throw_1"),
+        ("Throw_1", "End_1"),
+        ("Throw_1", "Pool_1"),
+        ("End_1", "Pool_1"),
+    ] {
+        s = s.apply(Edit::Connect {
+            from: &id(a)?,
+            to: &id(b)?,
+        })?;
+    }
+    assert_eq!(
+        s.process()
+            .flows()
+            .iter()
+            .filter(|f| f.is_message())
+            .count(),
+        3
+    );
+    s.process().check_edit_rules()?;
+    let removed = s.apply(Edit::Remove(&id("Throw_1")?))?;
+    assert_eq!(removed.process().flows().len(), 2);
+    assert_eq!(
+        removed.undo().ok_or(Reject::UnknownNode)?.process(),
+        s.process()
+    );
+    Ok(())
+}
+
+#[test]
+fn message_start_cannot_be_placed_in_an_ordinary_subprocess() -> Result<(), EditRejection> {
+    let s = EditSession::blank()?.apply(Edit::Place {
+        kind: NodeKind::SubProcess,
+        name: Some("準備"),
+        x: 20.,
+        y: 20.,
+    })?;
+    let child = s.apply(catch(80.))?;
+    assert!(child.process().nodes()[1].parent().is_some());
+    assert!(s.apply(event(NodeKind::MessageStart, 80.)).is_err());
+    Ok(())
+}

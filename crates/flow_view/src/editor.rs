@@ -185,6 +185,7 @@ impl Editor {
                     | Tool::LaneUp
                     | Tool::LaneDown
                     | Tool::Align
+                    | Tool::Events
                     | Tool::Place(_)
                     | Tool::DataObject
                     | Tool::DataStore
@@ -294,7 +295,8 @@ impl Editor {
         if (self.sheet.process.collaboration_scope().is_some() || self.sheet.process.names_only())
             && matches!(
                 tool,
-                Tool::Place(_)
+                Tool::Events
+                    | Tool::Place(_)
                     | Tool::DataObject
                     | Tool::DataStore
                     | Tool::Annotation
@@ -428,6 +430,9 @@ impl Editor {
     fn items_available(&self) -> bool {
         self.sheet.status == crate::FileStatus::Idle && self.sheet.process.can_assign_items()
     }
+    fn can_place_note(&self) -> bool {
+        self.sheet.status == crate::FileStatus::Idle && self.sheet.process.can_annotate()
+    }
     fn printable(&self) -> bool {
         self.sheet.status == crate::FileStatus::Idle && self.document().has_drawing()
     }
@@ -446,9 +451,7 @@ impl Editor {
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name => self.can_rename(),
-            Tool::Annotation => {
-                self.sheet.status == crate::FileStatus::Idle && self.sheet.process.can_annotate()
-            }
+            Tool::Annotation => self.can_place_note(),
             Tool::Associate => self.can_associate(),
             Tool::ManageStores => self.sheet.process.can_manage_stores(),
             Tool::Parameters => self.field_visible(tool),
@@ -487,6 +490,7 @@ impl Editor {
             | Tool::Canvas
             | Tool::Fit
             | Tool::Place(_)
+            | Tool::Events
             | Tool::DataObject
             | Tool::DataStore
             | Tool::Select
@@ -556,7 +560,8 @@ impl Editor {
                 self.pair_label(tool)
             }
             Tool::CallPage => self.page_label().into(),
-            Tool::Items => tool.label(self.text()).into(),
+            Tool::Events if self.tool.message_event() => self.tool.label(self.text()).into(),
+            Tool::Items | Tool::Events => tool.label(self.text()).into(),
             Tool::Message => self.message_label(),
             Tool::CallTarget => self.call_label(),
             Tool::Definition => format!("{}  F5", self.text().object_title),
@@ -844,7 +849,7 @@ impl Editor {
             | Tool::Parameters
             | Tool::Print => {}
             Tool::CallPage => self.visit(size),
-            Tool::Items | Tool::Message | Tool::CallTarget => {}
+            Tool::Events | Tool::Items | Tool::Message | Tool::CallTarget => {}
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
             Tool::Book(b) => self.book_action(b, size, value),
@@ -1036,7 +1041,7 @@ impl Editor {
         if matches!(self.tool, Tool::DataObject | Tool::DataStore) {
             return Some((self.text().name_label, self.tool.label(self.text()).into()));
         }
-        if self.tool == Tool::CATCH {
+        if self.tool.message_event() {
             return Some((self.text().name_label, String::new()));
         }
         if self.tool == Tool::Place(NodeKind::SubProcess) {

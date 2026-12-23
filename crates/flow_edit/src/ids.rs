@@ -7,6 +7,7 @@ pub(super) struct Ids {
     item: u64,
     message: u64,
     catch: u64,
+    throw: u64,
     call: u64,
     process: u64,
     global: u64,
@@ -36,6 +37,7 @@ impl Ids {
             item: 1,
             message: 1,
             catch: 1,
+            throw: 1,
             call: 1,
             process: 1,
             global: 1,
@@ -80,6 +82,7 @@ impl Ids {
                 "Item" => &mut ids.item,
                 "Message" => &mut ids.message,
                 "Catch" => &mut ids.catch,
+                "Throw" => &mut ids.throw,
                 "Call" => &mut ids.call,
                 "Process" => &mut ids.process,
                 "Global" => &mut ids.global,
@@ -114,21 +117,22 @@ impl Ids {
             NodeKind::Intermediate(flow_domain::IntermediateEvent::MessageCatch) => {
                 issue("Catch", &mut self.catch)
             }
+            NodeKind::Intermediate(flow_domain::IntermediateEvent::MessageThrow) => {
+                issue("Throw", &mut self.throw)
+            }
             NodeKind::CallActivity(_)
             | NodeKind::EventBased
             | NodeKind::Boundary(_)
             | NodeKind::Intermediate(_)
             | NodeKind::SignalStart
-            | NodeKind::MessageStart
             | NodeKind::ConditionalStart
             | NodeKind::TimerStart
             | NodeKind::SignalEnd
-            | NodeKind::MessageEnd
             | NodeKind::ErrorEnd
             | NodeKind::EscalationEnd
             | NodeKind::TerminateEnd => Err(EditRejection::ReadOnly),
-            NodeKind::Start => issue("Start", &mut self.start),
-            NodeKind::End => issue("End", &mut self.end),
+            NodeKind::Start | NodeKind::MessageStart => issue("Start", &mut self.start),
+            NodeKind::End | NodeKind::MessageEnd => issue("End", &mut self.end),
             NodeKind::Task
             | NodeKind::UserTask
             | NodeKind::ServiceTask

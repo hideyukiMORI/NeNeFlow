@@ -5309,6 +5309,19 @@ fn event_subprocess_import_edits_and_folds() -> Result<(), Failure> {
 }
 
 #[test]
+fn message_start_in_an_ordinary_subprocess_is_protected() -> Result<(), Failure> {
+    let source = sample_file("fixtures/event-subprocess.bpmn")?;
+    for flag in [r#"triggeredByEvent="false""#, ""] {
+        let xml = source.replace(r#"triggeredByEvent="true""#, flag);
+        assert_ne!(xml, source);
+        let (p, access) = super::inspect(xml.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert!(write_bpmn(&p).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn event_subprocess_rejects_edits_that_break_the_trigger() -> Result<(), Failure> {
     let input = sample_file("fixtures/event-subprocess.bpmn")?;
     let (p, _) = super::inspect(input.as_bytes())?;

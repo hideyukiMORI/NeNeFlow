@@ -333,8 +333,9 @@ impl Painter {
         };
         let (y, h) = (y + inset, h - inset);
         let area = rect([x, y, w, h]);
-        let chosen =
-            tool == e.tool || (tool == Tool::Grid && e.view.grid.enabled() && !e.sheet.read_only());
+        let chosen = tool == e.tool
+            || (tool == Tool::Events && e.tool.message_event())
+            || (tool == Tool::Grid && e.view.grid.enabled() && !e.sheet.read_only());
         let enabled = e.available(tool);
         let hover = s.hover == Some(a) || s.focus == a;
         if Self::contextual_tool(tool) {
@@ -429,7 +430,20 @@ impl Painter {
             return Ok(());
         }
         let y = y + h / 2 - 12;
-        if enabled {
+        if enabled && tool == Tool::Events {
+            let kind = if let Tool::Place(k) = e.tool
+                && k.is_message_event()
+            {
+                k
+            } else {
+                NodeKind::Intermediate(flow_domain::IntermediateEvent::MessageCatch)
+            };
+            self.event_mark(
+                cmd,
+                ((x + 12) as f32, (y + 12) as f32, 14., 14.),
+                (crate::node_symbol::NodeSymbol::plain(kind), &self.control),
+            )?;
+        } else if enabled {
             self.symbol(cmd, tool, (x + 12, y + 12));
         }
         let text = self.short_text(&e.label(tool), (w - 25) as f32)?;
@@ -446,7 +460,7 @@ impl Painter {
         [x, y, w, h]: [i32; 4],
     ) -> Result<()> {
         let enabled = e.available(tool);
-        if tool.placing() || matches!(tool, Tool::Connect | Tool::Select) {
+        if tool.placing() || matches!(tool, Tool::Events | Tool::Connect | Tool::Select) {
             return self.palette_label(cmd, (tool, e), [x, y, w, h]);
         }
         if tool == Tool::Condition {
@@ -659,20 +673,6 @@ impl Painter {
         line(-3, 2, 3, 2);
         line(0, -1, 0, 5);
     }
-    fn catch_symbol(&self, cmd: &DrawCommand, x: i32, y: i32) {
-        for r in [7, 5] {
-            cmd.stroke(
-                &mltg::rounded_rect(rect([x - r, y - r, r * 2, r * 2]), (r as f32, r as f32)),
-                &self.control,
-                1.,
-                None,
-            );
-        }
-        cmd.stroke(&rect([x - 3, y - 2, 6, 4]), &self.control, 1., None);
-        let line = self.symbol_line(cmd, (x, y));
-        line(-3, -2, 0, 0);
-        line(0, 0, 3, -2);
-    }
     fn call_symbol(&self, cmd: &DrawCommand, x: i32, y: i32) {
         cmd.stroke(
             &mltg::rounded_rect(rect([x - 8, y - 5, 16, 10]), (2_f32, 2_f32)),
@@ -706,9 +706,6 @@ impl Painter {
                 | NodeKind::ReceiveTask => {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
                     self.task_symbol(cmd, bounds, (kind, &self.control));
-                }
-                NodeKind::Intermediate(flow_domain::IntermediateEvent::MessageCatch) => {
-                    self.catch_symbol(cmd, x, y)
                 }
                 NodeKind::CallActivity(_) => self.call_symbol(cmd, x, y),
                 NodeKind::Boundary(_)

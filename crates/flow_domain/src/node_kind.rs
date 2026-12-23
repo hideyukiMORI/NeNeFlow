@@ -101,6 +101,9 @@ impl NodeKind {
                 | Self::TerminateEnd
         )
     }
+    pub fn is_message_event(self) -> bool {
+        self.is_event() && self.message_direction().is_some() && !matches!(self, Self::Boundary(_))
+    }
     pub fn message_direction(self) -> Option<crate::MessageDirection> {
         use crate::{IntermediateEvent as Event, MessageDirection};
         match self {

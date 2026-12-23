@@ -18,7 +18,7 @@ pub(crate) struct MessagePicker {
 
 impl MessagePicker {
     pub(crate) fn modal(e: &Editor, previous: Action) -> Option<Modal> {
-        let event = e.node().filter(|n| Tool::Place(n.kind()) == Tool::CATCH)?;
+        let event = e.node().filter(|n| n.kind().is_message_event())?;
         let usage = e.document().message_usage();
         let mut choices = vec![Choice::Create, Choice::Clear];
         let current = event.message_ref().cloned();
@@ -38,9 +38,13 @@ impl MessagePicker {
         choices.extend(removable);
         let mut cursor = ListCursor::new(choices.len());
         cursor.chosen = chosen;
-        let mut m = Modal::edit(Tool::Message, "受信メッセージ", String::new(), previous);
+        let mut m = Modal::edit(Tool::Message, "メッセージの割当", String::new(), previous);
         m.input = None;
-        m.message = format!("中間受信　{}", e.name());
+        m.message = format!(
+            "{}　{}",
+            crate::tool::kind_label(event.kind(), e.text()),
+            e.name()
+        );
         m.targets = Some(crate::target_picker::TargetPicker::Message(Self {
             cursor,
             confirming: false,
@@ -56,7 +60,7 @@ impl MessagePicker {
         Some(match self.choices.get(self.cursor.start() + row)? {
             Choice::Create => (
                 "＋  新しいメッセージ".into(),
-                "宣言してこの受信イベントに割り当てる".into(),
+                "宣言してこのイベントに割り当てる".into(),
             ),
             Choice::Clear => (
                 format!("{}未設定", mark(self.current.is_none())),
@@ -80,7 +84,7 @@ impl MessagePicker {
         }
         if matches!(choice, Choice::Create) && !self.confirming && m.input.is_none() {
             m.title = "新しいメッセージの名前";
-            m.message = "この受信イベントに割り当てます".into();
+            m.message = "このイベントに割り当てます".into();
             m.input = Some(crate::input::Input::new(String::new()));
             return Some(Action::Field);
         }
@@ -132,13 +136,12 @@ impl MessagePicker {
 
 impl Editor {
     pub(crate) fn can_assign_message(&self) -> bool {
-        self.catch_selected()
+        self.message_event_selected()
             && self.sheet.status == crate::FileStatus::Idle
             && !self.sheet.process.names_only()
     }
-    pub(crate) fn catch_selected(&self) -> bool {
-        self.node()
-            .is_some_and(|n| Tool::Place(n.kind()) == Tool::CATCH)
+    pub(crate) fn message_event_selected(&self) -> bool {
+        self.node().is_some_and(|n| n.kind().is_message_event())
     }
     pub(crate) fn message_label(&self) -> String {
         let key = self.node().and_then(flow_domain::FlowNode::message_ref);
@@ -149,6 +152,13 @@ impl Editor {
                 .and_then(|(_, n)| n)
                 .unwrap_or(id.as_str())
         });
-        format!("受信  {label}  F3")
+        let direction = if self.node().is_some_and(|n| {
+            n.kind().message_direction() == Some(flow_domain::MessageDirection::Send)
+        }) {
+            "送出"
+        } else {
+            "受信"
+        };
+        format!("{direction}  {label}  F3")
     }
 }

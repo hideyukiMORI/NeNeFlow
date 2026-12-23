@@ -129,7 +129,7 @@ impl Editor {
         self.context_key(key)
     }
     fn context_key(&self, key: VK) -> Option<Tool> {
-        if key == VK::F3 && self.catch_selected() {
+        if key == VK::F3 && self.message_event_selected() {
             return Some(Tool::Message);
         }
         if key == VK::F3 && self.target().is_some() {
@@ -172,6 +172,7 @@ impl Editor {
             (VK::CHAR_0, Tool::ToggleSub),
             (VK::CHAR_Y, Tool::Items),
             (VK::CHAR_E, Tool::CATCH),
+            (VK::CHAR_H, Tool::Events),
             (VK::CHAR_K, Tool::CALL),
             (VK::CHAR_T, Tool::Annotation),
             (VK::CHAR_A, Tool::Associate),
