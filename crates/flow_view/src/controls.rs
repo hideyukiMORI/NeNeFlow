@@ -277,14 +277,12 @@ impl Controls {
     }
 
     pub(super) fn hit(&self, x: i32, y: i32) -> Option<Action> {
-        use crate::tool::Tool;
-        let hit = Action::find(self.actions(), self.width, self.height, (x, y));
-        if hit == Some(Action::Draw(Tool::DefaultFlow))
-            && self.enabled(Action::Draw(Tool::ToggleSub))
-        {
-            return Some(Action::Draw(Tool::ToggleSub));
-        }
-        hit
+        Action::hits(self.actions(), self.width, self.height, (x, y)).find(|a| {
+            if let Action::Draw(tool) = a {
+                return self.editor.as_ref().is_none_or(|e| e.visible(*tool));
+            }
+            true
+        })
     }
 
     pub(super) fn press(&mut self, x: i32, y: i32) -> bool {

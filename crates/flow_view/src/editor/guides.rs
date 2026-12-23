@@ -6,6 +6,8 @@ impl Editor {
     pub(crate) fn editor_actions(&self) -> &'static [Action] {
         if self.guides.open {
             &G::ACTIONS
+        } else if self.sheet.published() && self.object().is_some() {
+            &Tool::PUBLISHED_DATA
         } else if self.sheet.published() {
             &Tool::PUBLISHED
         } else {

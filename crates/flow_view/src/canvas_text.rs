@@ -59,6 +59,11 @@ pub(crate) struct CanvasText {
     pub(crate) call_activity: &'static str,
     pub(crate) subprocess: &'static str,
     pub(crate) data_object: &'static str,
+    pub(crate) data_state: &'static str,
+    pub(crate) data_definition: &'static str,
+    pub(crate) shared_definition: &'static str,
+    pub(crate) single: &'static str,
+    pub(crate) collection: &'static str,
     pub(crate) toggle_sub: &'static str,
     pub(crate) internal_pool: &'static str,
     pub(crate) pool: &'static str,
@@ -204,6 +209,7 @@ fn every_language_has_unique_metadata_and_nonempty_drawing_text() {
         let t = language.text();
         assert!(tags.insert(t.tag) && names.insert(t.name));
         check_tools(t);
+        check_data_fields(t);
         check_event_labels(t);
         for label in [
             t.title,
@@ -323,6 +329,21 @@ fn check_feedback(t: &CanvasText) {
 }
 
 #[cfg(test)]
+fn check_data_fields(t: &CanvasText) {
+    assert_ne!(t.single, t.collection);
+    for label in [
+        t.data_object,
+        t.data_state,
+        t.data_definition,
+        t.shared_definition,
+        t.single,
+        t.collection,
+    ] {
+        assert!(!label.trim().is_empty() && !label.contains('\0'));
+    }
+}
+
+#[cfg(test)]
 fn check_tools(t: &CanvasText) {
     assert_ne!(t.internal_pool, t.pool);
     assert!(t.shortcuts.contains("/D"));
@@ -351,7 +372,6 @@ fn check_tools(t: &CanvasText) {
         t.task,
         t.call_activity,
         t.subprocess,
-        t.data_object,
         t.toggle_sub,
         t.pool,
         t.internal_pool,

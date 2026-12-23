@@ -77,6 +77,121 @@ fn shared() -> Result<EditSession, EditRejection> {
 }
 
 #[test]
+fn data_properties_preserve_state_id_and_other_references() -> Result<(), EditRejection> {
+    let s = shared()?;
+    let key = &id("DataObject_5")?;
+    let set = |name| Edit::SetDataState { id: key, name };
+    let named = s.apply(set(Some("受領")))?;
+    let renamed = named.apply(set(Some("記入済")))?;
+    let p = renamed.process();
+    assert_eq!(p.data()[0].state_name(), Some("記入済"));
+    assert_eq!(
+        p.data()[0].state().and_then(|s| s.id.as_ref()),
+        Some(&id("DataReference_8")?)
+    );
+    assert_eq!(p.data()[1..], s.process().data()[1..]);
+    assert_eq!(renamed.apply(set(Some("　 ")))?.process(), s.process());
+    assert_eq!(p.data_reference_count(&id("DataObject_1")?), 2);
+    assert!(
+        renamed
+            .apply(Edit::SetCollection {
+                id: key,
+                collection: false
+            })
+            .is_err()
+    );
+    assert_eq!(
+        renamed.undo().as_ref().map(EditSession::process),
+        Some(named.process())
+    );
+    Ok(())
+}
+
+#[test]
+fn data_properties_only_record_real_changes() -> Result<(), EditRejection> {
+    let key = &id("DataReference_1")?;
+    let s = EditSession::blank()?.apply(place(50.))?;
+    let clear = || Edit::SetDataState {
+        id: key,
+        name: None,
+    };
+    let collection = |value| Edit::SetCollection {
+        id: key,
+        collection: value,
+    };
+    let cleared = s.apply(clear())?;
+    assert!(cleared.process().data()[1].state().is_none());
+    let single = cleared.apply(collection(false))?;
+    assert!(
+        !single
+            .process()
+            .references_collection(&DataTarget::Object(id("DataObject_1")?))
+    );
+    assert_eq!(single.apply(collection(false))?, single);
+    assert_eq!(single.apply(collection(true))?.process(), cleared.process());
+    let back = single.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(back.apply(clear())?.apply(collection(true))?, back);
+    assert_eq!(back.redo().as_ref(), Some(&single));
+    assert_eq!(
+        back.undo().as_ref().map(EditSession::process),
+        Some(s.process())
+    );
+    Ok(())
+}
+
+#[test]
+fn data_properties_guard_scope_and_target() -> Result<(), EditRejection> {
+    let s = EditSession::blank()?.apply(place(50.))?;
+    let p = s.process();
+    let key = &id("DataReference_1")?;
+    let mut items = p.data().to_vec();
+    if let DataItem::Reference { target, .. } = &mut items[1] {
+        *target = DataTarget::Store(None);
+    }
+    let store = EditSession::resume(p.clone().with_data(items)).ok_or(EditRejection::ReadOnly)?;
+    let prop = flow_domain::DataProperty {
+        id: id("field")?,
+        name: None,
+        state: None,
+    };
+    let task = s.place_task("確認", 250., 100.)?;
+    let task_id = task.process().nodes()[0].id().clone();
+    let limited = EditSession::resume(
+        task.process()
+            .clone()
+            .with_properties([(task_id, alloc::vec![prop])].into()),
+    )
+    .ok_or(EditRejection::ReadOnly)?;
+    assert!(limited.process().names_only());
+    for (session, target) in [
+        (&s, &id("DataObject_1")?),
+        (&s, &id("absent")?),
+        (&store, key),
+        (&limited, key),
+        (&EditSession::inspect(p.clone()), key),
+    ] {
+        assert!(!session.process().can_edit_data(target));
+        assert!(
+            session
+                .apply(Edit::SetDataState {
+                    id: target,
+                    name: None
+                })
+                .is_err()
+        );
+        assert!(
+            session
+                .apply(Edit::SetCollection {
+                    id: target,
+                    collection: false
+                })
+                .is_err()
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn data_authoring_shared_target_and_label_are_protected() -> Result<(), EditRejection> {
     let s = shared()?;
     let key = &id("DataObject_5")?;
