@@ -29,7 +29,11 @@ impl Surface {
     ) -> Result<Option<flow_domain::ElementId>> {
         self.painter.label_hit(e, clip)
     }
-    pub(super) fn field_hit(&self, input: &crate::input::Input, at: (i32, i32)) -> Result<usize> {
+    pub(super) fn field_hit(
+        &self,
+        input: &crate::input::Input,
+        at: (i32, i32, i32),
+    ) -> Result<usize> {
         self.painter.field_hit(input, at)
     }
     pub(super) fn draw(&mut self, size: (u32, u32), state: &Controls) -> Result<()> {

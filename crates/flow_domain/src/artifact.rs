@@ -29,6 +29,8 @@ pub enum Artifact {
 }
 
 impl Artifact {
+    pub const NOTE_SIZE: (f64, f64) = (200., 86.);
+    pub const NOTE_MIN: (f64, f64) = (72., 36.);
     pub fn id(&self) -> &ElementId {
         match self {
             Self::Group { id, .. } | Self::Annotation { id, .. } | Self::Association { id, .. } => {

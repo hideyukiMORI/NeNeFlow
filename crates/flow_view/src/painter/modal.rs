@@ -22,6 +22,9 @@ impl Painter {
         } else if m.choosing_boolean() {
             let [x, y, w, h] = Modal::frame(w, h);
             [x, y - 64, w, h + 64]
+        } else if m.multiline() {
+            let [x, y, w, h] = Modal::frame(w, h);
+            [x, y - Input::EXTRA, w, h + Input::EXTRA]
         } else if m.is_language() {
             crate::language::Language::frame(w, h)
         } else {
@@ -79,9 +82,9 @@ impl Painter {
         (s, m): (&Controls, &Modal),
         (x, y, width): (i32, i32, i32),
     ) -> Result<()> {
-        let (w, h) = (s.width, s.height);
         if let Some(input) = &m.input {
-            let field = Action::Field.bounds(w, h);
+            let field = s.field_bounds();
+            let y = y + field[3] - 32;
             cmd.fill(&rect(field), &self.paper);
             cmd.stroke(
                 &rect(field),
@@ -519,55 +522,67 @@ impl Painter {
         Ok(())
     }
 
-    fn field_layout(&self, input: &Input, w: i32) -> Result<(TextLayout, f32)> {
-        let layout = self.factory.create_text_layout(
-            &input.text,
-            &self.font,
-            TextAlignment::Leading,
-            None,
-        )?;
-        let scroll = (offset(&layout, &input.text, input.caret)? - w as f32 + 3.).max(0.);
+    fn field_layout(
+        &self,
+        input: &Input,
+        (start, text): (usize, &str),
+        w: i32,
+    ) -> Result<(TextLayout, f32)> {
+        let layout =
+            self.factory
+                .create_text_layout(text, &self.font, TextAlignment::Leading, None)?;
+        let scroll = if (start..=start + text.len()).contains(&input.caret) {
+            (offset(&layout, text, input.caret - start)? - w as f32 + 3.).max(0.)
+        } else {
+            0.
+        };
         Ok((layout, scroll))
     }
-    pub(crate) fn field_hit(&self, input: &Input, (x, w): (i32, i32)) -> Result<usize> {
-        if input.text.is_empty() {
-            return Ok(0);
+    pub(crate) fn field_hit(&self, input: &Input, (x, y, w): (i32, i32, i32)) -> Result<usize> {
+        let Some((start, text)) = input.rows().nth((y.max(0) / Input::LINE_HEIGHT) as usize) else {
+            return Ok(input.text.len());
+        };
+        if text.is_empty() {
+            return Ok(start);
         }
-        let (layout, scroll) = self.field_layout(input, w)?;
+        let (layout, scroll) = self.field_layout(input, (start, text), w)?;
         let hit = layout.hit_test((x as f32 + scroll, 8_f32))?;
         let mut units = 0;
-        for (i, c) in input.text.char_indices() {
+        for (i, c) in text.char_indices() {
             units += c.len_utf16();
             if units > hit.text_position {
-                return Ok(if hit.trailing_hit {
-                    i + c.len_utf8()
-                } else {
-                    i
-                });
+                return Ok(start + i + if hit.trailing_hit { c.len_utf8() } else { 0 });
             }
         }
-        Ok(input.text.len())
+        Ok(start + text.len())
     }
+
     fn input_text(&self, cmd: &DrawCommand, input: &Input, [x, y, w, h]: [i32; 4]) -> Result<()> {
-        let (layout, scroll) = self.field_layout(input, w - 16)?;
-        let base = (x + 8) as f32 - scroll;
-        let top = (y + 5) as f32;
-        let range = input.selection();
-        let start = offset(&layout, &input.text, range.start)?;
-        let end = offset(&layout, &input.text, range.end)?;
         cmd.push_clip(rect([x + 6, y + 1, w - 12, h - 2]));
-        if !range.is_empty() {
-            cmd.fill(
-                &Rect::new((base + start, top), (end - start, 22_f32)),
-                &self.focus,
-            );
+        let mut top = (y + 5) as f32;
+        for (start, text) in input.rows() {
+            let (layout, scroll) = self.field_layout(input, (start, text), w - 16)?;
+            let base = (x + 8) as f32 - scroll;
+            let range = input.selection();
+            let local = |at: usize| at.saturating_sub(start).min(text.len());
+            let left = offset(&layout, text, local(range.start))?;
+            let right = offset(&layout, text, local(range.end))?;
+            if right > left {
+                cmd.fill(
+                    &Rect::new((base + left, top), (right - left, 22_f32)),
+                    &self.focus,
+                );
+            }
+            cmd.fill(&layout.position((base, top)), &self.ink);
+            if (start..=start + text.len()).contains(&input.caret) {
+                let caret = offset(&layout, text, input.caret - start)?;
+                cmd.fill(
+                    &Rect::new((base + caret, top), (1.5_f32, 21_f32)),
+                    &self.control,
+                );
+            }
+            top += Input::LINE_HEIGHT as f32;
         }
-        cmd.fill(&layout.position((base, top)), &self.ink);
-        let caret = offset(&layout, &input.text, input.caret)?;
-        cmd.fill(
-            &Rect::new((base + caret, top), (1.5_f32, 21_f32)),
-            &self.control,
-        );
         cmd.pop_clip();
         Ok(())
     }

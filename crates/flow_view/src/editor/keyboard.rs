@@ -4,27 +4,40 @@ use winsafe::co::VK;
 impl Editor {
     fn cycle_id(&self, tool: Tool) -> Option<flow_domain::ElementId> {
         let p = &self.sheet.process;
-        let ids = p.visible_nodes().map(|n| n.id()).chain(
-            p.visible_flows()
-                .filter(|_| self.tool != Tool::Connect)
-                .map(|f| f.id()),
-        );
+        let candidates = self.note_sources();
+        let ids = p
+            .visible_nodes()
+            .filter(|n| candidates.as_ref().is_none_or(|ids| ids.contains(n.id())))
+            .map(|n| n.id())
+            .chain(
+                p.visible_flows()
+                    .filter(|_| !matches!(self.tool, Tool::Connect | Tool::Associate))
+                    .map(|f| f.id()),
+            );
         let ids = ids.chain(
             self.sheet
                 .process
                 .data_shapes()
-                .filter(|_| self.tool != Tool::Connect)
+                .filter(|_| !matches!(self.tool, Tool::Connect | Tool::Associate))
                 .map(|d| d.id()),
         );
         let ids = ids.chain(
             p.visible_data_links()
-                .filter(|_| self.tool != Tool::Connect)
+                .filter(|_| !matches!(self.tool, Tool::Connect | Tool::Associate))
                 .map(|l| &l.id),
+        );
+        let ids = ids.chain(
+            p.visible_artifacts()
+                .filter(|a| {
+                    !matches!(self.tool, Tool::Connect | Tool::Associate)
+                        && !matches!(a, flow_domain::Artifact::Group { .. })
+                })
+                .map(|a| a.id()),
         );
         let mut ids = ids.chain(
             p.lanes()
                 .iter()
-                .filter(|_| self.tool != Tool::Connect)
+                .filter(|_| !matches!(self.tool, Tool::Connect | Tool::Associate))
                 .map(|l| l.id()),
         );
         let count = ids.clone().count();
@@ -57,6 +70,7 @@ impl Editor {
             .node()
             .and_then(|n| n.bounds())
             .or_else(|| self.data_reference()?.bounds())
+            .or_else(|| self.note_bounds())
             .or_else(|| self.lane().map(|l| l.bounds()))
         {
             let ((x, y), (r, bottom)) = self.view.area(b);
@@ -140,6 +154,8 @@ impl Editor {
             (VK::CHAR_8, Tool::Place(NodeKind::Pool)),
             (VK::CHAR_9, Tool::Place(NodeKind::SubProcess)),
             (VK::CHAR_0, Tool::ToggleSub),
+            (VK::CHAR_T, Tool::Annotation),
+            (VK::CHAR_A, Tool::Associate),
             (VK::CHAR_C, Tool::Connect),
             (VK::CHAR_D, Tool::DataObject),
             (VK::CHAR_B, Tool::DataStore),
@@ -191,7 +207,13 @@ impl Editor {
             self.bend_key(None, delta);
             return;
         }
-        if self.tool == Tool::Select && (self.node().is_some() || self.data_reference().is_some()) {
+        if self.tool == Tool::Select && self.note().is_some() && winsafe::GetKeyState(VK::SHIFT).0 {
+            self.nudge_note((dx, dy));
+            return;
+        }
+        if self.tool == Tool::Select
+            && (self.node().is_some() || self.data_reference().is_some() || self.note().is_some())
+        {
             self.nudge(delta);
         }
         let [l, t, w, h] = Tool::Canvas.bounds(size.0, size.1);

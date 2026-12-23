@@ -4,6 +4,8 @@ use flow_domain::{ElementId, NodeKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Ids {
+    note: u64,
+    note_line: u64,
     link: u64,
     start: u64,
     end: u64,
@@ -25,6 +27,8 @@ pub(super) struct Ids {
 impl Ids {
     pub(super) fn fresh() -> Self {
         Self {
+            note: 1,
+            note_line: 1,
             link: 1,
             start: 1,
             end: 1,
@@ -61,6 +65,8 @@ impl Ids {
                 continue;
             };
             let serial = match prefix {
+                "Annotation" => &mut ids.note,
+                "Association" => &mut ids.note_line,
                 "Link" => &mut ids.link,
                 "Task" => &mut ids.task,
                 "Start" => &mut ids.start,
@@ -118,6 +124,13 @@ impl Ids {
 
     pub(super) fn lane(&mut self) -> Result<ElementId, EditRejection> {
         issue("Lane", &mut self.lane)
+    }
+
+    pub(super) fn annotation(&mut self) -> Result<ElementId, EditRejection> {
+        issue("Annotation", &mut self.note)
+    }
+    pub(super) fn note_line(&mut self) -> Result<ElementId, EditRejection> {
+        issue("Association", &mut self.note_line)
     }
 
     pub(super) fn link_pair(&mut self) -> Result<(ElementId, ElementId, ElementId), EditRejection> {

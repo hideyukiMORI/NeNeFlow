@@ -150,9 +150,25 @@ impl EditSession {
             .with_added_node(self.process.scoped_node(node)?)
             .map_err(EditRejection::DuplicateId)
     }
+    fn annotate(
+        &self,
+        request: flow_domain::AnnotationEdit<'_>,
+        ids: &mut Ids,
+    ) -> Result<Process, EditRejection> {
+        use flow_domain::AnnotationEdit as A;
+        let p = &self.process;
+        Ok(match request {
+            A::Place { text, x, y } => p.placed_annotation(ids.annotation()?, text, (x, y))?,
+            A::SetText { id, text } => p.edited_annotation(id, text)?,
+            A::Resize { id, width, height } => p.resized_annotation(id, width, height)?,
+            A::Associate { source, target } => p.associated(ids.note_line()?, source, target)?,
+        })
+    }
+
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::Annotation(action) => self.annotate(action, ids)?,
             Edit::LinkFlow { flow, name } => diagram.linked_flow(flow, name, ids.link_pair()?)?,
             Edit::JoinLink(id) => diagram.joined_link(id)?,
             Edit::RenameLink { id, name } => diagram.renamed_link(id, name)?,

@@ -88,6 +88,9 @@ impl Editor {
         None
     }
     pub(crate) fn hit(&self, at: (i32, i32)) -> Option<ElementId> {
+        if let Some(note) = self.note_at(at) {
+            return Some(note);
+        }
         if let Some(node) = self.node_at(at) {
             return Some(node.id().clone());
         }
@@ -124,6 +127,13 @@ impl Editor {
                 .any(|w| near(at, screen(&w[0]), screen(&w[1])))
         };
         if self.tool != Tool::Connect {
+            if let Some(line) = p
+                .visible_artifacts()
+                .filter(|a| a.layout().is_some_and(hit))
+                .last()
+            {
+                return Some(line.id().clone());
+            }
             if let Some(link) = self.data_link().filter(|l| hit(&l.layout)) {
                 return Some(link.id.clone());
             }
@@ -140,7 +150,9 @@ impl Editor {
         let handle = self.handle_at(point);
         let connect = handle.is_some()
             || (self.tool == Tool::Connect && self.source.is_none() && !self.sheet.read_only());
-        let target = if connect {
+        let target = if self.resize_handle(point) {
+            self.selected.clone()
+        } else if connect {
             handle.or_else(|| self.node_at(point).map(|n| n.id().clone()))
         } else {
             self.hit(point)
@@ -174,8 +186,12 @@ impl Editor {
         }
         let delta = (point.0 - drag.start.0, point.1 - drag.start.1);
         if let Some(id) = &drag.target {
+            let resize = self.resize_handle(drag.start);
             self.selected = Some(id.clone());
             match drag.preview {
+                Some(DragPreview::Shape(b, _)) if resize => {
+                    self.resize_note(id, b.width(), b.height())
+                }
                 Some(DragPreview::Shape(b, _)) => {
                     self.apply(Drawing::Edit(Edit::Move {
                         id,
@@ -253,6 +269,23 @@ impl Editor {
         let p = &self.sheet.process;
         if p.names_only() && p.data_link(id).is_none() {
             return None;
+        }
+        if let Some(b) = p.annotation(id).and_then(flow_domain::Artifact::bounds) {
+            let delta = (drag.last.0 - drag.start.0, drag.last.1 - drag.start.1);
+            let (x, y) = self.moved_origin(b, delta);
+            let origin = b.origin();
+            let (min_w, min_h) = flow_domain::Artifact::NOTE_MIN;
+            let area = if self.resize_handle(drag.start) {
+                Bounds::new(
+                    origin.x(),
+                    origin.y(),
+                    (b.width() + x - origin.x()).max(min_w),
+                    (b.height() + y - origin.y()).max(min_h),
+                )
+            } else {
+                Bounds::new(x, y, b.width(), b.height())
+            };
+            return Some(DragPreview::Shape(area.ok()?, Alignment::NONE));
         }
         let node = p.nodes().iter().find(|n| n.id() == id);
         if let Some(b) = node.and_then(|n| n.bounds()).or_else(|| {
@@ -348,6 +381,7 @@ impl Editor {
             .node()
             .and_then(|n| n.bounds())
             .or_else(|| self.data_reference()?.bounds())
+            .or_else(|| self.note_bounds())
         else {
             return;
         };
@@ -392,6 +426,9 @@ impl Editor {
         }
     }
     pub(super) fn click(&mut self, value: Option<&str>) {
+        if self.tool == Tool::Annotation {
+            return self.place_note(value);
+        }
         if matches!(self.tool, Tool::DataObject | Tool::DataStore) {
             return self.click_data(value);
         }
@@ -430,6 +467,9 @@ impl Editor {
     }
     pub(crate) fn pick(&mut self, id: Option<ElementId>) {
         self.notice = "";
+        if self.tool == Tool::Associate {
+            return self.associate(id);
+        }
         self.selected = id;
         self.pick_bend();
         if self.tool != Tool::Connect {

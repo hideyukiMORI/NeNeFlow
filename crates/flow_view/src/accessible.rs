@@ -208,7 +208,12 @@ impl Action {
         } else {
             node.set_disabled();
         }
-        node.set_bounds(scale(self.bounds(state.width, state.height), unit));
+        let bounds = if self == Self::Field {
+            state.field_bounds()
+        } else {
+            self.bounds(state.width, state.height)
+        };
+        node.set_bounds(scale(bounds, unit));
         node
     }
 }
