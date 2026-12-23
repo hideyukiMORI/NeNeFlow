@@ -59,6 +59,8 @@ pub(crate) struct CanvasText {
     pub(crate) call_activity: &'static str,
     pub(crate) subprocess: &'static str,
     pub(crate) data_object: &'static str,
+    pub(crate) data_store: &'static str,
+    pub(crate) store_target: &'static str,
     pub(crate) data_state: &'static str,
     pub(crate) data_definition: &'static str,
     pub(crate) shared_definition: &'static str,
@@ -333,6 +335,8 @@ fn check_data_fields(t: &CanvasText) {
     assert_ne!(t.single, t.collection);
     for label in [
         t.data_object,
+        t.data_store,
+        t.store_target,
         t.data_state,
         t.data_definition,
         t.shared_definition,
@@ -346,7 +350,7 @@ fn check_data_fields(t: &CanvasText) {
 #[cfg(test)]
 fn check_tools(t: &CanvasText) {
     assert_ne!(t.internal_pool, t.pool);
-    assert!(t.shortcuts.contains("/D"));
+    assert!(t.shortcuts.contains("/D/B"));
     for label in [
         t.window,
         t.language_failed,

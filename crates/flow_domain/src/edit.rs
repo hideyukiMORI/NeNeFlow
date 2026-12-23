@@ -4,6 +4,11 @@ use crate::{ElementId, Expression, NodeKind, Waypoint};
 #[derive(Debug)]
 pub enum Edit<'a> {
     PlaceData(crate::DataPlacement<'a>),
+    PlaceStore {
+        name: Option<&'a str>,
+        x: f64,
+        y: f64,
+    },
     SetDataState {
         id: &'a ElementId,
         name: Option<&'a str>,

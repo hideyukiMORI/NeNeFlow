@@ -31,26 +31,63 @@ impl Process {
         (object, reference): (ElementId, ElementId),
         data: DataPlacement<'_>,
     ) -> Result<Self, Reject> {
-        let (width, height) = DataPlacement::SIZE;
+        self.placed_reference(Some(object), reference, data)
+    }
+
+    pub fn placed_store(
+        &self,
+        reference: ElementId,
+        name: Option<&str>,
+        (x, y): (f64, f64),
+    ) -> Result<Self, Reject> {
+        self.placed_reference(
+            None,
+            reference,
+            DataPlacement {
+                name,
+                x,
+                y,
+                state: None,
+                collection: false,
+            },
+        )
+    }
+
+    fn placed_reference(
+        &self,
+        object: Option<ElementId>,
+        reference: ElementId,
+        data: DataPlacement<'_>,
+    ) -> Result<Self, Reject> {
+        let (width, height) = if object.is_some() {
+            DataPlacement::SIZE
+        } else {
+            DataPlacement::STORE_SIZE
+        };
         let bounds = Bounds::new(data.x, data.y, width, height)?;
         self.check_data_position(&bounds)?;
-        for id in [&object, &reference] {
+        for id in object.iter().chain([&reference]) {
             self.check_new_id(id).map_err(Reject::DuplicateId)?;
         }
-        if object == reference {
+        if object.as_ref() == Some(&reference) {
             return Err(Reject::DuplicateId(crate::DuplicateId));
         }
         let mut items = self.data().to_vec();
-        items.push(DataItem::Object {
-            id: object.clone(),
-            name: data.name.map(Into::into),
-            collection: data.collection.then_some(true),
-            state: None,
-        });
+        let target = if let Some(id) = object {
+            items.push(DataItem::Object {
+                id: id.clone(),
+                name: data.name.map(Into::into),
+                collection: data.collection.then_some(true),
+                state: None,
+            });
+            DataTarget::Object(id)
+        } else {
+            DataTarget::Store(None)
+        };
         items.push(DataItem::Reference {
             id: reference,
             name: data.name.map(Into::into),
-            target: DataTarget::Object(object),
+            target,
             bounds,
             label: None,
             state: data.state.map(|name| DataState {
@@ -65,23 +102,33 @@ impl Process {
         self.data().iter().position(|item| item.id() == id)
     }
 
-    fn object_index(&self, index: usize) -> Result<usize, Reject> {
+    /// 有効なストア参照はプロセス直下のオブジェクト定義を持たない。
+    fn checked_target(&self, index: usize) -> Result<Option<usize>, Reject> {
         self.check_data_edit()?;
-        let DataItem::Reference {
-            target: DataTarget::Object(id),
-            ..
-        } = &self.data[index]
-        else {
+        let DataItem::Reference { target, .. } = &self.data[index] else {
             return Err(Reject::InvalidTarget);
         };
-        self.object_indices
-            .get(id)
-            .copied()
-            .ok_or(Reject::InvalidTarget)
+        match target {
+            DataTarget::Object(id) => self
+                .object_indices
+                .get(id)
+                .copied()
+                .map(Some)
+                .ok_or(Reject::InvalidTarget),
+            DataTarget::Store(key) => {
+                if key
+                    .as_ref()
+                    .is_some_and(|id| !self.store_ids().any(|k| k == id))
+                {
+                    return Err(Reject::InvalidTarget);
+                }
+                Ok(None)
+            }
+        }
     }
 
     pub(super) fn moved_data(&self, index: usize, x: f64, y: f64) -> Result<Self, Reject> {
-        self.object_index(index)?;
+        self.checked_target(index)?;
         let mut next = self.clone();
         let DataItem::Reference { bounds, label, .. } = &mut Arc::make_mut(&mut next.data)[index]
         else {
@@ -107,9 +154,9 @@ impl Process {
             .count()
     }
 
-    fn editable_data(&self, id: &ElementId) -> Result<(usize, usize), Reject> {
+    fn editable_data(&self, id: &ElementId) -> Result<(usize, Option<usize>), Reject> {
         let index = self.data_index(id).ok_or(Reject::InvalidTarget)?;
-        Ok((index, self.object_index(index)?))
+        Ok((index, self.checked_target(index)?))
     }
 
     pub fn can_edit_data(&self, id: &ElementId) -> bool {
@@ -136,6 +183,7 @@ impl Process {
 
     pub fn with_collection(&self, id: &ElementId, value: bool) -> Result<Self, Reject> {
         let (_, object) = self.editable_data(id)?;
+        let object = object.ok_or(Reject::InvalidTarget)?;
         if self.data_reference_count(self.data[object].id()) != 1 {
             return Err(Reject::InvalidTarget);
         }
@@ -166,7 +214,9 @@ impl Process {
     }
 
     fn rename_pair(&self, index: usize) -> Result<Option<usize>, Reject> {
-        let object = self.object_index(index)?;
+        let Some(object) = self.checked_target(index)? else {
+            return Ok(None);
+        };
         if self.paired_object(index, object) {
             return Ok(Some(object));
         }
@@ -192,11 +242,12 @@ impl Process {
     }
 
     pub(super) fn removed_data(&self, index: usize) -> Result<Self, Reject> {
-        let object = self.object_index(index)?;
-        let paired = self.paired_object(index, object) && self.data[object].state().is_none();
+        let paired = self.checked_target(index)?.filter(|&object| {
+            self.paired_object(index, object) && self.data[object].state().is_none()
+        });
         let mut items = self.data().to_vec();
         items.remove(index);
-        if paired {
+        if let Some(object) = paired {
             items.remove(object - usize::from(object > index));
         }
         Ok(self.clone().with_data(items))

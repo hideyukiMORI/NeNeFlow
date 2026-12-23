@@ -10,4 +10,5 @@ pub struct DataPlacement<'a> {
 
 impl DataPlacement<'_> {
     pub const SIZE: (f64, f64) = (36., 50.);
+    pub const STORE_SIZE: (f64, f64) = (50., 50.);
 }

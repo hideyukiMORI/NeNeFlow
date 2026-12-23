@@ -10,7 +10,9 @@ impl Editor {
                 .map(|f| f.id()),
         );
         let ids = ids.chain(
-            self.objects()
+            self.sheet
+                .process
+                .data_shapes()
                 .filter(|_| self.tool != Tool::Connect)
                 .map(|d| d.id()),
         );
@@ -42,7 +44,7 @@ impl Editor {
         if let Some(b) = self
             .node()
             .and_then(|n| n.bounds())
-            .or_else(|| self.object()?.bounds())
+            .or_else(|| self.data_reference()?.bounds())
             .or_else(|| self.lane().map(|l| l.bounds()))
         {
             let ((x, y), (r, bottom)) = self.view.area(b);
@@ -110,6 +112,7 @@ impl Editor {
             (VK::CHAR_0, Tool::ToggleSub),
             (VK::CHAR_C, Tool::Connect),
             (VK::CHAR_D, Tool::DataObject),
+            (VK::CHAR_B, Tool::DataStore),
             (VK::CHAR_V, Tool::Select),
             (VK::CHAR_G, Tool::Grid),
             (VK::DELETE, Tool::Delete),
@@ -149,7 +152,7 @@ impl Editor {
             16
         };
         let delta = (dx * step, dy * step);
-        if self.tool == Tool::Select && (self.node().is_some() || self.object().is_some()) {
+        if self.tool == Tool::Select && (self.node().is_some() || self.data_reference().is_some()) {
             self.nudge(delta);
         }
         let [l, t, w, h] = Tool::Canvas.bounds(size.0, size.1);
@@ -165,6 +168,7 @@ fn data_tool_key_is_distinct_from_connections_and_delete() {
     assert!(Editor::tool_key(VK::F3) == Some(Tool::DataState));
     assert!(Editor::tool_key(VK::F4) == Some(Tool::Collection));
     assert!(Editor::tool_key(VK::CHAR_D) == Some(Tool::DataObject));
+    assert!(Editor::tool_key(VK::CHAR_B) == Some(Tool::DataStore));
     assert!(Editor::tool_key(VK::DELETE) == Some(Tool::Delete));
     assert!(Editor::tool_key(VK::CHAR_C) == Some(Tool::Connect));
 }

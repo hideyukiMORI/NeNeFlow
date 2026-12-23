@@ -146,7 +146,7 @@ fn data_properties_guard_scope_and_target() -> Result<(), EditRejection> {
     let key = &id("DataReference_1")?;
     let mut items = p.data().to_vec();
     if let DataItem::Reference { target, .. } = &mut items[1] {
-        *target = DataTarget::Store(None);
+        *target = DataTarget::Store(Some(id("DataObject_1")?));
     }
     let store = EditSession::resume(p.clone().with_data(items)).ok_or(EditRejection::ReadOnly)?;
     let prop = flow_domain::DataProperty {
@@ -163,6 +163,8 @@ fn data_properties_guard_scope_and_target() -> Result<(), EditRejection> {
     )
     .ok_or(EditRejection::ReadOnly)?;
     assert!(limited.process().names_only());
+    assert!(limited.apply(store_at(120.)).is_err());
+    assert!(store.apply(Edit::Remove(key)).is_err());
     for (session, target) in [
         (&s, &id("DataObject_1")?),
         (&s, &id("absent")?),
@@ -188,6 +190,143 @@ fn data_properties_guard_scope_and_target() -> Result<(), EditRejection> {
                 .is_err()
         );
     }
+    Ok(())
+}
+
+#[test]
+fn store_reference_is_independent_and_uses_shared_id_sequence() -> Result<(), EditRejection> {
+    let blank = EditSession::blank()?;
+    let s = blank.apply(store_at(50.))?;
+    let p = s.process();
+    assert_eq!(p.data().len(), 1);
+    let key = &id("DataReference_1")?;
+    assert_eq!(p.data()[0].id(), key);
+    assert!(matches!(
+        p.data()[0],
+        DataItem::Reference {
+            target: DataTarget::Store(None),
+            ..
+        }
+    ));
+    assert!(p.store_ids().next().is_none() && p.nodes().is_empty());
+    let back = s.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(back.process(), blank.process());
+    check_reference_ids(&back)
+}
+
+#[test]
+fn store_reference_rejects_unsafe_operations() -> Result<(), EditRejection> {
+    let s = EditSession::blank()?.apply(store_at(50.))?;
+    let key = &id("DataReference_1")?;
+    let p = s.process();
+    let nested = EditSession::blank()?.apply(Edit::Place {
+        kind: NodeKind::SubProcess,
+        name: None,
+        x: 20.,
+        y: 10.,
+    })?;
+    assert!(nested.apply(store_at(50.)).is_err());
+    assert!(
+        s.apply(Edit::SetCollection {
+            id: key,
+            collection: true
+        })
+        .is_err()
+    );
+    assert!(s.apply(store_at(f64::NAN)).is_err());
+    assert!(
+        EditSession::inspect(p.clone())
+            .apply(store_at(100.))
+            .is_err()
+    );
+    assert!(s.apply(Edit::Connect { from: key, to: key }).is_err());
+    Ok(())
+}
+
+fn check_reference_ids(back: &EditSession) -> Result<(), EditRejection> {
+    let object = back.apply(place(200.))?;
+    assert_eq!(object.process().data()[0].id(), &id("DataObject_1")?);
+    assert_eq!(object.process().data()[1].id(), &id("DataReference_2")?);
+    let continued = EditSession::resume(object.process().clone()).ok_or(EditRejection::ReadOnly)?;
+    let third = continued.apply(store_at(50.))?;
+    assert_eq!(third.process().data()[2].id(), &id("DataReference_3")?);
+    Ok(())
+}
+
+fn store_at(x: f64) -> Edit<'static> {
+    Edit::PlaceStore {
+        name: Some("台帳"),
+        x,
+        y: 50.,
+    }
+}
+
+fn shared_store() -> Result<flow_domain::Process, EditRejection> {
+    let s = EditSession::blank()?
+        .apply(store_at(50.))?
+        .apply(store_at(260.))?;
+    let mut items = s.process().data().to_vec();
+    for item in &mut items {
+        if let DataItem::Reference { target, .. } = item {
+            *target = DataTarget::Store(Some(id("archive")?));
+        }
+    }
+    if let DataItem::Reference { state, label, .. } = &mut items[0] {
+        *state = Some(DataState {
+            id: Some(id("state")?),
+            name: None,
+        });
+        *label = Some(Label::positioned(
+            Bounds::new(30., 110., 90., 20.).map_err(EditRejection::InvalidLayout)?,
+        ));
+    }
+    let root = flow_domain::RootDefinition::Store {
+        id: id("archive")?,
+        name: Some("共有".into()),
+    };
+    Ok(s.process()
+        .clone()
+        .with_data(items)
+        .with_roots(alloc::vec![root], alloc::vec![]))
+}
+
+#[test]
+fn store_reference_preserves_shared_root_alias_and_state_id() -> Result<(), EditRejection> {
+    let p = shared_store()?;
+    let key = &id("DataReference_1")?;
+    let edit = EditSession::resume(p.clone())
+        .ok_or(EditRejection::ReadOnly)?
+        .apply(Edit::Rename {
+            id: key,
+            name: Some("出納"),
+        })?
+        .apply(Edit::SetDataState {
+            id: key,
+            name: Some("確認中"),
+        })?
+        .apply(Edit::Move {
+            id: key,
+            x: 60.,
+            y: 70.,
+        })?;
+    let item = &edit.process().data()[0];
+    assert_eq!(
+        item.label().and_then(Label::bounds).map(Bounds::center),
+        Some((85., 140.))
+    );
+    assert_eq!(
+        item.state().and_then(|s| s.id.as_ref()),
+        Some(&id("state")?)
+    );
+    assert_eq!(item.state_name(), Some("確認中"));
+    assert!(matches!(item,DataItem::Reference{name:Some(n),..} if n=="出納"));
+    let removed = edit.apply(Edit::Remove(key))?;
+    assert_eq!(removed.process().root_definitions(), p.root_definitions());
+    assert_eq!(removed.process().data(), &p.data()[1..]);
+    assert_eq!(
+        removed.undo().as_ref().map(EditSession::process),
+        Some(edit.process())
+    );
     Ok(())
 }
 
