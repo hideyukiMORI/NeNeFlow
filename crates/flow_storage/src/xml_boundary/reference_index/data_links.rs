@@ -135,7 +135,7 @@ impl DataLinks {
             && self
                 .io
                 .as_mut()
-                .is_some_and(|io| io.close_member().is_none())
+                .is_some_and(|io| io.close_child().is_none())
         {
             self.io = None;
             self.complex = true;

@@ -699,7 +699,14 @@ impl Output {
                 self.optional("id", Some(id(&item.id)?))?;
                 self.optional("name", item.name.as_deref())?;
                 self.optional_bool("isCollection", item.collection)?;
-                self.push("/>\n")?;
+                if let Some(state) = &item.state {
+                    self.push(">\n          <bpmn:dataState")?;
+                    self.optional("id", state.id.as_ref().map(id).transpose()?)?;
+                    self.optional("name", state.name.as_deref())?;
+                    self.push(&format!("/>\n        </bpmn:{tag}>\n"))?;
+                } else {
+                    self.push("/>\n")?;
+                }
             }
         }
         for (tag, input, sets) in [

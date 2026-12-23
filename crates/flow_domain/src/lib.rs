@@ -17,6 +17,8 @@ pub use boundary_event::BoundaryEvent;
 mod data_item;
 mod data_link;
 mod data_property;
+mod data_state;
+pub use data_state::DataState;
 mod io_parameter;
 mod io_set;
 mod io_specification;
