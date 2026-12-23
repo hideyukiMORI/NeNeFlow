@@ -193,8 +193,12 @@ impl Controls {
     }
     pub(super) fn actions(&self) -> &'static [Action] {
         if let Some(modal) = &self.modal {
-            return if modal.stores.is_some() {
-                &crate::store_picker::StorePicker::ACTIONS
+            return if let Some(p) = &modal.stores {
+                if p.managing() {
+                    &crate::store_picker::StorePicker::MANAGEMENT
+                } else {
+                    &crate::store_picker::StorePicker::ACTIONS
+                }
             } else if modal.is_language() {
                 &crate::language::Language::ACTIONS
             } else if modal.input.is_some() {
@@ -238,7 +242,10 @@ impl Controls {
     }
 
     pub(super) fn available(&self, action: Action) -> bool {
-        if matches!(action, Action::StoreRow(_) | Action::StorePage(_)) {
+        if matches!(
+            action,
+            Action::StoreRow(_) | Action::StorePage(_) | Action::StoreDelete
+        ) {
             return self.stores().is_some_and(|p| p.enabled(action));
         }
         if self.prior_files.is_some()
@@ -395,6 +402,7 @@ impl Controls {
             Action::Draw(_)
             | Action::StoreRow(_)
             | Action::StorePage(_)
+            | Action::StoreDelete
             | Action::Keep
             | Action::Dismiss
             | Action::Accept

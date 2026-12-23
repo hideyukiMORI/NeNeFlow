@@ -1765,6 +1765,43 @@ fn data_references_keep_declarations_and_labels_through_edit() -> Result<(), Fai
 }
 
 #[test]
+fn data_store_only_import_requires_matching_empty_plane() -> Result<(), Failure> {
+    let p = blank()?.with_roots(
+        vec![],
+        vec![flow_domain::RootDefinition::Store {
+            id: key("Store")?,
+            name: Some("受付".into()),
+        }],
+    );
+    let native = write_bpmn(&p)?;
+    let xml = core::str::from_utf8(&native).map_err(|_| Failure::InvalidText)?;
+    let short = xml.replace(">\n    </bpmndi:BPMNPlane>", " />");
+    assert_ne!(short, xml);
+    assert_eq!(
+        super::inspect(short.as_bytes())?,
+        (p, crate::DocumentAccess::Import)
+    );
+    let head = xml
+        .split("<bpmndi:BPMNDiagram")
+        .next()
+        .ok_or(Failure::InvalidText)?;
+    let missing = alloc::format!("{head}</bpmn:definitions>");
+    assert_eq!(
+        super::inspect(missing.as_bytes()),
+        Err(Failure::MissingDiagram)
+    );
+    for invalid in [
+        short.replace("bpmnElement=\"Process_1\"", "bpmnElement=\"Store\""),
+        short.replace("name=\"受付\"", "name=\"受付\" unknown=\"1\""),
+        short.replace("<bpmndi:BPMNPlane", "<!--lost--><bpmndi:BPMNPlane"),
+    ] {
+        assert_ne!(invalid, short);
+        assert!(super::inspect(invalid.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn data_store_refs_forward_and_separate_names() -> Result<(), Failure> {
     let text = sample_file("fixtures/store-refs.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;

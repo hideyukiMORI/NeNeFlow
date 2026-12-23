@@ -5,6 +5,7 @@ pub(super) enum Action {
     Field,
     StoreRow(usize),
     StorePage(bool),
+    StoreDelete,
     Dismiss,
     Accept,
     Keep,
@@ -95,7 +96,7 @@ impl Action {
                     .into_iter()
                     .filter(|a| matches!(a, Self::StoreRow(_) | Self::StorePage(_))),
             )
-            .chain([Self::Keep])
+            .chain([Self::Keep, Self::StoreDelete])
             .chain(
                 crate::language::Language::ALL
                     .map(|lang| Self::Draw(crate::tool::Tool::Choose(lang))),
@@ -115,9 +116,9 @@ impl Action {
         match self {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
             Self::StoreRow(row) => crate::store_picker::StorePicker::row_bounds(w, h, row),
-            Self::StorePage(next) => [mx + 16 + if next { 144 } else { 0 }, my + mh - 44, 44, 28],
+            Self::StorePage(next) => [mx + 16 + if next { 116 } else { 0 }, my + mh - 44, 40, 28],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
-            Self::Keep => [mx + mw - 296, my + mh - 44, 88, 28],
+            Self::Keep | Self::StoreDelete => [mx + mw - 296, my + mh - 44, 88, 28],
             Self::Accept => [mx + mw - 200, my + mh - 44, 88, 28],
             Self::Draw(tool) => tool.bounds(w, h),
             Self::Resume => [w - 174, 4, 82, 26],

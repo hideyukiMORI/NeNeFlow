@@ -21,6 +21,7 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [x] [#386 ストア宣言の改名・解除、参照数の表示と未使用宣言の削除](../quality/store-management-386.md)　ED-126。
 - [x] [#384 ストア宣言を作成・割当・共有・解除](../quality/store-assignment-384.md)　ED-125。
 - [x] [#382 データストア参照を配置・編集し共有宣言を保護](../quality/store-reference-382.md)　ED-124。
 - [x] [#380 データ参照の状態名と定義の集合指定を編集](../quality/data-properties-380.md)　ED-123。

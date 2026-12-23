@@ -188,8 +188,14 @@ impl Editor {
         if tool == Tool::Name {
             return self.selected.is_some();
         }
+        self.field_visible(tool)
+    }
+    fn field_visible(&self, tool: Tool) -> bool {
         if tool == Tool::Collection {
             return self.definition().is_some();
+        }
+        if tool == Tool::ManageStores {
+            return !self.sheet.read_only() && self.sheet.process.store_ids().next().is_some();
         }
         if matches!(tool, Tool::StoreTarget | Tool::NewStore) {
             return !self.sheet.read_only() && self.store_target().is_some();
@@ -306,6 +312,7 @@ impl Editor {
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name => self.can_rename(),
+            Tool::ManageStores => self.sheet.process.can_manage_stores(),
             Tool::DataState | Tool::Collection | Tool::StoreTarget | Tool::NewStore => {
                 self.can_edit_field(tool)
             }
@@ -393,6 +400,7 @@ impl Editor {
                 self.store_target().unwrap_or("")
             ),
             Tool::NewStore => self.text().new_store.into(),
+            Tool::ManageStores => format!("{}  F6", self.text().stores),
             Tool::Condition => format!("{}　{}", self.text().condition, self.condition()),
             Tool::New
             | Tool::Save
@@ -623,6 +631,7 @@ impl Editor {
             | Tool::Open
             | Tool::Save
             | Tool::SaveAs
+            | Tool::ManageStores
             | Tool::Print => {}
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
@@ -671,6 +680,20 @@ impl Editor {
             self.motion(self.cursor);
         }
         None
+    }
+    pub(crate) fn edit_store(&mut self, id: &ElementId, value: Option<&str>) {
+        if self.available(Tool::ManageStores) {
+            self.notice = "";
+            let edit = if let Some(name) = value {
+                Edit::RenameStore {
+                    id,
+                    name: Some(name),
+                }
+            } else {
+                Edit::RemoveStore(id)
+            };
+            self.apply(Drawing::Edit(edit));
+        }
     }
     fn change_store(&mut self, tool: Tool, value: &str) {
         let Some(id) = self.selected.clone() else {

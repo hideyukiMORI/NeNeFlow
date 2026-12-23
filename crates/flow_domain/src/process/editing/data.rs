@@ -126,6 +126,60 @@ impl Process {
         Ok(())
     }
 
+    pub fn can_manage_stores(&self) -> bool {
+        self.check_data_edit().is_ok() && self.store_ids().next().is_some()
+    }
+
+    pub fn store_reference_counts(&self) -> alloc::collections::BTreeMap<&ElementId, usize> {
+        let mut counts = alloc::collections::BTreeMap::new();
+        for item in self.data() {
+            if let DataItem::Reference {
+                target: DataTarget::Store(Some(key)),
+                ..
+            } = item
+            {
+                *counts.entry(key).or_insert(0) += 1;
+            }
+        }
+        counts
+    }
+
+    fn store_root(&self, id: &ElementId) -> Result<usize, Reject> {
+        self.check_data_edit()?;
+        self.roots
+            .iter()
+            .position(|root| root.store_id() == Some(id))
+            .ok_or(Reject::InvalidTarget)
+    }
+
+    pub fn renamed_store(&self, id: &ElementId, value: Option<&str>) -> Result<Self, Reject> {
+        let index = self.store_root(id)?;
+        let mut next = self.clone();
+        let crate::RootDefinition::Store { name, .. } = &mut Arc::make_mut(&mut next.roots)[index]
+        else {
+            return Err(Reject::InvalidTarget);
+        };
+        if name.as_deref().unwrap_or("") != value.unwrap_or("") {
+            *name = value.filter(|s| !s.trim().is_empty()).map(Into::into);
+        }
+        Ok(next)
+    }
+
+    pub fn removed_store(&self, id: &ElementId) -> Result<Self, Reject> {
+        let index = self.store_root(id)?;
+        if self.store_reference_counts().contains_key(id) {
+            return Err(Reject::InvalidTarget);
+        }
+        let (before, after) = self.root_definitions();
+        let (mut before, mut after) = (before.to_vec(), after.to_vec());
+        if index < before.len() {
+            before.remove(index);
+        } else {
+            after.remove(index - before.len());
+        }
+        Ok(self.clone().with_roots(before, after))
+    }
+
     fn store_index(&self, id: &ElementId) -> Result<usize, Reject> {
         let (index, object) = self.editable_data(id)?;
         if object.is_some() {

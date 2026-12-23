@@ -99,7 +99,7 @@ impl Painter {
         );
         self.centered(
             cmd,
-            [x + 60, y + h - 44, 100, 28],
+            [x + 56, y + h - 44, 76, 28],
             (&p.position(), |p| &p.muted),
         )?;
         for &a in s.actions() {
@@ -212,10 +212,11 @@ impl Painter {
         let (w, h) = (s.width, s.height);
         for (a, label) in [
             (Action::Keep, s.text().save),
+            (Action::StoreDelete, s.text().delete),
             (Action::Accept, m.accept_label(s.text())),
             (Action::Dismiss, s.text().cancel),
         ] {
-            if a == Action::Keep && !m.unsaved() {
+            if !s.actions().contains(&a) {
                 continue;
             }
             let bounds = a.bounds(w, h);
@@ -248,7 +249,16 @@ impl Painter {
             self.centered(
                 cmd,
                 bounds,
-                (label, if primary { |p| &p.control } else { |p| &p.ink }),
+                (
+                    label,
+                    if !s.enabled(a) {
+                        |p| &p.muted
+                    } else if primary {
+                        |p| &p.control
+                    } else {
+                        |p| &p.ink
+                    },
+                ),
             )?;
         }
         Ok(())

@@ -121,6 +121,8 @@ impl EditSession {
         let diagram = &self.process;
         Ok(match edit {
             Edit::PlaceData(data) => diagram.placed_data(ids.data()?, data)?,
+            Edit::RenameStore { id, name } => diagram.renamed_store(id, name)?,
+            Edit::RemoveStore(id) => diagram.removed_store(id)?,
             Edit::CreateStore { id, name } => diagram.with_new_store(id, ids.store()?, name)?,
             Edit::AssignStore { id, store } => diagram.with_store_target(id, store)?,
             Edit::PlaceStore { name, x, y } => {

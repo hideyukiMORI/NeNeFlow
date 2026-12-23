@@ -291,6 +291,87 @@ fn shared_store() -> Result<flow_domain::Process, EditRejection> {
 }
 
 #[test]
+fn store_management_rename_is_separate_and_protects_used_root() -> Result<(), EditRejection> {
+    let p = shared_store()?;
+    let key = &id("archive")?;
+    let s = EditSession::resume(p.clone()).ok_or(EditRejection::ReadOnly)?;
+    let rename = |name| Edit::RenameStore { id: key, name };
+    assert_eq!(p.store_reference_counts().get(key), Some(&2));
+    assert!(s.apply(Edit::RemoveStore(key)).is_err());
+    let named = s.apply(rename(Some("変更")))?;
+    assert_eq!(named.process().data(), p.data());
+    let cleared = named.apply(rename(None))?;
+    assert!(matches!(
+        &cleared.process().root_definitions().0[0],
+        flow_domain::RootDefinition::Store { name: None, .. }
+    ));
+    let undo = cleared.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(undo.apply(rename(Some("変更")))?, undo);
+    assert_eq!(undo.redo().as_ref(), Some(&cleared));
+    assert_eq!(undo.undo().as_ref().map(EditSession::process), Some(&p));
+    Ok(())
+}
+
+#[test]
+fn store_management_removal_rebuilds_category_index() -> Result<(), EditRejection> {
+    use flow_domain::{Category, RootDefinition as Root};
+    let store = |key| -> Result<Root, EditRejection> {
+        Ok(Root::Store {
+            id: id(key)?,
+            name: Some("共有".into()),
+        })
+    };
+    let category = Root::Category(Category {
+        id: id("cat")?,
+        name: None,
+        values: alloc::vec![(id("v")?, Some("種別".into()))],
+    });
+    let p = shared_store()?.with_roots(
+        alloc::vec![store("unused")?, store("archive")?],
+        alloc::vec![store("last")?, category.clone()],
+    );
+    let s = EditSession::resume(p.clone()).ok_or(EditRejection::ReadOnly)?;
+    let removed = s
+        .apply(Edit::RemoveStore(&id("unused")?))?
+        .apply(Edit::RemoveStore(&id("last")?))?;
+    let after = removed.process();
+    assert_eq!(after.data(), p.data());
+    assert_eq!(after.root_definitions().0, &[store("archive")?]);
+    assert_eq!(after.root_definitions().1, &[category]);
+    assert_eq!(after.category_value(&id("v")?), Some("種別"));
+    let original = removed
+        .undo()
+        .and_then(|s| s.undo())
+        .ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(original.process(), &p);
+    Ok(())
+}
+
+#[test]
+fn store_management_rejects_other_ids_and_read_only() -> Result<(), EditRejection> {
+    let p = shared_store()?;
+    let s = EditSession::resume(p.clone()).ok_or(EditRejection::ReadOnly)?;
+    let inspect = EditSession::inspect(p);
+    for (session, key) in [
+        (&s, "absent"),
+        (&s, "DataReference_1"),
+        (&inspect, "archive"),
+    ] {
+        let key = &id(key)?;
+        assert!(session.apply(Edit::RemoveStore(key)).is_err());
+        assert!(
+            session
+                .apply(Edit::RenameStore {
+                    id: key,
+                    name: None
+                })
+                .is_err()
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn store_assignment_shares_and_clears_without_touching_root() -> Result<(), EditRejection> {
     let a = &id("DataReference_1")?;
     let b = &id("DataReference_2")?;

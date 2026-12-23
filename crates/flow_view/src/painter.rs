@@ -350,6 +350,7 @@ impl Painter {
             Action::Keep
             | Action::StoreRow(_)
             | Action::StorePage(_)
+            | Action::StoreDelete
             | Action::Field
             | Action::Dismiss
             | Action::Accept => String::new(),
