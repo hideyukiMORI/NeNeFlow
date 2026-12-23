@@ -296,6 +296,13 @@ fn task_io(
             };
             write!(f, "     {label}項目 {:?}　{kind}　", item.id.as_str())?;
             name_value(f, item.name.as_deref())?;
+            if let Some(state) = &item.state {
+                write!(f, "　状態 ")?;
+                if let Some(id) = &state.id {
+                    write!(f, "ID {:?}　", id.as_str())?;
+                }
+                name_value(f, state.name.as_deref())?;
+            }
             writeln!(f)?;
         }
         for (i, set) in sets.iter().enumerate() {

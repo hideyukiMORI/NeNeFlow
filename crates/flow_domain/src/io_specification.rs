@@ -82,7 +82,9 @@ impl IoSpecification {
     pub(crate) fn ids(&self) -> impl Iterator<Item = &ElementId> {
         self.id
             .iter()
-            .chain(self.inputs.iter().chain(&self.outputs).map(|p| &p.id))
+            .chain(self.inputs.iter().chain(&self.outputs).flat_map(|p| {
+                core::iter::once(&p.id).chain(p.state.as_ref().and_then(|s| s.id.as_ref()))
+            }))
             .chain(
                 self.input_sets
                     .iter()

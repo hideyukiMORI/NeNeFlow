@@ -14,6 +14,18 @@ pub(super) struct Io {
     kind: Option<IoReference>,
 }
 
+/// 項目と集合はいずれも、出力の宣言後に入力を置けない。
+fn declare<T>(inputs: &mut Vec<T>, outputs: &mut Vec<T>, output: bool, item: T) -> Option<()> {
+    if output {
+        outputs.push(item);
+    } else if outputs.is_empty() {
+        inputs.push(item);
+    } else {
+        return None;
+    }
+    Some(())
+}
+
 impl Io {
     pub fn new(id: Option<ElementId>) -> Self {
         Self {
@@ -37,7 +49,9 @@ impl Io {
         let name = attribute(tag.attrs, "name").map(String::from);
         let local = tag.name.local_name.as_str();
         match (tag.depth, local) {
-            (5, "dataInput" | "dataOutput") if self.input_sets.is_empty() => {
+            (5, "dataInput" | "dataOutput")
+                if self.input_sets.is_empty() && self.output_sets.is_empty() =>
+            {
                 let collection = attribute(tag.attrs, "isCollection")
                     .map(str::parse)
                     .transpose()
@@ -46,25 +60,31 @@ impl Io {
                     id: id?,
                     name,
                     collection,
+                    state: None,
                 };
-                if local == "dataOutput" {
-                    self.outputs.push(item);
-                } else if self.outputs.is_empty() {
-                    self.inputs.push(item);
-                } else {
-                    return None;
-                }
+                declare(
+                    &mut self.inputs,
+                    &mut self.outputs,
+                    local == "dataOutput",
+                    item,
+                )?;
             }
             (5, "inputSet" | "outputSet") => {
                 let set = IoSet::new(id, name);
                 self.kind = None;
-                if local == "outputSet" {
-                    self.output_sets.push(set);
-                } else if self.output_sets.is_empty() {
-                    self.input_sets.push(set);
-                } else {
+                declare(
+                    &mut self.input_sets,
+                    &mut self.output_sets,
+                    local == "outputSet",
+                    set,
+                )?;
+            }
+            (6, "dataState") if self.input_sets.is_empty() && self.output_sets.is_empty() => {
+                let item = self.outputs.last_mut().or_else(|| self.inputs.last_mut())?;
+                if item.state.is_some() {
                     return None;
                 }
+                item.state = Some(flow_domain::DataState { id, name });
             }
             (6, name) if !self.input_sets.is_empty() => {
                 let kind = IoReference::named(self.output_sets.is_empty(), name)?;
@@ -90,7 +110,11 @@ impl Io {
         true
     }
 
-    pub fn close_member(&mut self) -> Option<()> {
+    pub fn close_child(&mut self) -> Option<()> {
+        // 項目の子は dataState。集合の子だけが IDREF 本文を持つ。
+        if self.input_sets.is_empty() {
+            return Some(());
+        }
         let value = self.member.take()?;
         let set = self
             .output_sets

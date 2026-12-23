@@ -2592,6 +2592,84 @@ const IO_RULES: &str = r#"<bpmn:ioSpecification>
 </bpmn:outputSet>
 </bpmn:ioSpecification>"#;
 
+fn io_with_states() -> Result<String, Failure> {
+    task_io_sample(&IO_RULES.replace(r#"<bpmn:dataInput id="field"/>"#,r#"<bpmn:dataInput id="field"><bpmn:dataState id="pending" name="申請 &amp; 回答待ち"/></bpmn:dataInput>"#)
+        .replace(r#"<bpmn:dataOutput id="result"/>"#,r#"<bpmn:dataOutput id="result"><bpmn:dataState name="承認済み"/></bpmn:dataOutput>"#))
+}
+
+#[test]
+fn task_io_state_stays_on_its_parameter_after_rename() -> Result<(), Failure> {
+    let source = io_with_states()?;
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let task = key("Task_1")?;
+    let renamed = p.renamed(&task, Some("状態確認")).map_err(Failure::Edit)?;
+    let copy = read_bpmn(&write_bpmn(&renamed)?)?;
+    assert_eq!(copy, renamed);
+    let spec = copy.task_io(&task).ok_or(Failure::RoundTripMismatch)?;
+    let state = spec.inputs()[0]
+        .state
+        .as_ref()
+        .ok_or(Failure::RoundTripMismatch)?;
+    assert_eq!(state.id, Some(key("pending")?));
+    assert_eq!(state.name.as_deref(), Some("申請 & 回答待ち"));
+    assert!(spec.inputs()[1].state.is_none());
+    assert_eq!(
+        spec.outputs()[0]
+            .state
+            .as_ref()
+            .and_then(|s| s.name.as_deref()),
+        Some("承認済み")
+    );
+    assert_eq!(comparison_report(&p, &copy)?.changes().count(), 1);
+    Ok(())
+}
+
+#[test]
+fn task_io_state_presence_id_and_name_are_reviewed() -> Result<(), Failure> {
+    let source = io_with_states()?;
+    let (old, _) = super::inspect(source.as_bytes())?;
+    for changed in [
+        source.replace("pending", "newState"),
+        source.replace("承認済み", "差戻し"),
+        source.replace(r#"<bpmn:dataState name="承認済み"/>"#, "<bpmn:dataState/>"),
+        source.replace(r#"<bpmn:dataState name="承認済み"/>"#, ""),
+    ] {
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(p, read_bpmn(&write_bpmn(&p)?)?);
+        for (a, b) in [(&old, &p), (&p, &old)] {
+            let report = comparison_report(a, b)?;
+            assert_eq!(report.count(flow_review::ChangeKind::TaskIo), 1);
+            let text = alloc::format!("{}", report.without_layout());
+            assert!(text.contains("状態 ID \"pending\"　\"申請 & 回答待ち\""));
+            assert!(text.contains("状態 \"承認済み\""));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn task_io_state_rejects_wrong_owner_duplicates_and_unknown_content() -> Result<(), Failure> {
+    let source = io_with_states()?;
+    for changed in [
+        source.replace("name=\"承認済み\"", "unknown=\"true\""),
+        source.replace("</bpmn:dataOutput>", "<bpmn:dataState/></bpmn:dataOutput>"),
+        source.replace("</bpmn:inputSet>", "<bpmn:dataState/></bpmn:inputSet>"),
+        source.replace(
+            "name=\"承認済み\"/>",
+            "name=\"承認済み\"><bpmn:dataState/></bpmn:dataState>",
+        ),
+        source.replace("name=\"承認済み\"/>", ">状態</bpmn:dataState>"),
+    ] {
+        let (p, access) = super::inspect(changed.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+    }
+    assert!(super::inspect(source.replace("id=\"pending\"", "id=\"field\"").as_bytes()).is_err());
+    Ok(())
+}
+
 #[test]
 fn task_io_rules_preserve_subsets_and_counterparts() -> Result<(), Failure> {
     let source = task_io_sample(IO_RULES)?;

@@ -7,4 +7,5 @@ pub struct IoParameter {
     pub id: ElementId,
     pub name: Option<String>,
     pub collection: Option<bool>,
+    pub state: Option<crate::DataState>,
 }

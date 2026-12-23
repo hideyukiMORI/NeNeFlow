@@ -181,6 +181,7 @@ fn same_task_io(a: &flow_domain::IoSpecification, b: &flow_domain::IoSpecificati
             && x.iter().zip(y).all(|(left, right)| {
                 left.id == right.id
                     && left.name == right.name
+                    && left.state == right.state
                     && parameter(left) == parameter(right)
             })
     };
