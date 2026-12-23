@@ -86,7 +86,14 @@ impl EditSession {
     /// 中止と差分なしは、やり直しを含めて元の履歴を保つ。
     pub fn apply(&self, edit: Edit<'_>) -> Result<Self, EditRejection> {
         if self.process.is_review_only()
-            || (self.process.names_only() && !matches!(edit, Edit::Rename { .. } | Edit::Cancel))
+            || (self.process.names_only()
+                && !matches!(
+                    edit,
+                    Edit::Rename { .. }
+                        | Edit::Cancel
+                        | Edit::ConnectData(_)
+                        | Edit::RemoveDataLink(_)
+                ))
             || (self.process.collaboration_scope().is_some()
                 && !matches!(
                     edit,
@@ -120,6 +127,10 @@ impl EditSession {
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::ConnectData(connection) => {
+                diagram.connected_data(ids.association()?, connection)?
+            }
+            Edit::RemoveDataLink(id) => diagram.removed_data_link(id)?,
             Edit::AddParameter { task, input, name } => {
                 diagram.added_parameter(task, ids.parameter()?, (input, name))?
             }

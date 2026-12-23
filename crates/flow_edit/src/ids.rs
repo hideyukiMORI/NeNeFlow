@@ -16,6 +16,7 @@ pub(super) struct Ids {
     reference: u64,
     store: u64,
     parameter: u64,
+    association: u64,
 }
 
 impl Ids {
@@ -33,6 +34,7 @@ impl Ids {
             reference: 1,
             store: 1,
             parameter: 1,
+            association: 1,
         }
     }
 
@@ -65,6 +67,7 @@ impl Ids {
                 "DataReference" => &mut ids.reference,
                 "DataStore" => &mut ids.store,
                 "Parameter" => &mut ids.parameter,
+                "DataAssociation" => &mut ids.association,
                 _ => continue,
             };
             *serial = (*serial).max(value.saturating_add(1));
@@ -121,6 +124,9 @@ impl Ids {
     }
     pub(super) fn parameter(&mut self) -> Result<ElementId, EditRejection> {
         issue("Parameter", &mut self.parameter)
+    }
+    pub(super) fn association(&mut self) -> Result<ElementId, EditRejection> {
+        issue("DataAssociation", &mut self.association)
     }
     pub(super) fn data(&mut self) -> Result<(ElementId, ElementId), EditRejection> {
         Ok((issue("DataObject", &mut self.object)?, self.reference()?))
