@@ -145,8 +145,17 @@ impl Action {
         Self::find(&Self::ALL, w, h, (x, y))
     }
 
-    pub(super) fn find(actions: &[Self], w: i32, h: i32, (x, y): (i32, i32)) -> Option<Self> {
-        actions.iter().copied().find(|action| {
+    pub(super) fn find(actions: &[Self], w: i32, h: i32, point: (i32, i32)) -> Option<Self> {
+        Self::hits(actions, w, h, point).next()
+    }
+
+    pub(super) fn hits(
+        actions: &[Self],
+        w: i32,
+        h: i32,
+        (x, y): (i32, i32),
+    ) -> impl Iterator<Item = Self> {
+        actions.iter().copied().filter(move |action| {
             let [a, b, width, height] = action.bounds(w, h);
             (a..a + width).contains(&x) && (b..b + height).contains(&y)
         })

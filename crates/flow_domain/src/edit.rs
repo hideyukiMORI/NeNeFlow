@@ -4,6 +4,14 @@ use crate::{ElementId, Expression, NodeKind, Waypoint};
 #[derive(Debug)]
 pub enum Edit<'a> {
     PlaceData(crate::DataPlacement<'a>),
+    SetDataState {
+        id: &'a ElementId,
+        name: Option<&'a str>,
+    },
+    SetCollection {
+        id: &'a ElementId,
+        collection: bool,
+    },
     AddLane(&'a str),
     ShiftLane {
         id: &'a ElementId,

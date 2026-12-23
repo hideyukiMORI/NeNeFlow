@@ -21,6 +21,10 @@ fn data_editor() -> TestResult<Editor> {
                 p.placed_data((id("object")?, id("ref")?), data)
             } else if let Drawing::Edit(Edit::Move { id, x, y }) = request {
                 p.moved(id, x, y)
+            } else if let Drawing::Edit(Edit::SetDataState { id, name }) = request {
+                p.with_data_state(id, name)
+            } else if let Drawing::Edit(Edit::SetCollection { id, collection }) = request {
+                p.with_collection(id, collection)
             } else {
                 return Err("unexpected edit");
             }
@@ -28,6 +32,80 @@ fn data_editor() -> TestResult<Editor> {
             Ok(Sheet::new(p.clone(), true, false))
         }),
     ))
+}
+
+#[test]
+fn data_properties_current_values_and_cancel() -> TestResult {
+    use crate::tool::Tool;
+    let size = (960, 640);
+    let mut e = data_editor()?;
+    assert!(!e.visible(Tool::DataState) && !e.available(Tool::Collection));
+    e.activate(Tool::DataObject, size, None);
+    e.click(Some("控え"));
+    assert!(e.available(Tool::DataState) && e.available(Tool::Collection));
+    assert_eq!(e.collection_label(), e.text().single);
+    e.activate(Tool::DataState, size, Some("確認中"));
+    assert_eq!(
+        e.prompt(Tool::DataState),
+        Some((e.text().data_state, "確認中".into()))
+    );
+    e.activate(Tool::DataState, size, None);
+    e.activate(Tool::Collection, size, None);
+    assert!(e.label(Tool::DataState).contains("確認中"));
+    assert_eq!(e.collection_label(), e.text().collection);
+    e.activate(Tool::DataState, size, Some(""));
+    assert_eq!(e.state_name(), "");
+    e.sheet.process = e.sheet.process.into_review_only();
+    for tool in [Tool::DataState, Tool::Collection] {
+        assert!(e.visible(tool) && !e.available(tool));
+    }
+    Ok(())
+}
+
+#[test]
+fn data_properties_shared_definition_exposes_count_and_locks_collection() -> TestResult {
+    use crate::tool::Tool;
+    let size = (700, 590);
+    let mut e = data_editor()?;
+    e.activate(Tool::DataObject, size, None);
+    e.click(Some("控え"));
+    let mut items = e.sheet.process.data().to_vec();
+    let mut other = items[1].clone();
+    if let flow_domain::DataItem::Reference {
+        id: key, bounds, ..
+    } = &mut other
+    {
+        *key = id("second")?;
+        *bounds = flow_domain::Bounds::new(345., 155., 36., 50.).map_err(|_| "bounds")?;
+    }
+    items.push(other);
+    e.sheet.process = e.sheet.process.with_data(items);
+    assert!(e.visible(Tool::Collection) && !e.available(Tool::Collection));
+    assert!(e.label(Tool::Collection).contains("× 2"));
+    assert!(e.available(Tool::DataState));
+    Ok(())
+}
+
+#[test]
+fn data_properties_hits_skip_invisible_fields() -> TestResult {
+    use crate::{action::Action, controls::Controls, tool::Tool};
+    let mut s = Controls::initial();
+    let mut e = data_editor()?;
+    e.activate(Tool::DataObject, (960, 640), None);
+    e.click(Some("控え"));
+    s.editor = Some(e);
+    for (w, h) in [(680, 420), (700, 590), (1280, 800)] {
+        s.width = w;
+        s.height = h;
+        for tool in [Tool::DataState, Tool::Collection] {
+            let [x, y, width, height] = tool.bounds(w, h);
+            for (i, j) in [(x, y), (x + width - 1, y + height - 1)] {
+                assert!(s.press(i, j));
+                assert!(s.release(i, j) == Some(Action::Draw(tool)));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[test]

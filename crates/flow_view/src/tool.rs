@@ -29,6 +29,8 @@ pub(crate) enum Tool {
     Previous,
     Next,
     Name,
+    DataState,
+    Collection,
     Condition,
     DefaultFlow,
     ToggleSub,
@@ -41,7 +43,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 45] = [
+    pub(crate) const ACTIONS: [Action; 47] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -85,6 +87,8 @@ impl Tool {
         Action::Draw(Self::Condition),
         Action::Draw(Self::DefaultFlow),
         Action::Draw(Self::ToggleSub),
+        Action::Draw(Self::DataState),
+        Action::Draw(Self::Collection),
         Action::Draw(Self::Review),
         Action::Themes,
     ];
@@ -112,6 +116,20 @@ impl Tool {
         Action::Themes,
         Action::Draw(Self::SaveAs),
     ];
+    pub(crate) const PUBLISHED_DATA: [Action; Self::PUBLISHED.len() + 1] = {
+        let mut list = [Action::Draw(Self::Collection); Self::PUBLISHED.len() + 1];
+        let mut i = 0;
+        while i < Self::PUBLISHED.len() {
+            let action = Self::PUBLISHED[i];
+            list[i] = if matches!(action, Action::Draw(Self::Condition)) {
+                Action::Draw(Self::DataState)
+            } else {
+                action
+            };
+            i += 1;
+        }
+        list
+    };
     pub(crate) const CONDITION_HEADER: i32 = 23;
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
@@ -221,6 +239,8 @@ impl Tool {
             Self::Align => [8, lanes + 2 * button, left - 16, button],
             Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::Name => [right, 125, side - 24, 26],
+            Self::DataState => [right, 289, side - 24, 26],
+            Self::Collection => [right, 335, side - 24, 26],
             Self::Condition => [
                 right,
                 289 - Self::CONDITION_HEADER,
@@ -264,6 +284,8 @@ impl Tool {
             Self::Align => t.align,
             Self::Straighten => t.straighten,
             Self::Name => t.rename,
+            Self::DataState => t.data_state,
+            Self::Collection => t.data_definition,
             Self::Condition => t.condition,
             Self::DefaultFlow => t.default_flow,
             Self::ToggleSub => t.toggle_sub,

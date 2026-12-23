@@ -317,7 +317,13 @@ impl Painter {
         let hover = s.hover == Some(a) || s.focus == a;
         if matches!(
             tool,
-            Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Straighten | Tool::ToggleSub
+            Tool::Name
+                | Tool::DataState
+                | Tool::Collection
+                | Tool::Condition
+                | Tool::DefaultFlow
+                | Tool::Straighten
+                | Tool::ToggleSub
         ) {
             if !e.visible(tool) {
                 return Ok(());
@@ -386,24 +392,8 @@ impl Painter {
             cmd.fill(&text.position(((x + 7) as f32, (y + 3) as f32)), &self.ink);
             return Ok(());
         }
-        if tool == Tool::Name {
-            let content = e.name();
-            let width = w - if enabled { 45 } else { 14 };
-            let text = self.property_caption(
-                if content.is_empty() {
-                    e.text().unset
-                } else {
-                    content
-                },
-                width,
-            )?;
-            cmd.push_clip(rect([x + 7, y, width, h]));
-            cmd.fill(&text.position(((x + 7) as f32, (y + 3) as f32)), &self.ink);
-            cmd.pop_clip();
-            if !enabled {
-                return Ok(());
-            }
-            return self.caption(cmd, (x + w - 32, y + 4), "F2");
+        if matches!(tool, Tool::Name | Tool::DataState | Tool::Collection) {
+            return self.field_label(cmd, (tool, e), [x, y, w, h]);
         }
         if tool == Tool::Spacing {
             let label = format!("{}  {}", e.text().spacing, e.view.grid.spacing());
@@ -421,6 +411,37 @@ impl Painter {
             [x, y, w, h],
             (label, if enabled { |p| &p.ink } else { |p| &p.muted }),
         )
+    }
+    fn field_label(
+        &mut self,
+        cmd: &DrawCommand,
+        (tool, e): (Tool, &Editor),
+        [x, y, w, h]: [i32; 4],
+    ) -> Result<()> {
+        let enabled = e.available(tool);
+        let (content, key) = if tool == Tool::DataState {
+            (e.state_name(), "F3")
+        } else if tool == Tool::Collection {
+            (e.collection_label(), "F4")
+        } else {
+            (e.name(), "F2")
+        };
+        let width = w - if enabled { 45 } else { 14 };
+        let text = self.property_caption(
+            if content.is_empty() {
+                e.text().unset
+            } else {
+                content
+            },
+            width,
+        )?;
+        cmd.push_clip(rect([x + 7, y, width, h]));
+        cmd.fill(&text.position(((x + 7) as f32, (y + 3) as f32)), &self.ink);
+        cmd.pop_clip();
+        if !enabled {
+            return Ok(());
+        }
+        self.caption(cmd, (x + w - 32, y + 4), key)
     }
     fn tool_lines(tool: Tool) -> [[i32; 4]; 5] {
         if tool == Tool::Connect {
@@ -629,6 +650,10 @@ impl Painter {
     }
 
     fn placement(&mut self, cmd: &DrawCommand, e: &Editor, (x, width): (i32, i32)) -> Result<()> {
+        if e.object().is_some() {
+            self.caption(cmd, (x, 269), e.text().data_state)?;
+            self.caption(cmd, (x, 316), &e.definition_label())?;
+        }
         if e.node().is_some() && !e.sheet.process.lanes().is_empty() {
             self.caption(cmd, (x, 270), e.text().lane)?;
             let text =

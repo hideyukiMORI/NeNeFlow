@@ -104,6 +104,32 @@ impl Editor {
             .data_definition_name(item)
             .or(name.as_deref())
     }
+    pub(crate) fn state_name(&self) -> &str {
+        self.object()
+            .and_then(flow_domain::DataItem::state_name)
+            .unwrap_or("")
+    }
+    fn definition(&self) -> Option<&flow_domain::DataItem> {
+        let flow_domain::DataItem::Reference { target, .. } = self.object()? else {
+            return None;
+        };
+        self.sheet.process.referenced_object(target)
+    }
+    pub(crate) fn reference_count(&self) -> usize {
+        self.definition()
+            .map_or(0, |d| self.sheet.process.data_reference_count(d.id()))
+    }
+    fn collection(&self) -> bool {
+        self.definition()
+            .is_some_and(flow_domain::DataItem::is_collection)
+    }
+    pub(crate) fn collection_label(&self) -> &'static str {
+        if self.collection() {
+            self.text().collection
+        } else {
+            self.text().single
+        }
+    }
     pub(crate) fn flow(&self) -> Option<&SequenceFlow> {
         self.sheet
             .process
@@ -160,6 +186,9 @@ impl Editor {
         }
         if tool == Tool::Name {
             return self.selected.is_some();
+        }
+        if matches!(tool, Tool::DataState | Tool::Collection) {
+            return self.object().is_some();
         }
         if matches!(
             tool,
@@ -230,6 +259,12 @@ impl Editor {
                 .object()
                 .is_none_or(|d| self.sheet.process.can_rename_data(d.id()))
     }
+    fn can_toggle_subprocess(&self) -> bool {
+        !self.sheet.published()
+            && self.node().is_some_and(|n| {
+                n.kind() == NodeKind::SubProcess && self.sheet.process.subplane() != Some(n.id())
+            })
+    }
     fn can_activate(&self, tool: Tool) -> bool {
         match tool {
             Tool::Guide(g) => self.guide_allowed(g),
@@ -243,6 +278,11 @@ impl Editor {
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name => self.can_rename(),
+            Tool::DataState | Tool::Collection => {
+                self.object()
+                    .is_some_and(|d| self.sheet.process.can_edit_data(d.id()))
+                    && (tool == Tool::DataState || self.reference_count() == 1)
+            }
             Tool::Delete => {
                 self.selected.is_some()
                     && (self.lane().is_none() || self.sheet.process.lane_parent().is_none())
@@ -250,13 +290,7 @@ impl Editor {
             Tool::Condition => self
                 .flow()
                 .is_some_and(|flow| self.sheet.process.check_flow_condition(flow).is_ok()),
-            Tool::ToggleSub => {
-                !self.sheet.published()
-                    && self.node().is_some_and(|n| {
-                        n.kind() == NodeKind::SubProcess
-                            && self.sheet.process.subplane() != Some(n.id())
-                    })
-            }
+            Tool::ToggleSub => self.can_toggle_subprocess(),
             Tool::DefaultFlow => self
                 .flow()
                 .is_some_and(|f| self.sheet.process.can_set_default(f)),
@@ -321,6 +355,8 @@ impl Editor {
                 self.view.zoom
             ),
             Tool::Name => format!("{}　{}", self.text().rename, self.name()),
+            Tool::DataState => format!("{}　{}", self.text().data_state, self.state_name()),
+            Tool::Collection => format!("{}　{}", self.definition_label(), self.collection_label()),
             Tool::Condition => format!("{}　{}", self.text().condition, self.condition()),
             Tool::New
             | Tool::Save
@@ -345,6 +381,14 @@ impl Editor {
             | Tool::Align
             | Tool::Straighten
             | Tool::Connect => tool.label(self.text()).into(),
+        }
+    }
+    pub(crate) fn definition_label(&self) -> String {
+        let count = self.reference_count();
+        if count > 1 {
+            format!("{} × {}", self.text().shared_definition, count)
+        } else {
+            self.text().data_definition.into()
         }
     }
     pub(crate) fn grid_label(&self) -> &'static str {
@@ -571,17 +615,14 @@ impl Editor {
             }
             Tool::Fit => self.view.fit(&self.sheet.process, size),
             Tool::Next | Tool::Previous => self.cycle(tool, size),
-            Tool::Name | Tool::Condition | Tool::DefaultFlow | Tool::Delete | Tool::ToggleSub => {
-                self.property(tool, value)
-            }
-            Tool::AddLane => {
-                if let Some(name) = value
-                    && self.apply(Drawing::Edit(Edit::AddLane(name)))
-                {
-                    self.selected = self.sheet.process.lanes().last().map(|l| l.id().clone());
-                    self.view.fit(&self.sheet.process, size);
-                }
-            }
+            Tool::Name
+            | Tool::DataState
+            | Tool::Collection
+            | Tool::Condition
+            | Tool::DefaultFlow
+            | Tool::Delete
+            | Tool::ToggleSub => self.property(tool, value),
+            Tool::AddLane => self.add_lane(value, size),
             Tool::LaneUp | Tool::LaneDown | Tool::Align | Tool::Straighten => self.layout(tool),
             Tool::Canvas => self.click(value),
         }
@@ -589,6 +630,14 @@ impl Editor {
             self.motion(self.cursor);
         }
         None
+    }
+    fn add_lane(&mut self, value: Option<&str>, size: (i32, i32)) {
+        if let Some(name) = value
+            && self.apply(Drawing::Edit(Edit::AddLane(name)))
+        {
+            self.selected = self.sheet.process.lanes().last().map(|l| l.id().clone());
+            self.view.fit(&self.sheet.process, size);
+        }
     }
     pub(crate) fn present_grid(&mut self, result: Result<crate::Grid, &'static str>) {
         match result {
@@ -628,6 +677,13 @@ impl Editor {
             self.apply(Drawing::Edit(Edit::ToggleSubProcess(&id)));
             return;
         }
+        if tool == Tool::Collection {
+            self.apply(Drawing::Edit(Edit::SetCollection {
+                id: &id,
+                collection: !self.collection(),
+            }));
+            return;
+        }
         if tool == Tool::Delete {
             self.apply(Drawing::Edit(Edit::Remove(&id)));
             return;
@@ -649,6 +705,8 @@ impl Editor {
         let name = (!text.is_empty()).then_some(text);
         let edit = if tool == Tool::Name {
             Edit::Rename { id: &id, name }
+        } else if tool == Tool::DataState {
+            Edit::SetDataState { id: &id, name }
         } else {
             let language = self.flow().and_then(|f| f.language()).map(Into::into);
             Edit::SetCondition {
@@ -688,6 +746,9 @@ impl Editor {
         }
         if tool == Tool::Name {
             return Some((self.text().rename, self.name().into()));
+        }
+        if tool == Tool::DataState {
+            return Some((self.text().data_state, self.state_name().into()));
         }
         if tool == Tool::Condition {
             return Some((self.text().condition, self.condition().into()));

@@ -88,7 +88,11 @@ impl GuideTool {
 
 #[test]
 fn guide_controls_have_unique_targets() {
-    for group in [&GuideTool::ACTIONS[..], &Tool::PUBLISHED[..]] {
+    for group in [
+        &GuideTool::ACTIONS[..],
+        &Tool::PUBLISHED[..],
+        &Tool::PUBLISHED_DATA[..],
+    ] {
         for a in group {
             let [x, y, w, h] = a.bounds(680, 545);
             assert!(x >= 0 && y >= 0 && x + w <= 680 && y + h <= 545);

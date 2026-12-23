@@ -121,6 +121,8 @@ impl EditSession {
         let diagram = &self.process;
         Ok(match edit {
             Edit::PlaceData(data) => diagram.placed_data(ids.data()?, data)?,
+            Edit::SetDataState { id, name } => diagram.with_data_state(id, name)?,
+            Edit::SetCollection { id, collection } => diagram.with_collection(id, collection)?,
             Edit::AddLane(name) => diagram.add_lane(ids.lane()?, name)?,
             Edit::ShiftLane { id, up } => diagram.shift_lane(id, up)?,
             Edit::AlignLane(id) => diagram.align_lane(id)?,

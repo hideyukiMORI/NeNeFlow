@@ -114,6 +114,8 @@ impl Editor {
             (VK::CHAR_G, Tool::Grid),
             (VK::DELETE, Tool::Delete),
             (VK::F2, Tool::Name),
+            (VK::F3, Tool::DataState),
+            (VK::F4, Tool::Collection),
             (VK::PRIOR, Tool::Previous),
             (VK::NEXT, Tool::Next),
             (VK::HOME, Tool::Fit),
@@ -160,6 +162,8 @@ impl Editor {
 
 #[test]
 fn data_tool_key_is_distinct_from_connections_and_delete() {
+    assert!(Editor::tool_key(VK::F3) == Some(Tool::DataState));
+    assert!(Editor::tool_key(VK::F4) == Some(Tool::Collection));
     assert!(Editor::tool_key(VK::CHAR_D) == Some(Tool::DataObject));
     assert!(Editor::tool_key(VK::DELETE) == Some(Tool::Delete));
     assert!(Editor::tool_key(VK::CHAR_C) == Some(Tool::Connect));

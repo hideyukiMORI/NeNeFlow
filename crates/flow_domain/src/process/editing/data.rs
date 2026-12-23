@@ -96,6 +96,60 @@ impl Process {
         Ok(next)
     }
 
+    pub fn data_reference_count(&self, object: &ElementId) -> usize {
+        self.data()
+            .iter()
+            .filter(|item| {
+                matches!(item,
+                    DataItem::Reference { target: DataTarget::Object(key), .. } if key == object
+                )
+            })
+            .count()
+    }
+
+    fn editable_data(&self, id: &ElementId) -> Result<(usize, usize), Reject> {
+        let index = self.data_index(id).ok_or(Reject::InvalidTarget)?;
+        Ok((index, self.object_index(index)?))
+    }
+
+    pub fn can_edit_data(&self, id: &ElementId) -> bool {
+        self.editable_data(id).is_ok()
+    }
+
+    pub fn with_data_state(&self, id: &ElementId, name: Option<&str>) -> Result<Self, Reject> {
+        let (index, _) = self.editable_data(id)?;
+        let name = name.filter(|s| !s.trim().is_empty());
+        if self.data[index].state_name() == name {
+            return Ok(self.clone());
+        }
+        let mut next = self.clone();
+        let DataItem::Reference { state, .. } = &mut Arc::make_mut(&mut next.data)[index] else {
+            return Err(Reject::InvalidTarget);
+        };
+        let id = state.take().and_then(|s| s.id);
+        *state = (id.is_some() || name.is_some()).then(|| DataState {
+            id,
+            name: name.map(Into::into),
+        });
+        Ok(next)
+    }
+
+    pub fn with_collection(&self, id: &ElementId, value: bool) -> Result<Self, Reject> {
+        let (_, object) = self.editable_data(id)?;
+        if self.data_reference_count(self.data[object].id()) != 1 {
+            return Err(Reject::InvalidTarget);
+        }
+        if self.data[object].is_collection() == value {
+            return Ok(self.clone());
+        }
+        let mut next = self.clone();
+        let DataItem::Object { collection, .. } = &mut Arc::make_mut(&mut next.data)[object] else {
+            return Err(Reject::InvalidTarget);
+        };
+        *collection = value.then_some(true);
+        Ok(next)
+    }
+
     fn paired_object(&self, index: usize, object: usize) -> bool {
         let DataItem::Object { id, name, .. } = &self.data[object] else {
             return false;
@@ -103,13 +157,7 @@ impl Process {
         let DataItem::Reference { name: alias, .. } = &self.data[index] else {
             return false;
         };
-        name == alias
-            && !self.data().iter().enumerate().any(|(i, item)| {
-                i != index
-                    && matches!(item, DataItem::Reference {
-                target: DataTarget::Object(key), ..
-            } if key == id)
-            })
+        name == alias && self.data_reference_count(id) == 1
     }
 
     pub fn can_rename_data(&self, id: &ElementId) -> bool {
