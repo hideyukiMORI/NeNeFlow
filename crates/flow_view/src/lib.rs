@@ -56,6 +56,7 @@ mod painter;
 mod scroll_bar;
 mod select;
 mod selection;
+mod store_picker;
 mod surface;
 mod theme;
 pub use theme::Theme;

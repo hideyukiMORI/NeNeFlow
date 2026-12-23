@@ -291,6 +291,124 @@ fn shared_store() -> Result<flow_domain::Process, EditRejection> {
 }
 
 #[test]
+fn store_assignment_shares_and_clears_without_touching_root() -> Result<(), EditRejection> {
+    let a = &id("DataReference_1")?;
+    let b = &id("DataReference_2")?;
+    let key = &id("DataStore_1")?;
+    let s = EditSession::blank()?
+        .apply(store_at(50.))?
+        .apply(store_at(200.))?;
+    let first = s.apply(Edit::CreateStore {
+        id: a,
+        name: "共有",
+    })?;
+    let assign = || Edit::AssignStore {
+        id: b,
+        store: Some(key),
+    };
+    let shared = first.apply(assign())?;
+    let mut expected = first.process().data().to_vec();
+    if let DataItem::Reference { target, .. } = &mut expected[1] {
+        *target = DataTarget::Store(Some(key.clone()));
+    }
+    assert_eq!(shared.process().data(), expected);
+    let removed = shared.apply(Edit::AssignStore { id: b, store: None })?;
+    assert_eq!(removed.process(), first.process());
+    let undo = removed.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(undo.apply(assign())?, undo);
+    assert_eq!(undo.redo().as_ref(), Some(&removed));
+    assert_eq!(
+        first.undo().as_ref().map(EditSession::process),
+        Some(s.process())
+    );
+    Ok(())
+}
+
+#[test]
+fn store_assignment_preserves_order_and_reserves_ids() -> Result<(), EditRejection> {
+    let key = &id("DataReference_1")?;
+    let p = shared_store()?;
+    let before = p.root_definitions().0.to_vec();
+    let after = flow_domain::RootDefinition::Message {
+        id: id("DataStore_7")?,
+        name: None,
+    };
+    let p = p.with_roots(before, alloc::vec![after]);
+    let s = EditSession::resume(p.clone()).ok_or(EditRejection::ReadOnly)?;
+    let create = || Edit::CreateStore {
+        id: key,
+        name: "共有",
+    };
+    let added = s.apply(create())?;
+    assert_eq!(
+        added.process().store_ids().last(),
+        Some(&id("DataStore_8")?)
+    );
+    let next = added
+        .undo()
+        .ok_or(EditRejection::ReadOnly)?
+        .apply(create())?;
+    let (pre, post) = next.process().root_definitions();
+    assert_eq!(pre, p.root_definitions().0);
+    assert_eq!(&post[..1], p.root_definitions().1);
+    assert_eq!(next.process().store_ids().last(), Some(&id("DataStore_9")?));
+    let back = next.apply(Edit::AssignStore {
+        id: key,
+        store: Some(&id("archive")?),
+    })?;
+    assert_eq!(back.process().data(), p.data());
+    assert_eq!(back.process().root_definitions(), (pre, post));
+    Ok(())
+}
+
+#[test]
+fn store_assignment_rejects_invalid_names_ids_and_scopes() -> Result<(), EditRejection> {
+    let p = shared_store()?;
+    let s = EditSession::resume(p.clone()).ok_or(EditRejection::ReadOnly)?;
+    let key = &id("DataReference_1")?;
+    assert!(p.with_new_store(key, id("state")?, "登録").is_err());
+    assert!(
+        s.apply(Edit::CreateStore {
+            id: key,
+            name: "　 "
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::AssignStore {
+            id: key,
+            store: Some(&id("external")?)
+        })
+        .is_err()
+    );
+    assert!(
+        s.apply(Edit::AssignStore {
+            id: key,
+            store: Some(key)
+        })
+        .is_err()
+    );
+    let object = EditSession::blank()?.apply(place(50.))?;
+    for item in [&object, &EditSession::inspect(p)] {
+        assert!(
+            item.apply(Edit::AssignStore {
+                id: key,
+                store: None
+            })
+            .is_err()
+        );
+        assert!(
+            item.apply(Edit::CreateStore {
+                id: key,
+                name: "登録"
+            })
+            .is_err()
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn store_reference_preserves_shared_root_alias_and_state_id() -> Result<(), EditRejection> {
     let p = shared_store()?;
     let key = &id("DataReference_1")?;

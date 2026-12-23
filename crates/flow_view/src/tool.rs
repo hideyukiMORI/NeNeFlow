@@ -32,6 +32,8 @@ pub(crate) enum Tool {
     Name,
     DataState,
     Collection,
+    StoreTarget,
+    NewStore,
     Condition,
     DefaultFlow,
     ToggleSub,
@@ -44,7 +46,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 48] = [
+    pub(crate) const ACTIONS: [Action; 50] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -91,6 +93,8 @@ impl Tool {
         Action::Draw(Self::ToggleSub),
         Action::Draw(Self::DataState),
         Action::Draw(Self::Collection),
+        Action::Draw(Self::StoreTarget),
+        Action::Draw(Self::NewStore),
         Action::Draw(Self::Review),
         Action::Themes,
     ];
@@ -243,7 +247,8 @@ impl Tool {
             Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::Name => [right, 125, side - 24, 26],
             Self::DataState => [right, 289, side - 24, 26],
-            Self::Collection => [right, 335, side - 24, 26],
+            Self::Collection | Self::StoreTarget => [right, 335, side - 24, 26],
+            Self::NewStore => [right, 364, side - 24, 26],
             Self::Condition => [
                 right,
                 289 - Self::CONDITION_HEADER,
@@ -290,6 +295,8 @@ impl Tool {
             Self::Name => t.rename,
             Self::DataState => t.data_state,
             Self::Collection => t.data_definition,
+            Self::StoreTarget => t.store_target,
+            Self::NewStore => t.new_store,
             Self::Condition => t.condition,
             Self::DefaultFlow => t.default_flow,
             Self::ToggleSub => t.toggle_sub,

@@ -110,6 +110,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     data_object: "데이터 객체",
     data_store: "데이터 저장소",
     store_target: "저장소 ID",
+    new_store: "새 저장소",
     data_state: "이 참조의 상태",
     data_definition: "정의 유형",
     shared_definition: "공유 참조 수",

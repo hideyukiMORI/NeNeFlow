@@ -12,9 +12,11 @@ fn offset(layout: &TextLayout, text: &str, at: usize) -> Result<f32> {
 }
 
 impl Painter {
-    pub(super) fn modal(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
+    fn modal_heading(&self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<[i32; 4]> {
         let (w, h) = (s.width, s.height);
-        let [x, y, width, height] = if m.is_language() {
+        let [x, y, width, height] = if m.stores.is_some() {
+            crate::store_picker::StorePicker::frame(w, h)
+        } else if m.is_language() {
             crate::language::Language::frame(w, h)
         } else {
             Modal::frame(w, h)
@@ -29,6 +31,15 @@ impl Painter {
         let key = [x + width - 54, y + 11, 38, 22];
         cmd.stroke(&rect(key), &self.rule, 1., None);
         self.centered(cmd, key, ("Esc", |p| &p.muted))?;
+        Ok([x, y, width, height])
+    }
+    pub(super) fn modal(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
+        let (w, h) = (s.width, s.height);
+        let [x, y, width, _] = self.modal_heading(cmd, s, m)?;
+        if let Some(stores) = &m.stores {
+            self.store_rows(cmd, s, stores)?;
+            return self.modal_buttons(cmd, s, m);
+        }
         if m.is_language() {
             let [_, top, _, h] = Action::Dismiss.bounds(w, h);
             cmd.push_clip(rect([x + 16, top, width - 128, h]));
@@ -72,6 +83,92 @@ impl Painter {
             cmd.pop_clip();
         }
         self.modal_buttons(cmd, s, m)
+    }
+    fn store_rows(
+        &mut self,
+        cmd: &DrawCommand,
+        s: &Controls,
+        p: &crate::store_picker::StorePicker,
+    ) -> Result<()> {
+        let [x, y, _, h] = crate::store_picker::StorePicker::frame(s.width, s.height);
+        let target = s.modal.as_ref().map_or("", |m| m.message.as_str());
+        let short = self.fitted_caption(target, (176., 21.), TextAlignment::Leading)?;
+        cmd.fill(
+            &short.position(((x + 224) as f32, (y + 11) as f32)),
+            &self.muted,
+        );
+        self.centered(
+            cmd,
+            [x + 60, y + h - 44, 100, 28],
+            (&p.position(), |p| &p.muted),
+        )?;
+        for &a in s.actions() {
+            let bounds = a.bounds(s.width, s.height);
+            if let Action::StoreRow(i) = a {
+                let Some((name, id)) = p.row(i, s.text().unset) else {
+                    continue;
+                };
+                cmd.fill(
+                    &rect(bounds),
+                    if p.selected(i) {
+                        &self.focus
+                    } else {
+                        &self.paper
+                    },
+                );
+                self.store_caption(cmd, bounds, (&name, &id, p.selected(i)))?;
+            } else if let Action::StorePage(next) = a {
+                let label = if next { "→" } else { "←" };
+                self.centered(
+                    cmd,
+                    bounds,
+                    (
+                        label,
+                        if s.enabled(a) {
+                            |p| &p.ink
+                        } else {
+                            |p| &p.muted
+                        },
+                    ),
+                )?;
+            } else {
+                continue;
+            }
+            let active = s.focus == a || s.hover == Some(a);
+            cmd.stroke(
+                &rect(bounds),
+                if active { &self.control } else { &self.rule },
+                1.,
+                None,
+            );
+        }
+        Ok(())
+    }
+    fn store_caption(
+        &self,
+        cmd: &DrawCommand,
+        [x, y, w, h]: [i32; 4],
+        (name, id, selected): (&str, &str, bool),
+    ) -> Result<()> {
+        if selected {
+            cmd.fill(&rect([x, y, 3, h]), &self.control);
+        }
+        let name = self.property_caption(name, w - 26)?;
+        cmd.fill(
+            &name.position((
+                (x + 12) as f32,
+                (y + if id.is_empty() { 14 } else { 4 }) as f32,
+            )),
+            &self.ink,
+        );
+        if !id.is_empty() {
+            let label = self.fitted_caption(id, ((w - 26) as f32, 21.), TextAlignment::Leading)?;
+            cmd.fill(
+                &label.position(((x + 12) as f32, (y + 25) as f32)),
+                &self.muted,
+            );
+        }
+        Ok(())
     }
     fn languages(&mut self, cmd: &DrawCommand, s: &Controls) -> Result<()> {
         for &action in s.actions() {
@@ -123,7 +220,7 @@ impl Painter {
             }
             let bounds = a.bounds(w, h);
             let shape = rect(bounds);
-            let primary = a == Action::Keep || (a == Action::Accept && m.input.is_some());
+            let primary = a == Action::Keep || (a == Action::Accept && m.value().is_some());
             cmd.fill(
                 &shape,
                 if s.hover == Some(a) {

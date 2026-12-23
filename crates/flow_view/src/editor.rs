@@ -150,12 +150,15 @@ impl Editor {
     pub(crate) fn is_default(&self) -> bool {
         self.flow().is_some_and(SequenceFlow::is_default)
     }
+    fn show_guide(&self, g: G) -> bool {
+        if let G::Row(i) = g {
+            return self.guides.row(i).is_some();
+        }
+        self.sheet.published() && (g != G::Open || self.node().is_some())
+    }
     pub(crate) fn visible(&self, tool: Tool) -> bool {
         if let Tool::Guide(g) = tool {
-            if let G::Row(i) = g {
-                return self.guides.row(i).is_some();
-            }
-            return self.sheet.published() && (g != G::Open || self.node().is_some());
+            return self.show_guide(g);
         }
         if let Tool::Book(crate::book_tool::BookTool::Row(i)) = tool {
             return self.library.row(&self.sheet, i).is_some();
@@ -187,6 +190,9 @@ impl Editor {
         }
         if tool == Tool::Collection {
             return self.definition().is_some();
+        }
+        if matches!(tool, Tool::StoreTarget | Tool::NewStore) {
+            return !self.sheet.read_only() && self.store_target().is_some();
         }
         if tool == Tool::DataState {
             return self.data_reference().is_some();
@@ -271,6 +277,22 @@ impl Editor {
                 n.kind() == NodeKind::SubProcess && self.sheet.process.subplane() != Some(n.id())
             })
     }
+    fn can_edit_field(&self, tool: Tool) -> bool {
+        if !self
+            .data_reference()
+            .is_some_and(|d| self.sheet.process.can_edit_data(d.id()))
+        {
+            return false;
+        }
+        if tool == Tool::Collection {
+            return self.reference_count() == 1;
+        }
+        if tool == Tool::DataState {
+            return true;
+        }
+        self.store_target().is_some()
+            && (tool == Tool::NewStore || self.sheet.process.store_ids().next().is_some())
+    }
     fn can_activate(&self, tool: Tool) -> bool {
         match tool {
             Tool::Guide(g) => self.guide_allowed(g),
@@ -284,10 +306,8 @@ impl Editor {
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
             Tool::Name => self.can_rename(),
-            Tool::DataState | Tool::Collection => {
-                self.data_reference()
-                    .is_some_and(|d| self.sheet.process.can_edit_data(d.id()))
-                    && (tool == Tool::DataState || self.reference_count() == 1)
+            Tool::DataState | Tool::Collection | Tool::StoreTarget | Tool::NewStore => {
+                self.can_edit_field(tool)
             }
             Tool::Delete => {
                 self.selected.is_some()
@@ -333,6 +353,17 @@ impl Editor {
             | Tool::Connect => true,
         }
     }
+    fn canvas_label(&self) -> String {
+        if self.sheet.read_only() {
+            return format!("{}　{}%", self.text().read_canvas, self.view.zoom);
+        }
+        format!(
+            "{}　{}　{}%",
+            self.text().canvas,
+            self.tool.label(self.text()),
+            self.view.zoom
+        )
+    }
     pub(crate) fn label(&self, tool: Tool) -> String {
         match tool {
             Tool::Guide(G::Row(i)) => self.guides.label(&self.sheet, i),
@@ -344,9 +375,6 @@ impl Editor {
             Tool::Select if self.sheet.read_only() || self.sheet.process.names_only() => {
                 self.text().select_only.into()
             }
-            Tool::Canvas if self.sheet.read_only() => {
-                format!("{}　{}%", self.text().read_canvas, self.view.zoom)
-            }
             Tool::Name if !self.available(Tool::Name) => {
                 format!("{}　{}", self.text().name_label, self.name())
             }
@@ -355,15 +383,16 @@ impl Editor {
             Tool::Spacing => format!("{}　{}", self.text().grid_title, self.view.grid.spacing()),
             Tool::ZoomIn => self.text().zoom_in.into(),
             Tool::ZoomOut => self.text().zoom_out.into(),
-            Tool::Canvas => format!(
-                "{}　{}　{}%",
-                self.text().canvas,
-                self.tool.label(self.text()),
-                self.view.zoom
-            ),
+            Tool::Canvas => self.canvas_label(),
             Tool::Name => format!("{}　{}", self.text().rename, self.name()),
             Tool::DataState => format!("{}　{}", self.text().data_state, self.state_name()),
             Tool::Collection => format!("{}　{}", self.definition_label(), self.collection_label()),
+            Tool::StoreTarget => format!(
+                "{}　{}",
+                self.text().store_target,
+                self.store_target().unwrap_or("")
+            ),
+            Tool::NewStore => self.text().new_store.into(),
             Tool::Condition => format!("{}　{}", self.text().condition, self.condition()),
             Tool::New
             | Tool::Save
@@ -626,6 +655,7 @@ impl Editor {
             }
             Tool::Fit => self.view.fit(&self.sheet.process, size),
             Tool::Next | Tool::Previous => self.cycle(tool, size),
+            Tool::NewStore | Tool::StoreTarget => self.change_store(tool, value?),
             Tool::Name
             | Tool::DataState
             | Tool::Collection
@@ -641,6 +671,33 @@ impl Editor {
             self.motion(self.cursor);
         }
         None
+    }
+    fn change_store(&mut self, tool: Tool, value: &str) {
+        let Some(id) = self.selected.clone() else {
+            return;
+        };
+        if tool == Tool::NewStore {
+            if value.trim().is_empty() {
+                self.notice = self.text().invalid;
+                return;
+            }
+            self.apply(Drawing::Edit(Edit::CreateStore {
+                id: &id,
+                name: value,
+            }));
+            return;
+        }
+        let Ok(store) = (!value.is_empty())
+            .then(|| ElementId::parse(value))
+            .transpose()
+        else {
+            self.notice = self.text().invalid;
+            return;
+        };
+        self.apply(Drawing::Edit(Edit::AssignStore {
+            id: &id,
+            store: store.as_ref(),
+        }));
     }
     fn add_lane(&mut self, value: Option<&str>, size: (i32, i32)) {
         if let Some(name) = value
@@ -760,6 +817,9 @@ impl Editor {
         }
         if tool == Tool::DataState {
             return Some((self.text().data_state, self.state_name().into()));
+        }
+        if tool == Tool::NewStore {
+            return Some((self.text().new_store, self.name().into()));
         }
         if tool == Tool::Condition {
             return Some((self.text().condition, self.condition().into()));

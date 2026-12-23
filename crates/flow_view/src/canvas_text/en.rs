@@ -114,6 +114,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     data_object: "Data object",
     data_store: "Data store",
     store_target: "Store ID",
+    new_store: "New data store",
     data_state: "Reference state",
     data_definition: "Definition",
     shared_definition: "Shared references",

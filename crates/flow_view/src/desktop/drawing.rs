@@ -31,6 +31,16 @@ impl Desktop {
             (editor.prompt(tool), editor.confirm(tool))
         };
         let previous = self.state.borrow().focus;
+        if tool == Tool::StoreTarget {
+            let modal = self
+                .state
+                .borrow()
+                .editor
+                .as_ref()
+                .and_then(|e| Modal::store_list(e, previous))
+                .ok_or("missing store")?;
+            return self.open_modal(modal);
+        }
         if tool == Tool::Language {
             return self.open_modal(Modal::languages(previous));
         }

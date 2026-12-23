@@ -110,6 +110,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     data_object: "データオブジェクト",
     data_store: "データストア",
     store_target: "参照先ストア ID",
+    new_store: "ストアを新規作成",
     data_state: "この参照の状態名",
     data_definition: "定義の種類",
     shared_definition: "共有定義・参照数",

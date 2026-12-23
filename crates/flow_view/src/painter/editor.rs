@@ -320,6 +320,8 @@ impl Painter {
             Tool::Name
                 | Tool::DataState
                 | Tool::Collection
+                | Tool::StoreTarget
+                | Tool::NewStore
                 | Tool::Condition
                 | Tool::DefaultFlow
                 | Tool::Straighten
@@ -392,7 +394,10 @@ impl Painter {
             cmd.fill(&text.position(((x + 7) as f32, (y + 3) as f32)), &self.ink);
             return Ok(());
         }
-        if matches!(tool, Tool::Name | Tool::DataState | Tool::Collection) {
+        if matches!(
+            tool,
+            Tool::Name | Tool::DataState | Tool::Collection | Tool::StoreTarget | Tool::NewStore
+        ) {
             return self.field_label(cmd, (tool, e), [x, y, w, h]);
         }
         if tool == Tool::Spacing {
@@ -423,18 +428,26 @@ impl Painter {
             (e.state_name(), "F3")
         } else if tool == Tool::Collection {
             (e.collection_label(), "F4")
+        } else if tool == Tool::StoreTarget {
+            (e.store_target().unwrap_or(""), "F4")
+        } else if tool == Tool::NewStore {
+            (e.text().new_store, "F5")
         } else {
             (e.name(), "F2")
         };
         let width = w - if enabled { 45 } else { 14 };
-        let text = self.property_caption(
-            if content.is_empty() {
-                e.text().unset
-            } else {
-                content
-            },
-            width,
-        )?;
+        let text = if tool == Tool::StoreTarget {
+            self.fitted_caption(content, (width as f32, 21.), mltg::TextAlignment::Leading)?
+        } else {
+            self.property_caption(
+                if content.is_empty() {
+                    e.text().unset
+                } else {
+                    content
+                },
+                width,
+            )?
+        };
         cmd.push_clip(rect([x + 7, y, width, h]));
         cmd.fill(&text.position(((x + 7) as f32, (y + 3) as f32)), &self.ink);
         cmd.pop_clip();
@@ -663,8 +676,14 @@ impl Painter {
             self.caption(cmd, (x, 269), e.text().data_state)?;
             if let Some(target) = e.store_target() {
                 self.caption(cmd, (x, 316), e.text().store_target)?;
-                let text = self.property_caption(target, width)?;
-                cmd.fill(&text.position((x as f32, 337.)), &self.muted);
+                if !e.visible(Tool::StoreTarget) {
+                    let text = self.fitted_caption(
+                        target,
+                        (width as f32, 21.),
+                        mltg::TextAlignment::Leading,
+                    )?;
+                    cmd.fill(&text.position((x as f32, 337.)), &self.muted);
+                }
             } else {
                 self.caption(cmd, (x, 316), &e.definition_label())?;
             }

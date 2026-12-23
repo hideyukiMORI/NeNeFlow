@@ -5,6 +5,7 @@ use crate::{action::Action, input::Input, tool::Tool};
 use alloc::string::String;
 
 pub(crate) struct Modal {
+    pub(crate) stores: Option<crate::store_picker::StorePicker>,
     pub(crate) result: Option<String>,
     pub(crate) tool: Option<Tool>,
     pub(crate) title: &'static str,
@@ -19,8 +20,26 @@ impl Modal {
         self.input.is_none() && matches!(self.tool, None | Some(Tool::New | Tool::Open))
     }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
+    pub(crate) fn store_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
+        Some(Self {
+            stores: Some(crate::store_picker::StorePicker::new(e)?),
+            result: None,
+            tool: Some(Tool::StoreTarget),
+            title: e.text().store_target,
+            message: e.selected.as_ref()?.as_str().into(),
+            input: None,
+            previous,
+        })
+    }
+    pub(crate) fn value(&self) -> Option<&str> {
+        self.stores
+            .as_ref()
+            .map(crate::store_picker::StorePicker::value)
+            .or_else(|| self.input.as_ref().map(|i| i.text.as_str()))
+    }
     pub(crate) fn edit(tool: Tool, title: &'static str, value: String, previous: Action) -> Self {
         Self {
+            stores: None,
             result: None,
             tool: Some(tool),
             title,
@@ -31,6 +50,7 @@ impl Modal {
     }
     pub(crate) fn languages(previous: Action) -> Self {
         Self {
+            stores: None,
             result: None,
             tool: Some(Tool::Language),
             title: "表示言語  /  Language     ·     作図プレビュー  /  Canvas preview",
@@ -62,6 +82,7 @@ impl Modal {
             t.unsaved
         };
         Self {
+            stores: None,
             result: None,
             tool,
             title,
@@ -76,6 +97,9 @@ impl Modal {
         } else {
             &self.message
         }
+    }
+    pub(crate) fn keep_input(&mut self) -> bool {
+        self.input.as_ref().is_some_and(|i| i.overflow) || self.advance_check()
     }
     pub(crate) fn advance_check(&mut self) -> bool {
         if self.tool != Some(Tool::Book(B::Record)) || self.result.is_some() {
@@ -105,7 +129,7 @@ impl Modal {
             "保存先を選択"
         } else if self.tool == Some(Tool::Book(B::Recover)) {
             "復元元を選択"
-        } else if self.input.is_some() {
+        } else if self.input.is_some() || self.stores.is_some() {
             t.accept
         } else {
             self.confirm_label(t)

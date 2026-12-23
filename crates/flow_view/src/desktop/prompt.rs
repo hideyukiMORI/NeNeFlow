@@ -76,7 +76,9 @@ impl Desktop {
     }
     pub(super) fn open_modal(&self, modal: Modal) -> w::AnyResult<()> {
         let mut state = self.state.borrow_mut();
-        state.focus = if modal.is_language() {
+        state.focus = if modal.stores.is_some() {
+            Action::Accept
+        } else if modal.is_language() {
             Action::Draw(Tool::Choose(
                 state.editor.as_ref().ok_or("missing editor")?.language,
             ))
@@ -98,22 +100,21 @@ impl Desktop {
         }
         state.hover = None;
         self.changed.set(true);
+        if matches!(action, Action::StoreRow(_) | Action::StorePage(_))
+            && let Some(picker) = state.modal.as_mut().and_then(|m| m.stores.as_mut())
+        {
+            picker.select(action);
+            state.focus = Action::Accept;
+            drop(state);
+            return self.redraw();
+        }
         if action == Action::Field {
             state.focus = action;
             return self.redraw();
         }
-        if action == Action::Accept
-            && state
-                .modal
-                .as_ref()
-                .and_then(|m| m.input.as_ref())
-                .is_some_and(|i| i.overflow)
-        {
+        if action == Action::Accept && state.modal.as_mut().is_some_and(Modal::keep_input) {
             state.focus = Action::Field;
-            return self.redraw();
-        }
-        if action == Action::Accept && state.modal.as_mut().is_some_and(Modal::advance_check) {
-            state.focus = Action::Field;
+            drop(state);
             return self.redraw();
         }
         if let Action::Draw(Tool::Choose(lang)) = action {
@@ -153,7 +154,7 @@ impl Desktop {
     fn submit_modal(&self, modal: Modal) -> w::AnyResult<()> {
         if let Some(tool) = modal.tool {
             let mut state = self.state.borrow_mut();
-            let value = modal.input.as_ref().map(|i| i.text.as_str());
+            let value = modal.value();
             if let (Some(text), Some(input), Some(editor)) =
                 (modal.result.as_deref(), value, state.drawing())
             {
@@ -183,6 +184,16 @@ impl Desktop {
     pub(super) fn modal_key(&self, key: VK) -> w::AnyResult<()> {
         let mut state = self.state.borrow_mut();
         self.changed.set(true);
+        if state
+            .modal
+            .as_mut()
+            .and_then(|m| m.stores.as_mut())
+            .is_some_and(|p| p.key(key))
+        {
+            state.focus = Action::Accept;
+            drop(state);
+            return self.redraw();
+        }
         if let Action::Draw(Tool::Choose(lang)) = state.focus
             && let Some((_, step)) = [(VK::LEFT, -1), (VK::RIGHT, 1), (VK::UP, -3), (VK::DOWN, 3)]
                 .into_iter()
