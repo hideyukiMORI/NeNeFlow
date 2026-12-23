@@ -32,6 +32,9 @@ impl EditSession {
             .skip(1)
             .find(|p| p.id() == Some(id))
             .ok_or(Reject::InvalidTarget)?;
+        if let Edit::Item(change) = edit {
+            return self.item(Some(id), change, ids);
+        }
         if let Edit::SetMessage { node, target } = edit {
             return self.message(Some(id), (node, target), ids);
         }
@@ -48,10 +51,36 @@ impl EditSession {
             return self.call(Some(id), edit, ids);
         }
         let mut child = Self::resume(page.clone()).ok_or(EditRejection::ReadOnly)?;
+        let collection = matches!(
+            edit,
+            Edit::SetCollection { .. }
+                | Edit::ChangeObject {
+                    field: flow_domain::ObjectField::Collection(_),
+                    ..
+                }
+                | Edit::ChangeParameter {
+                    change: flow_domain::ParameterChange::Collection(_),
+                    ..
+                }
+        );
+        if collection {
+            let (before, after) = self.process.root_definitions();
+            let items = before
+                .iter()
+                .chain(after)
+                .filter(|r| matches!(r, flow_domain::RootDefinition::Item { .. }))
+                .cloned()
+                .collect();
+            child.process = child.process.with_roots(items, alloc::vec::Vec::new());
+        }
         child.ids = ids.clone();
         let result = child.apply(edit)?;
         *ids = result.ids;
-        Ok(self.process.replaced_page(result.process)?)
+        let mut updated = result.process;
+        if collection {
+            updated = updated.with_roots(alloc::vec::Vec::new(), alloc::vec::Vec::new());
+        }
+        Ok(self.process.replaced_page(updated)?)
     }
 
     pub(super) fn call(

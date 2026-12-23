@@ -158,3 +158,69 @@ fn deleting_last_reference_keeps_typed_object_and_declaration() -> Result<(), Fa
     assert_eq!(read_bpmn(&write_bpmn(&next)?)?, next);
     Ok(())
 }
+
+#[test]
+fn assignments_preserve_all_seven_slots_and_protect_used_types() -> Result<(), Failure> {
+    let original = imported(&example()?)?;
+    let mut p = original.clone();
+    let slots: alloc::vec::Vec<_> = original
+        .store_slots()
+        .chain(original.page_slots())
+        .collect();
+    assert_eq!(slots.len(), 7);
+    let item = key("Other")?;
+    for slot in &slots {
+        let before = p.clone();
+        let old = slot.subject().ok_or(Failure::InvalidId)?;
+        assert!(original.removed_item(old).is_err());
+        p = p
+            .assigned_item(None, slot.id(), None)
+            .map_err(Failure::Edit)?;
+        assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+        assert_eq!(comparison_report(&before, &p)?.changes().count(), 1);
+        if slot.collection() == Some(true) {
+            assert!(p.assigned_item(None, slot.id(), Some(&item)).is_err());
+        }
+        assert_eq!(
+            p.assigned_item(None, slot.id(), Some(old))
+                .map_err(Failure::Edit)?,
+            before
+        );
+    }
+    check_unused_types(&p)
+}
+
+fn check_unused_types(p: &Process) -> Result<(), Failure> {
+    let empty = p
+        .removed_item(&key("Batch")?)
+        .map_err(Failure::Edit)?
+        .removed_item(&key("Record")?)
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&empty)?)?, empty);
+    assert_eq!(empty.item_types().count(), 1);
+    Ok(())
+}
+
+#[test]
+fn item_only_import_requires_matching_empty_plane() -> Result<(), Failure> {
+    let p = super::blank()?
+        .created_item(key("Item")?, flow_domain::ItemKind::Information, false)
+        .map_err(Failure::Edit)?;
+    let native = write_bpmn(&p)?;
+    let xml = core::str::from_utf8(&native).map_err(|_| Failure::InvalidText)?;
+    let short = xml.replace(">\n    </bpmndi:BPMNPlane>", " />");
+    assert_ne!(short, xml);
+    assert_eq!(imported(&short)?, p);
+    let (head, _) = short
+        .split_once("<bpmndi:BPMNDiagram")
+        .ok_or(Failure::InvalidText)?;
+    for invalid in [
+        alloc::format!("{head}</bpmn:definitions>"),
+        short.replace(r#"bpmnElement="Process_1""#, r#"bpmnElement="Item""#),
+        short.replace(r#"id="Item""#, r#"id="Item" structureRef="other""#),
+    ] {
+        assert_ne!(invalid, short);
+        assert!(inspect(invalid.as_bytes()).is_err());
+    }
+    Ok(())
+}

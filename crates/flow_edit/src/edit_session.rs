@@ -5,6 +5,7 @@ use flow_domain::{ElementId, FlowNode, NodeKind, Process};
 const HISTORY_LIMIT: usize = 32;
 
 mod calls;
+mod items;
 #[cfg(test)]
 mod scale;
 
@@ -98,6 +99,7 @@ impl EditSession {
                         | Edit::PlaceReference { .. }
                         | Edit::ChangeObject { .. }
                         | Edit::SetDataState { .. }
+                        | Edit::Item(_)
                         | Edit::AddProperty { .. }
                         | Edit::AddParameter { .. }
                         | Edit::ChangeParameter { .. }
@@ -169,6 +171,7 @@ impl EditSession {
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::Item(change) => self.item(None, change, ids)?,
             Edit::SetMessage { node, target } => self.message(None, (node, target), ids)?,
             Edit::RemoveMessage(id) => diagram.removed_message(id)?,
             Edit::OnPage(page, edit) => self.on_page(page, *edit, ids)?,
@@ -182,11 +185,10 @@ impl EditSession {
             }
             Edit::ReconnectData { id, target } => diagram.reconnected_data(id, target)?,
             Edit::RemoveDataLink(id) => diagram.removed_data_link(id)?,
-            Edit::ChangeIoSet(target, change) => diagram.changed_io_set(
-                target,
-                change,
-                ids.for_io_change(diagram, target, change)?,
-            )?,
+            Edit::ChangeIoSet(target, change) => {
+                let issued = ids.for_io_change(diagram, target, change)?;
+                diagram.changed_io_set(target, change, issued)?
+            }
             Edit::ChangeParameter { task, id, change } => {
                 diagram.changed_parameter(task, id, change)?
             }

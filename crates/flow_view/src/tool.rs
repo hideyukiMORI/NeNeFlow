@@ -49,6 +49,7 @@ pub(crate) enum Tool {
     Straighten,
     CallPage,
     Message,
+    Items,
     CallTarget,
     LinkFlow,
     LinkName,
@@ -63,7 +64,7 @@ impl Tool {
     ));
     pub(crate) const CALL: Self =
         Self::Place(NodeKind::CallActivity(flow_domain::CallKind::Unspecified));
-    pub(crate) const ACTIONS: [Action; 64] = [
+    pub(crate) const ACTIONS: [Action; 65] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -122,6 +123,7 @@ impl Tool {
         Action::Draw(Self::LinkName),
         Action::Draw(Self::VisitLink),
         Action::Draw(Self::JoinLink),
+        Action::Draw(Self::Items),
         Action::Draw(Self::Message),
         Action::Draw(Self::CallTarget),
         Action::Draw(Self::CallPage),
@@ -313,7 +315,8 @@ impl Tool {
             Self::DataState => [right, 289, side - 24, 26],
             Self::Collection | Self::StoreTarget => [right, 335, side - 24, 26],
             Self::NewStore | Self::Definition => [right, 364, side - 24, 26],
-            Self::ManageStores => [w - 108, 70, 96, 22],
+            Self::Items => [w - 92, 69, 82, 24],
+            Self::ManageStores => [w - 194, 69, 96, 24],
             Self::Parameters => [right, 298, side - 24, 28],
             Self::Condition => Self::condition_area(right, side, extra),
             Self::DefaultFlow | Self::ToggleSub => [right, 326 + extra, side - 24, 26],
@@ -354,6 +357,7 @@ impl Tool {
             Self::LaneUp => t.up,
             Self::LaneDown => t.down,
             Self::Align => t.align,
+            Self::Items => "データ型 Y",
             Self::Message => "受信メッセージ",
             Self::CallTarget => "呼出先",
             Self::CallPage => "図を開く",

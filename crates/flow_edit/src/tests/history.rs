@@ -1,6 +1,7 @@
 use crate::{Edit, EditRejection, EditSession};
 mod annotations;
 mod calls;
+mod items;
 mod link_pairs;
 mod messages;
 use flow_domain::{

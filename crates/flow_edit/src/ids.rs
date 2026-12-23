@@ -4,6 +4,7 @@ use flow_domain::{ElementId, NodeKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Ids {
+    item: u64,
     message: u64,
     catch: u64,
     call: u64,
@@ -32,6 +33,7 @@ pub(super) struct Ids {
 impl Ids {
     pub(super) fn fresh() -> Self {
         Self {
+            item: 1,
             message: 1,
             catch: 1,
             call: 1,
@@ -75,6 +77,7 @@ impl Ids {
                 continue;
             };
             let serial = match prefix {
+                "Item" => &mut ids.item,
                 "Message" => &mut ids.message,
                 "Catch" => &mut ids.catch,
                 "Call" => &mut ids.call,
@@ -140,6 +143,9 @@ impl Ids {
         }
     }
 
+    pub(super) fn item(&mut self) -> Result<ElementId, EditRejection> {
+        issue("Item", &mut self.item)
+    }
     pub(super) fn message(&mut self) -> Result<ElementId, EditRejection> {
         issue("Message", &mut self.message)
     }

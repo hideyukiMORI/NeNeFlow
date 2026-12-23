@@ -83,7 +83,10 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<(Process, DocumentAccess), Failure
         Ok(encoded) if encoded == bytes => return Ok((process, DocumentAccess::Native)),
         Ok(encoded) => {
             // 最後の参照を消しても宣言は編集対象。空の図面と平面は verify で照合する。
-            if !process.has_drawing() && !process.can_manage_stores() {
+            if !process.has_drawing()
+                && !process.can_manage_stores()
+                && !(process.can_assign_items() && process.item_types().next().is_some())
+            {
                 return Err(Failure::MissingDiagram);
             }
             match external::verify(bytes, &encoded) {

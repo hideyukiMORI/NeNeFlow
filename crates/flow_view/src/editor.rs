@@ -228,6 +228,9 @@ impl Editor {
         if tool == Tool::Collection {
             return self.definition().is_some();
         }
+        if tool == Tool::Items {
+            return self.available(tool);
+        }
         if tool == Tool::ManageStores {
             return !self.sheet.read_only() && self.sheet.process.store_ids().next().is_some();
         }
@@ -422,6 +425,9 @@ impl Editor {
             .or_else(|| self.data_link().map(|l| &l.layout))
             .is_some_and(|l| l.points().len() > 2)
     }
+    fn items_available(&self) -> bool {
+        self.sheet.status == crate::FileStatus::Idle && self.sheet.process.can_assign_items()
+    }
     fn printable(&self) -> bool {
         self.sheet.status == crate::FileStatus::Idle && self.document().has_drawing()
     }
@@ -433,6 +439,7 @@ impl Editor {
                 self.sheet.status == crate::FileStatus::Idle
             }
             Tool::Print => self.printable(),
+            Tool::Items => self.items_available(),
             Tool::Message => self.can_assign_message(),
             Tool::CallPage => self.page_available(),
             Tool::CallTarget => self.can_assign_call(),
@@ -549,6 +556,7 @@ impl Editor {
                 self.pair_label(tool)
             }
             Tool::CallPage => self.page_label().into(),
+            Tool::Items => tool.label(self.text()).into(),
             Tool::Message => self.message_label(),
             Tool::CallTarget => self.call_label(),
             Tool::Definition => format!("{}  F5", self.text().object_title),
@@ -836,7 +844,7 @@ impl Editor {
             | Tool::Parameters
             | Tool::Print => {}
             Tool::CallPage => self.visit(size),
-            Tool::Message | Tool::CallTarget => {}
+            Tool::Items | Tool::Message | Tool::CallTarget => {}
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
             Tool::Book(b) => self.book_action(b, size, value),
