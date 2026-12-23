@@ -2,12 +2,17 @@ use super::{Editor, NodeKind, Tool};
 use winsafe::co::VK;
 
 impl Editor {
-    pub(super) fn cycle(&mut self, tool: Tool, size: (i32, i32)) {
+    fn cycle_id(&self, tool: Tool) -> Option<flow_domain::ElementId> {
         let p = &self.sheet.process;
         let ids = p.visible_nodes().map(|n| n.id()).chain(
             p.visible_flows()
                 .filter(|_| self.tool != Tool::Connect)
                 .map(|f| f.id()),
+        );
+        let ids = ids.chain(
+            self.objects()
+                .filter(|_| self.tool != Tool::Connect)
+                .map(|d| d.id()),
         );
         let mut ids = ids.chain(
             p.lanes()
@@ -17,7 +22,7 @@ impl Editor {
         );
         let count = ids.clone().count();
         if count == 0 {
-            return;
+            return None;
         }
         let current = ids
             .clone()
@@ -27,10 +32,17 @@ impl Editor {
         } else {
             current.map_or(0, |i| (i + 1) % count)
         };
-        self.selected = ids.nth(next).cloned();
+        ids.nth(next).cloned()
+    }
+    pub(super) fn cycle(&mut self, tool: Tool, size: (i32, i32)) {
+        let Some(id) = self.cycle_id(tool) else {
+            return;
+        };
+        self.selected = Some(id);
         if let Some(b) = self
             .node()
             .and_then(|n| n.bounds())
+            .or_else(|| self.object()?.bounds())
             .or_else(|| self.lane().map(|l| l.bounds()))
         {
             let ((x, y), (r, bottom)) = self.view.area(b);
@@ -97,6 +109,7 @@ impl Editor {
             (VK::CHAR_9, Tool::Place(NodeKind::SubProcess)),
             (VK::CHAR_0, Tool::ToggleSub),
             (VK::CHAR_C, Tool::Connect),
+            (VK::CHAR_D, Tool::DataObject),
             (VK::CHAR_V, Tool::Select),
             (VK::CHAR_G, Tool::Grid),
             (VK::DELETE, Tool::Delete),
@@ -116,7 +129,7 @@ impl Editor {
             self.view.pan((dx * 32, dy * 32));
             return;
         }
-        if self.view.grid.enabled() && !self.free_move && matches!(self.tool, Tool::Place(_)) {
+        if self.view.grid.enabled() && !self.free_move && self.tool.placing() {
             let (x, y) = self.placement_center();
             let step = self.view.grid_step();
             let (x, y) = self
@@ -134,7 +147,7 @@ impl Editor {
             16
         };
         let delta = (dx * step, dy * step);
-        if self.tool == Tool::Select && self.node().is_some() {
+        if self.tool == Tool::Select && (self.node().is_some() || self.object().is_some()) {
             self.nudge(delta);
         }
         let [l, t, w, h] = Tool::Canvas.bounds(size.0, size.1);
@@ -143,6 +156,13 @@ impl Editor {
             (self.cursor.1 + delta.1).clamp(t, t + h - 1),
         );
     }
+}
+
+#[test]
+fn data_tool_key_is_distinct_from_connections_and_delete() {
+    assert!(Editor::tool_key(VK::CHAR_D) == Some(Tool::DataObject));
+    assert!(Editor::tool_key(VK::DELETE) == Some(Tool::Delete));
+    assert!(Editor::tool_key(VK::CHAR_C) == Some(Tool::Connect));
 }
 
 #[test]

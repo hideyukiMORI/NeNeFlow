@@ -77,6 +77,33 @@ impl Editor {
             .visible_nodes()
             .find(|n| Some(n.id()) == self.selected.as_ref())
     }
+    pub(crate) fn objects(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = &flow_domain::DataItem> + Clone {
+        self.sheet.process.data().iter().filter(|d| {
+            matches!(
+                d,
+                flow_domain::DataItem::Reference {
+                    target: flow_domain::DataTarget::Object(_),
+                    ..
+                }
+            )
+        })
+    }
+    pub(crate) fn object(&self) -> Option<&flow_domain::DataItem> {
+        let id = self.selected.as_ref()?;
+        self.objects().find(|d| d.id() == id)
+    }
+    fn object_name(&self) -> Option<&str> {
+        let item = self.object()?;
+        let flow_domain::DataItem::Reference { name, .. } = item else {
+            return None;
+        };
+        self.sheet
+            .process
+            .data_definition_name(item)
+            .or(name.as_deref())
+    }
     pub(crate) fn flow(&self) -> Option<&SequenceFlow> {
         self.sheet
             .process
@@ -88,6 +115,7 @@ impl Editor {
             .and_then(FlowNode::name)
             .or_else(|| self.flow().and_then(SequenceFlow::name))
             .or_else(|| self.lane().map(flow_domain::Lane::name))
+            .or_else(|| self.object_name())
             .unwrap_or("")
     }
     pub(crate) fn condition(&self) -> &str {
@@ -117,6 +145,7 @@ impl Editor {
                     | Tool::LaneDown
                     | Tool::Align
                     | Tool::Place(_)
+                    | Tool::DataObject
                     | Tool::Connect
                     | Tool::Select
             )
@@ -152,7 +181,7 @@ impl Editor {
         if (self.sheet.process.collaboration_scope().is_some() || self.sheet.process.names_only())
             && matches!(
                 tool,
-                Tool::Place(_) | Tool::Connect | Tool::AddLane | Tool::Delete
+                Tool::Place(_) | Tool::DataObject | Tool::Connect | Tool::AddLane | Tool::Delete
             )
         {
             return false;
@@ -195,6 +224,12 @@ impl Editor {
         }
         self.can_activate(tool)
     }
+    fn can_rename(&self) -> bool {
+        self.selected.is_some()
+            && self
+                .object()
+                .is_none_or(|d| self.sheet.process.can_rename_data(d.id()))
+    }
     fn can_activate(&self, tool: Tool) -> bool {
         match tool {
             Tool::Guide(g) => self.guide_allowed(g),
@@ -207,7 +242,7 @@ impl Editor {
             }
             Tool::Undo => self.sheet.undo,
             Tool::Redo => self.sheet.redo,
-            Tool::Name => self.selected.is_some(),
+            Tool::Name => self.can_rename(),
             Tool::Delete => {
                 self.selected.is_some()
                     && (self.lane().is_none() || self.sheet.process.lane_parent().is_none())
@@ -226,7 +261,10 @@ impl Editor {
                 .flow()
                 .is_some_and(|f| self.sheet.process.can_set_default(f)),
             Tool::Next | Tool::Previous => {
-                !self.sheet.process.nodes().is_empty() || !self.sheet.process.lanes().is_empty()
+                !self.sheet.process.nodes().is_empty()
+                    || (self.tool != Tool::Connect
+                        && (!self.sheet.process.lanes().is_empty()
+                            || self.objects().next().is_some()))
             }
             Tool::AddLane => self.sheet.process.can_add_lane(),
             Tool::LaneUp => {
@@ -249,6 +287,7 @@ impl Editor {
             | Tool::Canvas
             | Tool::Fit
             | Tool::Place(_)
+            | Tool::DataObject
             | Tool::Select
             | Tool::Connect => true,
         }
@@ -267,7 +306,7 @@ impl Editor {
             Tool::Canvas if self.sheet.read_only() => {
                 format!("{}　{}%", self.text().read_canvas, self.view.zoom)
             }
-            Tool::Name if self.sheet.read_only() => {
+            Tool::Name if !self.available(Tool::Name) => {
                 format!("{}　{}", self.text().name_label, self.name())
             }
             Tool::DefaultFlow if self.is_default() => self.text().unset_default.into(),
@@ -298,6 +337,7 @@ impl Editor {
             | Tool::ToggleSub
             | Tool::Fit
             | Tool::Place(_)
+            | Tool::DataObject
             | Tool::Select
             | Tool::AddLane
             | Tool::LaneUp
@@ -329,9 +369,15 @@ impl Editor {
         if self.lane().is_some() {
             return text.lanes;
         }
+        if self.object().is_some() {
+            return text.data_object;
+        }
         ""
     }
 
+    pub(crate) fn shape_count(&self) -> usize {
+        self.sheet.process.nodes().len() + self.sheet.process.data_shapes().count()
+    }
     pub(crate) fn description(&self) -> String {
         if self.guides.open {
             return format!(
@@ -350,14 +396,15 @@ impl Editor {
             format!("　担当 {}　手順書 {}", g.owner(), g.filename())
         });
         let t = self.text();
-        let (nodes, selection) = if self.language == crate::language::Language::Ja {
-            ("工程", "選択")
+        let selection = if self.language == crate::language::Language::Ja {
+            "選択"
         } else {
-            (t.elements, t.selection)
+            t.selection
         };
         format!(
-            "{nodes} {}　{} {}　{selection} {} {}　{}　{}　{}　{}　{}　{}{guide}",
-            p.nodes().len(),
+            "{} {}　{} {}　{selection} {} {}　{}　{}　{}　{}　{}　{}{guide}",
+            t.elements,
+            self.shape_count(),
             t.flows,
             p.flows().len(),
             self.selected.as_ref().map_or("", ElementId::as_str),
@@ -408,7 +455,7 @@ impl Editor {
         if self.tool == Tool::Connect {
             return self.text().link;
         }
-        if matches!(self.tool, Tool::Place(_)) {
+        if self.tool.placing() {
             return self.placement_hint();
         }
         self.selection_hint()
@@ -462,7 +509,11 @@ impl Editor {
             Ok(sheet) => {
                 self.sheet = sheet;
                 self.cancel();
-                if self.node().is_none() && self.flow().is_none() && self.lane().is_none() {
+                if self.node().is_none()
+                    && self.flow().is_none()
+                    && self.lane().is_none()
+                    && self.object().is_none()
+                {
                     self.selected = None;
                 }
                 true
@@ -492,7 +543,7 @@ impl Editor {
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
             Tool::Book(b) => self.book_action(b, size, value),
-            Tool::Select | Tool::Place(_) | Tool::Connect => {
+            Tool::Select | Tool::Place(_) | Tool::DataObject | Tool::Connect => {
                 self.cancel();
                 self.tool = tool;
             }
@@ -609,6 +660,9 @@ impl Editor {
     }
 
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if tool == Tool::Canvas && self.tool == Tool::DataObject {
+            return Some((self.text().name_label, self.text().data_object.into()));
+        }
         if tool == Tool::Canvas && self.tool == Tool::Place(NodeKind::SubProcess) {
             return Some((self.text().name_label, self.text().subprocess.into()));
         }

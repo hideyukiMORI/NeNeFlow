@@ -92,6 +92,16 @@ impl Editor {
             return Some(node.id().clone());
         }
         let p = (at.0 as f32, at.1 as f32);
+        if self.tool != Tool::Connect
+            && let Some(item) = self.objects().rev().find(|item| {
+                item.bounds().is_some_and(|b| {
+                    let ((x, y), (r, b)) = self.view.area(b);
+                    (x..=r).contains(&p.0) && (y..=b).contains(&p.1)
+                })
+            })
+        {
+            return Some(item.id().clone());
+        }
         self.sheet
             .process
             .visible_flows()
@@ -231,8 +241,11 @@ impl Editor {
         }
         let id = drag.target.as_ref()?;
         let p = &self.sheet.process;
-        if let Some(node) = p.nodes().iter().find(|n| n.id() == id) {
-            let b = node.bounds()?;
+        let node = p.nodes().iter().find(|n| n.id() == id);
+        if let Some(b) = node
+            .and_then(|n| n.bounds())
+            .or_else(|| self.objects().find(|d| d.id() == id)?.bounds())
+        {
             let delta = (drag.last.0 - drag.start.0, drag.last.1 - drag.start.1);
             let (x, y) = self.moved_origin(b, delta);
             let raw = Bounds::new(x, y, b.width(), b.height()).ok()?;
@@ -246,7 +259,7 @@ impl Editor {
             };
             let others = p
                 .visible_nodes()
-                .filter(|n| n.id() != node.id() && n.parent() == node.parent());
+                .filter(|n| n.id() != id && n.parent() == node.and_then(|n| n.parent()));
             let ((x, y), guides) = previous.shape(&raw, others, self.view.scale());
             let (x, y) = self.on_grid((x, y), &guides, (b.width() / 2., b.height() / 2.));
             let snapped = Bounds::new(x, y, b.width(), b.height()).ok()?;
@@ -312,17 +325,36 @@ impl Editor {
         if self.sheet.read_only() || self.sheet.process.names_only() {
             return;
         }
-        let Some(node) = self.node() else {
+        let Some(bounds) = self
+            .node()
+            .and_then(|n| n.bounds())
+            .or_else(|| self.object()?.bounds())
+        else {
             return;
         };
-        let Some(bounds) = node.bounds() else {
+        let Some(id) = self.selected.clone() else {
             return;
         };
-        let id = node.id().clone();
         let (x, y) = self.moved_origin(bounds, delta);
         self.apply(Drawing::Edit(Edit::Move { id: &id, x, y }));
     }
     pub(super) fn click(&mut self, value: Option<&str>) {
+        if self.tool == Tool::DataObject {
+            let Some(name) = value else { return };
+            let (x, y) = self.placement_center();
+            let (w, h) = flow_domain::DataPlacement::SIZE;
+            let edit = Edit::PlaceData(flow_domain::DataPlacement {
+                name: (!name.is_empty()).then_some(name),
+                state: None,
+                collection: false,
+                x: x - w / 2.,
+                y: y - h / 2.,
+            });
+            if self.apply(Drawing::Edit(edit)) {
+                self.selected = self.sheet.process.data().last().map(|d| d.id().clone());
+            }
+            return;
+        }
         if let Tool::Place(kind) = self.tool {
             let (x, y) = self.placement_center();
             let Ok(b) = kind.initial_bounds(0., 0.) else {

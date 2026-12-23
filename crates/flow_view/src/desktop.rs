@@ -308,7 +308,7 @@ impl Desktop {
             && editor.free_move != free
         {
             editor.free_move = free;
-            if editor.drag.is_none() && !matches!(editor.tool, Tool::Place(_)) {
+            if editor.drag.is_none() && !editor.tool.placing() {
                 return Ok(());
             }
             editor.motion(editor.cursor);

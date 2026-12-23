@@ -253,11 +253,12 @@ impl Desktop {
             return None;
         }
         if on_canvas
-            && let Some(Action::Draw(Tool::Place(kind))) = state.pressed.take()
+            && let Some(Action::Draw(tool)) = state.pressed.take()
+            && tool.placing()
             && let Some(editor) = state.drawing()
         {
             editor.free_move = keys.has(w::co::MK::SHIFT);
-            editor.tool = Tool::Place(kind);
+            editor.tool = tool;
             editor.cursor = p;
             return Some(Action::Draw(Tool::Canvas));
         }
