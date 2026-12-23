@@ -174,10 +174,7 @@ impl Viewport {
 
 fn fit_zoom(process: &Process, (w, h): (i32, i32), (width, height): (f64, f64)) -> i32 {
     // 全体表示では、図の縮尺にかかわらず状態付きの見出し（最大112×38）を収める。
-    let (pad_x, pad_y) = if process
-        .data_shapes()
-        .any(|d| crate::projection::data_state_name(d).is_some())
-    {
+    let (pad_x, pad_y) = if process.data_shapes().any(|d| d.state_name().is_some()) {
         (120, 92)
     } else {
         (48, 60)

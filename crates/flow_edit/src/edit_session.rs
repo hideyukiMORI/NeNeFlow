@@ -120,6 +120,7 @@ impl EditSession {
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::PlaceData(data) => diagram.placed_data(ids.data()?, data)?,
             Edit::AddLane(name) => diagram.add_lane(ids.lane()?, name)?,
             Edit::ShiftLane { id, up } => diagram.shift_lane(id, up)?,
             Edit::AlignLane(id) => diagram.align_lane(id)?,

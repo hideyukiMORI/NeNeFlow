@@ -12,6 +12,8 @@ pub(super) struct Ids {
     sub: u64,
     lane: u64,
     flow: u64,
+    object: u64,
+    reference: u64,
 }
 
 impl Ids {
@@ -25,6 +27,8 @@ impl Ids {
             sub: 1,
             lane: 1,
             flow: 1,
+            object: 1,
+            reference: 1,
         }
     }
 
@@ -53,6 +57,8 @@ impl Ids {
                 "SubProcess" => &mut ids.sub,
                 "Lane" => &mut ids.lane,
                 "Flow" => &mut ids.flow,
+                "DataObject" => &mut ids.object,
+                "DataReference" => &mut ids.reference,
                 _ => continue,
             };
             *serial = (*serial).max(value.saturating_add(1));
@@ -98,6 +104,13 @@ impl Ids {
 
     pub(super) fn flow(&mut self) -> Result<ElementId, EditRejection> {
         issue("Flow", &mut self.flow)
+    }
+
+    pub(super) fn data(&mut self) -> Result<(ElementId, ElementId), EditRejection> {
+        Ok((
+            issue("DataObject", &mut self.object)?,
+            issue("DataReference", &mut self.reference)?,
+        ))
     }
 }
 

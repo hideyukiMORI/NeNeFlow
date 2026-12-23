@@ -94,7 +94,7 @@ fn data_shape(out: &mut String, p: &Process, d: &flow_domain::DataItem) -> Outpu
     if let Some(title) = crate::projection::data_caption(p, d) {
         if let Some(frame) = d.label().and_then(flow_domain::Label::bounds) {
             positioned(out, &title, frame)?;
-        } else if crate::projection::data_state_name(d).is_some() {
+        } else if d.state_name().is_some() {
             label(out, &title, (x + w / 2., y + h + 24.), (160., 46.))?;
         } else {
             label(out, &title, (x + w / 2., y + h + 16.), (130., 30.))?;

@@ -2,6 +2,7 @@ use super::Process;
 use crate::{DiagramRejection as Reject, ElementId, FlowNode, SequenceFlow};
 use alloc::{sync::Arc, vec::Vec};
 
+mod data;
 mod gateways;
 mod lanes;
 mod links;
@@ -50,6 +51,9 @@ impl Process {
     }
 
     pub fn renamed(&self, id: &ElementId, name: Option<&str>) -> Result<Self, Reject> {
+        if let Some(index) = self.data_index(id) {
+            return self.renamed_data(index, name);
+        }
         let mut next = self.clone();
         if let Some(i) = self.lanes.iter().position(|l| l.id() == id) {
             Arc::make_mut(&mut next.lanes)[i] = crate::Lane::new(
@@ -69,6 +73,9 @@ impl Process {
     }
 
     pub fn removed(&self, id: &ElementId) -> Result<Self, Reject> {
+        if let Some(index) = self.data_index(id) {
+            return self.removed_data(index);
+        }
         let mut next = self.clone();
         if let Some(i) = self.lanes.iter().position(|l| l.id() == id) {
             if self.lane_parent.is_some() {

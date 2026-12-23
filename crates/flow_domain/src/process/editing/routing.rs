@@ -212,6 +212,9 @@ impl Process {
     }
 
     pub fn moved(&self, id: &ElementId, x: f64, y: f64) -> Result<Self, Reject> {
+        if let Some(index) = self.data_index(id) {
+            return self.moved_data(index, x, y);
+        }
         let index = self
             .nodes
             .iter()

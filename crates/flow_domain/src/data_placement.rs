@@ -1,0 +1,9 @@
+/// プロセス直下に置く一つの定義と参照。座標は参照図形の左上。
+#[derive(Debug)]
+pub struct DataPlacement<'a> {
+    pub name: Option<&'a str>,
+    pub state: Option<&'a str>,
+    pub collection: bool,
+    pub x: f64,
+    pub y: f64,
+}
