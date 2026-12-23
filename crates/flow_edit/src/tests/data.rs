@@ -149,15 +149,12 @@ fn data_properties_guard_scope_and_target() -> Result<(), EditRejection> {
         *target = DataTarget::Store(Some(id("DataObject_1")?));
     }
     let store = EditSession::resume(p.clone().with_data(items)).ok_or(EditRejection::ReadOnly)?;
-    let limited = check_property_link(&s, key)?;
-    assert!(limited.process().names_only());
-    assert!(limited.apply(store_at(120.)).is_err());
+    check_linked_state(&s, key)?;
     assert!(store.apply(Edit::Remove(key)).is_err());
     for (session, target) in [
         (&s, &id("DataObject_1")?),
         (&s, &id("absent")?),
         (&store, key),
-        (&limited, key),
         (&EditSession::inspect(p.clone()), key),
     ] {
         assert!(!session.process().can_edit_data(target));
@@ -730,5 +727,150 @@ fn data_authoring_rejects_wrong_scope_and_invalid_coordinates() -> Result<(), Ed
         EditSession::inspect(s.process().clone()).apply(place(600.)),
         Err(EditRejection::ReadOnly)
     );
+    Ok(())
+}
+
+fn share(object: &ElementId) -> Edit<'_> {
+    Edit::PlaceReference {
+        object,
+        name: Some("照合欄"),
+        x: 150.,
+        y: 280.,
+    }
+}
+
+#[test]
+fn shared_definition_keeps_distinct_aliases_state_and_link_order() -> Result<(), EditRejection> {
+    use flow_domain::ObjectField as F;
+    let s = EditSession::blank()?.apply(place(50.))?;
+    let first = &id("DataReference_1")?;
+    let object = &id("DataObject_1")?;
+    let linked = check_property_link(&s, first)?;
+    let added = linked.apply(share(object))?;
+    let p = added.process();
+    assert_eq!(p.data_reference_count(object), 2);
+    assert_eq!(&p.data()[..2], linked.process().data());
+    let second = &id("DataReference_2")?;
+    assert_eq!(p.data()[2].id(), second);
+    assert!(p.data()[2].state().is_none());
+    let change = |field| Edit::ChangeObject { id: object, field };
+    let updated = added
+        .apply(change(F::Name(Some("共有"))))?
+        .apply(change(F::Collection(Some(false))))?
+        .apply(change(F::StateName(Some("有効"))))?
+        .apply(Edit::SetDataState {
+            id: second,
+            name: Some("照合中"),
+        })?;
+    check_shared_state(p, &updated)?;
+    assert!(updated.apply(Edit::Remove(first)).is_err());
+    Ok(())
+}
+fn check_shared_state(
+    p: &flow_domain::Process,
+    updated: &EditSession,
+) -> Result<(), EditRejection> {
+    let q = updated.process();
+    let back = updated.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(back.redo().as_ref().map(EditSession::process), Some(q));
+    assert_same_order(p, q);
+
+    assert_eq!(q.data()[0].state_name(), Some("有効"));
+    assert_eq!(p.data()[1], q.data()[1]);
+    assert_eq!(q.data_definition_name(&q.data()[1]), Some("共有"));
+    assert_eq!(q.data()[2].state_name(), Some("照合中"));
+    assert!(matches!(&q.data()[2],DataItem::Reference{name:Some(n),..} if n=="照合欄"));
+    Ok(())
+}
+
+fn assert_same_order(p: &flow_domain::Process, q: &flow_domain::Process) {
+    assert_eq!(p.data_links(), q.data_links());
+    assert!(p.plane().map(|x| x.id()).eq(q.plane().map(|x| x.id())));
+    assert!(
+        p.model()
+            .into_iter()
+            .map(|x| x.id())
+            .eq(q.model().into_iter().map(|x| x.id()))
+    );
+}
+
+#[test]
+fn shared_definition_guards_targets_and_preserves_references_on_undo() -> Result<(), EditRejection>
+{
+    use flow_domain::ObjectField as F;
+    let base = EditSession::blank()?
+        .apply(place(50.))?
+        .apply(store_at(350.))?;
+    let object = &id("DataObject_1")?;
+    let next = base.apply(share(object))?;
+    let back = next.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(back.process(), base.process());
+    assert_eq!(
+        back.apply(share(object))?.process().data()[3].id(),
+        &id("DataReference_4")?
+    );
+    let change = |id| Edit::ChangeObject {
+        id,
+        field: F::Collection(None),
+    };
+    let read = EditSession::inspect(next.process().clone());
+    assert!(read.apply(share(object)).is_err());
+    assert!(read.apply(change(object)).is_err());
+    check_retained_object(&base, &next, object)
+}
+fn check_retained_object(
+    base: &EditSession,
+    next: &EditSession,
+    object: &ElementId,
+) -> Result<(), EditRejection> {
+    use flow_domain::ObjectField as F;
+    for bad in ["DataReference_1", "DataReference_2", "unknown"] {
+        assert!(next.apply(share(&id(bad)?)).is_err());
+        assert!(
+            next.apply(Edit::ChangeObject {
+                id: &id(bad)?,
+                field: F::Collection(None)
+            })
+            .is_err()
+        );
+    }
+    assert!(next.apply(Edit::Remove(object)).is_err());
+    assert!(
+        next.apply(Edit::SetCollection {
+            id: &id("DataReference_1")?,
+            collection: false
+        })
+        .is_err()
+    );
+    let one = next.apply(Edit::Remove(&id("DataReference_1")?))?;
+    assert_eq!(one.process().data_reference_count(object), 1);
+    assert_eq!(one.process().data()[0], base.process().data()[0]);
+
+    Ok(())
+}
+
+fn check_linked_state(s: &EditSession, key: &ElementId) -> Result<(), EditRejection> {
+    let limited = check_property_link(s, key)?;
+    assert!(limited.process().names_only());
+    assert!(!limited.process().can_edit_data(key));
+    assert!(limited.process().can_set_data_state(key));
+    assert!(
+        limited
+            .apply(Edit::SetCollection {
+                id: key,
+                collection: false
+            })
+            .is_err()
+    );
+    let cleared = limited.apply(Edit::SetDataState {
+        id: key,
+        name: None,
+    })?;
+    assert_eq!(cleared.process().data()[1].state(), None);
+    assert_eq!(
+        limited.process().data_links(),
+        cleared.process().data_links()
+    );
+    assert!(limited.apply(store_at(120.)).is_err());
     Ok(())
 }

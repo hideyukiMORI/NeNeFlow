@@ -34,6 +34,7 @@ pub(crate) enum Tool {
     Collection,
     StoreTarget,
     NewStore,
+    Definition,
     ManageStores,
     Parameters,
     Condition,
@@ -48,7 +49,7 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
-    pub(crate) const ACTIONS: [Action; 52] = [
+    pub(crate) const ACTIONS: [Action; 53] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -97,6 +98,7 @@ impl Tool {
         Action::Draw(Self::Collection),
         Action::Draw(Self::StoreTarget),
         Action::Draw(Self::NewStore),
+        Action::Draw(Self::Definition),
         Action::Draw(Self::ManageStores),
         Action::Draw(Self::Parameters),
         Action::Draw(Self::Review),
@@ -252,7 +254,7 @@ impl Tool {
             Self::Name => [right, 125, side - 24, 26],
             Self::DataState => [right, 289, side - 24, 26],
             Self::Collection | Self::StoreTarget => [right, 335, side - 24, 26],
-            Self::NewStore => [right, 364, side - 24, 26],
+            Self::NewStore | Self::Definition => [right, 364, side - 24, 26],
             Self::ManageStores => [w - 108, 70, 96, 22],
             Self::Parameters => [right, 298, side - 24, 28],
             Self::Condition => [
@@ -303,6 +305,7 @@ impl Tool {
             Self::Collection => t.data_definition,
             Self::StoreTarget => t.store_target,
             Self::NewStore => t.new_store,
+            Self::Definition => t.object_title,
             Self::ManageStores => t.stores,
             Self::Parameters => t.io,
             Self::Condition => t.condition,

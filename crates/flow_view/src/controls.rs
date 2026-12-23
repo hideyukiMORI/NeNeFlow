@@ -7,6 +7,7 @@ use alloc::{
 use winsafe::co;
 
 mod details;
+mod objects;
 mod parameters;
 mod sets;
 
@@ -279,6 +280,9 @@ impl Controls {
         self.modal.as_ref()?.panel()
     }
     pub(crate) fn cursor(&self) -> Option<&crate::list_cursor::ListCursor> {
+        if let Some(p) = self.modal.as_ref()?.object_list() {
+            return Some(&p.cursor);
+        }
         self.panel()
             .map(|p| p.cursor())
             .or_else(|| self.stores().map(|p| &p.cursor))
@@ -287,7 +291,9 @@ impl Controls {
         &self,
         row: usize,
     ) -> Option<(alloc::string::String, alloc::string::String)> {
-        if let Some(p) = self.panel() {
+        if let Some(p) = self.modal.as_ref()?.object_list() {
+            p.row(row, self.text())
+        } else if let Some(p) = self.panel() {
             p.row(row, self.text())
         } else {
             self.stores()?.row(row, self.text().unset)
@@ -492,6 +498,7 @@ impl Controls {
             Action::Draw(_)
             | Action::IoTab(_)
             | Action::Set(_)
+            | Action::AddReference
             | Action::IoLocate
             | Action::IoLinks
             | Action::IoDelete

@@ -33,7 +33,7 @@ impl Desktop {
         let previous = self.state.borrow().focus;
         if matches!(
             tool,
-            Tool::StoreTarget | Tool::ManageStores | Tool::Parameters
+            Tool::StoreTarget | Tool::ManageStores | Tool::Parameters | Tool::Definition
         ) {
             let modal = self.list_modal(tool, previous)?;
             return self.open_modal(modal);
@@ -265,6 +265,7 @@ impl Desktop {
             && let Some(editor) = state.drawing()
         {
             editor.free_move = keys.has(w::co::MK::SHIFT);
+            editor.cancel();
             editor.tool = tool;
             editor.cursor = p;
             return Some(Action::Draw(Tool::Canvas));
@@ -278,7 +279,9 @@ impl Desktop {
             .editor
             .as_ref()
             .and_then(|e| {
-                if tool == Tool::Parameters {
+                if tool == Tool::Definition {
+                    Modal::definition(e, previous)
+                } else if tool == Tool::Parameters {
                     Modal::parameter_list(e, previous)
                 } else if tool == Tool::ManageStores {
                     Modal::store_manager(e, previous)

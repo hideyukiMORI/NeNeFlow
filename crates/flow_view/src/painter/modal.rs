@@ -16,7 +16,7 @@ impl Painter {
         let (w, h) = (s.width, s.height);
         let [x, y, width, height] = if let Some(p) = &m.stores {
             p.panel(w, h)
-        } else if m.panel().is_some() {
+        } else if m.panel().is_some() || m.object_list().is_some() {
             let [x, y, w, h] = crate::list_cursor::ListCursor::frame(w, h);
             [x, y - 64, w, h + 64]
         } else if m.choosing_boolean() {
@@ -42,6 +42,10 @@ impl Painter {
     pub(super) fn modal(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
         let (w, h) = (s.width, s.height);
         let [x, y, width, _] = self.modal_heading(cmd, s, m)?;
+        if let Some(p) = m.object_list() {
+            self.object_rows(cmd, s, p)?;
+            return self.modal_buttons(cmd, s, m);
+        }
         if let Some(p) = m.panel() {
             self.parameter_tabs(cmd, s, p)?;
             self.list_rows(cmd, s, p.cursor())?;
@@ -66,6 +70,16 @@ impl Painter {
             cmd.pop_clip();
             return self.languages(cmd, s);
         }
+        self.modal_body(cmd, (s, m), (x, y, width))?;
+        self.modal_buttons(cmd, s, m)
+    }
+    fn modal_body(
+        &mut self,
+        cmd: &DrawCommand,
+        (s, m): (&Controls, &Modal),
+        (x, y, width): (i32, i32, i32),
+    ) -> Result<()> {
+        let (w, h) = (s.width, s.height);
         if let Some(input) = &m.input {
             let field = Action::Field.bounds(w, h);
             cmd.fill(&rect(field), &self.paper);
@@ -83,6 +97,15 @@ impl Painter {
             cmd.push_clip(rect([x + 16, y + 92, width - 32, 24]));
             self.text(cmd, (x + 16, y + 92), (m.feedback(s.text()), |p| &p.accent))?;
             cmd.pop_clip();
+        } else if m.object.is_some() {
+            for (line, dy) in m.message.lines().zip([46, 66, 86]) {
+                let layout =
+                    self.fitted_caption(line, ((width - 32) as f32, 20.), TextAlignment::Leading)?;
+                cmd.fill(
+                    &layout.position(((x + 16) as f32, (y + dy) as f32)),
+                    &self.ink,
+                );
+            }
         } else {
             let layout = self.factory.create_text_layout(
                 &m.message,
@@ -97,7 +120,28 @@ impl Painter {
             );
             cmd.pop_clip();
         }
-        self.modal_buttons(cmd, s, m)
+        Ok(())
+    }
+    fn object_rows(
+        &mut self,
+        cmd: &DrawCommand,
+        s: &Controls,
+        p: &crate::object_panel::ObjectPanel,
+    ) -> Result<()> {
+        let [x, y, _, _] = crate::list_cursor::ListCursor::frame(s.width, s.height);
+        let lines = [p.heading(s.text()), p.reference.clone()];
+        for (offset, line) in [-10, 22].into_iter().zip(&lines) {
+            let label = self.fitted_caption(line, (446., 23.), TextAlignment::Leading)?;
+            cmd.fill(
+                &label.position(((x + 16) as f32, (y + offset) as f32)),
+                if offset < 0 {
+                    &self.control
+                } else {
+                    &self.muted
+                },
+            );
+        }
+        self.list_rows(cmd, s, &p.cursor)
     }
     fn boolean_choices(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
         let [x, y, _, _] = Modal::frame(s.width, s.height);
@@ -395,6 +439,7 @@ impl Painter {
         for (a, label) in [
             (Action::Keep, s.text().save),
             (Action::StoreDelete, s.text().delete),
+            (Action::AddReference, s.text().object_add),
             (Action::IoLocate, s.text().io_locate),
             (Action::IoLinks, s.text().io_links),
             (Action::Properties, s.properties_label()),

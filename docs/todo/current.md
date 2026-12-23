@@ -21,6 +21,7 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
+- [x] [#408 データオブジェクトの複数参照と共有定義の編集](../quality/shared-objects-408.md)　ED-123・137。
 - [x] [#406 タスク内プロパティの作成・編集と入出力の関連](../quality/task-properties-406.md)　ED-136。
 - [x] [#404 データ関連の選択・折れ点編集と受渡先の変更](../quality/data-link-routing-404.md)　ED-135。
 - [x] [#402 入出力集合の編集、項目の所属・任意・実行中と対応先](../quality/io-sets-402.md)　ED-134。

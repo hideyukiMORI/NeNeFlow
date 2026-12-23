@@ -44,6 +44,8 @@ pub use language::Language;
 mod input;
 mod list_cursor;
 mod modal;
+mod object_panel;
+mod object_step;
 mod parameter_details;
 mod parameter_panel;
 mod parameter_prompt;

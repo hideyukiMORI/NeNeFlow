@@ -27,6 +27,7 @@ pub(crate) struct Editor {
     pub(crate) free_move: bool,
     pub(crate) tool: Tool,
     bend: usize,
+    pub(crate) sharing: Option<ElementId>,
     pub(crate) selected: Option<ElementId>,
     pub(crate) source: Option<ElementId>,
     pub(crate) cursor: (i32, i32),
@@ -47,6 +48,7 @@ impl Editor {
             free_move: false,
             tool: Tool::Select,
             bend: 0,
+            sharing: None,
             selected: None,
             source: None,
             cursor: (218, 240),
@@ -109,7 +111,7 @@ impl Editor {
             .and_then(flow_domain::DataItem::state_name)
             .unwrap_or("")
     }
-    fn definition(&self) -> Option<&flow_domain::DataItem> {
+    pub(crate) fn definition(&self) -> Option<&flow_domain::DataItem> {
         let flow_domain::DataItem::Reference { target, .. } = self.data_reference()? else {
             return None;
         };
@@ -202,6 +204,9 @@ impl Editor {
                 && self
                     .node()
                     .is_some_and(|n| n.parent().is_none() && n.kind().supports_task_io());
+        }
+        if tool == Tool::Definition {
+            return !self.sheet.published() && self.definition().is_some();
         }
         if tool == Tool::Collection {
             return self.definition().is_some();
@@ -299,6 +304,19 @@ impl Editor {
             })
     }
     fn can_edit_field(&self, tool: Tool) -> bool {
+        if tool == Tool::Definition {
+            return !self.sheet.published()
+                && self.sheet.status == crate::FileStatus::Idle
+                && self
+                    .definition()
+                    .is_some_and(|d| self.sheet.process.can_change_object(d.id()));
+        }
+        if tool == Tool::DataState {
+            return self.sheet.status == crate::FileStatus::Idle
+                && self
+                    .data_reference()
+                    .is_some_and(|d| self.sheet.process.can_set_data_state(d.id()));
+        }
         if !self
             .data_reference()
             .is_some_and(|d| self.sheet.process.can_edit_data(d.id()))
@@ -307,9 +325,6 @@ impl Editor {
         }
         if tool == Tool::Collection {
             return self.reference_count() == 1;
-        }
-        if tool == Tool::DataState {
-            return true;
         }
         self.store_target().is_some()
             && (tool == Tool::NewStore || self.sheet.process.store_ids().next().is_some())
@@ -335,9 +350,11 @@ impl Editor {
             Tool::Name => self.can_rename(),
             Tool::ManageStores => self.sheet.process.can_manage_stores(),
             Tool::Parameters => self.field_visible(tool),
-            Tool::DataState | Tool::Collection | Tool::StoreTarget | Tool::NewStore => {
-                self.can_edit_field(tool)
-            }
+            Tool::Definition
+            | Tool::DataState
+            | Tool::Collection
+            | Tool::StoreTarget
+            | Tool::NewStore => self.can_edit_field(tool),
             Tool::Delete => {
                 self.selected.is_some()
                     && (self.lane().is_none() || self.sheet.process.lane_parent().is_none())
@@ -425,6 +442,7 @@ impl Editor {
                 self.text().store_target,
                 self.store_target().unwrap_or("")
             ),
+            Tool::Definition => format!("{}  F5", self.text().object_title),
             Tool::NewStore => self.text().new_store.into(),
             Tool::ManageStores => format!("{}  F6", self.text().stores),
             Tool::Parameters => format!("{}  F7", self.parameter_title()),
@@ -587,6 +605,9 @@ impl Editor {
         self.selection_hint()
     }
     fn placement_hint(&self) -> &'static str {
+        if self.sharing.is_some() {
+            return self.text().object_place;
+        }
         if !self.view.grid.enabled() {
             return self.text().place;
         }
@@ -624,6 +645,7 @@ impl Editor {
         self.text().idle
     }
     pub(crate) fn cancel(&mut self) {
+        self.sharing = None;
         self.tool = Tool::Select;
         self.source = None;
         self.drag = None;
@@ -670,6 +692,7 @@ impl Editor {
             | Tool::Save
             | Tool::SaveAs
             | Tool::ManageStores
+            | Tool::Definition
             | Tool::Parameters
             | Tool::Print => {}
             Tool::Guide(g) => self.guide_action(g, value, size),
@@ -848,6 +871,9 @@ impl Editor {
     }
 
     pub(crate) fn prompt(&self, tool: Tool) -> Option<(&'static str, String)> {
+        if tool == Tool::Canvas && self.sharing.is_some() {
+            return Some((self.text().object_alias, String::new()));
+        }
         if tool == Tool::Canvas && matches!(self.tool, Tool::DataObject | Tool::DataStore) {
             return Some((self.text().name_label, self.tool.label(self.text()).into()));
         }
