@@ -55,8 +55,13 @@ impl Action {
         match self {
             Self::ListRow(i) => state.cursor().map(|p| p.selected(i)),
             Self::IoTab(input) => state.panel().map(|p| p.left() == input),
-            Self::StoreChoice(value) => state.modal.as_ref().map(|m| m.unlimited == value),
-            Self::ListPage(_) | Self::StoreDelete | Self::IoLinks | Self::StoreSetting(_) => None,
+            Self::BooleanChoice(value) => state.modal.as_ref().map(|m| m.choice == value),
+            Self::ListPage(_)
+            | Self::StoreDelete
+            | Self::IoLinks
+            | Self::IoDetails
+            | Self::IoDelete
+            | Self::StoreSetting(_) => None,
             Self::Keep
             | Self::Field
             | Self::Accept
@@ -98,7 +103,7 @@ impl Action {
                 | Self::Accent(_)
                 | Self::ListRow(_)
                 | Self::IoTab(_)
-                | Self::StoreChoice(_)
+                | Self::BooleanChoice(_)
         ) {
             Role::RadioButton
         } else if toggle.is_some() {
@@ -133,36 +138,21 @@ impl Action {
             .unwrap_or_default()
     }
     fn accessible_label(self, state: &Controls) -> alloc::string::String {
+        let modal = state.modal.as_ref();
+        let t = state.text();
         match self {
-            Self::IoTab(input) => state
-                .panel()
-                .map(|p| p.tab(input, state.text()))
-                .unwrap_or_default(),
+            Self::IoTab(input) => state.panel().map(|p| p.tab(input, t)).unwrap_or_default(),
             Self::ListRow(i) => Self::row_label(state, i),
-            Self::ListPage(next) => if next {
-                state.text().next
-            } else {
-                state.text().previous
-            }
-            .into(),
-            Self::Field => state.modal.as_ref().map_or("", |m| m.title).into(),
-            Self::Accept => state
-                .modal
-                .as_ref()
-                .map_or("", |m| m.accept_label(state.text()))
-                .into(),
-            Self::Keep => state.text().save.into(),
-            Self::StoreDelete => state.text().delete.into(),
-            Self::IoLinks => state.text().io_links.into(),
-            Self::StoreChoice(value) => {
-                crate::store_setting::StoreSetting::choice_label(value, state.text()).into()
-            }
+            Self::ListPage(next) => if next { t.next } else { t.previous }.into(),
+            Self::Field => modal.map_or("", |m| m.title).into(),
+            Self::Accept => modal.map_or("", |m| m.accept_label(t)).into(),
+            Self::Keep => t.save.into(),
+            Self::StoreDelete | Self::IoDelete => t.delete.into(),
+            Self::IoDetails => t.edit.into(),
+            Self::IoLinks => t.io_links.into(),
+            Self::BooleanChoice(value) => modal.map_or("", |m| m.choice_label(value, t)).into(),
             Self::StoreSetting(field) => Self::setting_label(state, field),
-            Self::Dismiss => state
-                .modal
-                .as_ref()
-                .map_or(state.text().cancel, |m| m.dismiss_label(state.text()))
-                .into(),
+            Self::Dismiss => modal.map_or(t.cancel, |m| m.dismiss_label(t)).into(),
             Self::Draw(tool) => state
                 .editor
                 .as_ref()
@@ -170,7 +160,7 @@ impl Action {
                 .unwrap_or_default(),
             Self::Resume if state.prior_files.is_some() => "一覧に戻る".into(),
             Self::Resume => "作図に戻る".into(),
-            Self::Themes => format!("{}　{}", state.text().themes, state.theme.title()),
+            Self::Themes => format!("{}　{}", t.themes, state.theme.title()),
             Self::Base(i) => format!("配色　{}", state.picker.label(i)),
             Self::Search => "テーマ名で検索".into(),
             Self::ClearSearch => "検索をクリア".into(),

@@ -6,6 +6,7 @@ use alloc::{
 };
 use winsafe::co;
 
+mod details;
 mod parameters;
 
 pub(super) struct Controls {
@@ -81,7 +82,7 @@ impl Controls {
             return;
         }
         if action == Action::Accept {
-            let field = field.field(prompt.value(), prompt.unlimited);
+            let field = field.field(prompt.value(), prompt.choice);
             e.notice = "";
             if !e.apply(crate::Drawing::Edit(flow_domain::Edit::SetStoreAttribute {
                 id,
@@ -95,7 +96,7 @@ impl Controls {
                 } else {
                     reason.into()
                 };
-                self.focus = if prompt.choosing_limit() {
+                self.focus = if prompt.choosing_boolean() {
                     Action::Accept
                 } else {
                     Action::Field
@@ -286,16 +287,22 @@ impl Controls {
         row: usize,
     ) -> Option<(alloc::string::String, alloc::string::String)> {
         if let Some(p) = self.panel() {
-            p.row(row)
+            p.row(row, self.text())
         } else {
             self.stores()?.row(row, self.text().unset)
         }
     }
     pub(super) fn available(&self, action: Action) -> bool {
-        if action == Action::IoLinks {
+        if action == Action::IoDelete {
             return self
                 .panel()
-                .is_some_and(|p| p.links.is_none() && p.cursor().len() > 0);
+                .and_then(|p| p.details.as_ref())
+                .is_some_and(|d| d.protected.is_none());
+        }
+        if matches!(action, Action::IoLinks | Action::IoDetails) {
+            return self
+                .panel()
+                .is_some_and(|p| p.links.is_none() && p.details.is_none() && p.cursor().len() > 0);
         }
         if action == Action::Accept
             && let Some(p) = self.panel()
@@ -308,6 +315,9 @@ impl Controls {
         if action == Action::StoreDelete {
             return self.stores().is_some_and(|p| p.enabled(action));
         }
+        self.workspace_available(action)
+    }
+    fn workspace_available(&self, action: Action) -> bool {
         if self.prior_files.is_some()
             && matches!(
                 action,
@@ -462,17 +472,17 @@ impl Controls {
             Action::Draw(_)
             | Action::IoTab(_)
             | Action::IoLinks
+            | Action::IoDelete
+            | Action::IoDetails
             | Action::ListRow(_)
             | Action::ListPage(_)
             | Action::StoreDelete
             | Action::StoreSetting(_)
-            | Action::StoreChoice(_)
+            | Action::BooleanChoice(_)
             | Action::Keep
             | Action::Dismiss
             | Action::Accept
-            | Action::Field => {
-                return None;
-            }
+            | Action::Field => return None,
             Action::Themes
             | Action::Search
             | Action::Base(_)
@@ -506,6 +516,9 @@ impl Controls {
                 return None;
             }
         }
+        self.clear_comparison()
+    }
+    fn clear_comparison(&mut self) -> Option<Intent> {
         self.confirmed = false;
         self.show("新旧のファイルと由来を確認して「比較する」を押してください。");
         Some(Intent::Clear)

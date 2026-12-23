@@ -7,9 +7,11 @@ pub(super) enum Action {
     ListPage(bool),
     IoTab(bool),
     IoLinks,
+    IoDetails,
+    IoDelete,
     StoreDelete,
     StoreSetting(crate::store_setting::StoreSetting),
-    StoreChoice(Option<bool>),
+    BooleanChoice(Option<bool>),
     Dismiss,
     Accept,
     Keep,
@@ -100,13 +102,19 @@ impl Action {
                     .into_iter()
                     .filter(|a| matches!(a, Self::ListRow(_) | Self::ListPage(_))),
             )
-            .chain([Self::Keep, Self::StoreDelete, Self::IoLinks])
+            .chain([
+                Self::Keep,
+                Self::StoreDelete,
+                Self::IoLinks,
+                Self::IoDetails,
+                Self::IoDelete,
+            ])
             .chain([Self::IoTab(true), Self::IoTab(false)])
             .chain(crate::store_setting::StoreSetting::ALL.map(Self::StoreSetting))
             .chain(
                 crate::store_setting::StoreSetting::OPTIONS
                     .into_iter()
-                    .filter(|a| matches!(a, Self::StoreChoice(_))),
+                    .filter(|a| matches!(a, Self::BooleanChoice(_))),
             )
             .chain(
                 crate::language::Language::ALL
@@ -120,6 +128,7 @@ impl Action {
 
     pub(super) fn bounds(self, w: i32, h: i32) -> [i32; 4] {
         let [mx, my, mw, mh] = crate::modal::Modal::frame(w, h);
+        let top = crate::list_cursor::ListCursor::frame(w, h)[1];
         let column = (w - 64) / 2;
         let left = Self::drawer_left(w) + 18;
         let stride = (w - left - 14) / 2;
@@ -127,19 +136,10 @@ impl Action {
         match self {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
             Self::ListRow(row) => crate::list_cursor::ListCursor::row_bounds(w, h, row),
-            Self::IoTab(input) => [
-                mx + 16 + if input { 0 } else { 228 },
-                crate::list_cursor::ListCursor::frame(w, h)[1] - 12,
-                220,
-                28,
-            ],
-            Self::StoreSetting(field) => [
-                mx + 16 + field.column() * 152,
-                crate::list_cursor::ListCursor::frame(w, h)[1] - 12,
-                144,
-                56,
-            ],
-            Self::StoreChoice(value) => [
+            Self::IoDetails => [mx + mw - 104, top + 20, 88, 26],
+            Self::IoTab(input) => [mx + 16 + if input { 0 } else { 228 }, top - 12, 220, 28],
+            Self::StoreSetting(field) => [mx + 16 + field.column() * 152, top - 12, 144, 56],
+            Self::BooleanChoice(value) => [
                 mx + 16,
                 my - 12 + crate::store_setting::StoreSetting::choice_index(value) * 39,
                 mw - 32,
@@ -147,7 +147,9 @@ impl Action {
             ],
             Self::ListPage(next) => [mx + 16 + if next { 116 } else { 0 }, my + mh - 44, 40, 28],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
-            Self::Keep | Self::StoreDelete | Self::IoLinks => [mx + mw - 296, my + mh - 44, 88, 28],
+            Self::Keep | Self::StoreDelete | Self::IoLinks | Self::IoDelete => {
+                [mx + mw - 296, my + mh - 44, 88, 28]
+            }
             Self::Accept => [mx + mw - 200, my + mh - 44, 88, 28],
             Self::Draw(tool) => tool.bounds(w, h),
             Self::Resume => [w - 174, 4, 82, 26],

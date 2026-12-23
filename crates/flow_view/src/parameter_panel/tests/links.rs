@@ -84,7 +84,7 @@ fn check_output(mut s: Controls) -> Test {
     Ok(())
 }
 
-fn duplicates() -> Test<Process> {
+pub(super) fn duplicates() -> Test<Process> {
     let c = flow_domain::DataConnection {
         task: &id("task")?,
         slot: &id("a")?,

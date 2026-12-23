@@ -351,10 +351,12 @@ impl Painter {
             | Action::ListRow(_)
             | Action::IoTab(_)
             | Action::IoLinks
+            | Action::IoDelete
+            | Action::IoDetails
             | Action::ListPage(_)
             | Action::StoreDelete
             | Action::StoreSetting(_)
-            | Action::StoreChoice(_)
+            | Action::BooleanChoice(_)
             | Action::Field
             | Action::Dismiss
             | Action::Accept => String::new(),

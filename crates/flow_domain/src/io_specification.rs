@@ -128,4 +128,53 @@ impl IoSpecification {
                     .filter_map(|s| s.id.as_ref()),
             )
     }
+
+    pub(crate) fn permits_removal(&self) -> bool {
+        let minimal = |sets: &[IoSet]| matches!(sets,[s] if s.id.is_none() && s.name.is_none() && s.counterparts.is_empty());
+        self.inputs.len() + self.outputs.len() > 1
+            || (self.id.is_none() && minimal(&self.input_sets) && minimal(&self.output_sets))
+    }
+
+    pub(crate) fn changed(
+        &self,
+        id: &ElementId,
+        change: crate::ParameterChange<'_>,
+    ) -> Result<Option<Self>, crate::DiagramRejection> {
+        use crate::{DiagramRejection::InvalidTarget, ParameterChange};
+        let mut next = self.clone();
+        let (items, sets) = if next.inputs.iter().any(|item| &item.id == id) {
+            (&mut next.inputs, &mut next.input_sets)
+        } else {
+            (&mut next.outputs, &mut next.output_sets)
+        };
+        let index = items
+            .iter()
+            .position(|item| &item.id == id)
+            .ok_or(InvalidTarget)?;
+        match change {
+            ParameterChange::Name(name) => items[index].name = name.map(Into::into),
+            ParameterChange::StateName(name) => {
+                crate::DataState::rename(&mut items[index].state, name)
+            }
+            ParameterChange::Collection(value) => items[index].collection = value,
+            ParameterChange::Remove => {
+                items.remove(index);
+                for set in sets {
+                    set.members.retain(|key| key != id);
+                    set.optional.retain(|key| key != id);
+                    set.while_executing.retain(|key| key != id);
+                }
+                if next.inputs.is_empty() && next.outputs.is_empty() {
+                    return Ok(None);
+                }
+            }
+        }
+        Self::new(
+            next.id,
+            (next.inputs, next.input_sets),
+            (next.outputs, next.output_sets),
+        )
+        .map(Some)
+        .ok_or(InvalidTarget)
+    }
 }

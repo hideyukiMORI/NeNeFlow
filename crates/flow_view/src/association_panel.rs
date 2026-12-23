@@ -24,13 +24,7 @@ pub(crate) struct AssociationPanel {
 
 impl AssociationPanel {
     pub(crate) fn new(e: &Editor, p: &crate::parameter_panel::ParameterPanel) -> Option<Self> {
-        let spec = e.sheet.process.task_io(&p.task)?;
-        let items = if p.input {
-            spec.inputs()
-        } else {
-            spec.outputs()
-        };
-        let slot = items.get(p.cursor().chosen)?;
+        let slot = p.item(e)?;
         let rows = Self::entries(e, &p.task, &slot.id);
         let t = e.text();
         let label = slot

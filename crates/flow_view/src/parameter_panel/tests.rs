@@ -21,6 +21,8 @@ fn apply_edit(p: &Process, edit: flow_domain::Edit<'_>) -> Test<Process> {
     if let Edit::AddParameter { task, input, name } = edit {
         p.added_parameter(task, id(&format!("item_{index}"))?, (input, name))
             .map_err(|_| "invalid")
+    } else if let Edit::ChangeParameter { task, id, change } = edit {
+        p.changed_parameter(task, id, change).map_err(|_| "change")
     } else if let Edit::ConnectData(c) = edit {
         p.connected_data(id(&format!("assoc_{index}"))?, c)
             .map_err(|_| "link")
@@ -31,6 +33,7 @@ fn apply_edit(p: &Process, edit: flow_domain::Edit<'_>) -> Test<Process> {
     }
 }
 
+mod fields;
 mod links;
 fn open(p: Process) -> Test<Controls> {
     let process = core::cell::RefCell::new(p.clone());
@@ -164,7 +167,7 @@ fn read_only_and_late_status_change_prevent_submission() -> Test {
 }
 
 #[test]
-fn linked_task_shows_count_and_blocks_more_parameters() -> Test {
+fn linked_task_shows_count_and_accepts_more_parameters() -> Test {
     let task = id("task")?;
     let slot = id("item")?;
     let data = id("storage")?;
@@ -182,15 +185,16 @@ fn linked_task_shows_count_and_blocks_more_parameters() -> Test {
     let linked = p
         .connected_data(id("load")?, connection)
         .map_err(|_| "connect")?;
-    let s = open(linked)?;
+    let mut s = open(linked)?;
     assert!(
         s.list_row(0)
             .ok_or("row")?
             .1
             .contains(&format!("{} 1", s.text().io_links))
     );
-    assert!(!s.enabled(Action::Accept));
-    assert_eq!(s.panel().ok_or("panel")?.reason(), Some(s.text().io_locked));
+    assert!(s.enabled(Action::Accept));
+    add(&mut s, "追記")?;
+    assert_eq!(s.cursor().ok_or("list")?.len(), 2);
     Ok(())
 }
 

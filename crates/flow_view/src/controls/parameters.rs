@@ -5,10 +5,16 @@ use winsafe::co::VK;
 impl Controls {
     pub(crate) fn parameter_key(&mut self, key: VK) -> bool {
         let Some(p) = self.panel() else { return false };
+        if key == VK::F2 && p.details.is_none() {
+            return self.parameter_action(Action::IoDetails);
+        }
+        if key == VK::DELETE && p.details.is_some() {
+            return self.parameter_action(Action::IoDelete);
+        }
         if key == VK::CHAR_L && p.links.is_none() {
             return self.parameter_action(Action::IoLinks);
         }
-        if (key == VK::INSERT && p.links.is_none())
+        if (key == VK::INSERT && p.links.is_none() && p.details.is_none())
             || (key == VK::DELETE && p.links.is_some() && !p.left())
         {
             return self.parameter_action(Action::Accept);
@@ -40,7 +46,12 @@ impl Controls {
             return false;
         };
         self.focus = m.previous;
-        if action == Action::IoLinks || m.parameters.as_ref().is_some_and(|p| p.links.is_some()) {
+        if action == Action::IoDetails || m.parameters.as_ref().is_some_and(|p| p.details.is_some())
+        {
+            self.details_action(&mut m, action);
+        } else if action == Action::IoLinks
+            || m.parameters.as_ref().is_some_and(|p| p.links.is_some())
+        {
             self.association_action(&mut m, action);
         } else if m.input.is_some() {
             self.finish_parameter(&mut m, action);
@@ -117,9 +128,7 @@ impl Controls {
         {
             let name = field.text.trim();
             if field.overflow
-                || e.selected.as_ref() != Some(&p.task)
-                || e.sheet.read_only()
-                || e.sheet.status != crate::FileStatus::Idle
+                || !p.writable(e)
                 || !e.apply(crate::Drawing::Edit(flow_domain::Edit::AddParameter {
                     task: &p.task,
                     input: p.input,

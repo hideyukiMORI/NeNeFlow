@@ -7,7 +7,7 @@ use alloc::string::String;
 
 pub(crate) struct Modal {
     pub(crate) setting: Option<StoreSetting>,
-    pub(crate) unlimited: Option<bool>,
+    pub(crate) choice: Option<bool>,
     pub(crate) store_id: Option<flow_domain::ElementId>,
     pub(crate) parameters: Option<crate::parameter_panel::ParameterPanel>,
     pub(crate) stores: Option<crate::store_picker::StorePicker>,
@@ -27,8 +27,10 @@ impl Modal {
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn actions(&self) -> &'static [Action] {
         if let Some(p) = self.panel() {
-            if p.links.is_some() {
-                &crate::parameter_panel::ParameterPanel::ACTIONS[1..]
+            if p.details.is_some() {
+                &crate::parameter_details::ParameterDetails::ACTIONS
+            } else if p.links.is_some() {
+                &crate::parameter_panel::ParameterPanel::ACTIONS[2..]
             } else {
                 &crate::parameter_panel::ParameterPanel::ACTIONS
             }
@@ -38,7 +40,7 @@ impl Modal {
             } else {
                 &crate::store_picker::StorePicker::ACTIONS
             }
-        } else if self.choosing_limit() {
+        } else if self.choosing_boolean() {
             &StoreSetting::OPTIONS
         } else if self.is_language() {
             &crate::language::Language::ACTIONS
@@ -54,7 +56,9 @@ impl Modal {
         if self.input.is_some() {
             return None;
         }
-        self.parameters.as_ref().filter(|p| !p.confirming())
+        self.parameters
+            .as_ref()
+            .filter(|p| !p.confirming() && p.prompt().is_none())
     }
     pub(crate) fn parameter_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         let panel = crate::parameter_panel::ParameterPanel::new(e)?;
@@ -66,7 +70,7 @@ impl Modal {
     }
     pub(crate) fn dismiss_label(&self, t: &CanvasText) -> &'static str {
         if let Some(p) = self.panel() {
-            if p.links.is_some() {
+            if p.links.is_some() || p.details.is_some() {
                 t.io_back
             } else {
                 t.io_close
@@ -78,7 +82,7 @@ impl Modal {
     pub(crate) fn store_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         Some(Self {
             setting: None,
-            unlimited: None,
+            choice: None,
             store_id: None,
             parameters: None,
             stores: Some(crate::store_picker::StorePicker::new(e)?),
@@ -93,7 +97,7 @@ impl Modal {
     pub(crate) fn store_manager(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         Some(Self {
             setting: None,
-            unlimited: None,
+            choice: None,
             store_id: None,
             parameters: None,
             stores: Some(crate::store_picker::StorePicker::management(e)?),
@@ -125,9 +129,9 @@ impl Modal {
                 self.previous,
             );
             prompt.setting = Some(field);
-            prompt.unlimited = attributes.unlimited;
+            prompt.choice = attributes.unlimited;
             prompt.message = alloc::format!("ID   {}", id.as_str());
-            if prompt.choosing_limit() {
+            if prompt.choosing_boolean() {
                 prompt.input = None;
             }
             prompt
@@ -163,7 +167,7 @@ impl Modal {
     pub(crate) fn edit(tool: Tool, title: &'static str, value: String, previous: Action) -> Self {
         Self {
             setting: None,
-            unlimited: None,
+            choice: None,
             store_id: None,
             parameters: None,
             stores: None,
@@ -178,7 +182,7 @@ impl Modal {
     pub(crate) fn languages(previous: Action) -> Self {
         Self {
             setting: None,
-            unlimited: None,
+            choice: None,
             store_id: None,
             parameters: None,
             stores: None,
@@ -217,7 +221,7 @@ impl Modal {
         Self {
             store_id: None,
             setting: None,
-            unlimited: None,
+            choice: None,
             parameters: None,
             stores: None,
             result: None,
@@ -228,15 +232,26 @@ impl Modal {
             previous,
         }
     }
-    pub(crate) fn choosing_limit(&self) -> bool {
-        self.setting == Some(StoreSetting::Unlimited)
+    pub(crate) fn parameter_prompt(&self) -> Option<crate::parameter_prompt::ParameterPrompt> {
+        self.parameters.as_ref()?.prompt()
     }
-    pub(crate) fn limit_key(&self, key: winsafe::co::VK) -> Option<Action> {
+    pub(crate) fn choice_label(&self, value: Option<bool>, t: &CanvasText) -> &'static str {
+        if self.parameter_prompt() == Some(crate::parameter_prompt::ParameterPrompt::Collection) {
+            crate::parameter_details::ParameterDetails::collection_label(value, t)
+        } else {
+            StoreSetting::choice_label(value, t)
+        }
+    }
+    pub(crate) fn choosing_boolean(&self) -> bool {
+        self.setting == Some(StoreSetting::Unlimited)
+            || self.parameter_prompt() == Some(crate::parameter_prompt::ParameterPrompt::Collection)
+    }
+    pub(crate) fn choice_key(&self, key: winsafe::co::VK) -> Option<Action> {
         use winsafe::co::VK;
-        if !self.choosing_limit() {
+        if !self.choosing_boolean() {
             return None;
         }
-        let index = StoreSetting::choice_index(self.unlimited);
+        let index = StoreSetting::choice_index(self.choice);
         let next = if key == VK::UP {
             (index - 1).max(0)
         } else if key == VK::DOWN {
@@ -284,6 +299,15 @@ impl Modal {
             "保存先を選択"
         } else if self.tool == Some(Tool::Book(B::Recover)) {
             "復元元を選択"
+        } else {
+            self.edit_label(t)
+        }
+    }
+    fn edit_label(&self, t: &CanvasText) -> &'static str {
+        if self.parameter_prompt() == Some(crate::parameter_prompt::ParameterPrompt::Remove) {
+            t.delete
+        } else if self.panel().is_some_and(|p| p.details.is_some()) {
+            t.edit
         } else if let Some(links) = self.parameters.as_ref().and_then(|p| p.links.as_ref()) {
             if links.candidates {
                 t.connect
@@ -294,7 +318,7 @@ impl Modal {
             t.io_add
         } else if self.stores.as_ref().is_some_and(|p| p.managing()) {
             t.store_rename
-        } else if self.input.is_some() || self.stores.is_some() || self.choosing_limit() {
+        } else if self.input.is_some() || self.stores.is_some() || self.choosing_boolean() {
             t.accept
         } else {
             self.confirm_label(t)

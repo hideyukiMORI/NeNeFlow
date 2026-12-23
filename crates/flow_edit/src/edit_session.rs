@@ -92,6 +92,8 @@ impl EditSession {
                     Edit::Rename { .. }
                         | Edit::Cancel
                         | Edit::ConnectData(_)
+                        | Edit::AddParameter { .. }
+                        | Edit::ChangeParameter { .. }
                         | Edit::RemoveDataLink(_)
                 ))
             || (self.process.collaboration_scope().is_some()
@@ -131,6 +133,9 @@ impl EditSession {
                 diagram.connected_data(ids.association()?, connection)?
             }
             Edit::RemoveDataLink(id) => diagram.removed_data_link(id)?,
+            Edit::ChangeParameter { task, id, change } => {
+                diagram.changed_parameter(task, id, change)?
+            }
             Edit::AddParameter { task, input, name } => {
                 diagram.added_parameter(task, ids.parameter()?, (input, name))?
             }
