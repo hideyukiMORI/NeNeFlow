@@ -84,7 +84,7 @@ impl Io {
                 if item.state.is_some() {
                     return None;
                 }
-                item.state = Some(flow_domain::DataState { id, name });
+                item.state = Some(super::read_state(tag)?);
             }
             (6, name) if !self.input_sets.is_empty() => {
                 let kind = IoReference::named(self.output_sets.is_empty(), name)?;

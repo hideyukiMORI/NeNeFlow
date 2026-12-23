@@ -6,4 +6,5 @@ use alloc::string::String;
 pub struct DataProperty {
     pub id: ElementId,
     pub name: Option<String>,
+    pub state: Option<crate::DataState>,
 }
