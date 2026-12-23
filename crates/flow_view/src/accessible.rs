@@ -54,7 +54,7 @@ impl Action {
     fn toggle(self, state: &Controls) -> Option<bool> {
         match self {
             Self::StoreRow(i) => state.stores().map(|p| p.selected(i)),
-            Self::StorePage(_) => None,
+            Self::StorePage(_) | Self::StoreDelete => None,
             Self::Keep
             | Self::Field
             | Self::Accept
@@ -124,6 +124,7 @@ impl Action {
                 .map_or("", |m| m.accept_label(state.text()))
                 .into(),
             Self::Keep => state.text().save.into(),
+            Self::StoreDelete => state.text().delete.into(),
             Self::Dismiss => state.text().cancel.into(),
             Self::Draw(tool) => state
                 .editor

@@ -31,6 +31,12 @@ fn data_editor() -> TestResult<Editor> {
                 p.with_new_store(key, id("target")?, name)
             } else if let Drawing::Edit(Edit::AssignStore { id, store }) = request {
                 p.with_store_target(id, store)
+            } else if let Drawing::Edit(Edit::RenameStore { id, name }) = request {
+                p.renamed_store(id, name)
+            } else if let Drawing::Edit(Edit::RemoveStore(id)) = request {
+                p.removed_store(id)
+            } else if let Drawing::Edit(Edit::Remove(id)) = request {
+                p.removed(id)
             } else {
                 return Err("unexpected edit");
             }
@@ -38,6 +44,33 @@ fn data_editor() -> TestResult<Editor> {
             Ok(Sheet::new(p.clone(), true, false))
         }),
     ))
+}
+
+#[test]
+fn store_management_without_shapes() -> TestResult {
+    use crate::tool::Tool;
+    let size = (680, 420);
+    let mut e = data_editor()?;
+    assert!(!e.visible(Tool::ManageStores) && !e.available(Tool::ManageStores));
+    e.activate(Tool::DataStore, size, None);
+    e.click(Some("表示名"));
+    e.activate(Tool::NewStore, size, Some("旧名"));
+    let target = id("target")?;
+    e.edit_store(&target, Some("変更"));
+    assert_eq!(e.name(), "表示名");
+    assert_eq!(e.store_target(), Some("target"));
+    e.apply(Drawing::Edit(Edit::Remove(&id("store")?)));
+    assert!(
+        e.selected.is_none() && e.visible(Tool::ManageStores) && e.available(Tool::ManageStores)
+    );
+    let p = crate::store_picker::StorePicker::management(&e).ok_or("manager")?;
+    assert_eq!(
+        p.chosen_store(),
+        Some(&(target.clone(), Some("変更".into()), 0))
+    );
+    e.edit_store(&target, None);
+    assert!(!e.visible(Tool::ManageStores) && !e.available(Tool::ManageStores));
+    Ok(())
 }
 
 #[test]

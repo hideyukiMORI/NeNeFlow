@@ -42,6 +42,74 @@ fn fixture() -> Test<Controls> {
     Ok(s)
 }
 
+fn manager() -> Test<Controls> {
+    let mut s = fixture()?;
+    let e = s.editor.as_ref().ok_or("editor")?;
+    let previous = Action::Draw(Tool::ManageStores);
+    s.modal = Modal::store_manager(e, previous);
+    Ok(s)
+}
+#[test]
+fn store_management_used_store_allows_rename_only() -> Test {
+    let mut s = manager()?;
+    let t = s.text();
+    assert!(s.actions() == StorePicker::MANAGEMENT);
+    assert!(!s.enabled(Action::StoreDelete));
+    let m = s.modal.as_mut().ok_or("manager")?;
+    assert_eq!(m.accept_label(t), t.store_rename);
+    assert!(m.store_prompt(Action::StoreDelete, t).is_none());
+    let rename = m.store_prompt(Action::Accept, t).ok_or("rename")?;
+    assert_eq!(rename.value(), Some("倉庫"));
+    assert_eq!(rename.store_id, Some(id("b")?));
+    let p = m.stores.as_mut().ok_or("list")?;
+    assert_eq!(p.position(), "2 / 4");
+    assert_eq!(p.chosen_store(), Some(&(id("b")?, Some("倉庫".into()), 1)));
+    Ok(())
+}
+#[test]
+fn store_management_unused_confirmation() -> Test {
+    let mut s = manager()?;
+    let t = s.text();
+    let m = s.modal.as_mut().ok_or("manager")?;
+    let p = m.stores.as_mut().ok_or("list")?;
+    assert!(p.key(VK::HOME));
+    assert_eq!(p.value(), "a");
+    assert!(m.store_prompt(Action::Dismiss, t).is_none());
+    let confirm = m.store_prompt(Action::StoreDelete, t).ok_or("confirm")?;
+    assert_eq!(confirm.store_id, Some(id("a")?));
+    check_confirmation(&confirm, t);
+    assert!(s.enabled(Action::StoreDelete));
+    Ok(())
+}
+fn check_confirmation(confirm: &Modal, t: &crate::canvas_text::CanvasText) {
+    assert!(confirm.previous == Action::Draw(Tool::ManageStores));
+    assert!(confirm.value().is_none());
+    assert!(!confirm.unsaved());
+    assert!(confirm.message.contains("倉庫"));
+    assert!(confirm.message.contains("ID   a"));
+    assert_eq!(confirm.title, t.remove_store);
+    assert_eq!(confirm.accept_label(t), t.delete);
+}
+#[test]
+fn store_management_hit_areas() -> Test {
+    let mut s = manager()?;
+    s.modal
+        .as_mut()
+        .and_then(|m| m.stores.as_mut())
+        .ok_or("list")?
+        .select(Action::StoreRow(0));
+    for (w, h) in [(680, 420), (1180, 720)] {
+        s.width = w;
+        s.height = h;
+        for &a in s.actions() {
+            let [x, y, width, height] = a.bounds(w, h);
+            assert!(s.hit(x, y) == Some(a) && s.hit(x + width - 1, y + height - 1) == Some(a));
+            assert_eq!(Action::all_actions().filter(|&item| item == a).count(), 1);
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn store_picker_selection_and_paging_preserve_ids() -> Test {
     let mut s = fixture()?;

@@ -108,6 +108,14 @@ impl Desktop {
             drop(state);
             return self.redraw();
         }
+        if let Some(next) = state
+            .modal
+            .as_ref()
+            .and_then(|m| m.store_prompt(action, state.text()))
+        {
+            drop(state);
+            return self.open_modal(next);
+        }
         if action == Action::Field {
             state.focus = action;
             return self.redraw();
@@ -117,6 +125,11 @@ impl Desktop {
             drop(state);
             return self.redraw();
         }
+        drop(state);
+        self.finish_modal_action(action)
+    }
+    fn finish_modal_action(&self, action: Action) -> w::AnyResult<()> {
+        let mut state = self.state.borrow_mut();
         if let Action::Draw(Tool::Choose(lang)) = action {
             state.focus = action;
             if let Some(message) = (self.dispatch)(crate::Intent::SaveLanguage(lang)) {
@@ -155,7 +168,15 @@ impl Desktop {
         if let Some(tool) = modal.tool {
             let mut state = self.state.borrow_mut();
             let value = modal.value();
-            if let (Some(text), Some(input), Some(editor)) =
+            if let Some(id) = &modal.store_id {
+                let editor = state.drawing().ok_or("missing editor")?;
+                editor.edit_store(id, value);
+                if !editor.visible(Tool::ManageStores) {
+                    state.focus = Action::Draw(Tool::Canvas);
+                }
+                drop(state);
+                self.redraw()?;
+            } else if let (Some(text), Some(input), Some(editor)) =
                 (modal.result.as_deref(), value, state.drawing())
             {
                 editor.maintain(crate::book_tool::BookTool::Record, input, Some(text));

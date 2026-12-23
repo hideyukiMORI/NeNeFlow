@@ -5,6 +5,7 @@ use crate::{action::Action, input::Input, tool::Tool};
 use alloc::string::String;
 
 pub(crate) struct Modal {
+    pub(crate) store_id: Option<flow_domain::ElementId>,
     pub(crate) stores: Option<crate::store_picker::StorePicker>,
     pub(crate) result: Option<String>,
     pub(crate) tool: Option<Tool>,
@@ -22,6 +23,7 @@ impl Modal {
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
     pub(crate) fn store_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         Some(Self {
+            store_id: None,
             stores: Some(crate::store_picker::StorePicker::new(e)?),
             result: None,
             tool: Some(Tool::StoreTarget),
@@ -31,6 +33,47 @@ impl Modal {
             previous,
         })
     }
+    pub(crate) fn store_manager(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
+        Some(Self {
+            store_id: None,
+            stores: Some(crate::store_picker::StorePicker::management(e)?),
+            result: None,
+            tool: Some(Tool::ManageStores),
+            title: e.text().stores,
+            message: String::new(),
+            input: None,
+            previous,
+        })
+    }
+    pub(crate) fn store_prompt(&self, action: Action, t: &CanvasText) -> Option<Self> {
+        let p = self.stores.as_ref()?;
+        if !p.managing() {
+            return None;
+        }
+        let (id, name, count) = p.chosen_store()?;
+        let mut next = if action == Action::Accept {
+            let mut rename = Self::edit(
+                Tool::ManageStores,
+                t.store_rename,
+                name.clone().unwrap_or_default(),
+                self.previous,
+            );
+            rename.message =
+                alloc::format!("{} {}    ·    ID   {}", t.store_usage, count, id.as_str());
+            rename
+        } else if action == Action::StoreDelete && p.enabled(action) {
+            let message = alloc::format!(
+                "ID   {}\n{}",
+                id.as_str(),
+                name.as_deref().unwrap_or(t.unset)
+            );
+            Self::confirm(self.tool, message, self.previous, t)
+        } else {
+            return None;
+        };
+        next.store_id = Some(id.clone());
+        Some(next)
+    }
     pub(crate) fn value(&self) -> Option<&str> {
         self.stores
             .as_ref()
@@ -39,6 +82,7 @@ impl Modal {
     }
     pub(crate) fn edit(tool: Tool, title: &'static str, value: String, previous: Action) -> Self {
         Self {
+            store_id: None,
             stores: None,
             result: None,
             tool: Some(tool),
@@ -50,6 +94,7 @@ impl Modal {
     }
     pub(crate) fn languages(previous: Action) -> Self {
         Self {
+            store_id: None,
             stores: None,
             result: None,
             tool: Some(Tool::Language),
@@ -76,12 +121,15 @@ impl Modal {
             "担当・手順書の確認"
         } else if tool == Some(Tool::Book(B::Restore)) {
             "旧版の復元"
+        } else if tool == Some(Tool::ManageStores) {
+            t.remove_store
         } else if tool == Some(Tool::Delete) {
             t.delete_title
         } else {
             t.unsaved
         };
         Self {
+            store_id: None,
             stores: None,
             result: None,
             tool,
@@ -129,6 +177,8 @@ impl Modal {
             "保存先を選択"
         } else if self.tool == Some(Tool::Book(B::Recover)) {
             "復元元を選択"
+        } else if self.stores.as_ref().is_some_and(|p| p.managing()) {
+            t.store_rename
         } else if self.input.is_some() || self.stores.is_some() {
             t.accept
         } else {
@@ -144,7 +194,7 @@ impl Modal {
             "解除"
         } else if self.tool == Some(Tool::Book(B::Restore)) {
             "復元"
-        } else if self.tool == Some(Tool::Delete) {
+        } else if matches!(self.tool, Some(Tool::Delete | Tool::ManageStores)) {
             t.delete
         } else {
             t.discard

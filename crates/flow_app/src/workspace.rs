@@ -31,7 +31,10 @@ impl Workspace {
             return self.draft_dirty(edition);
         }
         self.file.as_ref().map_or_else(
-            || self.session.process().has_drawing(),
+            || {
+                self.session.process().has_drawing()
+                    || self.session.process().store_ids().next().is_some()
+            },
             |saved| saved.process() != self.session.process(),
         )
     }
@@ -378,6 +381,42 @@ fn edit_and_file_diagnostics_follow_each_request() -> Result<(), &'static str> {
         "File exists or has changed. Save under a new name."
     );
     assert!(w.job.is_none() && !w.dirty());
+    Ok(())
+}
+
+#[test]
+fn store_management_keeps_orphaned_declarations_dirty() -> Result<(), &'static str> {
+    use flow_edit::Edit;
+    let mut w = Workspace::blank()?;
+    w.apply(
+        Language::Ja,
+        Drawing::Edit(Edit::PlaceStore {
+            name: None,
+            x: 40.,
+            y: 50.,
+        }),
+    )?;
+    let id = w.session.process().data()[0].id().clone();
+    w.apply(
+        Language::Ja,
+        Drawing::Edit(Edit::CreateStore {
+            id: &id,
+            name: "在庫",
+        }),
+    )?;
+    w.apply(Language::Ja, Drawing::Edit(Edit::Remove(&id)))?;
+    assert!(!w.session.process().has_drawing() && w.dirty());
+    let key = w
+        .session
+        .process()
+        .store_ids()
+        .next()
+        .ok_or("store")?
+        .clone();
+    w.apply(Language::Ja, Drawing::Edit(Edit::RemoveStore(&key)))?;
+    assert!(!w.dirty());
+    w.apply(Language::Ja, Drawing::Undo)?;
+    assert!(w.dirty());
     Ok(())
 }
 

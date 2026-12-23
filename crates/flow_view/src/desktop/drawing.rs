@@ -31,13 +31,19 @@ impl Desktop {
             (editor.prompt(tool), editor.confirm(tool))
         };
         let previous = self.state.borrow().focus;
-        if tool == Tool::StoreTarget {
+        if matches!(tool, Tool::StoreTarget | Tool::ManageStores) {
             let modal = self
                 .state
                 .borrow()
                 .editor
                 .as_ref()
-                .and_then(|e| Modal::store_list(e, previous))
+                .and_then(|e| {
+                    if tool == Tool::ManageStores {
+                        Modal::store_manager(e, previous)
+                    } else {
+                        Modal::store_list(e, previous)
+                    }
+                })
                 .ok_or("missing store")?;
             return self.open_modal(modal);
         }

@@ -82,7 +82,8 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<(Process, DocumentAccess), Failure
     let limit = match Output::encode(&process) {
         Ok(encoded) if encoded == bytes => return Ok((process, DocumentAccess::Native)),
         Ok(encoded) => {
-            if !process.has_drawing() {
+            // 最後の参照を消しても宣言は編集対象。空の図面と平面は verify で照合する。
+            if !process.has_drawing() && !process.can_manage_stores() {
                 return Err(Failure::MissingDiagram);
             }
             match external::verify(bytes, &encoded) {
@@ -90,7 +91,12 @@ pub(crate) fn inspect(bytes: &[u8]) -> Result<(Process, DocumentAccess), Failure
                     return Ok((process, DocumentAccess::Import));
                 }
                 Ok(()) => return Err(Failure::RoundTripMismatch),
-                Err(limit) => limit,
+                Err(limit) => {
+                    if !process.has_drawing() {
+                        return Err(Failure::MissingDiagram);
+                    }
+                    limit
+                }
             }
         }
         Err(Failure::UnsupportedFormat | Failure::ReviewOnly) => {

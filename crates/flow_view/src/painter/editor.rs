@@ -63,7 +63,14 @@ impl Painter {
             (&format!("{}%", e.view.zoom), |p| &p.ink),
         )?;
         let (_, select, lanes, _) = Tool::palette(h);
+        let end = if e.visible(Tool::ManageStores) {
+            Tool::ManageStores.bounds(w, h)[0] - 6
+        } else {
+            w
+        };
+        cmd.push_clip(rect([right, 68, end - right, 26]));
         self.caption(cmd, (right + 12, 73), e.text().properties)?;
+        cmd.pop_clip();
         if !e.sheet.published() {
             self.caption(cmd, (12, 73), e.text().tools)?;
         }
@@ -337,7 +344,10 @@ impl Painter {
             cmd.fill(&rect([x, y, 2, h]), &self.control);
         } else if enabled
             && (hover
-                || matches!(tool, Tool::Language | Tool::New | Tool::Spacing)
+                || matches!(
+                    tool,
+                    Tool::Language | Tool::New | Tool::Spacing | Tool::ManageStores
+                )
                 || matches!(tool, Tool::Guide(_)))
         {
             cmd.stroke(
@@ -399,6 +409,16 @@ impl Painter {
             Tool::Name | Tool::DataState | Tool::Collection | Tool::StoreTarget | Tool::NewStore
         ) {
             return self.field_label(cmd, (tool, e), [x, y, w, h]);
+        }
+        if tool == Tool::ManageStores {
+            return self.centered(
+                cmd,
+                [x, y, w, h],
+                (
+                    &e.label(tool),
+                    if enabled { |p| &p.ink } else { |p| &p.muted },
+                ),
+            );
         }
         if tool == Tool::Spacing {
             let label = format!("{}  {}", e.text().spacing, e.view.grid.spacing());
