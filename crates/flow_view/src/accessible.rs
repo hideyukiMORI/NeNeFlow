@@ -54,7 +54,8 @@ impl Action {
     fn toggle(self, state: &Controls) -> Option<bool> {
         match self {
             Self::StoreRow(i) => state.stores().map(|p| p.selected(i)),
-            Self::StorePage(_) | Self::StoreDelete => None,
+            Self::StoreChoice(value) => state.modal.as_ref().map(|m| m.unlimited == value),
+            Self::StorePage(_) | Self::StoreDelete | Self::StoreSetting(_) => None,
             Self::Keep
             | Self::Field
             | Self::Accept
@@ -90,7 +91,10 @@ impl Action {
         let toggle = self.toggle(state);
         let mut node = Node::new(if matches!(self, Self::Field | Self::Search) {
             Role::TextInput
-        } else if matches!(self, Self::Base(_) | Self::Accent(_) | Self::StoreRow(_)) {
+        } else if matches!(
+            self,
+            Self::Base(_) | Self::Accent(_) | Self::StoreRow(_) | Self::StoreChoice(_)
+        ) {
             Role::RadioButton
         } else if toggle.is_some() {
             Role::CheckBox
@@ -104,6 +108,19 @@ impl Action {
         self.configure_node(state, node)
     }
 
+    fn setting_label(
+        state: &Controls,
+        field: crate::store_setting::StoreSetting,
+    ) -> alloc::string::String {
+        state
+            .stores()
+            .and_then(|p| p.chosen_store())
+            .map(|item| {
+                let (label, value) = field.display(&item.attributes, state.text());
+                format!("{} {label} {value}", item.id.as_str())
+            })
+            .unwrap_or_default()
+    }
     fn accessible_label(self, state: &Controls) -> alloc::string::String {
         match self {
             Self::StoreRow(i) => state
@@ -125,6 +142,10 @@ impl Action {
                 .into(),
             Self::Keep => state.text().save.into(),
             Self::StoreDelete => state.text().delete.into(),
+            Self::StoreChoice(value) => {
+                crate::store_setting::StoreSetting::choice_label(value, state.text()).into()
+            }
+            Self::StoreSetting(field) => Self::setting_label(state, field),
             Self::Dismiss => state.text().cancel.into(),
             Self::Draw(tool) => state
                 .editor

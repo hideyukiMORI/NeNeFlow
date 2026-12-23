@@ -76,7 +76,7 @@ impl Desktop {
     }
     pub(super) fn open_modal(&self, modal: Modal) -> w::AnyResult<()> {
         let mut state = self.state.borrow_mut();
-        state.focus = if modal.stores.is_some() {
+        state.focus = if modal.stores.is_some() || modal.choosing_limit() {
             Action::Accept
         } else if modal.is_language() {
             Action::Draw(Tool::Choose(
@@ -100,6 +100,14 @@ impl Desktop {
         }
         state.hover = None;
         self.changed.set(true);
+        if let Action::StoreChoice(value) = action
+            && let Some(m) = state.modal.as_mut()
+        {
+            m.unlimited = value;
+            state.focus = Action::Accept;
+            drop(state);
+            return self.redraw();
+        }
         if matches!(action, Action::StoreRow(_) | Action::StorePage(_))
             && let Some(picker) = state.modal.as_mut().and_then(|m| m.stores.as_mut())
         {
@@ -146,6 +154,11 @@ impl Desktop {
             return Ok(());
         };
         state.focus = modal.previous;
+        if modal.setting.is_some() {
+            state.finish_store_setting(modal, action);
+            drop(state);
+            return self.redraw();
+        }
         if modal.is_language() {
             return self.redraw();
         }
@@ -214,6 +227,10 @@ impl Desktop {
             state.focus = Action::Accept;
             drop(state);
             return self.redraw();
+        }
+        if let Some(choice) = state.modal.as_ref().and_then(|m| m.limit_key(key)) {
+            drop(state);
+            return self.modal_action(choice);
         }
         if let Action::Draw(Tool::Choose(lang)) = state.focus
             && let Some((_, step)) = [(VK::LEFT, -1), (VK::RIGHT, 1), (VK::UP, -3), (VK::DOWN, 3)]

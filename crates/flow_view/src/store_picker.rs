@@ -1,4 +1,5 @@
 use crate::{action::Action, editor::Editor, modal::Modal};
+use crate::{store_entry::StoreEntry, store_setting::StoreSetting};
 use alloc::{format, string::String, vec::Vec};
 use flow_domain::{DataItem, DataTarget, ElementId, RootDefinition};
 use winsafe::co::VK;
@@ -8,7 +9,7 @@ mod tests;
 
 /// 割当時だけ候補 0 を未設定にする。管理では宣言だけを列挙する。
 pub(crate) struct StorePicker {
-    choices: Vec<(ElementId, Option<String>, usize)>,
+    choices: Vec<StoreEntry>,
     current: Option<usize>,
     usage: &'static str,
     chosen: usize,
@@ -25,10 +26,13 @@ impl StorePicker {
         Action::Accept,
         Action::Dismiss,
     ];
-    pub(crate) const MANAGEMENT: [Action; 8] = [
+    pub(crate) const MANAGEMENT: [Action; 11] = [
         Action::StoreRow(0),
         Action::StoreRow(1),
         Action::StoreRow(2),
+        Action::StoreSetting(StoreSetting::Capacity),
+        Action::StoreSetting(StoreSetting::Unlimited),
+        Action::StoreSetting(StoreSetting::State),
         Action::StorePage(false),
         Action::StorePage(true),
         Action::StoreDelete,
@@ -45,7 +49,7 @@ impl StorePicker {
         };
         let mut picker = Self::list(e);
         picker.chosen = if let Some(id) = key {
-            picker.choices.iter().position(|(k, _, _)| k == id)? + 1
+            picker.choices.iter().position(|item| &item.id == id)? + 1
         } else {
             0
         };
@@ -62,11 +66,18 @@ impl StorePicker {
             target: DataTarget::Store(Some(key)),
             ..
         }) = e.data_reference()
-            && let Some(index) = picker.choices.iter().position(|(k, _, _)| k == key)
         {
-            picker.chosen = index;
+            picker.restore(key);
         }
         Some(picker)
+    }
+
+    pub(crate) fn restore(&mut self, id: &ElementId) {
+        if self.managing()
+            && let Some(index) = self.choices.iter().position(|item| &item.id == id)
+        {
+            self.chosen = index;
+        }
     }
 
     fn list(e: &Editor) -> Self {
@@ -76,12 +87,18 @@ impl StorePicker {
             .iter()
             .chain(after)
             .filter_map(|item| {
-                if let RootDefinition::Store { id, name, .. } = item {
-                    Some((
-                        id.clone(),
-                        name.clone(),
-                        counts.get(id).copied().unwrap_or(0),
-                    ))
+                if let RootDefinition::Store {
+                    id,
+                    name,
+                    attributes,
+                } = item
+                {
+                    Some(StoreEntry {
+                        id: id.clone(),
+                        name: name.clone(),
+                        count: counts.get(id).copied().unwrap_or(0),
+                        attributes: attributes.clone(),
+                    })
                 } else {
                     None
                 }
@@ -100,16 +117,23 @@ impl StorePicker {
     fn len(&self) -> usize {
         self.choices.len() + usize::from(!self.managing())
     }
-    pub(crate) fn chosen_store(&self) -> Option<&(ElementId, Option<String>, usize)> {
+    pub(crate) fn chosen_store(&self) -> Option<&StoreEntry> {
         self.choice(self.chosen)
+    }
+    pub(crate) fn panel(&self, w: i32, h: i32) -> [i32; 4] {
+        let [x, y, width, height] = Self::frame(w, h);
+        let extra = if self.managing() { 64 } else { 0 };
+        [x, y - extra, width, height + extra]
     }
     pub(crate) fn frame(w: i32, h: i32) -> [i32; 4] {
         let [x, y, width, height] = Modal::frame(w, h);
-        [x, y - 112, width, height + 112]
+        let top = (y - 112).max(72);
+        [x, top, width, height + y - top]
     }
     pub(crate) fn row_bounds(w: i32, h: i32, row: usize) -> [i32; 4] {
-        let [x, y, width, _] = Self::frame(w, h);
-        [x + 16, y + 52 + row as i32 * 54, width - 32, 50]
+        let [x, y, width, height] = Self::frame(w, h);
+        let pitch = (height - 106) / 3;
+        [x + 16, y + 52 + row as i32 * pitch, width - 32, pitch - 4]
     }
     fn start(&self) -> usize {
         self.chosen / Self::ROWS * Self::ROWS
@@ -118,9 +142,9 @@ impl StorePicker {
         format!("{} / {}", self.chosen + 1, self.len())
     }
     pub(crate) fn value(&self) -> &str {
-        self.chosen_store().map_or("", |(id, _, _)| id.as_str())
+        self.chosen_store().map_or("", |item| item.id.as_str())
     }
-    fn choice(&self, index: usize) -> Option<&(ElementId, Option<String>, usize)> {
+    fn choice(&self, index: usize) -> Option<&StoreEntry> {
         self.choices
             .get(index.checked_sub(usize::from(!self.managing()))?)
     }
@@ -137,7 +161,9 @@ impl StorePicker {
         if index == 0 && !self.managing() {
             return Some((format!("{mark}{unset}"), String::new()));
         }
-        let (id, name, count) = self.choice(index)?;
+        let StoreEntry {
+            id, name, count, ..
+        } = self.choice(index)?;
         let title = name
             .as_deref()
             .filter(|s| !s.trim().is_empty())
@@ -162,7 +188,7 @@ impl StorePicker {
         }
         self.managing()
             && action == Action::StoreDelete
-            && self.chosen_store().is_some_and(|(_, _, count)| *count == 0)
+            && self.chosen_store().is_some_and(|item| item.count == 0)
     }
     pub(crate) fn select(&mut self, action: Action) {
         if !self.enabled(action) {

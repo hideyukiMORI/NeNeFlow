@@ -14,8 +14,11 @@ fn offset(layout: &TextLayout, text: &str, at: usize) -> Result<f32> {
 impl Painter {
     fn modal_heading(&self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<[i32; 4]> {
         let (w, h) = (s.width, s.height);
-        let [x, y, width, height] = if m.stores.is_some() {
-            crate::store_picker::StorePicker::frame(w, h)
+        let [x, y, width, height] = if let Some(p) = &m.stores {
+            p.panel(w, h)
+        } else if m.choosing_limit() {
+            let [x, y, w, h] = Modal::frame(w, h);
+            [x, y - 64, w, h + 64]
         } else if m.is_language() {
             crate::language::Language::frame(w, h)
         } else {
@@ -38,6 +41,10 @@ impl Painter {
         let [x, y, width, _] = self.modal_heading(cmd, s, m)?;
         if let Some(stores) = &m.stores {
             self.store_rows(cmd, s, stores)?;
+            return self.modal_buttons(cmd, s, m);
+        }
+        if m.choosing_limit() {
+            self.store_choices(cmd, s, m)?;
             return self.modal_buttons(cmd, s, m);
         }
         if m.is_language() {
@@ -84,14 +91,89 @@ impl Painter {
         }
         self.modal_buttons(cmd, s, m)
     }
+    fn store_choices(&mut self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
+        let [x, y, _, _] = Modal::frame(s.width, s.height);
+        let info = self.fitted_caption(&m.message, (178., 21.), TextAlignment::Leading)?;
+        cmd.fill(
+            &info.position(((x + 222) as f32, (y - 52) as f32)),
+            &self.muted,
+        );
+        for &a in s.actions() {
+            let Action::StoreChoice(value) = a else {
+                continue;
+            };
+            let selected = m.unlimited == value;
+            let bounds = a.bounds(s.width, s.height);
+            let face = rect(bounds);
+            cmd.fill(&face, if selected { &self.focus } else { &self.paper });
+            cmd.stroke(
+                &face,
+                if s.hover == Some(a) || s.focus == a {
+                    &self.control
+                } else {
+                    &self.rule
+                },
+                1.,
+                None,
+            );
+            let label = crate::store_setting::StoreSetting::choice_label(value, s.text());
+            if selected {
+                cmd.fill(&rect([bounds[0], bounds[1], 3, bounds[3]]), &self.control);
+                self.text(cmd, (bounds[0] + 12, bounds[1] + 7), ("✓", |p| &p.control))?;
+            }
+            self.text(cmd, (bounds[0] + 37, bounds[1] + 7), (label, |p| &p.ink))?;
+        }
+        Ok(())
+    }
+
+    fn store_fields(
+        &mut self,
+        cmd: &DrawCommand,
+        s: &Controls,
+        item: &crate::store_entry::StoreEntry,
+    ) -> Result<()> {
+        for field in crate::store_setting::StoreSetting::ALL {
+            let a = Action::StoreSetting(field);
+            let bounds = a.bounds(s.width, s.height);
+            let [x, y, w, _] = bounds;
+            let active = s.focus == a || s.hover == Some(a);
+            cmd.fill(
+                &rect(bounds),
+                if active { &self.focus } else { &self.paper },
+            );
+            cmd.stroke(
+                &rect(bounds),
+                if active { &self.control } else { &self.rule },
+                1.,
+                None,
+            );
+            let (label, value) = field.display(&item.attributes, s.text());
+            let title = self.property_caption(label, w - 27)?;
+            let text = self.property_caption(value, w - 16)?;
+            cmd.fill(
+                &title.position(((x + 8) as f32, (y + 6) as f32)),
+                &self.muted,
+            );
+            cmd.fill(&text.position(((x + 8) as f32, (y + 29) as f32)), &self.ink);
+            self.text(cmd, (x + w - 16, y + 5), ("›", |p| &p.control))?;
+        }
+        Ok(())
+    }
     fn store_rows(
         &mut self,
         cmd: &DrawCommand,
         s: &Controls,
         p: &crate::store_picker::StorePicker,
     ) -> Result<()> {
-        let [x, y, _, h] = crate::store_picker::StorePicker::frame(s.width, s.height);
-        let target = s.modal.as_ref().map_or("", |m| m.message.as_str());
+        let [x, y, _, h] = p.panel(s.width, s.height);
+        let target = if p.managing()
+            && let Some(item) = p.chosen_store()
+        {
+            self.store_fields(cmd, s, item)?;
+            item.id.as_str()
+        } else {
+            s.modal.as_ref().map_or("", |m| m.message.as_str())
+        };
         let short = self.fitted_caption(target, (176., 21.), TextAlignment::Leading)?;
         cmd.fill(
             &short.position(((x + 224) as f32, (y + 11) as f32)),
@@ -157,14 +239,18 @@ impl Painter {
         cmd.fill(
             &name.position((
                 (x + 12) as f32,
-                (y + if id.is_empty() { 14 } else { 4 }) as f32,
+                (y + if id.is_empty() {
+                    (h - 20) / 2
+                } else {
+                    (h - 40).max(0) / 2
+                }) as f32,
             )),
             &self.ink,
         );
         if !id.is_empty() {
             let label = self.fitted_caption(id, ((w - 26) as f32, 21.), TextAlignment::Leading)?;
             cmd.fill(
-                &label.position(((x + 12) as f32, (y + 25) as f32)),
+                &label.position(((x + 12) as f32, (y + h / 2) as f32)),
                 &self.muted,
             );
         }
@@ -221,7 +307,8 @@ impl Painter {
             }
             let bounds = a.bounds(w, h);
             let shape = rect(bounds);
-            let primary = a == Action::Keep || (a == Action::Accept && m.value().is_some());
+            let primary = a == Action::Keep
+                || (a == Action::Accept && (m.value().is_some() || m.choosing_limit()));
             cmd.fill(
                 &shape,
                 if s.hover == Some(a) {
