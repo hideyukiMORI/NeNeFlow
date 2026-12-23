@@ -10,7 +10,14 @@ pub struct IoSpecification {
     output_sets: Vec<IoSet>,
 }
 
-fn covered(items: &[IoParameter], sets: &[IoSet]) -> bool {
+fn subset(keys: &[ElementId], allowed: &BTreeSet<&ElementId>) -> bool {
+    let mut seen = BTreeSet::new();
+    keys.iter()
+        .all(|key| allowed.contains(key) && seen.insert(key))
+}
+
+fn covered(items: &[IoParameter], sets: &[IoSet], opposite: &[IoSet]) -> bool {
+    let opposite_ids = opposite.iter().filter_map(|s| s.id.as_ref()).collect();
     let mut referenced = BTreeSet::new();
     for set in sets {
         let mut local = BTreeSet::new();
@@ -19,6 +26,12 @@ fn covered(items: &[IoParameter], sets: &[IoSet]) -> bool {
                 return false;
             }
             referenced.insert(key);
+        }
+        if !subset(&set.optional, &local)
+            || !subset(&set.while_executing, &local)
+            || !subset(&set.counterparts, &opposite_ids)
+        {
+            return false;
         }
     }
     !sets.is_empty()
@@ -33,8 +46,8 @@ impl IoSpecification {
         (outputs, output_sets): (Vec<IoParameter>, Vec<IoSet>),
     ) -> Option<Self> {
         if (inputs.is_empty() && outputs.is_empty())
-            || !covered(&inputs, &input_sets)
-            || !covered(&outputs, &output_sets)
+            || !covered(&inputs, &input_sets, &output_sets)
+            || !covered(&outputs, &output_sets, &input_sets)
         {
             return None;
         }

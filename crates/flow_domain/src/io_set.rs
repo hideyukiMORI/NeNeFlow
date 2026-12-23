@@ -7,4 +7,20 @@ pub struct IoSet {
     pub id: Option<ElementId>,
     pub name: Option<String>,
     pub members: Vec<ElementId>,
+    pub optional: Vec<ElementId>,
+    pub while_executing: Vec<ElementId>,
+    pub counterparts: Vec<ElementId>,
+}
+
+impl IoSet {
+    pub fn new(id: Option<ElementId>, name: Option<String>) -> Self {
+        Self {
+            id,
+            name,
+            members: Vec::new(),
+            optional: Vec::new(),
+            while_executing: Vec::new(),
+            counterparts: Vec::new(),
+        }
+    }
 }

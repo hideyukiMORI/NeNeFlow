@@ -2563,13 +2563,122 @@ fn task_io_incomplete_or_foreign_members_cannot_be_saved() -> Result<(), Failure
         original.replace("<bpmn:outputSet/>",""),
         original.replace("<bpmn:outputSet/>","<bpmn:outputSet><bpmn:dataOutputRefs>field</bpmn:dataOutputRefs></bpmn:outputSet>"),
         original.replace("<bpmn:dataInput ",r#"<bpmn:dataInput itemSubjectRef="unknown" "#),
-        original.replace("</bpmn:inputSet>","<bpmn:optionalInputRefs>field</bpmn:optionalInputRefs></bpmn:inputSet>"),
+        original.replace("</bpmn:inputSet>","<bpmn:optionalInputRefs>outside</bpmn:optionalInputRefs></bpmn:inputSet>"),
         original.replace("userTask","sendTask"),
         original.replace("</bpmn:ioSpecification>","</bpmn:ioSpecification><bpmn:ioSpecification><bpmn:inputSet/><bpmn:outputSet/></bpmn:ioSpecification>"),
     ] {
         let (p,access)=super::inspect(changed.as_bytes())?;
         assert!(matches!(access,crate::DocumentAccess::ReadOnly(_)),"{changed}");
         assert_eq!(write_bpmn(&p),Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+const IO_RULES: &str = r#"<bpmn:ioSpecification>
+<bpmn:dataInput id="field"/><bpmn:dataInput id="extra"/>
+<bpmn:dataOutput id="result"/>
+<bpmn:inputSet id="request">
+  <bpmn:dataInputRefs>field</bpmn:dataInputRefs>
+  <bpmn:optionalInputRefs>field</bpmn:optionalInputRefs>
+  <bpmn:whileExecutingInputRefs>field</bpmn:whileExecutingInputRefs>
+  <bpmn:outputSetRefs>response</bpmn:outputSetRefs>
+</bpmn:inputSet>
+<bpmn:inputSet><bpmn:dataInputRefs>extra</bpmn:dataInputRefs></bpmn:inputSet>
+<bpmn:outputSet id="response">
+  <bpmn:dataOutputRefs>result</bpmn:dataOutputRefs>
+  <bpmn:optionalOutputRefs>result</bpmn:optionalOutputRefs>
+  <bpmn:whileExecutingOutputRefs>result</bpmn:whileExecutingOutputRefs>
+  <bpmn:inputSetRefs>request</bpmn:inputSetRefs>
+</bpmn:outputSet>
+</bpmn:ioSpecification>"#;
+
+#[test]
+fn task_io_rules_preserve_subsets_and_counterparts() -> Result<(), Failure> {
+    let source = task_io_sample(IO_RULES)?;
+    let (p, access) = super::inspect(source.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let task = key("Task_1")?;
+    let renamed = p.renamed(&task, Some("確認")).map_err(Failure::Edit)?;
+    let copy = read_bpmn(&write_bpmn(&renamed)?)?;
+    assert_eq!(copy, renamed);
+    let spec = copy.task_io(&task).ok_or(Failure::RoundTripMismatch)?;
+    let input = &spec.input_sets()[0];
+    let output = &spec.output_sets()[0];
+    assert_eq!(input.optional, [key("field")?]);
+    assert_eq!(input.while_executing, input.optional);
+    assert_eq!(input.counterparts, [key("response")?]);
+    assert_eq!(output.while_executing, [key("result")?]);
+    assert_eq!(output.optional, output.while_executing);
+    assert_eq!(output.counterparts, [key("request")?]);
+    Ok(())
+}
+
+#[test]
+fn task_io_rules_are_visible_in_report() -> Result<(), Failure> {
+    let source = task_io_sample(IO_RULES)?;
+    let (p, _) = super::inspect(source.as_bytes())?;
+    for tag in [
+        "optionalInputRefs",
+        "optionalOutputRefs",
+        "whileExecutingInputRefs",
+        "whileExecutingOutputRefs",
+        "outputSetRefs",
+        "inputSetRefs",
+    ] {
+        let start = source
+            .find(&alloc::format!("<bpmn:{tag}>"))
+            .ok_or(Failure::RoundTripMismatch)?;
+        let close = alloc::format!("</bpmn:{tag}>");
+        let end = source[start..]
+            .find(&close)
+            .ok_or(Failure::RoundTripMismatch)?;
+        let mut changed = source.clone();
+        changed.replace_range(start..start + end + close.len(), "");
+        let (new, access) = super::inspect(changed.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        let report = comparison_report(&p, &new)?;
+        assert_eq!(report.count(flow_review::ChangeKind::TaskIo), 1);
+        let text = alloc::format!("{}", report.without_layout());
+        assert!(
+            text.contains("任意 1件 \"field\"　実行中 1件 \"field\"　対応集合 1件 \"response\"")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn task_io_rules_reject_wrong_set_direction_duplicates_and_order() -> Result<(), Failure> {
+    let optional = "<bpmn:optionalInputRefs>field</bpmn:optionalInputRefs>";
+    for rules in [
+        IO_RULES.replace(optional, &optional.replace("field", "extra")),
+        IO_RULES.replace(optional, &alloc::format!("{optional}{optional}")),
+        IO_RULES.replace(
+            ">result</bpmn:whileExecutingOutputRefs>",
+            ">extra</bpmn:whileExecutingOutputRefs>",
+        ),
+        IO_RULES.replace(
+            ">response</bpmn:outputSetRefs>",
+            ">request</bpmn:outputSetRefs>",
+        ),
+        IO_RULES.replace(
+            ">request</bpmn:inputSetRefs>",
+            ">absent</bpmn:inputSetRefs>",
+        ),
+        IO_RULES.replace("optionalInputRefs", "optionalOutputRefs"),
+        IO_RULES
+            .replace("<bpmn:inputSetRefs>request</bpmn:inputSetRefs>", "")
+            .replace(
+                "<bpmn:optionalOutputRefs>",
+                "<bpmn:inputSetRefs>request</bpmn:inputSetRefs><bpmn:optionalOutputRefs>",
+            ),
+    ] {
+        let (p, access) = super::inspect(task_io_sample(&rules)?.as_bytes())?;
+        assert!(
+            matches!(access, crate::DocumentAccess::ReadOnly(_)),
+            "{rules}"
+        );
+        assert!(p.task_io(&key("Task_1")?).is_none());
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
     }
     Ok(())
 }

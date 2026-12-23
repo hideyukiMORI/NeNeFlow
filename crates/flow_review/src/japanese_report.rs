@@ -305,11 +305,29 @@ fn task_io(
             }
             write!(f, "　")?;
             name_value(f, set.name.as_deref())?;
-            write!(f, "　参照 {}件", set.members.len())?;
-            for key in &set.members {
-                write!(f, " {:?}", key.as_str())?;
-            }
+            set_references(f, set)?;
             writeln!(f)?;
+        }
+    }
+    Ok(())
+}
+
+fn set_references(f: &mut Formatter<'_>, set: &flow_domain::IoSet) -> fmt::Result {
+    for (index, (label, keys)) in [
+        ("参照", &set.members),
+        ("任意", &set.optional),
+        ("実行中", &set.while_executing),
+        ("対応集合", &set.counterparts),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if keys.is_empty() && index != 0 {
+            continue;
+        }
+        write!(f, "　{label} {}件", keys.len())?;
+        for key in keys {
+            write!(f, " {:?}", key.as_str())?;
         }
     }
     Ok(())

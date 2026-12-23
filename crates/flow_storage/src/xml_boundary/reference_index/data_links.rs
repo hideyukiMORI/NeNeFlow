@@ -104,6 +104,8 @@ impl DataLinks {
             if io.start(tag).is_some() {
                 self.io_count += 1;
             } else {
+                // 不正な子だけを除いた仕様を、比較可能な完全な仕様として渡さない。
+                self.io = None;
                 self.complex = true;
             }
         }
@@ -120,8 +122,9 @@ impl DataLinks {
         }
     }
     pub(super) fn text(&mut self, value: &str) {
-        if let Some(io) = &mut self.io {
-            self.complex |= !io.text(value);
+        if self.io.as_mut().is_some_and(|io| !io.text(value)) {
+            self.io = None;
+            self.complex = true;
         }
         if let Some(item) = &mut self.open {
             item.text(value);
@@ -129,9 +132,13 @@ impl DataLinks {
     }
     pub(super) fn close(&mut self, depth: usize) {
         if depth == 6
-            && let Some(io) = &mut self.io
+            && self
+                .io
+                .as_mut()
+                .is_some_and(|io| io.close_member().is_none())
         {
-            self.complex |= io.close_member().is_none();
+            self.io = None;
+            self.complex = true;
         }
         if let Some((_, task)) = self.spec.take_if(|(d, _)| *d == depth) {
             if let Some(spec) = self.io.take().and_then(io::Io::finish) {

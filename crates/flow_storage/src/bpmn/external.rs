@@ -49,6 +49,9 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
             scoped_expression = expression && scoped;
             attributes_match(&name, &namespace, attributes, canonical)?;
             text = expression
+                || [true, false].into_iter().any(|input| {
+                    crate::xml_boundary::IoReference::named(input, &name.local_name).is_some()
+                })
                 || matches!(
                     name.local_name.as_str(),
                     "incoming"
@@ -58,8 +61,6 @@ pub(super) fn verify(source: &[u8], encoded: &[u8]) -> Check {
                         | "text"
                         | "script"
                         | "sourceRef"
-                        | "dataInputRefs"
-                        | "dataOutputRefs"
                         | "targetRef"
                 );
         } else if input == XmlEvent::EndDocument && expected == XmlEvent::EndDocument {

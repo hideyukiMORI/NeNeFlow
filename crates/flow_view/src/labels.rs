@@ -79,11 +79,7 @@ fn task_io_numbers_follow_their_own_node() -> Result<(), flow_domain::InvalidId>
             name: Some(name.into()),
             collection: None,
         };
-        let empty = IoSet {
-            id: None,
-            name: None,
-            members: vec![],
-        };
+        let empty = IoSet::new(None, None);
         let inputs = IoSet {
             members: vec![field.clone()],
             ..empty.clone()
