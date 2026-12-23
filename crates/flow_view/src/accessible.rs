@@ -61,6 +61,7 @@ impl Action {
             | Self::StoreDelete
             | Self::IoLocate
             | Self::IoLinks
+            | Self::Properties
             | Self::IoDetails
             | Self::IoDelete
             | Self::StoreSetting(_) => None,
@@ -151,6 +152,7 @@ impl Action {
             Self::Keep => t.save.into(),
             Self::StoreDelete | Self::IoDelete => t.delete.into(),
             Self::Set(b) => b.label(t).into(),
+            Self::Properties => state.properties_label().into(),
             Self::IoDetails => t.edit.into(),
             Self::IoLocate => t.io_locate.into(),
             Self::IoLinks => t.io_links.into(),

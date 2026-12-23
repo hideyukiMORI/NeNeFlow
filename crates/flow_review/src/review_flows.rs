@@ -147,27 +147,40 @@ fn with_notes<'a>(
         result.extend(note);
         if let Some(id) = task {
             result.extend(task_io_change(id, old, new));
-            let properties = [old, new].map(|p| {
-                p.task_properties(id)
-                    .iter()
-                    .map(|item| Some((&item.id, item)))
-            });
-            changed_pairs(
-                request,
-                properties,
-                ReviewRejection::DuplicateDataId,
-                |_, a, b| {
-                    if let (Some(old), Some(new)) = (a, b) {
-                        result.push(FlowReview::Property { task: id, old, new });
-                    }
-                },
-            )?;
+            append_properties(request, (old, new), id, &mut result)?;
         }
     }
     crate::AnnotationValue::append_changes(request, old, new, &mut result)?;
     crate::DataValue::append_changes(request, old, new, &mut result)?;
     append_definitions_and_links(request, old, new, &mut result)?;
     Ok(result.into_boxed_slice())
+}
+
+fn append_properties<'a>(
+    request: &crate::ReviewRequest,
+    (old, new): (&'a Process, &'a Process),
+    id: &'a ElementId,
+    result: &mut alloc::vec::Vec<FlowReview<'a>>,
+) -> Result<(), ReviewRejection> {
+    let properties = [old, new].map(|p| {
+        p.task_properties(id)
+            .iter()
+            .map(|item| Some((&item.id, item)))
+    });
+    changed_pairs(
+        request,
+        properties,
+        ReviewRejection::DuplicateDataId,
+        |_, a, b| {
+            if (a.is_some() && b.is_some()) || (!old.is_review_only() && !new.is_review_only()) {
+                result.push(FlowReview::Property {
+                    task: id,
+                    old: a,
+                    new: b,
+                });
+            }
+        },
+    )
 }
 
 fn matched_task<'a>(row: &FlowReview<'a>) -> Option<&'a ElementId> {

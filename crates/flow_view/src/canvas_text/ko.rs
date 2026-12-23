@@ -123,6 +123,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     io_close: "닫기",
     io_candidates: "연결 후보",
     io_connected: "연결됨",
+    io_properties: "속성",
     io_locate: "그림에서 선택",
     io_reconnect: "다시 연결",
     io_reference: "데이터 참조",

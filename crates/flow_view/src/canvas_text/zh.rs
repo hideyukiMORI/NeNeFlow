@@ -123,6 +123,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     io_close: "关闭",
     io_candidates: "可连接",
     io_connected: "已连接",
+    io_properties: "属性",
     io_locate: "图中选择",
     io_reconnect: "重新连接",
     io_reference: "数据引用",

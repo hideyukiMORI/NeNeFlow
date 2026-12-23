@@ -77,9 +77,19 @@ impl Controls {
     }
     fn list_action(&mut self, m: &mut Modal, action: Action) {
         if let Some(p) = m.parameters.as_mut() {
-            if action == Action::Accept {
+            if action == Action::Properties {
+                p.properties = !p.properties;
+                m.title = p.title(self.text());
+                self.focus = p.focus();
+            } else if action == Action::Accept {
                 let t = self.text();
-                m.title = if p.input { t.io_input } else { t.io_output };
+                m.title = if p.properties {
+                    t.io_properties
+                } else if p.input {
+                    t.io_input
+                } else {
+                    t.io_output
+                };
                 m.message = alloc::format!("{}   ·   {}", t.name_label, p.heading);
                 m.input = Some(Input::new(alloc::string::String::new()));
                 self.focus = Action::Field;
@@ -135,7 +145,7 @@ impl Controls {
         } else if p.links.is_some() {
             e.text().io_links
         } else {
-            e.text().io
+            p.title(e.text())
         };
         m.message = p.heading().into();
         self.focus = p.focus();
@@ -149,15 +159,21 @@ impl Controls {
         if action == Action::Accept
             && let Some(field) = m.input.as_ref()
         {
-            let name = field.text.trim();
-            if field.overflow
-                || !p.writable(e)
-                || !e.apply(crate::Drawing::Edit(flow_domain::Edit::AddParameter {
+            let trimmed = field.text.trim();
+            let name = (!trimmed.is_empty()).then_some(trimmed);
+            let edit = if p.properties {
+                flow_domain::Edit::AddProperty {
+                    task: &p.task,
+                    name,
+                }
+            } else {
+                flow_domain::Edit::AddParameter {
                     task: &p.task,
                     input: p.input,
-                    name: (!name.is_empty()).then_some(name),
-                }))
-            {
+                    name,
+                }
+            };
+            if field.overflow || !p.writable(e) || !e.apply(crate::Drawing::Edit(edit)) {
                 m.message = if e.notice.is_empty() {
                     e.text().io_locked
                 } else {
@@ -169,7 +185,7 @@ impl Controls {
             }
             p.refresh(e);
         }
-        m.title = e.text().io;
+        m.title = p.title(e.text());
         m.input = None;
         m.message = p.heading.clone();
         self.focus = p.focus();

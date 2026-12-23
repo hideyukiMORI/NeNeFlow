@@ -127,6 +127,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     io_close: "Cerrar",
     io_candidates: "Disponibles",
     io_connected: "Conectados",
+    io_properties: "Propiedades",
     io_locate: "Localizar",
     io_reconnect: "Reconectar",
     io_reference: "Referencia de datos",

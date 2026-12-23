@@ -15,6 +15,10 @@ pub enum Edit<'a> {
         id: &'a ElementId,
         change: crate::ParameterChange<'a>,
     },
+    AddProperty {
+        task: &'a ElementId,
+        name: Option<&'a str>,
+    },
     AddParameter {
         task: &'a ElementId,
         input: bool,

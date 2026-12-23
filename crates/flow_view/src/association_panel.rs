@@ -26,14 +26,19 @@ pub(crate) struct AssociationPanel {
 impl AssociationPanel {
     pub(crate) fn new(e: &Editor, p: &crate::parameter_panel::ParameterPanel) -> Option<Self> {
         let slot = p.item(e)?;
-        let rows = Self::entries(e, &p.task, &slot.id);
+        let rows = Self::entries(e, &p.task, &slot.id, p.input);
         let t = e.text();
         let label = slot
             .name
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or(t.io_unnamed);
-        let title = if p.input { t.io_input } else { t.io_output };
+        let direction = if p.input { t.io_input } else { t.io_output };
+        let title = if p.properties {
+            format!("{} · {direction}", t.io_properties)
+        } else {
+            direction.into()
+        };
         let mut list = Self {
             task: p.task.clone(),
             subject: slot.id.clone(),
@@ -67,7 +72,15 @@ impl AssociationPanel {
             .into_iter()
             .flat_map(|s| if link.input { s.inputs() } else { s.outputs() })
             .filter(|item| Some(&item.id) != link.slot.as_ref())
-            .map(|item| LinkEntry::slot(item, t))
+            .map(|item| LinkEntry::slot(&item.id, item.name.as_deref(), t.io_items, t))
+            .chain(
+                p.task_properties(&link.task)
+                    .iter()
+                    .filter(|item| Some(&item.id) != link.slot.as_ref())
+                    .map(|item| {
+                        LinkEntry::slot(&item.id, item.name.as_deref(), t.io_properties, t)
+                    }),
+            )
             .collect::<Vec<_>>();
         let title = if link.input { t.io_input } else { t.io_output };
         let mut panel = Self {
@@ -93,13 +106,13 @@ impl AssociationPanel {
         self.current()?.association.as_ref()
     }
 
-    fn entries(e: &Editor, task: &ElementId, slot: &ElementId) -> [Vec<LinkEntry>; 2] {
+    fn entries(e: &Editor, task: &ElementId, slot: &ElementId, input: bool) -> [Vec<LinkEntry>; 2] {
         let p = &e.sheet.process;
         let mut seen = BTreeSet::new();
         let data: BTreeMap<_, _> = p.data_shapes().map(|item| (item.id(), item)).collect();
         let connected = p
             .task_links(task)
-            .filter(|link| link.slot.as_ref() == Some(slot))
+            .filter(|link| link.input == input && link.slot.as_ref() == Some(slot))
             .filter_map(|link| {
                 seen.insert(&link.data);
                 LinkEntry::new(p, data.get(&link.data)?, Some(link.id.clone()), e.text())

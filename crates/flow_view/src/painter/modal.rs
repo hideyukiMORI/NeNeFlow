@@ -201,7 +201,7 @@ impl Painter {
         } else if p.links.is_some() {
             446.
         } else {
-            252.
+            160.
         };
         let line = self.fitted_caption(&p.hint(t), (width, 21.), TextAlignment::Leading)?;
         cmd.fill(
@@ -397,6 +397,7 @@ impl Painter {
             (Action::StoreDelete, s.text().delete),
             (Action::IoLocate, s.text().io_locate),
             (Action::IoLinks, s.text().io_links),
+            (Action::Properties, s.properties_label()),
             (Action::IoDetails, s.text().edit),
             (Action::IoDelete, s.text().delete),
             (Action::Accept, m.accept_label(s.text())),

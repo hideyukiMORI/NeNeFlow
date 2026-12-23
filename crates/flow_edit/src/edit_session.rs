@@ -94,6 +94,7 @@ impl EditSession {
                         | Edit::Cancel
                         | Edit::ConnectData(_)
                         | Edit::ReconnectData { .. }
+                        | Edit::AddProperty { .. }
                         | Edit::AddParameter { .. }
                         | Edit::ChangeParameter { .. }
                         | Edit::ChangeIoSet(..)
@@ -144,6 +145,9 @@ impl EditSession {
             )?,
             Edit::ChangeParameter { task, id, change } => {
                 diagram.changed_parameter(task, id, change)?
+            }
+            Edit::AddProperty { task, name } => {
+                diagram.added_property(task, ids.property()?, name)?
             }
             Edit::AddParameter { task, input, name } => {
                 diagram.added_parameter(task, ids.parameter()?, (input, name))?

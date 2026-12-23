@@ -38,17 +38,15 @@ impl LinkEntry {
             position: format!("({:.0}, {:.0})", bounds.origin().x(), bounds.origin().y()),
         })
     }
-    pub(crate) fn slot(item: &flow_domain::IoParameter, t: &CanvasText) -> Self {
+    pub(crate) fn slot(id: &ElementId, name: Option<&str>, kind: &str, t: &CanvasText) -> Self {
         Self {
-            reference: item.id.clone(),
+            reference: id.clone(),
             association: None,
-            label: item
-                .name
-                .as_deref()
+            label: name
                 .filter(|n| !n.trim().is_empty())
                 .unwrap_or(t.io_unnamed)
                 .into(),
-            position: t.io_items.into(),
+            position: kind.into(),
         }
     }
     pub(crate) fn row(&self) -> (String, String) {
