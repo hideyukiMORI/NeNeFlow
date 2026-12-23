@@ -7,3 +7,7 @@ pub struct DataPlacement<'a> {
     pub x: f64,
     pub y: f64,
 }
+
+impl DataPlacement<'_> {
+    pub const SIZE: (f64, f64) = (36., 50.);
+}

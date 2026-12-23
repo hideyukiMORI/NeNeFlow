@@ -253,7 +253,7 @@ impl Painter {
         let count = format!(
             "{} {}　{} {}",
             e.text().elements,
-            e.sheet.process.nodes().len(),
+            e.shape_count(),
             e.text().flows,
             e.sheet.process.flows().len()
         );
@@ -264,11 +264,7 @@ impl Painter {
             None,
         )?;
         if label.size().width > 156. {
-            let short = format!(
-                "{} / {}",
-                e.sheet.process.nodes().len(),
-                e.sheet.process.flows().len()
-            );
+            let short = format!("{} / {}", e.shape_count(), e.sheet.process.flows().len());
             return self.centered(cmd, [w - 170, h - 28, 170, 28], (&short, |p| &p.muted));
         }
         cmd.fill(
@@ -373,7 +369,7 @@ impl Painter {
         [x, y, w, h]: [i32; 4],
     ) -> Result<()> {
         let enabled = e.available(tool);
-        if matches!(tool, Tool::Place(_) | Tool::Connect | Tool::Select) {
+        if tool.placing() || matches!(tool, Tool::Connect | Tool::Select) {
             return self.palette_label(cmd, (tool, e), [x, y, w, h]);
         }
         if tool == Tool::Condition {
@@ -392,7 +388,7 @@ impl Painter {
         }
         if tool == Tool::Name {
             let content = e.name();
-            let width = w - if e.sheet.read_only() { 14 } else { 45 };
+            let width = w - if enabled { 45 } else { 14 };
             let text = self.property_caption(
                 if content.is_empty() {
                     e.text().unset
@@ -404,7 +400,7 @@ impl Painter {
             cmd.push_clip(rect([x + 7, y, width, h]));
             cmd.fill(&text.position(((x + 7) as f32, (y + 3) as f32)), &self.ink);
             cmd.pop_clip();
-            if e.sheet.read_only() {
+            if !enabled {
                 return Ok(());
             }
             return self.caption(cmd, (x + w - 32, y + 4), "F2");
@@ -476,9 +472,22 @@ impl Painter {
             cmd.stroke(&segment, &self.control, 1.4, None)
         }
     }
+    fn data_symbol(&self, cmd: &DrawCommand, at: (i32, i32)) {
+        let line = self.symbol_line(cmd, at);
+        line(-5, -7, 1, -7);
+        line(1, -7, 5, -3);
+        line(1, -7, 1, -3);
+        line(1, -3, 5, -3);
+        line(5, -3, 5, 7);
+        line(5, 7, -5, 7);
+        line(-5, 7, -5, -7);
+    }
     fn symbol(&self, cmd: &DrawCommand, tool: Tool, (x, y): (i32, i32)) {
         let area = rect([x - 6, y - 6, 12, 12]);
         let line = self.symbol_line(cmd, (x, y));
+        if tool == Tool::DataObject {
+            return self.data_symbol(cmd, (x, y));
+        }
         if let Tool::Place(kind) = tool {
             match kind {
                 NodeKind::SubProcess => {
@@ -629,6 +638,7 @@ impl Painter {
         if let Some(b) = e
             .node()
             .and_then(|n| n.bounds())
+            .or_else(|| e.object()?.bounds())
             .or_else(|| e.lane().map(|l| l.bounds()))
         {
             self.caption(cmd, (x, 222), e.text().position)?;
@@ -778,6 +788,35 @@ impl Painter {
         }
     }
 
+    fn data_label(
+        &self,
+        e: &Editor,
+        view: &crate::viewport::Viewport,
+        d: &flow_domain::DataItem,
+    ) -> Result<Option<labels::PlacedText>> {
+        let (Some(bounds), Some(title)) = (
+            d.bounds(),
+            crate::projection::data_caption(&e.sheet.process, d),
+        ) else {
+            return Ok(None);
+        };
+        let ((l, _), (r, b)) = view.area(bounds);
+        let layout = self.node_caption(&title, view.zoom)?;
+        let center = d.label().and_then(flow_domain::Label::bounds).map_or(
+            ((l + r) / 2., b + layout.size().height / 2. + 4.),
+            |area| {
+                let (x, y) = area.center();
+                view.screen(x, y)
+            },
+        );
+        Ok(Some((
+            (
+                center.0 - layout.size().width / 2.,
+                center.1 - layout.size().height / 2.,
+            ),
+            layout,
+        )))
+    }
     fn data_shapes(
         &self,
         cmd: &DrawCommand,
@@ -814,19 +853,15 @@ impl Painter {
                     );
                 }
             }
-            if let Some(title) = crate::projection::data_caption(&e.sheet.process, d) {
-                let layout = self.node_caption(&title, view.zoom)?;
-                let center = d.label().and_then(flow_domain::Label::bounds).map_or(
-                    ((l + r) / 2., b + layout.size().height / 2. + 4.),
-                    |area| {
-                        let (x, y) = area.center();
-                        view.screen(x, y)
-                    },
+            if e.selected.as_ref() == Some(d.id()) {
+                cmd.stroke(
+                    &Rect::from_points((l - 4., t - 4.), (r + 4., b + 4.)),
+                    &self.control,
+                    2.,
+                    None,
                 );
-                let origin = (
-                    center.0 - layout.size().width / 2.,
-                    center.1 - layout.size().height / 2.,
-                );
+            }
+            if let Some((origin, layout)) = self.data_label(e, view, d)? {
                 cmd.fill(&layout.position(origin), &self.ink);
             }
         }
@@ -1004,6 +1039,18 @@ impl Painter {
                 hit = Some(id.clone());
             }
         })?;
+        if hit.is_none() && e.hit(e.cursor).is_none() {
+            for d in e.objects().rev() {
+                if let Some(((x, y), layout)) = self.data_label(e, &e.view, d)?
+                    && labels::contains(
+                        ((x, y), (x + layout.size().width, y + layout.size().height)),
+                        e.cursor,
+                    )
+                {
+                    return Ok(Some(d.id().clone()));
+                }
+            }
+        }
         Ok(hit)
     }
     fn boundary_labels(
@@ -1299,7 +1346,7 @@ impl Painter {
         }
     }
     fn preview_edit(&self, cmd: &DrawCommand, e: &Editor, view: &crate::viewport::Viewport) {
-        let (x, y) = if matches!(e.tool, Tool::Place(_)) {
+        let (x, y) = if e.tool.placing() {
             let (x, y) = e.placement_center();
             let (x, y) = view.screen(x, y);
             (x.round() as i32, y.round() as i32)

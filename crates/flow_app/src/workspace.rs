@@ -31,10 +31,7 @@ impl Workspace {
             return self.draft_dirty(edition);
         }
         self.file.as_ref().map_or_else(
-            || {
-                !self.session.process().nodes().is_empty()
-                    || !self.session.process().lanes().is_empty()
-            },
+            || self.session.process().has_drawing(),
             |saved| saved.process() != self.session.process(),
         )
     }
@@ -381,6 +378,31 @@ fn edit_and_file_diagnostics_follow_each_request() -> Result<(), &'static str> {
         "File exists or has changed. Save under a new name."
     );
     assert!(w.job.is_none() && !w.dirty());
+    Ok(())
+}
+
+#[test]
+fn data_tool_alone_is_an_unsaved_drawing() -> Result<(), &'static str> {
+    let mut workspace = Workspace::blank()?;
+    let placement = flow_edit::DataPlacement {
+        name: Some("確認書"),
+        state: None,
+        collection: false,
+        x: 60.,
+        y: 40.,
+    };
+    workspace.apply(
+        Language::Ja,
+        Drawing::Edit(flow_edit::Edit::PlaceData(placement)),
+    )?;
+    assert!(workspace.dirty());
+    workspace.apply(Language::Ja, Drawing::Undo)?;
+    assert!(!workspace.dirty());
+    workspace.apply(Language::Ja, Drawing::Redo)?;
+    assert!(workspace.dirty());
+    let id = workspace.session.process().data()[1].id().clone();
+    workspace.apply(Language::Ja, Drawing::Edit(flow_edit::Edit::Remove(&id)))?;
+    assert!(!workspace.dirty());
     Ok(())
 }
 

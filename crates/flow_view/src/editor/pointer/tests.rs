@@ -9,6 +9,66 @@ fn id(s: &str) -> TestResult<ElementId> {
     ElementId::parse(s).map_err(|_| "id")
 }
 
+fn data_editor() -> TestResult<Editor> {
+    let process = Process::new(Some(id("p")?), None, alloc::vec![]);
+    let sheet = Sheet::new(process.clone(), false, false);
+    let process = core::cell::RefCell::new(process);
+    Ok(Editor::new(
+        sheet,
+        Box::new(move |_, request| {
+            let mut p = process.borrow_mut();
+            *p = if let Drawing::Edit(Edit::PlaceData(data)) = request {
+                p.placed_data((id("object")?, id("ref")?), data)
+            } else if let Drawing::Edit(Edit::Move { id, x, y }) = request {
+                p.moved(id, x, y)
+            } else {
+                return Err("unexpected edit");
+            }
+            .map_err(|_| "data")?;
+            Ok(Sheet::new(p.clone(), true, false))
+        }),
+    ))
+}
+
+#[test]
+fn data_tool_places_selects_and_moves_without_becoming_an_endpoint() -> TestResult {
+    use crate::tool::Tool;
+    let size = (960, 640);
+    let mut e = data_editor()?;
+    e.activate(Tool::DataObject, size, None);
+    e.motion((340, 220));
+    assert!(e.prompt(Tool::Canvas).is_some());
+    e.click(None);
+    assert!(e.sheet.process.data().is_empty());
+    e.click(Some("申請"));
+    assert_eq!(e.name(), "申請");
+    assert_eq!(e.selected_kind(), e.text().data_object);
+    assert_eq!(e.hit((340, 220)), Some(id("ref")?));
+    e.press((340, 220));
+    assert!(!e.release((420, 300)));
+    assert_eq!(e.hit((420, 300)), Some(id("ref")?));
+    assert_eq!(e.hit((340, 220)), None);
+    check_data_cycle(e, size)
+}
+
+fn check_data_cycle(mut e: Editor, size: (i32, i32)) -> TestResult {
+    use crate::tool::Tool;
+    assert_eq!(e.shape_count(), 1);
+    assert!(e.description().contains("要素 1"));
+    e.selected = None;
+    assert!(e.available(Tool::Next) && e.available(Tool::Previous));
+    e.activate(Tool::Next, size, None);
+    assert_eq!(e.selected, Some(id("ref")?));
+    assert!(e.connection_handles().is_none());
+    assert!(e.available(Tool::Name) && e.available(Tool::Delete));
+    e.activate(Tool::Connect, size, None);
+    assert!(!e.available(Tool::Next));
+    assert_eq!(e.hit((420, 300)), None);
+    e.click(None);
+    assert!(e.source.is_none());
+    Ok(())
+}
+
 #[test]
 fn boundary_order_follows_visibility_and_hit_priority() -> TestResult {
     use flow_domain::{Attachment, BoundaryEvent, Bounds};

@@ -9,7 +9,7 @@ mod ids;
 
 pub use edit_rejection::EditRejection;
 pub use edit_session::EditSession;
-pub use flow_domain::Edit;
+pub use flow_domain::{DataPlacement, Edit};
 
 #[cfg(test)]
 mod tests;

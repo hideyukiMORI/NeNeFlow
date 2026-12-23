@@ -58,6 +58,7 @@ pub(crate) struct CanvasText {
     pub(crate) task: &'static str,
     pub(crate) call_activity: &'static str,
     pub(crate) subprocess: &'static str,
+    pub(crate) data_object: &'static str,
     pub(crate) toggle_sub: &'static str,
     pub(crate) internal_pool: &'static str,
     pub(crate) pool: &'static str,
@@ -324,6 +325,7 @@ fn check_feedback(t: &CanvasText) {
 #[cfg(test)]
 fn check_tools(t: &CanvasText) {
     assert_ne!(t.internal_pool, t.pool);
+    assert!(t.shortcuts.contains("/D"));
     for label in [
         t.window,
         t.language_failed,
@@ -349,6 +351,7 @@ fn check_tools(t: &CanvasText) {
         t.task,
         t.call_activity,
         t.subprocess,
+        t.data_object,
         t.toggle_sub,
         t.pool,
         t.internal_pool,

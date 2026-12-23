@@ -31,7 +31,8 @@ impl Process {
         (object, reference): (ElementId, ElementId),
         data: DataPlacement<'_>,
     ) -> Result<Self, Reject> {
-        let bounds = Bounds::new(data.x, data.y, 36., 50.)?;
+        let (width, height) = DataPlacement::SIZE;
+        let bounds = Bounds::new(data.x, data.y, width, height)?;
         self.check_data_position(&bounds)?;
         for id in [&object, &reference] {
             self.check_new_id(id).map_err(Reject::DuplicateId)?;
@@ -111,16 +112,30 @@ impl Process {
             })
     }
 
-    pub(super) fn renamed_data(&self, index: usize, value: Option<&str>) -> Result<Self, Reject> {
+    pub fn can_rename_data(&self, id: &ElementId) -> bool {
+        self.data_index(id)
+            .is_some_and(|index| self.rename_pair(index).is_ok())
+    }
+
+    fn rename_pair(&self, index: usize) -> Result<Option<usize>, Reject> {
         let object = self.object_index(index)?;
+        if self.paired_object(index, object) {
+            return Ok(Some(object));
+        }
+        if self.data_definition_name(&self.data[index]).is_some() {
+            return Err(Reject::InvalidTarget);
+        }
+        Ok(None)
+    }
+
+    pub(super) fn renamed_data(&self, index: usize, value: Option<&str>) -> Result<Self, Reject> {
+        let pair = self.rename_pair(index)?;
         let mut next = self.clone();
         let items = Arc::make_mut(&mut next.data);
-        if self.paired_object(index, object) {
-            if let DataItem::Object { name, .. } = &mut items[object] {
-                *name = value.map(Into::into);
-            }
-        } else if self.data_definition_name(&self.data[index]).is_some() {
-            return Err(Reject::InvalidTarget);
+        if let Some(object) = pair
+            && let DataItem::Object { name, .. } = &mut items[object]
+        {
+            *name = value.map(Into::into);
         }
         if let DataItem::Reference { name, .. } = &mut items[index] {
             *name = value.map(Into::into);

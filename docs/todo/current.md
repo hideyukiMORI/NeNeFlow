@@ -21,7 +21,8 @@ Flow は業務フローを作成・編集し、現行版と担当資料を管理
 
 ### Process Modeling の作図と相互運用
 
-- [x] [#376 データオブジェクトを編集APIから追加・改名・移動・削除](../quality/data-authoring-376.md)　ED-121。画面操作は未対応。
+- [x] [#378 画面から単体のデータオブジェクトを作図・編集](../quality/data-tool-378.md)　ED-122。
+- [x] [#376 データオブジェクトを編集APIから追加・改名・移動・削除](../quality/data-authoring-376.md)　ED-121。
 - [x] [#374 データ参照の状態名を画面と印刷に表示](../quality/data-state-label-374.md)　ED-120。
 - [x] [#372 データ定義と参照の状態を個別に保存・比較](../quality/data-state-372.md)　ED-119。
 - [x] [#370 タスク内プロパティの状態を保存・比較](../quality/property-state-370.md)　ED-118。
