@@ -329,6 +329,7 @@ impl Painter {
                 | Tool::Collection
                 | Tool::StoreTarget
                 | Tool::NewStore
+                | Tool::Parameters
                 | Tool::Condition
                 | Tool::DefaultFlow
                 | Tool::Straighten
@@ -346,7 +347,11 @@ impl Painter {
             && (hover
                 || matches!(
                     tool,
-                    Tool::Language | Tool::New | Tool::Spacing | Tool::ManageStores
+                    Tool::Language
+                        | Tool::New
+                        | Tool::Spacing
+                        | Tool::ManageStores
+                        | Tool::Parameters
                 )
                 || matches!(tool, Tool::Guide(_)))
         {
@@ -410,7 +415,7 @@ impl Painter {
         ) {
             return self.field_label(cmd, (tool, e), [x, y, w, h]);
         }
-        if tool == Tool::ManageStores {
+        if matches!(tool, Tool::ManageStores | Tool::Parameters) {
             return self.centered(
                 cmd,
                 [x, y, w, h],

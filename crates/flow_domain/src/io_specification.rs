@@ -108,6 +108,13 @@ impl IoSpecification {
     pub fn output_sets(&self) -> &[IoSet] {
         &self.output_sets
     }
+    pub fn sets(&self, input: bool) -> &[IoSet] {
+        if input {
+            self.input_sets()
+        } else {
+            self.output_sets()
+        }
+    }
     pub(crate) fn ids(&self) -> impl Iterator<Item = &ElementId> {
         self.id
             .iter()

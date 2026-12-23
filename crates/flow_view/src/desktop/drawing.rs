@@ -31,20 +31,11 @@ impl Desktop {
             (editor.prompt(tool), editor.confirm(tool))
         };
         let previous = self.state.borrow().focus;
-        if matches!(tool, Tool::StoreTarget | Tool::ManageStores) {
-            let modal = self
-                .state
-                .borrow()
-                .editor
-                .as_ref()
-                .and_then(|e| {
-                    if tool == Tool::ManageStores {
-                        Modal::store_manager(e, previous)
-                    } else {
-                        Modal::store_list(e, previous)
-                    }
-                })
-                .ok_or("missing store")?;
+        if matches!(
+            tool,
+            Tool::StoreTarget | Tool::ManageStores | Tool::Parameters
+        ) {
+            let modal = self.list_modal(tool, previous)?;
             return self.open_modal(modal);
         }
         if tool == Tool::Language {
@@ -279,5 +270,23 @@ impl Desktop {
             return Some(Action::Draw(Tool::Canvas));
         }
         state.release(p.0, p.1)
+    }
+    fn list_modal(&self, tool: Tool, previous: Action) -> w::AnyResult<Modal> {
+        let modal = self
+            .state
+            .borrow()
+            .editor
+            .as_ref()
+            .and_then(|e| {
+                if tool == Tool::Parameters {
+                    Modal::parameter_list(e, previous)
+                } else if tool == Tool::ManageStores {
+                    Modal::store_manager(e, previous)
+                } else {
+                    Modal::store_list(e, previous)
+                }
+            })
+            .ok_or("missing list")?;
+        Ok(modal)
     }
 }

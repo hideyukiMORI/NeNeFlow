@@ -191,6 +191,12 @@ impl Editor {
         self.field_visible(tool)
     }
     fn field_visible(&self, tool: Tool) -> bool {
+        if tool == Tool::Parameters {
+            return !self.sheet.published()
+                && self
+                    .node()
+                    .is_some_and(|n| n.parent().is_none() && n.kind().supports_task_io());
+        }
         if tool == Tool::Collection {
             return self.definition().is_some();
         }
@@ -253,6 +259,7 @@ impl Editor {
             && !matches!(
                 tool,
                 Tool::New
+                    | Tool::Parameters
                     | Tool::Language
                     | Tool::Choose(_)
                     | Tool::Library
@@ -313,6 +320,7 @@ impl Editor {
             Tool::Redo => self.sheet.redo,
             Tool::Name => self.can_rename(),
             Tool::ManageStores => self.sheet.process.can_manage_stores(),
+            Tool::Parameters => self.field_visible(tool),
             Tool::DataState | Tool::Collection | Tool::StoreTarget | Tool::NewStore => {
                 self.can_edit_field(tool)
             }
@@ -401,6 +409,7 @@ impl Editor {
             ),
             Tool::NewStore => self.text().new_store.into(),
             Tool::ManageStores => format!("{}  F6", self.text().stores),
+            Tool::Parameters => format!("{}  F7", self.text().io),
             Tool::Condition => format!("{}　{}", self.text().condition, self.condition()),
             Tool::New
             | Tool::Save
@@ -632,6 +641,7 @@ impl Editor {
             | Tool::Save
             | Tool::SaveAs
             | Tool::ManageStores
+            | Tool::Parameters
             | Tool::Print => {}
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
