@@ -28,13 +28,8 @@ impl Process {
         self.check_data_scope()?;
         self.parameter_owner(task)?;
         self.check_new_id(&id).map_err(Reject::DuplicateId)?;
-        let parameter = IoParameter {
-            id,
-            name: name.map(Into::into),
-            collection: None,
-            state: None,
-        };
-        let spec = IoSpecification::with_parameter(self.task_io(task), input, parameter)
+        let parameter = IoParameter::new(id, name);
+        let spec = IoSpecification::with_parameter(self.task_io(task), input, None, parameter)
             .ok_or(Reject::InvalidTarget)?;
         let mut next = self.clone();
         Arc::make_mut(&mut next.io).insert(task.clone(), spec);

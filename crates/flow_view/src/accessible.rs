@@ -54,6 +54,7 @@ impl Action {
     fn toggle(self, state: &Controls) -> Option<bool> {
         match self {
             Self::ListRow(i) => state.cursor().map(|p| p.selected(i)),
+            Self::Set(b) => state.panel()?.sets.as_ref()?.toggle(b),
             Self::IoTab(input) => state.panel().map(|p| p.left() == input),
             Self::BooleanChoice(value) => state.modal.as_ref().map(|m| m.choice == value),
             Self::ListPage(_)
@@ -148,6 +149,7 @@ impl Action {
             Self::Accept => modal.map_or("", |m| m.accept_label(t)).into(),
             Self::Keep => t.save.into(),
             Self::StoreDelete | Self::IoDelete => t.delete.into(),
+            Self::Set(b) => b.label(t).into(),
             Self::IoDetails => t.edit.into(),
             Self::IoLinks => t.io_links.into(),
             Self::BooleanChoice(value) => modal.map_or("", |m| m.choice_label(value, t)).into(),

@@ -9,3 +9,14 @@ pub struct IoParameter {
     pub collection: Option<bool>,
     pub state: Option<crate::DataState>,
 }
+
+impl IoParameter {
+    pub(crate) fn new(id: ElementId, name: Option<&str>) -> Self {
+        Self {
+            id,
+            name: name.map(Into::into),
+            collection: None,
+            state: None,
+        }
+    }
+}

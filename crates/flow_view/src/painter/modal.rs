@@ -195,6 +195,28 @@ impl Painter {
             );
             return Ok(());
         }
+        self.draw_tabs(cmd, s, p)?;
+        let width = if let Some(sets) = &p.sets {
+            sets.hint_width()
+        } else if p.links.is_some() {
+            446.
+        } else {
+            252.
+        };
+        let line = self.fitted_caption(&p.hint(t), (width, 21.), TextAlignment::Leading)?;
+        cmd.fill(
+            &line.position(((x + 16) as f32, (y + 22) as f32)),
+            &self.muted,
+        );
+        Ok(())
+    }
+    fn draw_tabs(
+        &mut self,
+        cmd: &DrawCommand,
+        s: &Controls,
+        p: &crate::parameter_panel::ParameterPanel,
+    ) -> Result<()> {
+        let t = s.text();
         for input in [true, false] {
             let a = Action::IoTab(input);
             let b = a.bounds(s.width, s.height);
@@ -221,12 +243,6 @@ impl Painter {
             }
             self.centered(cmd, b, (&p.tab(input, t), |p| &p.ink))?;
         }
-        let width = if p.links.is_none() { 350. } else { 446. };
-        let line = self.fitted_caption(&p.hint(t), (width, 21.), TextAlignment::Leading)?;
-        cmd.fill(
-            &line.position(((x + 16) as f32, (y + 22) as f32)),
-            &self.muted,
-        );
         Ok(())
     }
     fn store_rows(
@@ -374,7 +390,8 @@ impl Painter {
         Ok(())
     }
     fn modal_buttons(&self, cmd: &DrawCommand, s: &Controls, m: &Modal) -> Result<()> {
-        let (w, h) = (s.width, s.height);
+        let buttons =
+            crate::set_action::SetAction::ALL.map(|b| (Action::Set(b), b.label(s.text())));
         for (a, label) in [
             (Action::Keep, s.text().save),
             (Action::StoreDelete, s.text().delete),
@@ -383,54 +400,75 @@ impl Painter {
             (Action::IoDelete, s.text().delete),
             (Action::Accept, m.accept_label(s.text())),
             (Action::Dismiss, m.dismiss_label(s.text())),
-        ] {
+        ]
+        .into_iter()
+        .chain(buttons)
+        {
             if !s.actions().contains(&a) {
                 continue;
             }
-            let bounds = a.bounds(w, h);
-            let shape = rect(bounds);
             let primary = a == Action::Keep
                 || (a == Action::Accept
                     && (m.value().is_some() || m.choosing_boolean() || m.panel().is_some()));
-            cmd.fill(
-                &shape,
-                if s.hover == Some(a) {
-                    &self.focus
-                } else {
-                    &self.paper
-                },
-            );
-            cmd.stroke(
-                &shape,
-                if primary || s.focus == a || s.hover == Some(a) {
-                    &self.control
-                } else {
-                    &self.rule
-                },
-                1.,
-                None,
-            );
-            if s.focus == a {
-                cmd.fill(
-                    &rect([bounds[0] + 1, bounds[1] + 1, 2, bounds[3] - 2]),
-                    &self.control,
-                );
-            }
-            self.centered(
-                cmd,
-                bounds,
-                (
-                    label,
-                    if !s.enabled(a) {
-                        |p| &p.muted
-                    } else if primary {
-                        |p| &p.control
-                    } else {
-                        |p| &p.ink
-                    },
-                ),
-            )?;
+            self.dialog_button(cmd, s, (a, label, primary))?;
         }
+        Ok(())
+    }
+    fn dialog_button(
+        &self,
+        cmd: &DrawCommand,
+        s: &Controls,
+        (a, label, primary): (Action, &str, bool),
+    ) -> Result<()> {
+        let bounds = a.bounds(s.width, s.height);
+        let shape = rect(bounds);
+        let checked = if let Action::Set(button) = a {
+            s.panel()
+                .and_then(|p| p.sets.as_ref())
+                .and_then(|p| p.toggle(button))
+                .unwrap_or(false)
+        } else {
+            false
+        };
+        let primary = checked || primary;
+        cmd.fill(
+            &shape,
+            if checked || s.hover == Some(a) {
+                &self.focus
+            } else {
+                &self.paper
+            },
+        );
+        cmd.stroke(
+            &shape,
+            if primary || s.focus == a || s.hover == Some(a) {
+                &self.control
+            } else {
+                &self.rule
+            },
+            1.,
+            None,
+        );
+        if s.focus == a {
+            cmd.fill(
+                &rect([bounds[0] + 1, bounds[1] + 1, 2, bounds[3] - 2]),
+                &self.control,
+            );
+        }
+        self.centered(
+            cmd,
+            bounds,
+            (
+                label,
+                if !s.enabled(a) {
+                    |p| &p.muted
+                } else if primary {
+                    |p| &p.control
+                } else {
+                    |p| &p.ink
+                },
+            ),
+        )?;
         Ok(())
     }
 

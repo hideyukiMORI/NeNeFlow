@@ -16,6 +16,7 @@ pub(super) struct Ids {
     reference: u64,
     store: u64,
     parameter: u64,
+    io_set: u64,
     association: u64,
 }
 
@@ -34,6 +35,7 @@ impl Ids {
             reference: 1,
             store: 1,
             parameter: 1,
+            io_set: 1,
             association: 1,
         }
     }
@@ -66,6 +68,7 @@ impl Ids {
                 "DataObject" => &mut ids.object,
                 "DataReference" => &mut ids.reference,
                 "DataStore" => &mut ids.store,
+                "IoSet" => &mut ids.io_set,
                 "Parameter" => &mut ids.parameter,
                 "DataAssociation" => &mut ids.association,
                 _ => continue,
@@ -124,6 +127,23 @@ impl Ids {
     }
     pub(super) fn parameter(&mut self) -> Result<ElementId, EditRejection> {
         issue("Parameter", &mut self.parameter)
+    }
+    pub(super) fn for_io_change(
+        &mut self,
+        diagram: &flow_domain::Process,
+        target: flow_domain::IoSetTarget<'_>,
+        change: flow_domain::IoSetChange<'_>,
+    ) -> Result<Option<ElementId>, EditRejection> {
+        if matches!(change, flow_domain::IoSetChange::Parameter(_)) {
+            return self.parameter().map(Some);
+        }
+        if diagram
+            .task_io(target.task)
+            .is_some_and(|spec| spec.needs_set_id(target.input, change))
+        {
+            return issue("IoSet", &mut self.io_set).map(Some);
+        }
+        Ok(None)
     }
     pub(super) fn association(&mut self) -> Result<ElementId, EditRejection> {
         issue("DataAssociation", &mut self.association)

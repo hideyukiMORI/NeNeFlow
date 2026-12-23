@@ -4,6 +4,7 @@ use flow_domain::{Bounds, ElementId, LayoutRejection, NodeKind};
 mod associations;
 mod data;
 mod history;
+mod io_sets;
 mod parameters;
 
 #[test]
