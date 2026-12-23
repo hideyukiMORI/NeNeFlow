@@ -31,6 +31,10 @@ pub enum NodeKind {
 }
 
 impl NodeKind {
+    pub fn supports_task_io(self) -> bool {
+        matches!(self, Self::Task | Self::UserTask | Self::ManualTask)
+    }
+
     pub fn is_conditional_gateway(self) -> bool {
         matches!(self, Self::Exclusive | Self::Inclusive)
     }

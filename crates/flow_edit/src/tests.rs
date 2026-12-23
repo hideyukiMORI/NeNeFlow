@@ -3,6 +3,7 @@ use flow_domain::{Bounds, ElementId, LayoutRejection, NodeKind};
 
 mod data;
 mod history;
+mod parameters;
 
 #[test]
 fn first_task_uses_document_coordinates_and_leaves_the_blank_intact() -> Result<(), EditRejection> {

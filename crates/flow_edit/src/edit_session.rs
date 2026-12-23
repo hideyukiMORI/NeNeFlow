@@ -120,6 +120,9 @@ impl EditSession {
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::AddParameter { task, input, name } => {
+                diagram.added_parameter(task, ids.parameter()?, (input, name))?
+            }
             Edit::PlaceData(data) => diagram.placed_data(ids.data()?, data)?,
             Edit::RenameStore { id, name } => diagram.renamed_store(id, name)?,
             Edit::RemoveStore(id) => diagram.removed_store(id)?,
