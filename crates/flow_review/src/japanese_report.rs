@@ -61,6 +61,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     let mut execution = "";
     let mut links = "";
     let mut io = "";
+    let mut properties = "";
     let mut data = "";
     let mut definitions = "";
     for row in report.rows() {
@@ -76,6 +77,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
             FlowReview::Execution { .. } => execution = "、実行指定",
             FlowReview::DataLink { .. } => links = "、解決済みのデータ関連（変換は除く）",
             FlowReview::TaskIo { .. } => io = "、タスクの基本入出力仕様",
+            FlowReview::Property { .. } => properties = "、同じ ID のタスク内プロパティ",
             FlowReview::Data { .. } => data = "、データオブジェクト・データ参照",
             FlowReview::Definition { .. } => {
                 definitions = "、メッセージ・シグナル・エラー・エスカレーション・共通タスク・データストアの定義"
@@ -90,14 +92,14 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
     if let Some(c) = report.collaboration() {
         return writeln!(
             f,
-            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{io}{definitions}。文書全体の一致は判定しません。",
+            "同一由来の協調図 {:?}（{}プロセス）。共通 ID の所属を照合。対象は{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{io}{properties}{definitions}。文書全体の一致は判定しません。",
             c.id().as_str(),
             c.processes().len()
         );
     }
     writeln!(
         f,
-        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{io}{definitions}。文書全体の一致は判定しません。"
+        "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{io}{properties}{definitions}。文書全体の一致は判定しません。"
     )
 }
 
@@ -127,6 +129,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Annotation => "図上の注釈・関連",
         ChangeKind::DataLink => "データ関連の受渡先",
         ChangeKind::TaskIo => "タスクの入出力仕様",
+        ChangeKind::Property => "タスク内プロパティの名称・状態",
         ChangeKind::Data => "データの名称・集合指定・参照先",
         ChangeKind::Definition => "共通定義の変更",
         ChangeKind::Documentation => match row {
@@ -135,6 +138,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
             | FlowReview::Execution { .. }
             | FlowReview::DataLink { .. }
             | FlowReview::TaskIo { .. }
+            | FlowReview::Property { .. }
             | FlowReview::Data { .. }
             | FlowReview::Definition { .. }
             | FlowReview::Annotation { .. }
@@ -156,20 +160,23 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::DefaultBranch => "既定経路",
         ChangeKind::DocumentOrder => "同じ分岐内の文書順",
         ChangeKind::OutgoingOrder => "明示された分岐順",
-        ChangeKind::Layout => match row {
-            FlowReview::Execution { .. } => "実行指定",
-            FlowReview::Names(_) => "名称",
-            FlowReview::DataLink { .. } => "データ関連の配置",
-            FlowReview::TaskIo { .. } => "タスクの入出力仕様",
-            FlowReview::Data { .. } => "データ参照の配置",
-            FlowReview::Definition { .. } => "共通定義",
-            FlowReview::Annotation { .. } => "図上の注釈・関連",
-            FlowReview::Documentation { .. } => "説明文",
-            FlowReview::Node(_) => "ノードの配置",
-            FlowReview::Matched(_) | FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => {
-                "経路の配置"
-            }
-        },
+        ChangeKind::Layout => layout_label(row),
+    }
+}
+
+fn layout_label(row: &FlowReview<'_>) -> &'static str {
+    match row {
+        FlowReview::Execution { .. } => "実行指定",
+        FlowReview::Names(_) => "名称",
+        FlowReview::DataLink { .. } => "データ関連の配置",
+        FlowReview::TaskIo { .. } => "タスクの入出力仕様",
+        FlowReview::Property { .. } => "タスク内プロパティ",
+        FlowReview::Data { .. } => "データ参照の配置",
+        FlowReview::Definition { .. } => "共通定義",
+        FlowReview::Annotation { .. } => "図上の注釈・関連",
+        FlowReview::Documentation { .. } => "説明文",
+        FlowReview::Node(_) => "ノードの配置",
+        FlowReview::Matched(_) | FlowReview::OldOnly(_) | FlowReview::NewOnly(_) => "経路の配置",
     }
 }
 
@@ -178,6 +185,7 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
         FlowReview::Execution { id, old, new } => describe_execution(f, id, *old, *new),
         FlowReview::Names(names) => describe_names(f, names),
         FlowReview::TaskIo { id, old, new } => describe_task_io(f, id, *old, *new),
+        FlowReview::Property { task, old, new } => describe_property(f, task, old, new),
         FlowReview::Data { id, old, new } => {
             identity_reason(f, "データ要素", id, item.kind())?;
             let layout = item.kind() == ChangeKind::Layout;
@@ -271,6 +279,40 @@ fn describe_task_io(
     task_io(f, "新版", new)
 }
 
+fn describe_property(
+    f: &mut Formatter<'_>,
+    task: &flow_domain::ElementId,
+    old: &flow_domain::DataProperty,
+    new: &flow_domain::DataProperty,
+) -> fmt::Result {
+    writeln!(
+        f,
+        "   根拠　タスク ID {:?} とプロパティ ID {:?} が一致。",
+        task.as_str(),
+        old.id.as_str()
+    )?;
+    for (side, item) in [("旧版", old), ("新版", new)] {
+        write!(f, "   {side}　")?;
+        item_value(f, item.name.as_deref(), item.state.as_ref())?;
+    }
+    Ok(())
+}
+
+fn item_value(
+    f: &mut Formatter<'_>,
+    name: Option<&str>,
+    state: Option<&flow_domain::DataState>,
+) -> fmt::Result {
+    name_value(f, name)?;
+    if let Some(state) = state {
+        write!(f, "　状態 ")?;
+        if let Some(id) = &state.id {
+            write!(f, "ID {:?}　", id.as_str())?;
+        }
+        name_value(f, state.name.as_deref())?;
+    }
+    writeln!(f)
+}
 fn task_io(
     f: &mut Formatter<'_>,
     side: &str,
@@ -295,15 +337,7 @@ fn task_io(
                 "単体"
             };
             write!(f, "     {label}項目 {:?}　{kind}　", item.id.as_str())?;
-            name_value(f, item.name.as_deref())?;
-            if let Some(state) = &item.state {
-                write!(f, "　状態 ")?;
-                if let Some(id) = &state.id {
-                    write!(f, "ID {:?}　", id.as_str())?;
-                }
-                name_value(f, state.name.as_deref())?;
-            }
-            writeln!(f)?;
+            item_value(f, item.name.as_deref(), item.state.as_ref())?;
         }
         for (i, set) in sets.iter().enumerate() {
             write!(f, "     {label}集合 {}", i + 1)?;
@@ -630,6 +664,7 @@ fn value(
         ChangeKind::Name => name_value(f, flow.name()),
         ChangeKind::Execution
         | ChangeKind::TaskIo
+        | ChangeKind::Property
         | ChangeKind::DataLink
         | ChangeKind::Data
         | ChangeKind::Definition

@@ -656,7 +656,7 @@ impl Output {
             self.push("      <bpmn:property")?;
             self.optional("id", Some(id(&property.id)?))?;
             self.optional("name", property.name.as_deref())?;
-            self.push("/>\n")?;
+            self.data_state("property", "      ", property.state.as_ref())?;
         }
         // tActivity は全入力のあとに出力を並べる。外部の宣言順を暗黙に変えない。
         let mut output_seen = false;
@@ -689,6 +689,20 @@ impl Output {
         Ok(())
     }
 
+    fn data_state(
+        &mut self,
+        tag: &str,
+        indent: &str,
+        state: Option<&flow_domain::DataState>,
+    ) -> Written {
+        let Some(state) = state else {
+            return self.push("/>\n");
+        };
+        self.push(&format!(">\n{indent}  <bpmn:dataState"))?;
+        self.optional("id", state.id.as_ref().map(id).transpose()?)?;
+        self.optional("name", state.name.as_deref())?;
+        self.push(&format!("/>\n{indent}</bpmn:{tag}>\n"))
+    }
     fn task_io(&mut self, spec: &flow_domain::IoSpecification) -> Written {
         self.push("      <bpmn:ioSpecification")?;
         self.optional("id", spec.id().map(id).transpose()?)?;
@@ -699,14 +713,7 @@ impl Output {
                 self.optional("id", Some(id(&item.id)?))?;
                 self.optional("name", item.name.as_deref())?;
                 self.optional_bool("isCollection", item.collection)?;
-                if let Some(state) = &item.state {
-                    self.push(">\n          <bpmn:dataState")?;
-                    self.optional("id", state.id.as_ref().map(id).transpose()?)?;
-                    self.optional("name", state.name.as_deref())?;
-                    self.push(&format!("/>\n        </bpmn:{tag}>\n"))?;
-                } else {
-                    self.push("/>\n")?;
-                }
+                self.data_state(tag, "        ", item.state.as_ref())?;
             }
         }
         for (tag, input, sets) in [

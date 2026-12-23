@@ -41,6 +41,7 @@ pub fn review_flows<'a>(
                 | FlowReview::Names(_)
                 | FlowReview::Execution { .. }
                 | FlowReview::TaskIo { .. }
+                | FlowReview::Property { .. }
                 | FlowReview::DataLink { .. }
                 | FlowReview::Data { .. }
                 | FlowReview::Definition { .. }
@@ -141,10 +142,27 @@ fn with_notes<'a>(
     for row in rows {
         check_request(request)?;
         let note = owner_of(&row).and_then(change);
-        let io = task_io_change(&row, old, new);
+        let task = matched_task(&row);
         result.push(row);
         result.extend(note);
-        result.extend(io);
+        if let Some(id) = task {
+            result.extend(task_io_change(id, old, new));
+            let properties = [old, new].map(|p| {
+                p.task_properties(id)
+                    .iter()
+                    .map(|item| Some((&item.id, item)))
+            });
+            changed_pairs(
+                request,
+                properties,
+                ReviewRejection::DuplicateDataId,
+                |_, a, b| {
+                    if let (Some(old), Some(new)) = (a, b) {
+                        result.push(FlowReview::Property { task: id, old, new });
+                    }
+                },
+            )?;
+        }
     }
     crate::AnnotationValue::append_changes(request, old, new, &mut result)?;
     crate::DataValue::append_changes(request, old, new, &mut result)?;
@@ -152,18 +170,21 @@ fn with_notes<'a>(
     Ok(result.into_boxed_slice())
 }
 
-fn task_io_change<'a>(
-    row: &FlowReview<'a>,
-    old: &'a Process,
-    new: &'a Process,
-) -> Option<FlowReview<'a>> {
+fn matched_task<'a>(row: &FlowReview<'a>) -> Option<&'a ElementId> {
     let FlowReview::Node(NodeReview::Matched(a, b, ..)) = row else {
         return None;
     };
     if !a.kind().is_task() || a.parent() != b.parent() || a.process_scope() != b.process_scope() {
         return None;
     }
-    let id = a.id();
+    Some(a.id())
+}
+
+fn task_io_change<'a>(
+    id: &'a ElementId,
+    old: &'a Process,
+    new: &'a Process,
+) -> Option<FlowReview<'a>> {
     let (old, new) = (old.task_io(id), new.task_io(id));
     match (old, new) {
         (None, None) => None,
@@ -238,6 +259,7 @@ fn owner_of<'a>(row: &FlowReview<'a>) -> Option<DocumentationOwner<'a>> {
         | FlowReview::Names(_)
         | FlowReview::Execution { .. }
         | FlowReview::TaskIo { .. }
+        | FlowReview::Property { .. }
         | FlowReview::DataLink { .. }
         | FlowReview::Data { .. }
         | FlowReview::Definition { .. }

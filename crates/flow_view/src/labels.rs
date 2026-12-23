@@ -23,7 +23,9 @@ impl<'a> Labels<'a> {
                 let id = match item.row() {
                     FlowReview::OldOnly(f) | FlowReview::NewOnly(f) => ElementKey::Flow(f.id()),
                     FlowReview::Matched(pair) => ElementKey::Flow(pair.old_flow().id()),
-                    FlowReview::TaskIo { id, .. } => ElementKey::Node(id),
+                    FlowReview::TaskIo { id, .. } | FlowReview::Property { task: id, .. } => {
+                        ElementKey::Node(id)
+                    }
                     FlowReview::Execution { .. }
                     | FlowReview::Names(_)
                     | FlowReview::DataLink { .. }
@@ -69,6 +71,7 @@ fn task_io_numbers_follow_their_own_node() -> Result<(), flow_domain::InvalidId>
     let task = ElementId::parse("A")?;
     let next = ElementId::parse("B")?;
     let field = ElementId::parse("field")?;
+    let property = ElementId::parse("property")?;
     let model = |name: &str, x: f64| {
         let mut node = FlowNode::new(task.clone(), NodeKind::Task, Some(name.into()));
         if let Ok(bounds) = Bounds::new(x, 0., 80., 60.) {
@@ -92,6 +95,14 @@ fn task_io_numbers_follow_their_own_node() -> Result<(), flow_domain::InvalidId>
                 FlowNode::new(next.clone(), NodeKind::Task, Some(name.into())),
             ])
             .with_task_io(spec.into_iter().map(|s| (task.clone(), s)).collect())
+            .with_properties(BTreeMap::from([(
+                task.clone(),
+                vec![flow_domain::DataProperty {
+                    id: property.clone(),
+                    name: Some(name.into()),
+                    state: None,
+                }],
+            )]))
     };
     let old = model("申請", 0.);
     let new = model("承認", 20.);
@@ -104,7 +115,7 @@ fn task_io_numbers_follow_their_own_node() -> Result<(), flow_domain::InvalidId>
                     .numbers(ElementKey::Node(id))
                     .map(|m| m.label().to_string())
             };
-            numbers(&task) == ["1–3", "1–2"] && numbers(&next) == ["4", "3"]
+            numbers(&task) == ["1–4", "1–3"] && numbers(&next) == ["5", "4"]
         })
     );
     Ok(())

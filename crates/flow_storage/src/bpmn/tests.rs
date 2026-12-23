@@ -2237,6 +2237,91 @@ fn annotation_invalid_or_unsupported_content_cannot_be_saved() -> Result<(), Fai
 }
 
 #[test]
+fn property_state_persists_and_compares_by_id() -> Result<(), Failure> {
+    use flow_review::ChangeKind;
+    let a = r#"<bpmn:property id="field" name="値"><bpmn:dataState id="pending" name="確認 &amp; 承認待ち"/></bpmn:property>"#;
+    let b = r#"<bpmn:property id="alt"><bpmn:dataState/></bpmn:property>"#;
+    let input = task_io_sample(&alloc::format!("{a}{b}"))?;
+    let (p, access) = super::inspect(input.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let renamed = p
+        .renamed(&key("Task_1")?, Some("照合"))
+        .map_err(Failure::Edit)?;
+    let saved = read_bpmn(&write_bpmn(&renamed)?)?;
+    assert_eq!(saved, renamed);
+    let props = saved.task_properties(&key("Task_1")?);
+    assert_eq!(
+        props[0].state.as_ref().and_then(|s| s.name.as_deref()),
+        Some("確認 & 承認待ち")
+    );
+    assert!(props[1].state.is_some());
+    let (reordered, _) = super::inspect(task_io_sample(&alloc::format!("{b}{a}"))?.as_bytes())?;
+    assert_eq!(comparison_report(&p, &reordered)?.changes().count(), 0);
+    let other = input
+        .replace("確認 &amp; 承認待ち", "承認済み")
+        .replace(">field<", ">alt<");
+    let (changed, _) = super::inspect(other.as_bytes())?;
+    let report = comparison_report(&p, &changed)?;
+    assert_eq!(report.count(ChangeKind::Property), 1);
+    assert_eq!(report.count(ChangeKind::DataLink), 1);
+    let text = alloc::format!("{}", report.without_layout());
+    assert!(text.contains("承認済み") && text.contains("確認 & 承認待ち"));
+    Ok(())
+}
+
+#[test]
+fn property_state_change_is_independent_of_link_and_layout() -> Result<(), Failure> {
+    let sample = sample_file("fixtures/data-links.bpmn")?;
+    let (p, _) = super::inspect(sample.as_bytes())?;
+    for change in [
+        sample.replace("__targetRef_placeholder", "改名"),
+        task_io_sample(
+            r#"<bpmn:property id="field" name="__targetRef_placeholder"><bpmn:dataState/></bpmn:property>"#,
+        )?,
+    ] {
+        let (q, access) = super::inspect(change.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        for (a, b) in [(&p, &q), (&q, &p)] {
+            let report = comparison_report(a, b)?;
+            assert_eq!(report.changes().count(), 1);
+            assert_eq!(report.count(flow_review::ChangeKind::Property), 1);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn property_state_rejects_multiple_children_and_misplaced_content() -> Result<(), Failure> {
+    let valid = task_io_sample(
+        r#"<bpmn:property id="field"><bpmn:dataState name="確認中"/></bpmn:property>"#,
+    )?;
+    let (old, _) = super::inspect(valid.as_bytes())?;
+    for child in [
+        "<bpmn:dataState/><bpmn:dataState/>",
+        "<bpmn:dataState><bpmn:dataState/></bpmn:dataState>",
+        "<bpmn:dataState>未処理</bpmn:dataState>",
+        "<bpmn:unknown/>",
+    ] {
+        let input = task_io_sample(&alloc::format!(
+            r#"<bpmn:property id="field">{child}</bpmn:property>"#
+        ))?;
+        let (p, access) = super::inspect(input.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&p), Err(Failure::ReviewOnly));
+        assert_eq!(
+            comparison_report(&old, &p)?.count(flow_review::ChangeKind::Property),
+            0
+        );
+        assert_eq!(p.data_links().len(), 2);
+    }
+    let duplicate = task_io_sample(
+        r#"<bpmn:property id="field"><bpmn:dataState id="store"/></bpmn:property>"#,
+    )?;
+    assert!(super::inspect(duplicate.as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
 fn data_links_review_slot_and_layout() -> Result<(), Failure> {
     use flow_review::{ChangeKind, LayoutVisibility};
     let sample = sample_file("fixtures/data-links.bpmn")?.replace(
@@ -2380,7 +2465,7 @@ fn data_links_reject_extra_properties_and_settings() -> Result<(), Failure> {
         ("<bpmn:sourceRef>", r#"<bpmn:sourceRef id="source">"#),
         (
             "<bpmn:property ",
-            r#"<bpmn:property id="unknown"><bpmn:dataState id="closed"/></bpmn:property><bpmn:property "#,
+            r#"<bpmn:property id="unknown"><bpmn:dataState id="closed" unknown="true"/></bpmn:property><bpmn:property "#,
         ),
         (
             "<bpmn:property ",

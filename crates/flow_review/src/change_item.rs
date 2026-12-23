@@ -23,6 +23,7 @@ impl<'row, 'data> ChangeItem<'row, 'data> {
             }
             FlowReview::Execution { .. } => fields[0] = Some(ChangeKind::Execution),
             FlowReview::Names(change) => fields[0] = Some(change.kind()),
+            FlowReview::Property { .. } => fields[0] = Some(ChangeKind::Property),
             FlowReview::TaskIo { old, new, .. } => {
                 fields[0] = Some(if old.is_some() && new.is_some() {
                     ChangeKind::TaskIo

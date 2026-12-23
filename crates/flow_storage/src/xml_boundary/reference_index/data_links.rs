@@ -5,10 +5,28 @@ mod io;
 mod pending;
 use pending::Pending;
 
+fn read_state(tag: &StartTag<'_>) -> Option<flow_domain::DataState> {
+    if tag
+        .attrs
+        .iter()
+        .any(|a| a.name.namespace.is_some() || !matches!(a.name.local_name.as_str(), "id" | "name"))
+    {
+        return None;
+    }
+    Some(flow_domain::DataState {
+        id: attribute(tag.attrs, "id")
+            .map(ElementId::parse)
+            .transpose()
+            .ok()?,
+        name: attribute(tag.attrs, "name").map(alloc::string::String::from),
+    })
+}
+
 pub(super) struct DataLinks {
     pub(super) properties: BTreeMap<ElementId, Vec<flow_domain::DataProperty>>,
     pub(super) specifications: BTreeMap<ElementId, IoSpecification>,
     io: Option<io::Io>,
+    property_owner: Option<ElementId>,
     io_count: usize,
     complex: bool,
     references: BTreeMap<ElementId, usize>,
@@ -23,6 +41,7 @@ impl DataLinks {
             properties: BTreeMap::new(),
             specifications: BTreeMap::new(),
             io: None,
+            property_owner: None,
             io_count: 0,
             complex: false,
             references: BTreeMap::new(),
@@ -61,10 +80,14 @@ impl DataLinks {
             }
             ("property", Some(key)) => {
                 self.complex |= tag.depth != 4;
+                if tag.depth == 4 {
+                    self.property_owner = Some(owner.0.clone());
+                }
                 self.slots.insert(key.clone(), (owner.0.clone(), None));
                 self.properties.entry(owner.0.clone()).or_default().push(
                     flow_domain::DataProperty {
                         id: key.clone(),
+                        state: None,
                         name: attribute(tag.attrs, "name").map(alloc::string::String::from),
                     },
                 );
@@ -93,7 +116,37 @@ impl DataLinks {
                 .map(|link| 2 + usize::from(link.slot.is_some()))
                 .sum::<usize>()
     }
+    fn property_child(&mut self, tag: &StartTag<'_>) -> Option<()> {
+        if tag.depth != 5
+            || tag.name.namespace.as_deref() != Some(MODEL)
+            || tag.name.local_name != "dataState"
+        {
+            return None;
+        }
+        let property = self
+            .properties
+            .get_mut(self.property_owner.as_ref()?)?
+            .last_mut()?;
+        if property.state.is_some() {
+            return None;
+        }
+        property.state = Some(read_state(tag)?);
+        self.io_count += 1;
+        Some(())
+    }
+    fn reject_property(&mut self) {
+        self.complex = true;
+        // 解決済みの線は残し、不完全な項目は名称・状態の比較から外す。
+        if let Some(owner) = self.property_owner.take()
+            && let Some(properties) = self.properties.get_mut(&owner)
+        {
+            properties.pop();
+        }
+    }
     pub(super) fn child(&mut self, tag: &StartTag<'_>) {
+        if self.property_owner.is_some() && self.property_child(tag).is_none() {
+            self.reject_property();
+        }
         if let Some(item) = &mut self.open {
             item.child(tag);
         }
@@ -122,6 +175,9 @@ impl DataLinks {
         }
     }
     pub(super) fn text(&mut self, value: &str) {
+        if self.property_owner.is_some() && !value.trim().is_empty() {
+            self.reject_property();
+        }
         if self.io.as_mut().is_some_and(|io| !io.text(value)) {
             self.io = None;
             self.complex = true;
@@ -131,6 +187,9 @@ impl DataLinks {
         }
     }
     pub(super) fn close(&mut self, depth: usize) {
+        if depth == 4 {
+            self.property_owner = None;
+        }
         if depth == 6
             && self
                 .io
