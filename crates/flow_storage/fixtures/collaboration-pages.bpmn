@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:neneflow:bpmn:1">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:intermediateCatchEvent id="Catch_1" name="結果を待つ">
+      <bpmn:messageEventDefinition messageRef="Message_1" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:callActivity id="Call_1" name="機材を点検する" calledElement="Process_2" />
+    <bpmn:startEvent id="Start_1" name="開始" />
+    <bpmn:endEvent id="End_1" name="終了" />
+    <bpmn:intermediateThrowEvent id="Link_1" name="点検へ">
+      <bpmn:linkEventDefinition name="点検へ" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:intermediateCatchEvent id="Link_2" name="点検へ">
+      <bpmn:linkEventDefinition name="点検へ" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Start_1" targetRef="Catch_1" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Catch_1" targetRef="Link_1" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Call_1" targetRef="End_1" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Link_2" targetRef="Call_1" />
+    <bpmn:textAnnotation id="Annotation_1">
+      <bpmn:text>確認後に記録を残す</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Association_1" sourceRef="Call_1" targetRef="Annotation_1" />
+  </bpmn:process>
+  <bpmn:collaboration id="Network">
+    <bpmn:participant id="Observer" processRef="Process_1" />
+    <bpmn:participant id="Pool_1" name="観測所" />
+    <bpmn:messageFlow id="Flow_2" sourceRef="Pool_1" targetRef="Catch_1" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_2" name="機材の点検" isExecutable="false">
+    <bpmn:task id="Task_1" name="動作を確認する" />
+    <bpmn:task id="Task_2" name="結果を記録する" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="Task_1" targetRef="Task_2" />
+  </bpmn:process>
+  <bpmn:message id="Message_1" name="観測データ" />
+  <bpmndi:BPMNDiagram id="FlowDI_Diagram">
+    <bpmndi:BPMNPlane id="FlowDI_Plane" bpmnElement="Network">
+      <bpmndi:BPMNShape id="FlowDI_S_Observer" bpmnElement="Observer" isHorizontal="true">
+        <dc:Bounds x="12" y="96" width="733" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Catch_1" bpmnElement="Catch_1">
+        <dc:Bounds x="138" y="154" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Call_1" bpmnElement="Call_1" isExpanded="false">
+        <dc:Bounds x="466" y="124" width="160" height="96" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Start_1" bpmnElement="Start_1">
+        <dc:Bounds x="38" y="154" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_End_1" bpmnElement="End_1">
+        <dc:Bounds x="683" y="154" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Link_1" bpmnElement="Link_1">
+        <dc:Bounds x="226" y="154" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Link_2" bpmnElement="Link_2">
+        <dc:Bounds x="378" y="154" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Pool_1" bpmnElement="Pool_1" isHorizontal="true">
+        <dc:Bounds x="76" y="1" width="320" height="72" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_3" bpmnElement="Flow_3">
+        <di:waypoint x="74" y="172" />
+        <di:waypoint x="138" y="172" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_4" bpmnElement="Flow_4">
+        <di:waypoint x="174" y="172" />
+        <di:waypoint x="226" y="172" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_5" bpmnElement="Flow_5">
+        <di:waypoint x="626" y="172" />
+        <di:waypoint x="683" y="172" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_6" bpmnElement="Flow_6">
+        <di:waypoint x="414" y="172" />
+        <di:waypoint x="466" y="172" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_2" bpmnElement="Flow_2">
+        <di:waypoint x="156" y="73" />
+        <di:waypoint x="156" y="154" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="FlowDI_S_Annotation_1" bpmnElement="Annotation_1">
+        <dc:Bounds x="490" y="310" width="200" height="86" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Association_1" bpmnElement="Association_1">
+        <di:waypoint x="546" y="220" />
+        <di:waypoint x="590" y="310" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+  <bpmndi:BPMNDiagram id="FlowDI_Diagram_1">
+    <bpmndi:BPMNPlane id="FlowDI_Plane_1" bpmnElement="Process_2">
+      <bpmndi:BPMNShape id="FlowDI_S_Task_1" bpmnElement="Task_1">
+        <dc:Bounds x="7" y="89" width="138" height="76" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Task_2" bpmnElement="Task_2">
+        <dc:Bounds x="177" y="89" width="138" height="76" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_1" bpmnElement="Flow_1">
+        <di:waypoint x="145" y="127" />
+        <di:waypoint x="177" y="127" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

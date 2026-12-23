@@ -276,7 +276,7 @@ impl Editor {
         self.tool = tool;
     }
     fn scope_allows(&self, tool: Tool) -> bool {
-        if tool == Tool::Place(NodeKind::Pool) && self.document().diagrams().nth(1).is_some() {
+        if tool == Tool::Place(NodeKind::Pool) && self.root.is_some() {
             return false;
         }
         if self.sheet.process.names_only()

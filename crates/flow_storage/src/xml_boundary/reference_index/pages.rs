@@ -8,13 +8,12 @@ use alloc::{
 use flow_domain::{DiagramRejection, Process};
 use xml::{common::TextPosition, reader::XmlEvent};
 
-/// 同じ文書の図ごとに参照を閉じる。協調図と単一プロセスは常に従来の一つの索引。
+/// 同じ文書の図ごとに参照を閉じる。一つの協調図と単一プロセスは常に従来の一つの索引。
 pub(in crate::xml_boundary) struct Pages {
     indexes: Vec<ReferenceIndex>,
     current: usize,
     processes: usize,
     diagrams: usize,
-    collaboration: bool,
 }
 
 impl Pages {
@@ -24,7 +23,6 @@ impl Pages {
             current: 0,
             processes: 0,
             diagrams: 0,
-            collaboration: false,
         }
     }
     pub(in crate::xml_boundary) fn active(&mut self) -> &mut ReferenceIndex {
@@ -42,13 +40,11 @@ impl Pages {
         };
         self.current = 0;
         match (name.namespace.as_deref(), name.local_name.as_str()) {
-            (Some(MODEL), "collaboration") => self.collaboration = true,
             (Some(MODEL), "process") => {
                 self.processes += 1;
-                if self.processes == 2 && !self.collaboration {
-                    self.collaboration = shared_index(bytes, cancelled)?;
-                }
-                if self.processes > 1 && !self.collaboration {
+                if self.indexes.len() > 1
+                    || (self.processes == 2 && !shared_index(bytes, cancelled)?)
+                {
                     self.current = self.indexes.len();
                     self.indexes.push(ReferenceIndex::new());
                 }
@@ -76,7 +72,10 @@ impl Pages {
         let mut ids = BTreeSet::new();
         for p in &self.indexes {
             check_request(cancelled, at)?;
-            if !p.scopes.own_plane(p.process_id.as_ref()) {
+            if !p.scopes.own_plane(
+                p.process_id.as_ref(),
+                p.collaboration.as_ref().map(|c| &c.0),
+            ) {
                 return Err(XmlFailure::at(XmlRejection::ProcessCount, at));
             }
             if p.ids.keys().any(|id| !ids.insert(id)) {
@@ -120,12 +119,13 @@ impl Pages {
     }
 }
 
-// 二つ目の process の後ろに collaboration が置かれる場合も単一の協調図として扱う。
+// 複数プロセスが一つの協調図を共有する場合は従来の索引に集める。
 // 先読みではモデルを作らない。要素と属性の解釈は XmlBoundary のみ。
 fn shared_index(bytes: &[u8], cancelled: &dyn Fn() -> bool) -> Result<bool, XmlRejection> {
     let mut limits = crate::xml_boundary::XmlBoundary::new();
     let mut processes = 0;
     let mut diagrams = 0;
+    let mut collaboration = false;
     for event in reader(bytes) {
         if cancelled() {
             return Err(XmlRejection::Cancelled);
@@ -143,7 +143,7 @@ fn shared_index(bytes: &[u8], cancelled: &dyn Fn() -> bool) -> Result<bool, XmlR
                     name.namespace.as_deref(),
                     name.local_name.as_str(),
                 ) {
-                    (2, Some(MODEL), "collaboration") => return Ok(true),
+                    (2, Some(MODEL), "collaboration") => collaboration = true,
                     (2, Some(MODEL), "process") => processes += 1,
                     (2, Some(BPMNDI), "BPMNDiagram") => diagrams += 1,
                     _ => {}
@@ -158,6 +158,9 @@ fn shared_index(bytes: &[u8], cancelled: &dyn Fn() -> bool) -> Result<bool, XmlR
             | XmlEvent::StartDocument { .. }
             | XmlEvent::EndDocument => {}
         }
+    }
+    if collaboration && diagrams != processes {
+        return Ok(true);
     }
     if diagrams != processes {
         return Err(XmlRejection::ProcessCount);

@@ -18,22 +18,20 @@ impl Process {
     pub fn with_process_diagrams(mut self, pages: Vec<Self>) -> Result<Self, Reject> {
         let mut ids = alloc::collections::BTreeSet::new();
         for p in core::iter::once(&self).chain(&pages) {
-            if p.id().is_none()
-                || p.collaboration_scope().is_some()
-                || p.participant().is_some()
-                || p.pools().next().is_some()
-                || p.subplane().is_some()
-            {
+            if p.id().is_none() || p.collaboration_scope().is_some() || p.subplane().is_some() {
                 return Err(Reject::InvalidTarget);
             }
             if p.page_ids().any(|id| !ids.insert(id)) {
                 return Err(Reject::DuplicateId(crate::DuplicateId));
             }
         }
-        if pages
-            .iter()
-            .any(|p| !p.pages.is_empty() || !p.roots.is_empty() || p.definitions().id().is_some())
-        {
+        if pages.iter().any(|p| {
+            !p.pages.is_empty()
+                || !p.roots.is_empty()
+                || p.definitions().id().is_some()
+                || p.participant().is_some()
+                || p.pools().next().is_some()
+        }) {
             return Err(Reject::InvalidTarget);
         }
         self.pages = Arc::new(pages);
