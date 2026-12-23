@@ -188,6 +188,7 @@ fn data_state_labels_fit_at_both_canvas_edges() -> Result<(), flow_domain::Diagr
     use flow_domain::{DataItem, DataState, DataTarget, DiagramRejection, ElementId};
     let item = |id: &str, x| -> Result<DataItem, DiagramRejection> {
         Ok(DataItem::Reference {
+            subject: None,
             id: ElementId::parse(id).map_err(|_| DiagramRejection::UnknownNode)?,
             name: Some("申請書".into()),
             state: Some(DataState {

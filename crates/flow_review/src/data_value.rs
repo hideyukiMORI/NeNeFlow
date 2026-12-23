@@ -6,6 +6,7 @@ use flow_domain::{Bounds, DataItem, DataTarget, ElementId, LabelPosition, Proces
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DataValue<'a> {
     pub(crate) name: Option<&'a str>,
+    pub(crate) subject: Option<&'a ElementId>,
     pub(crate) collection: bool,
     pub(crate) state: Option<&'a flow_domain::DataState>,
     pub(crate) target: Option<&'a DataTarget>,
@@ -22,6 +23,7 @@ impl<'a> DataValue<'a> {
         };
         Self {
             name: name.as_deref(),
+            subject: item.subject(),
             collection: item.is_collection(),
             state: item.state(),
             target,
@@ -41,6 +43,7 @@ impl<'a> DataValue<'a> {
         [
             (a.name != b.name
                 || a.target != b.target
+                || a.subject != b.subject
                 || a.collection != b.collection
                 || a.state != b.state)
                 .then_some(ChangeKind::Data),

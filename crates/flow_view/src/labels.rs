@@ -78,6 +78,7 @@ fn task_io_numbers_follow_their_own_node() -> Result<(), flow_domain::InvalidId>
             node = node.with_bounds(bounds);
         }
         let item = IoParameter {
+            subject: None,
             id: field.clone(),
             name: Some(name.into()),
             collection: None,
@@ -98,6 +99,7 @@ fn task_io_numbers_follow_their_own_node() -> Result<(), flow_domain::InvalidId>
             .with_properties(BTreeMap::from([(
                 task.clone(),
                 vec![flow_domain::DataProperty {
+                    subject: None,
                     id: property.clone(),
                     name: Some(name.into()),
                     state: None,

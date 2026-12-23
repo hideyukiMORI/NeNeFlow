@@ -4,6 +4,7 @@ use alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec};
 mod categories;
 mod collaboration;
 mod directions;
+mod items;
 mod notes;
 use notes::Notes;
 mod editing;

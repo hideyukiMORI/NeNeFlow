@@ -216,6 +216,7 @@ fn same_task_io(a: &flow_domain::IoSpecification, b: &flow_domain::IoSpecificati
                 left.id == right.id
                     && left.name == right.name
                     && left.state == right.state
+                    && left.subject == right.subject
                     && parameter(left) == parameter(right)
             })
     };

@@ -14,6 +14,34 @@ pub(super) enum Pending {
     Association(Association),
 }
 
+fn item_definition(tag: &StartTag<'_>, key: &ElementId) -> Option<flow_domain::RootDefinition> {
+    use flow_domain::ItemKind;
+    if tag.attrs.iter().any(|a| {
+        a.name.namespace.is_some()
+            || !matches!(
+                a.name.local_name.as_str(),
+                "id" | "itemKind" | "isCollection"
+            )
+    }) {
+        return None;
+    }
+    let kind = match attribute(tag.attrs, "itemKind") {
+        None => None,
+        Some("Information") => Some(ItemKind::Information),
+        Some("Physical") => Some(ItemKind::Physical),
+        Some(_) => return None,
+    };
+    let collection = attribute(tag.attrs, "isCollection")
+        .map(str::parse)
+        .transpose()
+        .ok()?;
+    Some(flow_domain::RootDefinition::Item {
+        id: key.clone(),
+        kind,
+        collection,
+    })
+}
+
 impl ReferenceIndex {
     pub(super) fn record_store(
         &mut self,
@@ -28,6 +56,7 @@ impl ReferenceIndex {
         if tag.depth == 2 && tag.name.local_name == "dataStore" {
             let mut attributes = flow_domain::StoreAttributes::EMPTY
                 .with_capacity(attribute(tag.attrs, "capacity"))?;
+            attributes.subject = super::subject(tag)?;
             attributes.unlimited = attribute(tag.attrs, "isUnlimited")
                 .map(str::parse)
                 .transpose()
@@ -74,6 +103,7 @@ impl ReferenceIndex {
                 self.calls.register_global(&item);
                 roots.push(item);
             }
+            (2, "itemDefinition") => roots.push(item_definition(tag, key)?),
             (2, "signal") => roots.push(RootDefinition::Signal {
                 id: key.clone(),
                 name: text("name"),

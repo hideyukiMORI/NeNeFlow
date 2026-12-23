@@ -7,12 +7,14 @@ pub enum DataItem {
     Object {
         id: ElementId,
         name: Option<String>,
+        subject: Option<ElementId>,
         collection: Option<bool>,
         state: Option<crate::DataState>,
     },
     Reference {
         id: ElementId,
         name: Option<String>,
+        subject: Option<ElementId>,
         target: crate::DataTarget,
         state: Option<crate::DataState>,
         bounds: Bounds,
@@ -20,6 +22,11 @@ pub enum DataItem {
     },
 }
 impl DataItem {
+    pub fn subject(&self) -> Option<&ElementId> {
+        match self {
+            Self::Object { subject, .. } | Self::Reference { subject, .. } => subject.as_ref(),
+        }
+    }
     pub fn state_name(&self) -> Option<&str> {
         self.state()?
             .name
