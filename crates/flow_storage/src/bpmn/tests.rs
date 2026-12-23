@@ -4996,6 +4996,37 @@ fn message_catch_in_called_process_shares_the_declaration() -> Result<(), Failur
 }
 
 #[test]
+fn boundary_message_keeps_default_and_compares_interrupt_change() -> Result<(), Failure> {
+    let event = key("Edge")?;
+    let p = sample_file("fixtures/message-events.bpmn")?;
+    let (source, _) = super::inspect(p.as_bytes())?;
+    let order = key("Order")?;
+    let new = source
+        .attached_message(&key("Task_1")?, event.clone(), true)
+        .and_then(|p| p.assigned_message(None, &event, Some(&order)))
+        .map_err(Failure::Edit)?;
+    let text = xml(&new)?;
+    assert!(text.contains("cancelActivity=\"true\""));
+    assert_eq!(read_bpmn(text.as_bytes())?, new);
+    let omitted = read_bpmn(text.replace(" cancelActivity=\"true\"", "").as_bytes())?;
+    assert_eq!(
+        omitted
+            .changed_interrupt(&event, true)
+            .map_err(Failure::Edit)?,
+        omitted
+    );
+    assert_eq!(comparison_report(&new, &omitted)?.changes().count(), 0);
+    let changed = omitted
+        .changed_interrupt(&event, false)
+        .map_err(Failure::Edit)?;
+    assert_eq!(comparison_report(&new, &changed)?.changes().count(), 1);
+    let text = xml(&changed)?;
+    assert!(text.contains("cancelActivity=\"false\""));
+    assert_eq!(read_bpmn(text.as_bytes())?, changed);
+    Ok(())
+}
+
+#[test]
 fn message_event_endpoints_match_editing_rules() -> Result<(), Failure> {
     let text = sample_file("fixtures/message-events.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;

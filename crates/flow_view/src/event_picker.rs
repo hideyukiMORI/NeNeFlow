@@ -1,6 +1,8 @@
 use crate::{action::Action, editor::Editor, list_cursor::ListCursor, modal::Modal, tool::Tool};
-use alloc::string::String;
-use flow_domain::{IntermediateEvent as I, NodeKind};
+use alloc::{format, string::String};
+use flow_domain::{
+    BoundaryChange as B, BoundaryEvent, Edit, ElementId, IntermediateEvent as I, NodeKind,
+};
 
 const EVENTS: [(NodeKind, &str); 4] = [
     (NodeKind::MessageStart, "一重丸・白い封筒　受信して開始"),
@@ -20,32 +22,87 @@ const EVENTS: [(NodeKind, &str); 4] = [
 
 pub(crate) struct EventPicker {
     pub(crate) cursor: ListCursor,
+    selected: Option<ElementId>,
+    current: Option<bool>,
     text: &'static crate::canvas_text::CanvasText,
 }
 impl EventPicker {
     pub(crate) fn modal(e: &Editor, previous: Action) -> Modal {
-        let mut cursor = ListCursor::new(EVENTS.len());
+        let selected = e.node().filter(|n| {
+            e.sheet.process.can_attach_message(n)
+                || n.kind() == NodeKind::Boundary(BoundaryEvent::Message)
+        });
+        let current = selected
+            .and_then(|n| n.attachment())
+            .map(flow_domain::Attachment::interrupts);
+        let mut cursor = ListCursor::new(EVENTS.len() + if selected.is_some() { 2 } else { 0 });
         cursor.chosen = EVENTS
             .iter()
             .position(|(k, _)| Tool::Place(*k) == e.tool)
             .unwrap_or(0);
         let mut m = Modal::edit(Tool::Events, "メッセージイベント", String::new(), previous);
         m.input = None;
-        m.message = "種類を選んで配置".into();
+        m.message = if let Some(node) = selected {
+            cursor.chosen = EVENTS.len() + usize::from(current == Some(false));
+            let action = if current.is_some() {
+                "割込を変更"
+            } else {
+                "境界を追加"
+            };
+            format!("{action}　{}", node.name().unwrap_or(node.id().as_str()))
+        } else {
+            "種類を選んで配置".into()
+        };
         m.targets = Some(crate::target_picker::TargetPicker::Event(Self {
             cursor,
+            selected: selected.map(|n| n.id().clone()),
+            current,
             text: e.text(),
         }));
         m
     }
     pub(crate) fn row(&self, row: usize) -> Option<(String, String)> {
-        let (kind, hint) = EVENTS.get(self.cursor.start() + row)?;
+        let index = self.cursor.start() + row;
+        if self.selected.is_some() && (EVENTS.len()..self.cursor.len()).contains(&index) {
+            let interrupt = index == EVENTS.len();
+            let mark = if self.current == Some(interrupt) {
+                "✓  "
+            } else {
+                ""
+            };
+            let (label, hint) = if interrupt {
+                ("割込", "実線の二重丸　受信時に活動を中断")
+            } else {
+                ("非割込", "破線の二重丸　受信後も活動を続行")
+            };
+            return Some((format!("{mark}境界受信・{label}"), hint.into()));
+        }
+        let (kind, hint) = EVENTS.get(index)?;
         Some((
             crate::tool::kind_label(*kind, self.text).into(),
             (*hint).into(),
         ))
     }
     pub(crate) fn accept(&self, e: &mut Editor, size: (i32, i32)) -> Option<Action> {
+        if self.cursor.chosen >= EVENTS.len() {
+            let id = self.selected.as_ref()?;
+            if e.node()?.id() != id || !e.available(Tool::Events) {
+                return None;
+            }
+            let interrupt = self.cursor.chosen == EVENTS.len();
+            if self.current.is_some() {
+                e.apply(crate::Drawing::Edit(Edit::Boundary(B::SetInterrupting {
+                    id,
+                    interrupt,
+                })));
+            } else {
+                e.place_and_select(Edit::Boundary(B::AttachMessage {
+                    activity: id,
+                    interrupt,
+                }));
+            }
+            return None;
+        }
         let (kind, _) = EVENTS.get(self.cursor.chosen)?;
         let tool = Tool::Place(*kind);
         if e.available(tool) {

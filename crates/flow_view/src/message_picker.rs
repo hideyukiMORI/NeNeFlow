@@ -40,11 +40,23 @@ impl MessagePicker {
         cursor.chosen = chosen;
         let mut m = Modal::edit(Tool::Message, "メッセージの割当", String::new(), previous);
         m.input = None;
-        m.message = format!(
-            "{}　{}",
-            crate::tool::kind_label(event.kind(), e.text()),
-            e.name()
-        );
+        m.message = if let Some(a) = event.attachment() {
+            let name = e
+                .sheet
+                .process
+                .nodes()
+                .iter()
+                .find(|n| n.id() == &a.activity)
+                .and_then(|n| n.name())
+                .unwrap_or(a.activity.as_str());
+            format!("{}　{name}　{}", e.message_role(), e.name())
+        } else {
+            format!(
+                "{}　{}",
+                crate::tool::kind_label(event.kind(), e.text()),
+                e.name()
+            )
+        };
         m.targets = Some(crate::target_picker::TargetPicker::Message(Self {
             cursor,
             confirming: false,
@@ -152,13 +164,22 @@ impl Editor {
                 .and_then(|(_, n)| n)
                 .unwrap_or(id.as_str())
         });
-        let direction = if self.node().is_some_and(|n| {
+        format!("{}  {label}  F3", self.message_role())
+    }
+    fn message_role(&self) -> &'static str {
+        if let Some(a) = self.node().and_then(flow_domain::FlowNode::attachment) {
+            return if a.interrupts() {
+                "割込受信"
+            } else {
+                "非割込受信"
+            };
+        }
+        if self.node().is_some_and(|n| {
             n.kind().message_direction() == Some(flow_domain::MessageDirection::Send)
         }) {
             "送出"
         } else {
             "受信"
-        };
-        format!("{direction}  {label}  F3")
+        }
     }
 }

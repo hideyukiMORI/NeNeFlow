@@ -8,6 +8,7 @@ pub enum Edit<'a> {
         node: &'a ElementId,
         target: crate::MessageTarget<'a>,
     },
+    Boundary(crate::BoundaryChange<'a>),
     RemoveMessage(&'a ElementId),
     OnPage(&'a ElementId, alloc::boxed::Box<Self>),
     PlaceCall {
