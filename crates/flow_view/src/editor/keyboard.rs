@@ -16,6 +16,11 @@ impl Editor {
                 .filter(|_| self.tool != Tool::Connect)
                 .map(|d| d.id()),
         );
+        let ids = ids.chain(
+            p.visible_data_links()
+                .filter(|_| self.tool != Tool::Connect)
+                .map(|l| &l.id),
+        );
         let mut ids = ids.chain(
             p.lanes()
                 .iter()
@@ -40,6 +45,10 @@ impl Editor {
         let Some(id) = self.cycle_id(tool) else {
             return;
         };
+        if self.sheet.process.data_link(&id).is_some() {
+            self.locate_link(id, size);
+            return;
+        }
         self.selected = Some(id);
         if let Some(b) = self
             .node()
@@ -91,6 +100,10 @@ impl Editor {
             .into_iter()
             .find(|(code, _)| *code == key)
             .map(|(_, t)| t);
+        }
+        if self.editable_link() && [VK::INSERT, VK::DELETE, VK::END].contains(&key) {
+            self.bend_key(Some(key), (0, 0));
+            return None;
         }
         if key == VK::F4 && self.store_target().is_some() {
             return Some(Tool::StoreTarget);
@@ -158,6 +171,10 @@ impl Editor {
             16
         };
         let delta = (dx * step, dy * step);
+        if self.editable_link() {
+            self.bend_key(None, delta);
+            return;
+        }
         if self.tool == Tool::Select && (self.node().is_some() || self.data_reference().is_some()) {
             self.nudge(delta);
         }

@@ -297,6 +297,12 @@ impl Controls {
         if let Action::Set(b) = action {
             return self.set_available(b);
         }
+        if action == Action::IoLocate {
+            return self
+                .panel()
+                .and_then(|p| p.links.as_ref()?.located())
+                .is_some();
+        }
         if action == Action::IoDelete {
             return self
                 .panel()
@@ -479,6 +485,7 @@ impl Controls {
             Action::Draw(_)
             | Action::IoTab(_)
             | Action::Set(_)
+            | Action::IoLocate
             | Action::IoLinks
             | Action::IoDelete
             | Action::IoDetails

@@ -59,6 +59,7 @@ impl Action {
             Self::BooleanChoice(value) => state.modal.as_ref().map(|m| m.choice == value),
             Self::ListPage(_)
             | Self::StoreDelete
+            | Self::IoLocate
             | Self::IoLinks
             | Self::IoDetails
             | Self::IoDelete
@@ -151,6 +152,7 @@ impl Action {
             Self::StoreDelete | Self::IoDelete => t.delete.into(),
             Self::Set(b) => b.label(t).into(),
             Self::IoDetails => t.edit.into(),
+            Self::IoLocate => t.io_locate.into(),
             Self::IoLinks => t.io_links.into(),
             Self::BooleanChoice(value) => modal.map_or("", |m| m.choice_label(value, t)).into(),
             Self::StoreSetting(field) => Self::setting_label(state, field),

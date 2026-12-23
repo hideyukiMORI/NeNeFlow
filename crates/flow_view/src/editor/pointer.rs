@@ -102,33 +102,39 @@ impl Editor {
         {
             return Some(item.id().clone());
         }
-        self.sheet
-            .process
-            .visible_flows()
-            .rev()
-            .find(|f| {
-                f.layout().is_some_and(|l| {
-                    l.points().windows(2).any(|w| {
-                        near(
-                            p,
-                            self.view.screen(w[0].x(), w[0].y()),
-                            self.view.screen(w[1].x(), w[1].y()),
-                        )
-                    })
+        self.line_hit(p).or_else(|| {
+            crate::projection::lane_headers(&self.sheet.process)
+                .find(|(lane, width, outer)| {
+                    if *outer {
+                        return false;
+                    }
+                    let ((x, y), (r, b)) = self.view.lane_header(lane, *width);
+                    p.0 >= x && p.0 < r && p.1 >= y && p.1 < b
                 })
-            })
+                .map(|(l, _, _)| l.id().clone())
+        })
+    }
+    fn line_hit(&self, at: (f32, f32)) -> Option<ElementId> {
+        let p = &self.sheet.process;
+        let screen = |w: &Waypoint| self.view.screen(w.x(), w.y());
+        let hit = |layout: &flow_domain::EdgeLayout| {
+            layout
+                .points()
+                .windows(2)
+                .any(|w| near(at, screen(&w[0]), screen(&w[1])))
+        };
+        if self.tool != Tool::Connect {
+            if let Some(link) = self.data_link().filter(|l| hit(&l.layout)) {
+                return Some(link.id.clone());
+            }
+            if let Some(link) = p.visible_data_links().rev().find(|l| hit(&l.layout)) {
+                return Some(link.id.clone());
+            }
+        }
+        p.visible_flows()
+            .rev()
+            .find(|f| f.layout().is_some_and(hit))
             .map(|f| f.id().clone())
-            .or_else(|| {
-                crate::projection::lane_headers(&self.sheet.process)
-                    .find(|(lane, width, outer)| {
-                        if *outer {
-                            return false;
-                        }
-                        let ((x, y), (r, b)) = self.view.lane_header(lane, *width);
-                        p.0 >= x && p.0 < r && p.1 >= y && p.1 < b
-                    })
-                    .map(|(l, _, _)| l.id().clone())
-            })
     }
     pub(crate) fn press(&mut self, point: (i32, i32)) {
         let handle = self.handle_at(point);
@@ -177,8 +183,12 @@ impl Editor {
                         y: b.origin().y(),
                     }));
                 }
-                Some(DragPreview::Route(layout, ..)) => {
+                Some(DragPreview::Route(layout, pos, _)) => {
                     let points = layout.points();
+                    self.bend = points[1..points.len() - 1]
+                        .iter()
+                        .position(|w| (w.x(), w.y()) == pos)
+                        .unwrap_or(0);
                     self.apply(Drawing::Edit(Edit::SetBends {
                         id,
                         bends: &points[1..points.len() - 1],
@@ -235,12 +245,15 @@ impl Editor {
             || !drag.moved()
             || self.tool != Tool::Select
             || self.sheet.read_only()
-            || self.sheet.process.names_only()
+            || self.sheet.status != crate::FileStatus::Idle
         {
             return None;
         }
         let id = drag.target.as_ref()?;
         let p = &self.sheet.process;
+        if p.names_only() && p.data_link(id).is_none() {
+            return None;
+        }
         let node = p.nodes().iter().find(|n| n.id() == id);
         if let Some(b) = node.and_then(|n| n.bounds()).or_else(|| {
             self.sheet
@@ -272,8 +285,11 @@ impl Editor {
     }
     fn bend_preview(&self, id: &ElementId, drag: &Gesture) -> Option<DragPreview> {
         let p = &self.sheet.process;
-        let flow = p.flows().iter().find(|f| f.id() == id)?;
-        let mut points = flow.layout()?.points().to_vec();
+        let layout = p
+            .data_link(id)
+            .map(|l| &l.layout)
+            .or_else(|| p.flows().iter().find(|f| f.id() == id)?.layout())?;
+        let mut points = layout.points().to_vec();
         let end = points.len() - 1;
         let at = (drag.start.0 as f32, drag.start.1 as f32);
         let screen = |p: &Waypoint| self.view.screen(p.x(), p.y());
@@ -404,6 +420,7 @@ impl Editor {
     pub(crate) fn pick(&mut self, id: Option<ElementId>) {
         self.notice = "";
         self.selected = id;
+        self.pick_bend();
         if self.tool != Tool::Connect {
             return;
         }

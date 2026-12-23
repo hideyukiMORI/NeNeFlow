@@ -218,6 +218,10 @@ impl Process {
         &self.data_links
     }
 
+    pub fn data_link(&self, id: &ElementId) -> Option<&crate::DataLink> {
+        self.data_links.iter().find(|link| &link.id == id)
+    }
+
     pub fn with_data_links(mut self, links: Vec<crate::DataLink>) -> Self {
         let mut index = BTreeMap::<ElementId, Vec<usize>>::new();
         for (i, link) in links.iter().enumerate() {

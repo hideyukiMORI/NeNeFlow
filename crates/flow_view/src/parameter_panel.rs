@@ -24,7 +24,7 @@ pub(crate) struct ParameterPanel {
 }
 
 impl ParameterPanel {
-    pub(crate) const ACTIONS: [Action; 12] = [
+    const ACTIONS: [Action; 13] = [
         Action::Set(crate::set_action::SetAction::Sets),
         Action::IoDetails,
         Action::IoLinks,
@@ -37,24 +37,36 @@ impl ParameterPanel {
         Action::ListPage(true),
         Action::Accept,
         Action::Dismiss,
+        Action::IoLocate,
     ];
 
+    pub(crate) fn replacing(&self) -> bool {
+        self.links.as_ref().is_some_and(|l| l.replacing())
+    }
     pub(crate) fn actions(&self) -> &'static [Action] {
         if let Some(s) = &self.sets {
             s.actions()
         } else if self.details.is_some() {
             &crate::parameter_details::ParameterDetails::ACTIONS
-        } else if self.links.is_some() {
-            &Self::ACTIONS[3..]
+        } else if let Some(links) = &self.links {
+            if links.located().is_some() {
+                &Self::ACTIONS[3..]
+            } else {
+                &Self::ACTIONS[3..12]
+            }
         } else {
-            &Self::ACTIONS
+            &Self::ACTIONS[..12]
         }
     }
     pub(crate) fn new(e: &Editor) -> Option<Self> {
         if !e.available(Tool::Parameters) {
             return None;
         }
-        let task = e.node()?.id();
+        let task = if let Some(link) = e.data_link() {
+            &link.task
+        } else {
+            e.node()?.id()
+        };
         let p = &e.sheet.process;
         let t = e.text();
         let rows = [true, false].map(|input| Self::rows(e, task, input));
@@ -74,7 +86,9 @@ impl ParameterPanel {
         });
         Some(Self {
             sets: None,
-            links: None,
+            links: e
+                .data_link()
+                .map(|l| crate::association_panel::AssociationPanel::reconnect(e, l)),
             details: None,
             task: task.clone(),
             heading: format!("{}   ·   {}", task.as_str(), e.name()),
@@ -286,7 +300,13 @@ impl ParameterPanel {
         if self.details.is_some() {
             return (key == VK::DELETE).then_some(Action::IoDelete);
         }
-        if self.links.is_some() {
+        if let Some(links) = &self.links {
+            if links.replacing() {
+                return None;
+            }
+            if key == VK::CHAR_G && links.located().is_some() {
+                return Some(Action::IoLocate);
+            }
             return (key == VK::DELETE && !self.left()).then_some(Action::Accept);
         }
         if key == VK::CHAR_S {
@@ -314,7 +334,7 @@ impl ParameterPanel {
             links.confirming = false;
             return None;
         }
-        if !links.candidates && !links.confirming {
+        if (links.replacing() || !links.candidates) && !links.confirming {
             let message = links.confirmation()?;
             links.confirming = true;
             return Some(message);

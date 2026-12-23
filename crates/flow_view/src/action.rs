@@ -7,6 +7,7 @@ pub(super) enum Action {
     ListPage(bool),
     IoTab(bool),
     IoLinks,
+    IoLocate,
     Set(crate::set_action::SetAction),
     IoDetails,
     IoDelete,
@@ -107,6 +108,7 @@ impl Action {
                 Self::Keep,
                 Self::StoreDelete,
                 Self::IoLinks,
+                Self::IoLocate,
                 Self::IoDetails,
                 Self::IoDelete,
             ])
@@ -150,7 +152,7 @@ impl Action {
             ],
             Self::ListPage(next) => [mx + 16 + if next { 116 } else { 0 }, my + mh - 44, 40, 28],
             Self::Dismiss => [mx + mw - 104, my + mh - 44, 88, 28],
-            Self::Keep | Self::StoreDelete | Self::IoLinks | Self::IoDelete => {
+            Self::Keep | Self::StoreDelete | Self::IoLinks | Self::IoLocate | Self::IoDelete => {
                 [mx + mw - 296, my + mh - 44, 88, 28]
             }
             Self::Accept => [mx + mw - 200, my + mh - 44, 88, 28],

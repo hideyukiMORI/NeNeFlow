@@ -351,6 +351,7 @@ impl Painter {
             | Action::ListRow(_)
             | Action::IoTab(_)
             | Action::Set(_)
+            | Action::IoLocate
             | Action::IoLinks
             | Action::IoDelete
             | Action::IoDetails

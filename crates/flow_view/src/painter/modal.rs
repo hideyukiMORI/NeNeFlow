@@ -395,6 +395,7 @@ impl Painter {
         for (a, label) in [
             (Action::Keep, s.text().save),
             (Action::StoreDelete, s.text().delete),
+            (Action::IoLocate, s.text().io_locate),
             (Action::IoLinks, s.text().io_links),
             (Action::IoDetails, s.text().edit),
             (Action::IoDelete, s.text().delete),

@@ -283,3 +283,134 @@ fn check_link_guards(
     );
     Ok(())
 }
+
+fn with_links() -> Result<EditSession, EditRejection> {
+    let task = &key("Task_1")?;
+    let slot = key("Parameter_1")?;
+    let data = key("DataReference_1")?;
+    let c = input(task, &slot, &data);
+    diagram()?
+        .apply(Edit::AddParameter {
+            task,
+            input: true,
+            name: None,
+        })?
+        .apply(Edit::ConnectData(DataConnection {
+            slot: &key("Parameter_2")?,
+            input: false,
+            ..c
+        }))?
+        .apply(Edit::ConnectData(c))
+}
+
+#[test]
+fn bend_and_reconnect_by_id_keep_other_edges_and_plane_order() -> Result<(), EditRejection> {
+    let s = with_links()?;
+    let [a, b] = s.process().data_links() else {
+        return Err(EditRejection::ReadOnly);
+    };
+    let id = &a.id;
+    let bends = [flow_domain::Waypoint::new(164., 40.).map_err(|_| EditRejection::ReadOnly)?];
+    let bent = s.apply(Edit::SetBends { id, bends: &bends })?;
+    let changed = bent.apply(Edit::ReconnectData {
+        id,
+        target: &key("Parameter_4")?,
+    })?;
+    let link = &changed.process().data_links()[0];
+    assert_eq!(link.layout, bent.process().data_links()[0].layout);
+    assert_eq!(link.slot, Some(key("Parameter_4")?));
+    let data = &key("DataReference_2")?;
+    let next = changed.apply(Edit::ReconnectData { id, target: data })?;
+    let p = next.process();
+    let link = &p.data_links()[0];
+    assert_eq!((&link.id, &link.data, link.input), (id, data, true));
+    assert_eq!(&link.layout.points()[1..2], &bends);
+    assert_eq!(&p.data_links()[1], b);
+    assert!(
+        p.plane()
+            .map(|x| x.id())
+            .eq(s.process().plane().map(|x| x.id()))
+    );
+    let back = next.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(back.process(), changed.process());
+    let same = back.apply(Edit::SetBends { id, bends: &bends })?;
+    assert_eq!(same.redo().as_ref().map(EditSession::process), Some(p));
+    Ok(())
+}
+
+#[test]
+fn reject_wrong_owner_direction_path_and_locked_diagram() -> Result<(), EditRejection> {
+    let s = with_links()?;
+    let id = &s.process().data_links()[0].id;
+    for invalid in [
+        "DataObject_1",
+        "Parameter_2",
+        "Parameter_3",
+        "missing",
+        "Task_2",
+    ] {
+        assert!(
+            s.apply(Edit::ReconnectData {
+                id,
+                target: &key(invalid)?
+            })
+            .is_err()
+        );
+    }
+    let hidden = flow_domain::Waypoint::new(240., 130.).map_err(|_| EditRejection::ReadOnly)?;
+    assert!(
+        s.apply(Edit::SetBends {
+            id,
+            bends: &[hidden]
+        })
+        .is_err()
+    );
+    let point = &s.process().data_links()[0].layout.points()[0];
+    assert!(
+        s.apply(Edit::SetBends {
+            id,
+            bends: &[point.clone(), point.clone()]
+        })
+        .is_err()
+    );
+    let review = EditSession::inspect(s.process().clone());
+    assert_eq!(
+        review.apply(Edit::SetBends { id, bends: &[] }),
+        Err(EditRejection::ReadOnly)
+    );
+    assert_eq!(
+        review.apply(Edit::ReconnectData {
+            id,
+            target: &key("Parameter_4")?
+        }),
+        Err(EditRejection::ReadOnly)
+    );
+    Ok(())
+}
+
+#[test]
+fn imported_output_does_not_infer_slot_or_reset_di() -> Result<(), EditRejection> {
+    let s = with_links()?;
+    let mut links = s.process().data_links().to_vec();
+    let link = &mut links[1];
+    link.slot = None;
+    link.shape_refs = (false, true);
+    let id = link.id.clone();
+    let s = EditSession::resume(s.process().clone().with_data_links(links))
+        .ok_or(EditRejection::ReadOnly)?;
+    let moved = s.apply(Edit::ReconnectData {
+        id: &id,
+        target: &key("DataReference_2")?,
+    })?;
+    let output = &moved.process().data_links()[1];
+    assert_eq!(output.slot, None);
+    assert_eq!(output.shape_refs, (false, true));
+    assert!(!output.input);
+    assert!(output.layout.points()[0].x() < output.layout.points()[1].x());
+    let assigned = moved.apply(Edit::ReconnectData {
+        id: &id,
+        target: &key("Parameter_2")?,
+    })?;
+    assert_eq!(assigned.process().data_links()[1].layout, output.layout);
+    Ok(())
+}
