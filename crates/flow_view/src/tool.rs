@@ -49,6 +49,7 @@ pub(crate) enum Tool {
     Straighten,
     CallPage,
     Message,
+    Events,
     Items,
     CallTarget,
     LinkFlow,
@@ -98,7 +99,7 @@ impl Tool {
         Action::Draw(Self::DataStore),
         Action::Draw(Self::Annotation),
         Action::Draw(Self::CALL),
-        Action::Draw(Self::CATCH),
+        Action::Draw(Self::Events),
         Action::Draw(Self::Connect),
         Action::Draw(Self::Canvas),
         Action::Draw(Self::Previous),
@@ -185,6 +186,10 @@ impl Tool {
         w < 840
     }
     pub(crate) const ROWS: i32 = 20;
+    pub(crate) fn message_event(self) -> bool {
+        matches!(self, Self::Place(kind) if kind.is_message_event())
+    }
+
     pub(crate) fn placing(self) -> bool {
         matches!(
             self,
@@ -294,6 +299,7 @@ impl Tool {
             Self::DataObject => row(14),
             Self::DataStore => row(15),
             Self::Annotation => row(16),
+            Self::Events => row(18),
             Self::Connect => row(19),
             Self::Previous => [8, select, left / 2 - 10, button],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, button],
@@ -358,7 +364,8 @@ impl Tool {
             Self::LaneDown => t.down,
             Self::Align => t.align,
             Self::Items => "データ型 Y",
-            Self::Message => "受信メッセージ",
+            Self::Events => "メッセージ ▸ H",
+            Self::Message => "メッセージの割当",
             Self::CallTarget => "呼出先",
             Self::CallPage => "図を開く",
             Self::LinkFlow => t.pair_split,
@@ -491,7 +498,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::DataStore,
             Tool::Annotation,
             Tool::CALL,
-            Tool::CATCH,
+            Tool::Events,
             Tool::Connect,
             Tool::Previous,
             Tool::AddLane,

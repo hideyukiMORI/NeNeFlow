@@ -89,7 +89,7 @@ impl Process {
             .iter_mut()
             .find(|n| n.id() == node)
             .ok_or(Reject::UnknownNode)?;
-        event.set_catch_message(target.cloned())?;
+        event.set_event_message(target.cloned())?;
         Ok(next)
     }
 }

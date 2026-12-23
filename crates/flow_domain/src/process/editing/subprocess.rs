@@ -11,7 +11,7 @@ impl Process {
         let parent = self.scope_at(&node, b)?;
         if node.kind().is_start()
             && let Some(id) = parent
-            && self.node(id)?.event_subprocess()
+            && (node.kind() == NodeKind::MessageStart || self.node(id)?.event_subprocess())
         {
             return Err(Reject::InvalidTarget);
         }
@@ -144,7 +144,9 @@ impl Process {
             .map(FlowNode::id)
             .collect();
         if self.nodes().iter().any(|n| {
-            n.start_interrupting().is_some() && n.parent().is_none_or(|p| !owners.contains(p))
+            (n.start_interrupting().is_some() && n.parent().is_none_or(|p| !owners.contains(p)))
+                || (n.kind() == NodeKind::MessageStart
+                    && n.parent().is_some_and(|p| !owners.contains(p)))
         }) {
             return Err(Reject::InvalidTarget);
         }

@@ -189,11 +189,11 @@ impl FlowNode {
     pub fn event_id(&self) -> Option<&ElementId> {
         self.event_id.as_ref()
     }
-    pub(crate) fn set_catch_message(
+    pub(crate) fn set_event_message(
         &mut self,
         target: Option<ElementId>,
     ) -> Result<(), crate::DiagramRejection> {
-        if self.kind != NodeKind::Intermediate(crate::IntermediateEvent::MessageCatch) {
+        if !self.kind.is_message_event() {
             return Err(crate::DiagramRejection::InvalidTarget);
         }
         self.trigger_ref = target;

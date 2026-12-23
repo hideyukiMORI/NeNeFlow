@@ -60,6 +60,7 @@ pub use flow_domain::{BusinessId, DiagramRejection, Edition};
 pub use sheet::Sheet;
 mod call_picker;
 mod desktop;
+mod event_picker;
 mod intent;
 mod item_picker;
 mod labels;
