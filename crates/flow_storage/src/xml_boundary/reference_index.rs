@@ -39,6 +39,7 @@ pub(super) struct ReferenceIndex {
     before_roots: Vec<flow_domain::RootDefinition>,
     after_roots: Vec<flow_domain::RootDefinition>,
     in_category: bool,
+    in_store: bool,
     artifacts: Vec<artifact::Pending>,
     data: Vec<data::Pending>,
     open_data: Option<data::Pending>,
@@ -98,6 +99,7 @@ impl ReferenceIndex {
             before_roots: Vec::new(),
             after_roots: Vec::new(),
             in_category: false,
+            in_store: false,
             artifacts: Vec::new(),
             data: Vec::new(),
             open_data: None,
@@ -371,7 +373,8 @@ impl ReferenceIndex {
         if local == "conditionExpression" {
             return self.begin_condition(tag);
         }
-        if self.record_root(&tag, id.as_ref()).is_some()
+        if self.record_store(&tag, id.as_ref()).is_some()
+            || self.record_root(&tag, id.as_ref()).is_some()
             || self.record_data(&tag, id.as_ref()).is_some()
         {
             return Ok(());
@@ -659,6 +662,7 @@ impl ReferenceIndex {
         self.annotation &= depth != 3 + self.sub.len();
         self.annotation_text &= depth != 4 + self.sub.len();
         self.in_category &= depth != 2;
+        self.in_store &= depth != 2;
         self.close_event_expression(depth);
         if let Some((_, body)) = self.script_text.take_if(|(level, _)| *level == depth)
             && self.nodes.last_mut().is_some_and(|n| n.define_script(body))

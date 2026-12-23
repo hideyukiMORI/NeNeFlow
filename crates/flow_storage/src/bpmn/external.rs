@@ -214,6 +214,8 @@ fn converted(element: &OwnedName, ns: &Namespace, attr: &OwnedAttribute, target:
             }
         }
         (Some(MODEL), "definitions", "schemaLocation") if value == target => {}
+        (Some(MODEL), "dataStore", "capacity")
+            if flow_domain::StoreAttributes::integer(value).as_deref() == Some(target) => {}
         (Some(BPMNDI), _, "id") => {}
         // 元の図形 ID と両端の一致は ReferenceIndex が検査済み。
         (Some(BPMNDI), "BPMNEdge", "sourceElement" | "targetElement") => {}

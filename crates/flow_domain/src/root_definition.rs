@@ -15,6 +15,7 @@ pub enum RootDefinition {
     Store {
         id: ElementId,
         name: Option<String>,
+        attributes: crate::StoreAttributes,
     },
     Error {
         id: ElementId,

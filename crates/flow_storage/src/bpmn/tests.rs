@@ -1769,6 +1769,7 @@ fn data_store_only_import_requires_matching_empty_plane() -> Result<(), Failure>
     let p = blank()?.with_roots(
         vec![],
         vec![flow_domain::RootDefinition::Store {
+            attributes: flow_domain::StoreAttributes::EMPTY,
             id: key("Store")?,
             name: Some("受付".into()),
         }],
@@ -1797,6 +1798,81 @@ fn data_store_only_import_requires_matching_empty_plane() -> Result<(), Failure>
     ] {
         assert_ne!(invalid, short);
         assert!(super::inspect(invalid.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn data_store_attributes_round_trip_and_reserve_state_id() -> Result<(), Failure> {
+    let src = sample_file("fixtures/store-refs.bpmn")?.replace(
+        r#"name="配送データベース"/>"#,
+        concat!(
+            r#"name="配送データベース" isUnlimited=" 0 " capacity="+000184467440737095516160">"#,
+            r#"<bpmn:dataState name="保存中" id="State"/></bpmn:dataStore>"#
+        ),
+    );
+    let (p, access) = super::inspect(src.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert!(p.document_ids().any(|k| k.as_str() == "State"));
+    let saved = xml(&p)?;
+    assert!(saved.contains(r#"capacity="184467440737095516160" isUnlimited="false""#));
+    assert!(saved.contains(r#"<bpmn:dataState id="State" name="保存中"/>"#));
+    assert_eq!(read_bpmn(saved.as_bytes())?, p);
+    let dup = src.replace(r#"id="State""#, r#"id="Archive_1""#);
+    assert!(super::inspect(dup.as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
+fn data_store_attributes_separate_before_after_and_reject_misplaced_state() -> Result<(), Failure> {
+    let text=sample_file("fixtures/store-refs.bpmn")?.replace(
+        "<bpmn:process ",
+        r#"<bpmn:dataStore id="Earlier"><bpmn:dataState name="前"/></bpmn:dataStore><bpmn:process "#,
+    );
+    let (p, access) = super::inspect(text.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let saved = xml(&p)?;
+    assert_eq!(saved.matches("bpmn:dataState").count(), 1);
+    assert!(saved.contains("name=\"前\"/>\n  </bpmn:dataStore>"));
+    for invalid in [
+        text.replace("name=\"前\"", "unknown=\"前\""),
+        text.replace("</bpmn:process>", "<bpmn:dataState/></bpmn:process>"),
+        text.replace("</bpmn:dataStore>", "</bpmn:dataStore><bpmn:dataState/>"),
+        text.replace(
+            "<bpmn:dataState name=\"前\"/>",
+            "<bpmn:dataState>lost</bpmn:dataState>",
+        ),
+    ] {
+        let (protected, access) = super::inspect(invalid.as_bytes())?;
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert_eq!(write_bpmn(&protected), Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
+#[test]
+fn data_store_attributes_have_separate_definition_changes() -> Result<(), Failure> {
+    let src = sample_file("fixtures/store-refs.bpmn")?;
+    let (old, _) = super::inspect(src.as_bytes())?;
+    for (suffix, expected) in [
+        (r#" capacity="3"/>"#, "容量 3"),
+        (r#" isUnlimited="1"/>"#, "無制限 はい"),
+        (r#" isUnlimited="false"/>"#, "無制限 いいえ"),
+        ("><bpmn:dataState/></bpmn:dataStore>", "状態 "),
+        (r#"><bpmn:dataState name="有効"/></bpmn:dataStore>"#, "有効"),
+    ] {
+        let src = src.replace(
+            r#"name="配送データベース"/>"#,
+            &alloc::format!("name=\"配送データベース\"{suffix}"),
+        );
+        let (new, access) = super::inspect(src.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert_eq!(read_bpmn(&write_bpmn(&new)?)?, new);
+        assert_eq!(new.data(), old.data());
+        let report = comparison_report(&old, &new)?;
+        assert_eq!(report.count(flow_review::ChangeKind::Definition), 1);
+        assert_eq!(report.changes().count(), 1);
+        assert!(alloc::format!("{}", report.without_layout()).contains(expected));
     }
     Ok(())
 }
@@ -1858,10 +1934,12 @@ fn data_store_refs_protect_wrong_targets_and_attributes() -> Result<(), Failure>
         ),
         text.replace(r#"dataStoreRef="Archive""#, r#"dataStoreRef="Task_1""#),
         text.replace(r#"dataObjectRef="Doc_1""#, r#"dataObjectRef="Archive""#),
-        text.replace("<bpmn:dataStore ", r#"<bpmn:dataStore capacity="3" "#),
+        text.replace("<bpmn:dataStore ", r#"<bpmn:dataStore capacity="3.5" "#),
+        text.replace("<bpmn:dataStore ", r#"<bpmn:dataStore isUnlimited="yes" "#),
+        text.replace("<bpmn:dataStore ", r#"<bpmn:dataStore itemSubjectRef="Task_1" "#),
         text.replace(
             r#"name="配送データベース"/>"#,
-            r#"name="配送データベース"><bpmn:dataState id="State"/></bpmn:dataStore>"#,
+            r#"name="配送データベース"><bpmn:dataState id="State"/><bpmn:dataState/></bpmn:dataStore>"#,
         ),
     ] {
         assert_ne!(changed, text);

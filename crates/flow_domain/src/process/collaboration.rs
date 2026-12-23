@@ -125,6 +125,12 @@ impl Process {
             .chain(self.signal_ids())
             .chain(self.error_ids())
             .chain(self.store_ids())
+            .chain(self.roots.iter().filter_map(|item| {
+                let crate::RootDefinition::Store { attributes, .. } = item else {
+                    return None;
+                };
+                attributes.state.as_ref()?.id.as_ref()
+            }))
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().flat_map(|item| {
                 core::iter::once(item.id()).chain(item.state().and_then(|s| s.id.as_ref()))

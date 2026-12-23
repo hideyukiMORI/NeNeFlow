@@ -484,7 +484,22 @@ fn definition(
         None => return writeln!(f, "定義なし"),
         Some(DefinitionValue::GlobalTask(name)) => ("共通タスク", name, None),
         Some(DefinitionValue::GlobalUserTask(name)) => ("共通ユーザータスク", name, None),
-        Some(DefinitionValue::Store(name)) => ("データストア", name, None),
+        Some(DefinitionValue::Store(name, attributes)) => {
+            write!(f, "データストア　")?;
+            name_value(f, name)?;
+            let unlimited = match attributes.unlimited {
+                None => "指定なし",
+                Some(true) => "はい",
+                Some(false) => "いいえ",
+            };
+            write!(
+                f,
+                "　容量 {}　無制限 {unlimited}",
+                attributes.capacity().unwrap_or("指定なし")
+            )?;
+            state_value(f, attributes.state.as_ref())?;
+            return writeln!(f);
+        }
         Some(DefinitionValue::Message(name)) => ("メッセージ", name, None),
         Some(DefinitionValue::Signal(name)) => ("シグナル", name, None),
         Some(DefinitionValue::Error { name, code }) => ("エラー", name, Some(code)),

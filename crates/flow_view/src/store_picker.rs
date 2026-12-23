@@ -76,7 +76,7 @@ impl StorePicker {
             .iter()
             .chain(after)
             .filter_map(|item| {
-                if let RootDefinition::Store { id, name } = item {
+                if let RootDefinition::Store { id, name, .. } = item {
                     Some((
                         id.clone(),
                         name.clone(),

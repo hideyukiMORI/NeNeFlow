@@ -281,6 +281,7 @@ fn shared_store() -> Result<flow_domain::Process, EditRejection> {
         ));
     }
     let root = flow_domain::RootDefinition::Store {
+        attributes: flow_domain::StoreAttributes::EMPTY,
         id: id("archive")?,
         name: Some("共有".into()),
     };
@@ -288,6 +289,82 @@ fn shared_store() -> Result<flow_domain::Process, EditRejection> {
         .clone()
         .with_data(items)
         .with_roots(alloc::vec![root], alloc::vec![]))
+}
+
+#[test]
+fn store_attributes_keep_state_identity_and_reject_read_only() -> Result<(), EditRejection> {
+    use flow_domain::{RootDefinition, StoreAttributes, StoreField};
+    let key = id("archive")?;
+    let state_id = id("DataStore_1")?;
+    let mut attributes = StoreAttributes::EMPTY;
+    attributes.state = Some(DataState {
+        id: Some(state_id.clone()),
+        name: Some("前".into()),
+    });
+    let p = shared_store()?.with_roots(
+        alloc::vec![RootDefinition::Store {
+            id: key.clone(),
+            name: None,
+            attributes
+        }],
+        alloc::vec![],
+    );
+    let clear = || Edit::SetStoreAttribute {
+        id: &key,
+        field: StoreField::StateName(None),
+    };
+    assert!(EditSession::inspect(p.clone()).apply(clear()).is_err());
+    let s = EditSession::resume(p)
+        .ok_or(EditRejection::ReadOnly)?
+        .apply(clear())?;
+    let RootDefinition::Store { attributes, .. } = &s.process().root_definitions().0[0] else {
+        return Err(EditRejection::ReadOnly);
+    };
+    assert_eq!(
+        attributes.state,
+        Some(DataState {
+            id: Some(state_id),
+            name: None
+        })
+    );
+    let reference = s.process().data()[0].id();
+    let more = s.apply(Edit::CreateStore {
+        id: reference,
+        name: "追加",
+    })?;
+    assert_eq!(more.process().store_ids().last(), Some(&id("DataStore_2")?));
+    assert!(
+        s.apply(Edit::SetStoreAttribute {
+            id: reference,
+            field: StoreField::Unlimited(None)
+        })
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn store_attributes_edit_independently_and_undo() -> Result<(), EditRejection> {
+    use flow_domain::StoreField as Field;
+    let p = shared_store()?;
+    let key = &id("archive")?;
+    let s = EditSession::resume(p.clone()).ok_or(EditRejection::ReadOnly)?;
+    let set = |field| Edit::SetStoreAttribute { id: key, field };
+    assert!(s.apply(set(Field::Capacity(Some("1.5")))).is_err());
+    let capped = s.apply(set(Field::Capacity(Some("003"))))?;
+    assert_eq!(capped.apply(set(Field::Capacity(Some("3"))))?, capped);
+    let both = capped.apply(set(Field::Unlimited(Some(true))))?;
+    let named = both.apply(set(Field::StateName(Some("準備中"))))?;
+    assert_eq!(named.process().data(), p.data());
+    let undo = named.undo().ok_or(EditRejection::ReadOnly)?;
+    assert_eq!(undo.process(), both.process());
+    assert_eq!(undo.redo().as_ref(), Some(&named));
+    let cleared = named
+        .apply(set(Field::Unlimited(None)))?
+        .apply(set(Field::Capacity(None)))?
+        .apply(set(Field::StateName(None)))?;
+    assert_eq!(cleared.process(), &p);
+    Ok(())
 }
 
 #[test]
@@ -317,6 +394,7 @@ fn store_management_removal_rebuilds_category_index() -> Result<(), EditRejectio
     use flow_domain::{Category, RootDefinition as Root};
     let store = |key| -> Result<Root, EditRejection> {
         Ok(Root::Store {
+            attributes: flow_domain::StoreAttributes::EMPTY,
             id: id(key)?,
             name: Some("共有".into()),
         })
