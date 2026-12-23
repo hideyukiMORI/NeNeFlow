@@ -63,14 +63,16 @@ impl Painter {
             (&format!("{}%", e.view.zoom), |p| &p.ink),
         )?;
         let (_, select, lanes, _) = Tool::palette(h);
-        let end = if e.visible(Tool::ManageStores) {
-            Tool::ManageStores.bounds(w, h)[0] - 6
-        } else {
-            w
-        };
-        cmd.push_clip(rect([right, 68, end - right, 26]));
-        self.caption(cmd, (right + 12, 73), e.text().properties)?;
-        cmd.pop_clip();
+        if !e.visible(Tool::ManageStores) {
+            let end = if e.visible(Tool::Items) {
+                Tool::Items.bounds(w, h)[0] - 4
+            } else {
+                w
+            };
+            cmd.push_clip(rect([right, 68, end - right, 26]));
+            self.caption(cmd, (right + 12, 73), e.text().properties)?;
+            cmd.pop_clip();
+        }
         if !e.sheet.published() {
             self.caption(cmd, (12, 73), e.text().tools)?;
         }
@@ -351,6 +353,7 @@ impl Painter {
                     Tool::Language
                         | Tool::New
                         | Tool::Spacing
+                        | Tool::Items
                         | Tool::ManageStores
                         | Tool::Associate
                         | Tool::Message
@@ -480,7 +483,7 @@ impl Painter {
         }
         if matches!(
             tool,
-            Tool::Definition | Tool::ManageStores | Tool::Parameters
+            Tool::Items | Tool::Definition | Tool::ManageStores | Tool::Parameters
         ) {
             return self.centered(
                 cmd,

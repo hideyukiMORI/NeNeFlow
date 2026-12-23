@@ -170,6 +170,7 @@ impl Editor {
             (VK::CHAR_8, Tool::Place(NodeKind::Pool)),
             (VK::CHAR_9, Tool::Place(NodeKind::SubProcess)),
             (VK::CHAR_0, Tool::ToggleSub),
+            (VK::CHAR_Y, Tool::Items),
             (VK::CHAR_E, Tool::CATCH),
             (VK::CHAR_K, Tool::CALL),
             (VK::CHAR_T, Tool::Annotation),

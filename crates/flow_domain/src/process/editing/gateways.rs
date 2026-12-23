@@ -208,13 +208,13 @@ impl Process {
         if !self.valid_calls() || !self.valid_messages() {
             return Err(Reject::InvalidTarget);
         }
+        self.check_item_types()?;
         self.diagrams().try_for_each(Self::check_page)
     }
 
     fn check_page(&self) -> Result<(), Reject> {
         self.check_scopes()?;
         self.check_boundaries()?;
-        self.check_item_types()?;
         if self
             .lanes()
             .iter()

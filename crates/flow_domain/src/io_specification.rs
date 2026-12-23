@@ -100,6 +100,12 @@ impl IoSpecification {
     pub fn id(&self) -> Option<&ElementId> {
         self.id.as_ref()
     }
+    pub(crate) fn parameter_mut(&mut self, id: &ElementId) -> Option<&mut IoParameter> {
+        self.inputs
+            .iter_mut()
+            .chain(&mut self.outputs)
+            .find(|p| &p.id == id)
+    }
     pub fn inputs(&self) -> &[IoParameter] {
         &self.inputs
     }

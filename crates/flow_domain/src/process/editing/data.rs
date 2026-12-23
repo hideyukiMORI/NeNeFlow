@@ -12,7 +12,7 @@ impl Process {
         self.check_data_scope()
     }
 
-    pub(super) fn check_data_scope(&self) -> Result<(), Reject> {
+    pub(crate) fn check_data_scope(&self) -> Result<(), Reject> {
         if self.id().is_none()
             || self.is_review_only()
             || self.has_nested_content()

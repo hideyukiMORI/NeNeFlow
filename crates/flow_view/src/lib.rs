@@ -61,6 +61,7 @@ pub use sheet::Sheet;
 mod call_picker;
 mod desktop;
 mod intent;
+mod item_picker;
 mod labels;
 mod mark;
 mod message_picker;
