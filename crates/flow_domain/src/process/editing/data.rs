@@ -3,7 +3,7 @@ use crate::{Bounds, DataItem, DataPlacement, DataState, DataTarget, ElementId, N
 use alloc::sync::Arc;
 
 impl Process {
-    fn check_data_edit(&self) -> Result<(), Reject> {
+    pub(super) fn check_data_edit(&self) -> Result<(), Reject> {
         if self.id().is_none()
             || self.is_review_only()
             || self.names_only()

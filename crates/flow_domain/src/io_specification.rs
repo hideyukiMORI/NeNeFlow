@@ -40,6 +40,35 @@ fn covered(items: &[IoParameter], sets: &[IoSet], opposite: &[IoSet]) -> bool {
 }
 
 impl IoSpecification {
+    pub(crate) fn with_parameter(
+        spec: Option<&Self>,
+        input: bool,
+        parameter: IoParameter,
+    ) -> Option<Self> {
+        let mut next = spec.cloned().unwrap_or_else(|| Self {
+            id: None,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            input_sets: alloc::vec![IoSet::new(None, None)],
+            output_sets: alloc::vec![IoSet::new(None, None)],
+        });
+        let (items, sets) = if input {
+            (&mut next.inputs, &mut next.input_sets)
+        } else {
+            (&mut next.outputs, &mut next.output_sets)
+        };
+        let [set] = sets.as_mut_slice() else {
+            return None;
+        };
+        set.members.push(parameter.id.clone());
+        items.push(parameter);
+        Self::new(
+            next.id,
+            (next.inputs, next.input_sets),
+            (next.outputs, next.output_sets),
+        )
+    }
+
     pub fn new(
         id: Option<ElementId>,
         (inputs, input_sets): (Vec<IoParameter>, Vec<IoSet>),

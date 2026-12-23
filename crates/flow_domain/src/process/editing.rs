@@ -6,6 +6,7 @@ mod data;
 mod gateways;
 mod lanes;
 mod links;
+mod parameters;
 mod routing;
 mod subprocess;
 
@@ -17,9 +18,7 @@ impl Process {
                 .collaboration_scope()
                 .is_some_and(|s| self.nodes().len() > s.processes().len())
                 || self.has_nested_content()
-                || !self.data_links().is_empty()
-                || !self.io.is_empty()
-                || !self.properties.is_empty())
+                || !self.data_links().is_empty())
     }
 
     fn has_nested_content(&self) -> bool {
@@ -83,7 +82,11 @@ impl Process {
             }
             next.remove_row(i);
         } else if self.nodes.iter().any(|node| node.id() == id) {
-            if self.nodes().iter().any(|n| n.attached_to(id)) {
+            if self.has_task_data(id)
+                || self.nodes().iter().any(|n| {
+                    n.attached_to(id) || (n.parent() == Some(id) && self.has_task_data(n.id()))
+                })
+            {
                 return Err(Reject::InvalidTarget);
             }
             if next.subplane() == Some(id) {

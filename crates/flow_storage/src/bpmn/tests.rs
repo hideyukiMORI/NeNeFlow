@@ -2897,6 +2897,103 @@ const IO_RULES: &str = r#"<bpmn:ioSpecification>
 </bpmn:outputSet>
 </bpmn:ioSpecification>"#;
 
+fn detached_task(content: &str) -> Result<String, Failure> {
+    let mut xml = sample_file("fixtures/data-links.bpmn")?;
+    for (start, end, body) in [
+        ("<bpmn:property", "</bpmn:userTask>", content),
+        ("<bpmndi:BPMNEdge", "</bpmndi:BPMNPlane>", ""),
+    ] {
+        let at = xml.find(start).ok_or(Failure::RoundTripMismatch)?;
+        let until = xml.find(end).ok_or(Failure::RoundTripMismatch)?;
+        xml.replace_range(at..until, body);
+    }
+    Ok(xml)
+}
+
+#[test]
+fn task_parameter_without_links_keeps_states_and_set_rules() -> Result<(), Failure> {
+    let task = key("Task_1")?;
+    let property = r#"<bpmn:property id="local"><bpmn:dataState id="Parameter_9" name="入力中"/></bpmn:property>"#;
+    let spec = IO_RULES.replace(
+        r#"<bpmn:dataInput id="field"/>"#,
+        r#"<bpmn:dataInput id="field"><bpmn:dataState id="pending"/></bpmn:dataInput>"#,
+    );
+    for content in [
+        String::from(property),
+        spec.clone(),
+        alloc::format!("{spec}{property}"),
+    ] {
+        let (p, access) = super::inspect(detached_task(&content)?.as_bytes())?;
+        assert_eq!(access, crate::DocumentAccess::Import);
+        assert!(p.data_links().is_empty() && !p.names_only());
+        assert_eq!(p, read_bpmn(&write_bpmn(&p)?)?);
+        assert_eq!(
+            p.task_io(&task).is_some(),
+            content.contains("ioSpecification")
+        );
+        if content.contains("property") {
+            assert_eq!(
+                p.task_properties(&task)[0]
+                    .state
+                    .as_ref()
+                    .and_then(|s| s.name.as_deref()),
+                Some("入力中")
+            );
+            assert!(
+                p.added_parameter(&task, key("Parameter_9")?, (false, None))
+                    .is_err()
+            );
+        }
+        check_parameter_output(p)?;
+    }
+    Ok(())
+}
+
+fn check_parameter_output(p: Process) -> Result<(), Failure> {
+    let task = key("Task_1")?;
+    let changed = p
+        .added_parameter(&task, key("add")?, (false, None))
+        .map_err(Failure::Edit)?;
+    let copy = read_bpmn(&write_bpmn(&changed)?)?;
+    assert_eq!(copy, changed);
+    assert_eq!(copy.task_properties(&task), p.task_properties(&task));
+    if let Some(io) = p.task_io(&task) {
+        assert_eq!(
+            io.inputs()[0].state.as_ref().and_then(|s| s.id.as_ref()),
+            Some(&key("pending")?)
+        );
+        assert!(p.added_parameter(&task, key("add")?, (true, None)).is_err());
+        let updated = copy.task_io(&task).ok_or(Failure::RoundTripMismatch)?;
+        assert_eq!(updated.input_sets(), io.input_sets());
+        let mut expected = io.output_sets()[0].clone();
+        expected.members.push(key("add")?);
+        assert_eq!(updated.output_sets(), [expected]);
+        assert_eq!(
+            comparison_report(&p, &copy)?.count(flow_review::ChangeKind::TaskIo),
+            1
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn task_parameter_without_links_protects_unsupported_content() -> Result<(), Failure> {
+    let xml = detached_task(INPUT_ONLY)?;
+    for input in [
+        xml.replace("userTask","serviceTask"),
+        xml.replace("dataInput id=",r#"dataInput itemSubjectRef="other" id="#),
+        xml.replace(">field<",">missing<"),
+        xml.replace("<bpmn:ioSpecification>",r#"<bpmn:property id="before"/><bpmn:ioSpecification>"#),
+        xml.replace("</bpmn:userTask>",r#"<bpmn:dataInputAssociation id="broken"><bpmn:targetRef>missing</bpmn:targetRef></bpmn:dataInputAssociation></bpmn:userTask>"#),
+        detached_task(r#"<bpmn:property id="local"/>"#)?.replace("userTask","serviceTask"),
+    ] {
+        let (p,access) = super::inspect(input.as_bytes())?;
+        assert!(matches!(access,crate::DocumentAccess::ReadOnly(_)), "{input}");
+        assert_eq!(write_bpmn(&p),Err(Failure::ReviewOnly));
+    }
+    Ok(())
+}
+
 fn io_with_states() -> Result<String, Failure> {
     task_io_sample(&IO_RULES.replace(r#"<bpmn:dataInput id="field"/>"#,r#"<bpmn:dataInput id="field"><bpmn:dataState id="pending" name="申請 &amp; 回答待ち"/></bpmn:dataInput>"#)
         .replace(r#"<bpmn:dataOutput id="result"/>"#,r#"<bpmn:dataOutput id="result"><bpmn:dataState name="承認済み"/></bpmn:dataOutput>"#))

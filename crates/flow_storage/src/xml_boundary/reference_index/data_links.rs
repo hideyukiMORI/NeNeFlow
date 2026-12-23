@@ -1,6 +1,6 @@
 use super::{Edge, ElementId, MODEL, Shape, StartTag, XmlFailure, attribute, check_request};
 use alloc::{collections::BTreeMap, vec::Vec};
-use flow_domain::{DataLink, IoSpecification, NodeKind};
+use flow_domain::{DataLink, IoSpecification};
 mod io;
 mod pending;
 use pending::Pending;
@@ -29,6 +29,7 @@ pub(super) struct DataLinks {
     property_owner: Option<ElementId>,
     io_count: usize,
     complex: bool,
+    other_property_owner: bool,
     references: BTreeMap<ElementId, usize>,
     slots: BTreeMap<ElementId, (ElementId, Option<bool>)>,
     spec: Option<(usize, ElementId)>,
@@ -44,6 +45,7 @@ impl DataLinks {
             property_owner: None,
             io_count: 0,
             complex: false,
+            other_property_owner: false,
             references: BTreeMap::new(),
             slots: BTreeMap::new(),
             spec: None,
@@ -65,12 +67,7 @@ impl DataLinks {
         let name = tag.name.local_name.as_str();
         match (name, id) {
             ("ioSpecification", _) => {
-                if tag.depth == 4
-                    && matches!(
-                        kind,
-                        NodeKind::Task | NodeKind::UserTask | NodeKind::ManualTask
-                    )
-                {
+                if tag.depth == 4 && kind.supports_task_io() {
                     self.io = Some(io::Io::new(id.cloned()));
                     self.io_count += 1;
                 } else {
@@ -79,6 +76,7 @@ impl DataLinks {
                 self.spec = Some((tag.depth, owner.0.clone()));
             }
             ("property", Some(key)) => {
+                self.other_property_owner |= !kind.supports_task_io();
                 self.complex |= tag.depth != 4;
                 if tag.depth == 4 {
                     self.property_owner = Some(owner.0.clone());
@@ -106,7 +104,7 @@ impl DataLinks {
     }
     /// count_unsupported で数えた項目、関連、targetRef と任意の sourceRef。
     pub(super) fn resolved_count(&self, links: &[DataLink]) -> usize {
-        if links.is_empty() || self.complex {
+        if self.complex || (links.is_empty() && self.other_property_owner) {
             return 0;
         }
         self.io_count
