@@ -2,6 +2,24 @@ use super::{Edit, EditRejection, EditSession, ElementId, Ids, Process};
 use flow_domain::{CallTarget, DiagramRejection as Reject};
 
 impl EditSession {
+    pub(super) fn message(
+        &self,
+        page: Option<&ElementId>,
+        (node, target): (&ElementId, flow_domain::MessageTarget<'_>),
+        ids: &mut Ids,
+    ) -> Result<Process, EditRejection> {
+        use flow_domain::MessageTarget as Target;
+        Ok(match target {
+            Target::Create(name) => {
+                let id = ids.message()?;
+                self.process
+                    .created_message(id.clone(), name)?
+                    .assigned_message(page, node, Some(&id))?
+            }
+            Target::Existing(id) => self.process.assigned_message(page, node, Some(id))?,
+            Target::Clear => self.process.assigned_message(page, node, None)?,
+        })
+    }
     pub(super) fn on_page(
         &self,
         id: &ElementId,
@@ -14,6 +32,12 @@ impl EditSession {
             .skip(1)
             .find(|p| p.id() == Some(id))
             .ok_or(Reject::InvalidTarget)?;
+        if let Edit::SetMessage { node, target } = edit {
+            return self.message(Some(id), (node, target), ids);
+        }
+        if let Edit::RemoveMessage(key) = edit {
+            return Ok(self.process.removed_message(key)?);
+        }
         if matches!(edit, Edit::OnPage(..)) {
             return Err(EditRejection::ReadOnly);
         }

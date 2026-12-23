@@ -353,6 +353,7 @@ impl Painter {
                         | Tool::Spacing
                         | Tool::ManageStores
                         | Tool::Associate
+                        | Tool::Message
                         | Tool::CallTarget
                         | Tool::CallPage
                         | Tool::LinkFlow
@@ -385,6 +386,7 @@ impl Painter {
                 | Tool::StoreTarget
                 | Tool::NewStore
                 | Tool::Associate
+                | Tool::Message
                 | Tool::CallTarget
                 | Tool::CallPage
                 | Tool::LinkFlow
@@ -466,7 +468,8 @@ impl Painter {
         }
         if matches!(
             tool,
-            Tool::CallTarget
+            Tool::Message
+                | Tool::CallTarget
                 | Tool::CallPage
                 | Tool::LinkFlow
                 | Tool::LinkName
@@ -647,6 +650,26 @@ impl Painter {
         line(-3, -2, 6, -2);
         line(-3, 2, 4, 2);
     }
+    fn sub_symbol(&self, cmd: &DrawCommand, x: i32, y: i32) {
+        let line = self.symbol_line(cmd, (x, y));
+        cmd.stroke(&rect([x - 8, y - 6, 16, 12]), &self.control, 1.4, None);
+        line(-3, 2, 3, 2);
+        line(0, -1, 0, 5);
+    }
+    fn catch_symbol(&self, cmd: &DrawCommand, x: i32, y: i32) {
+        for r in [7, 5] {
+            cmd.stroke(
+                &mltg::rounded_rect(rect([x - r, y - r, r * 2, r * 2]), (r as f32, r as f32)),
+                &self.control,
+                1.,
+                None,
+            );
+        }
+        cmd.stroke(&rect([x - 3, y - 2, 6, 4]), &self.control, 1., None);
+        let line = self.symbol_line(cmd, (x, y));
+        line(-3, -2, 0, 0);
+        line(0, 0, 3, -2);
+    }
     fn call_symbol(&self, cmd: &DrawCommand, x: i32, y: i32) {
         cmd.stroke(
             &mltg::rounded_rect(rect([x - 8, y - 5, 16, 10]), (2_f32, 2_f32)),
@@ -663,11 +686,7 @@ impl Painter {
         }
         if let Tool::Place(kind) = tool {
             match kind {
-                NodeKind::SubProcess => {
-                    cmd.stroke(&rect([x - 8, y - 6, 16, 12]), &self.control, 1.4, None);
-                    line(-3, 2, 3, 2);
-                    line(0, -1, 0, 5);
-                }
+                NodeKind::SubProcess => self.sub_symbol(cmd, x, y),
                 NodeKind::Pool => {
                     cmd.stroke(&rect([x - 8, y - 5, 16, 10]), &self.control, 1.4, None);
                     line(-4, -5, -4, 5);
@@ -684,6 +703,9 @@ impl Painter {
                 | NodeKind::ReceiveTask => {
                     let bounds = ((x - 7) as f32, (y - 7) as f32, 14.);
                     self.task_symbol(cmd, bounds, (kind, &self.control));
+                }
+                NodeKind::Intermediate(flow_domain::IntermediateEvent::MessageCatch) => {
+                    self.catch_symbol(cmd, x, y)
                 }
                 NodeKind::CallActivity(_) => self.call_symbol(cmd, x, y),
                 NodeKind::Boundary(_)

@@ -129,6 +129,9 @@ impl Editor {
         self.context_key(key)
     }
     fn context_key(&self, key: VK) -> Option<Tool> {
+        if key == VK::F3 && self.catch_selected() {
+            return Some(Tool::Message);
+        }
         if key == VK::F3 && self.target().is_some() {
             return Some(Tool::CallTarget);
         }
@@ -167,6 +170,7 @@ impl Editor {
             (VK::CHAR_8, Tool::Place(NodeKind::Pool)),
             (VK::CHAR_9, Tool::Place(NodeKind::SubProcess)),
             (VK::CHAR_0, Tool::ToggleSub),
+            (VK::CHAR_E, Tool::CATCH),
             (VK::CHAR_K, Tool::CALL),
             (VK::CHAR_T, Tool::Annotation),
             (VK::CHAR_A, Tool::Associate),

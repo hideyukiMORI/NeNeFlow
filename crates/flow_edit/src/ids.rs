@@ -4,6 +4,8 @@ use flow_domain::{ElementId, NodeKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Ids {
+    message: u64,
+    catch: u64,
     call: u64,
     process: u64,
     global: u64,
@@ -30,6 +32,8 @@ pub(super) struct Ids {
 impl Ids {
     pub(super) fn fresh() -> Self {
         Self {
+            message: 1,
+            catch: 1,
             call: 1,
             process: 1,
             global: 1,
@@ -71,6 +75,8 @@ impl Ids {
                 continue;
             };
             let serial = match prefix {
+                "Message" => &mut ids.message,
+                "Catch" => &mut ids.catch,
                 "Call" => &mut ids.call,
                 "Process" => &mut ids.process,
                 "Global" => &mut ids.global,
@@ -102,6 +108,9 @@ impl Ids {
         match kind {
             NodeKind::Pool => issue("Pool", &mut self.pool),
             NodeKind::SubProcess => issue("SubProcess", &mut self.sub),
+            NodeKind::Intermediate(flow_domain::IntermediateEvent::MessageCatch) => {
+                issue("Catch", &mut self.catch)
+            }
             NodeKind::CallActivity(_)
             | NodeKind::EventBased
             | NodeKind::Boundary(_)
@@ -131,6 +140,9 @@ impl Ids {
         }
     }
 
+    pub(super) fn message(&mut self) -> Result<ElementId, EditRejection> {
+        issue("Message", &mut self.message)
+    }
     pub(super) fn call(&mut self) -> Result<ElementId, EditRejection> {
         issue("Call", &mut self.call)
     }

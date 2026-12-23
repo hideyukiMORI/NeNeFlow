@@ -85,10 +85,10 @@ fn call_choices_keep_same_named_targets_distinct() -> Result<(), Reject> {
     let m = s.modal.as_mut().ok_or(Reject::InvalidTarget)?;
     let c = m.choice_cursor().ok_or(Reject::InvalidTarget)?;
     c.select(Action::ListRow(1));
-    assert!(s.call_action(Action::Accept));
+    assert!(s.target_action(Action::Accept));
     let m = s.modal.as_ref().ok_or(Reject::InvalidTarget)?;
     assert!(m.message.contains("Detail") && m.message.contains("Other"));
-    assert!(m.call_list().is_none());
+    assert!(m.target_list().is_none());
     Ok(())
 }
 #[test]
@@ -100,15 +100,15 @@ fn call_confirm_uses_the_name_once() -> Result<(), Reject> {
         .ok_or(Reject::InvalidTarget)?
         .key(VK::HOME);
     s.modal = Some(m);
-    assert!(s.call_action(Action::Accept));
+    assert!(s.target_action(Action::Accept));
     s.modal
         .as_mut()
         .and_then(|m| m.input.as_mut())
         .ok_or(Reject::InvalidTarget)?
         .replace("記録");
-    assert!(s.call_action(Action::Accept));
+    assert!(s.target_action(Action::Accept));
     assert!(s.modal.as_ref().is_some_and(|m| m.message.contains("記録")));
-    assert!(s.call_action(Action::Accept));
+    assert!(s.target_action(Action::Accept));
     assert!(s.modal.is_none());
     let e = s.drawing().ok_or(Reject::InvalidTarget)?;
     assert_eq!(e.target(), Some(&id("New")?));

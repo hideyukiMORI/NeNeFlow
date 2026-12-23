@@ -169,6 +169,8 @@ impl EditSession {
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::SetMessage { node, target } => self.message(None, (node, target), ids)?,
+            Edit::RemoveMessage(id) => diagram.removed_message(id)?,
             Edit::OnPage(page, edit) => self.on_page(page, *edit, ids)?,
             Edit::PlaceCall { .. } | Edit::AssignCall { .. } => self.call(None, edit, ids)?,
             Edit::Annotation(action) => self.annotate(action, ids)?,

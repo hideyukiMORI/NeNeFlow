@@ -11,7 +11,7 @@ pub(crate) struct Modal {
     pub(crate) store_id: Option<flow_domain::ElementId>,
     pub(crate) object: Option<crate::object_panel::ObjectPanel>,
     pub(crate) parameters: Option<crate::parameter_panel::ParameterPanel>,
-    pub(crate) calls: Option<crate::call_picker::CallPicker>,
+    pub(crate) targets: Option<crate::target_picker::TargetPicker>,
     pub(crate) stores: Option<crate::store_picker::StorePicker>,
     pub(crate) result: Option<String>,
     pub(crate) tool: Option<Tool>,
@@ -27,22 +27,22 @@ impl Modal {
         self.input.is_none() && matches!(self.tool, None | Some(Tool::New | Tool::Open))
     }
     pub(crate) const CONFIRM: [Action; 2] = [Action::Dismiss, Action::Accept];
-    pub(crate) fn call_list(&self) -> Option<&crate::call_picker::CallPicker> {
-        self.calls
+    pub(crate) fn target_list(&self) -> Option<&crate::target_picker::TargetPicker> {
+        self.targets
             .as_ref()
-            .filter(|p| !p.confirming && self.input.is_none())
+            .filter(|p| !p.confirming() && self.input.is_none())
     }
     pub(crate) fn choice_cursor(&mut self) -> Option<&mut crate::list_cursor::ListCursor> {
         if let Some(p) = &mut self.stores {
             return Some(&mut p.cursor);
         }
-        self.calls
+        self.targets
             .as_mut()
-            .filter(|p| !p.confirming && self.input.is_none())
-            .map(|p| &mut p.cursor)
+            .filter(|p| !p.confirming() && self.input.is_none())
+            .map(crate::target_picker::TargetPicker::cursor_mut)
     }
     pub(crate) fn actions(&self) -> &'static [Action] {
-        if self.call_list().is_some() {
+        if self.target_list().is_some() {
             return &crate::store_picker::StorePicker::ACTIONS;
         }
         if self.object_list().is_some() {
@@ -122,7 +122,7 @@ impl Modal {
             store_id: None,
             object: None,
             parameters: None,
-            calls: None,
+            targets: None,
             stores: Some(crate::store_picker::StorePicker::new(e)?),
             result: None,
             tool: Some(Tool::StoreTarget),
@@ -139,7 +139,7 @@ impl Modal {
             store_id: None,
             object: None,
             parameters: None,
-            calls: None,
+            targets: None,
             stores: Some(crate::store_picker::StorePicker::management(e)?),
             result: None,
             tool: Some(Tool::ManageStores),
@@ -211,7 +211,7 @@ impl Modal {
             store_id: None,
             object: None,
             parameters: None,
-            calls: None,
+            targets: None,
             stores: None,
             result: None,
             tool: Some(tool),
@@ -228,7 +228,7 @@ impl Modal {
             store_id: None,
             object: None,
             parameters: None,
-            calls: None,
+            targets: None,
             stores: None,
             result: None,
             tool: Some(Tool::Language),
@@ -270,7 +270,7 @@ impl Modal {
             choice: None,
             object: None,
             parameters: None,
-            calls: None,
+            targets: None,
             stores: None,
             result: None,
             tool,
@@ -390,7 +390,7 @@ impl Modal {
         } else if self.stores.as_ref().is_some_and(|p| p.managing()) {
             t.store_rename
         } else if self.input.is_some()
-            || self.calls.is_some()
+            || self.targets.is_some()
             || self.stores.is_some()
             || self.choosing_boolean()
         {

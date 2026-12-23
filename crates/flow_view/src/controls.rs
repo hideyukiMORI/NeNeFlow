@@ -283,8 +283,8 @@ impl Controls {
         if let Some(p) = self.modal.as_ref()?.object_list() {
             return Some(&p.cursor);
         }
-        if let Some(p) = self.modal.as_ref()?.call_list() {
-            return Some(&p.cursor);
+        if let Some(p) = self.modal.as_ref()?.target_list() {
+            return Some(p.cursor());
         }
         self.panel()
             .map(|p| p.cursor())
@@ -299,7 +299,7 @@ impl Controls {
         } else if let Some(p) = self.panel() {
             p.row(row, self.text())
         } else {
-            if let Some(p) = self.modal.as_ref()?.call_list() {
+            if let Some(p) = self.modal.as_ref()?.target_list() {
                 return p.row(row);
             }
             self.stores()?.row(row, self.text().unset)

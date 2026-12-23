@@ -48,6 +48,7 @@ pub(crate) enum Tool {
     Align,
     Straighten,
     CallPage,
+    Message,
     CallTarget,
     LinkFlow,
     LinkName,
@@ -57,9 +58,12 @@ pub(crate) enum Tool {
 }
 
 impl Tool {
+    pub(crate) const CATCH: Self = Self::Place(NodeKind::Intermediate(
+        flow_domain::IntermediateEvent::MessageCatch,
+    ));
     pub(crate) const CALL: Self =
         Self::Place(NodeKind::CallActivity(flow_domain::CallKind::Unspecified));
-    pub(crate) const ACTIONS: [Action; 62] = [
+    pub(crate) const ACTIONS: [Action; 64] = [
         Action::Draw(Self::New),
         Action::Draw(Self::Open),
         Action::Draw(Self::Save),
@@ -93,6 +97,7 @@ impl Tool {
         Action::Draw(Self::DataStore),
         Action::Draw(Self::Annotation),
         Action::Draw(Self::CALL),
+        Action::Draw(Self::CATCH),
         Action::Draw(Self::Connect),
         Action::Draw(Self::Canvas),
         Action::Draw(Self::Previous),
@@ -117,6 +122,7 @@ impl Tool {
         Action::Draw(Self::LinkName),
         Action::Draw(Self::VisitLink),
         Action::Draw(Self::JoinLink),
+        Action::Draw(Self::Message),
         Action::Draw(Self::CallTarget),
         Action::Draw(Self::CallPage),
         Action::Draw(Self::Associate),
@@ -176,7 +182,7 @@ impl Tool {
     pub(crate) const fn compact_status(w: i32) -> bool {
         w < 840
     }
-    pub(crate) const ROWS: i32 = 19;
+    pub(crate) const ROWS: i32 = 20;
     pub(crate) fn placing(self) -> bool {
         matches!(
             self,
@@ -200,7 +206,7 @@ impl Tool {
             )
         } else {
             // 作図の下に区切り2本と選択・レーンの4行を確保する。
-            let button = ((h - 28 - bottom - 8) / 4).clamp(18, 24);
+            let button = ((h - 28 - bottom - 8) / 4).clamp(17, 24);
             (pitch, bottom + 4, bottom + 8 + button, button)
         }
     }
@@ -216,6 +222,7 @@ impl Tool {
     fn placement(kind: NodeKind, row: impl Fn(i32) -> [i32; 4]) -> [i32; 4] {
         match kind {
             NodeKind::Start => row(1),
+            NodeKind::Intermediate(flow_domain::IntermediateEvent::MessageCatch) => row(18),
             NodeKind::CallActivity(_) => row(17),
             NodeKind::BusinessRuleTask
             | NodeKind::ScriptTask
@@ -285,7 +292,7 @@ impl Tool {
             Self::DataObject => row(14),
             Self::DataStore => row(15),
             Self::Annotation => row(16),
-            Self::Connect => row(18),
+            Self::Connect => row(19),
             Self::Previous => [8, select, left / 2 - 10, button],
             Self::Next => [left / 2 + 2, select, left / 2 - 10, button],
             Self::AddLane => [8, lanes, left - 16, button],
@@ -297,7 +304,9 @@ impl Tool {
             Self::Straighten => [right, 363 + extra, side - 24, 26],
             Self::LinkFlow if h < 452 => [right, 367, side - 24, 22],
             Self::LinkFlow => [right, 395 + extra, side - 24, 26],
-            Self::CallTarget | Self::Associate | Self::LinkName => [right, 292, side - 24, 28],
+            Self::Message | Self::CallTarget | Self::Associate | Self::LinkName => {
+                [right, 292, side - 24, 28]
+            }
             Self::CallPage | Self::VisitLink => [right, 327, side - 24, 28],
             Self::JoinLink => [right, 362, side - 24, 28],
             Self::Name => [right, 125, side - 24, 26],
@@ -345,6 +354,7 @@ impl Tool {
             Self::LaneUp => t.up,
             Self::LaneDown => t.down,
             Self::Align => t.align,
+            Self::Message => "受信メッセージ",
             Self::CallTarget => "呼出先",
             Self::CallPage => "図を開く",
             Self::LinkFlow => t.pair_split,
@@ -477,6 +487,7 @@ fn parallel_tool_hits_only_its_own_row() {
             Tool::DataStore,
             Tool::Annotation,
             Tool::CALL,
+            Tool::CATCH,
             Tool::Connect,
             Tool::Previous,
             Tool::AddLane,

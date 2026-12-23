@@ -79,21 +79,10 @@ impl Process {
         let errors: alloc::collections::BTreeSet<_> = self.error_ids().collect();
         let signals: alloc::collections::BTreeSet<_> = self.signal_ids().collect();
         let escalations: alloc::collections::BTreeSet<_> = self.escalation_ids().collect();
-        let ids: alloc::collections::BTreeSet<_> = self.message_ids().collect();
         self.nodes()
             .iter()
-            .filter_map(crate::FlowNode::message_ref)
-            .chain(
-                self.flows()
-                    .iter()
-                    .filter_map(crate::SequenceFlow::message_ref),
-            )
-            .all(|key| ids.contains(key))
-            && self
-                .nodes()
-                .iter()
-                .filter_map(crate::FlowNode::escalation_ref)
-                .all(|key| escalations.contains(key))
+            .filter_map(crate::FlowNode::escalation_ref)
+            .all(|key| escalations.contains(key))
             && self
                 .nodes()
                 .iter()

@@ -4958,6 +4958,44 @@ fn terminate_end_rejects_unsupported_definitions_and_invalid_connections() -> Re
 }
 
 #[test]
+fn message_catch_preserves_definition_and_communication_when_unassigned() -> Result<(), Failure> {
+    let xml = sample_file("fixtures/message-events.bpmn")?
+        .replace("startEvent", "intermediateCatchEvent")
+        .replace(
+            r#"sourceRef="Pool_1""#,
+            r#"sourceRef="Pool_1" messageRef="Order""#,
+        );
+    let (p, access) = super::inspect(xml.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    let changed = p
+        .assigned_message(None, &key("Start_1")?, None)
+        .map_err(Failure::Edit)?;
+    assert_eq!(changed.nodes()[0].event_id(), Some(&key("OrderEvent")?));
+    assert_eq!(changed.flows(), p.flows());
+    assert!(changed.removed_message(&key("Order")?).is_err());
+    assert_eq!(read_bpmn(&write_bpmn(&changed)?)?, changed);
+    let wrong = xml.replace(r#"sourceRef="Pool_1""#, r#"sourceRef="Task_2""#);
+    let result = super::inspect(wrong.as_bytes());
+    if let Ok((p, access)) = result {
+        assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+        assert!(write_bpmn(&p).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn message_catch_in_called_process_shares_the_declaration() -> Result<(), Failure> {
+    let sample=sample_file("fixtures/process-pages.bpmn")?
+        .replace(r#"<bpmn:callActivity id="Check" calledElement="Inspect" name="機材を点検"/>"#,r#"<bpmn:intermediateCatchEvent id="Check" name="連絡を待つ"><bpmn:messageEventDefinition messageRef="Notice"/></bpmn:intermediateCatchEvent>"#)
+        .replace("<bpmn:globalTask ",r#"<bpmn:message id="Notice" name="連絡"/><bpmn:globalTask "#);
+    let (p, access) = super::inspect(sample.as_bytes())?;
+    assert_eq!(access, crate::DocumentAccess::Import);
+    assert_eq!(p.message_usage().get(&key("Notice")?), Some(&1));
+    assert_eq!(read_bpmn(&write_bpmn(&p)?)?, p);
+    Ok(())
+}
+
+#[test]
 fn message_event_endpoints_match_editing_rules() -> Result<(), Failure> {
     let text = sample_file("fixtures/message-events.bpmn")?;
     let (p, access) = super::inspect(text.as_bytes())?;

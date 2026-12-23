@@ -80,7 +80,9 @@ impl Desktop {
             p.cursor.focus()
         } else if let Some(p) = modal.panel() {
             p.focus()
-        } else if modal.stores.is_some() || modal.call_list().is_some() || modal.choosing_boolean()
+        } else if modal.stores.is_some()
+            || modal.target_list().is_some()
+            || modal.choosing_boolean()
         {
             Action::Accept
         } else if modal.is_language() {
@@ -138,7 +140,7 @@ impl Desktop {
             drop(state);
             return self.redraw();
         }
-        if state.call_action(action)
+        if state.target_action(action)
             || state.object_action(action)
             || state.parameter_action(action)
         {
