@@ -18,14 +18,16 @@ pub(crate) struct ParameterPanel {
     pub(crate) task: ElementId,
     pub(crate) heading: String,
     pub(crate) input: bool,
-    rows: [Vec<(String, String)>; 2],
-    cursors: [ListCursor; 2],
-    reason: [Option<&'static str>; 2],
+    pub(crate) properties: bool,
+    rows: [Vec<(String, String)>; 3],
+    cursors: [ListCursor; 3],
+    reason: [Option<&'static str>; 3],
 }
 
 impl ParameterPanel {
-    const ACTIONS: [Action; 13] = [
+    const ACTIONS: [Action; 14] = [
         Action::Set(crate::set_action::SetAction::Sets),
+        Action::Properties,
         Action::IoDetails,
         Action::IoLinks,
         Action::IoTab(true),
@@ -50,12 +52,12 @@ impl ParameterPanel {
             &crate::parameter_details::ParameterDetails::ACTIONS
         } else if let Some(links) = &self.links {
             if links.located().is_some() {
-                &Self::ACTIONS[3..]
+                &Self::ACTIONS[4..]
             } else {
-                &Self::ACTIONS[3..12]
+                &Self::ACTIONS[4..13]
             }
         } else {
-            &Self::ACTIONS[..12]
+            &Self::ACTIONS[usize::from(self.properties)..13]
         }
     }
     pub(crate) fn new(e: &Editor) -> Option<Self> {
@@ -69,7 +71,15 @@ impl ParameterPanel {
         };
         let p = &e.sheet.process;
         let t = e.text();
-        let rows = [true, false].map(|input| Self::rows(e, task, input));
+        let rows = [
+            Self::rows(e, task, true),
+            Self::rows(e, task, false),
+            Self::properties(e, task),
+        ];
+        let property_reason = (e.sheet.read_only()
+            || e.sheet.status != crate::FileStatus::Idle
+            || !p.can_add_property(task))
+        .then_some(t.io_locked);
         let reason = [true, false].map(|input| {
             if e.sheet.read_only() || e.sheet.status != crate::FileStatus::Idle {
                 Some(t.io_locked)
@@ -85,6 +95,7 @@ impl ParameterPanel {
             }
         });
         Some(Self {
+            properties: false,
             sets: None,
             links: e
                 .data_link()
@@ -96,9 +107,10 @@ impl ParameterPanel {
             cursors: [
                 ListCursor::new(rows[0].len()),
                 ListCursor::new(rows[1].len()),
+                ListCursor::new(rows[2].len()),
             ],
             rows,
-            reason,
+            reason: [reason[0], reason[1], property_reason],
         })
     }
 
@@ -107,17 +119,74 @@ impl ParameterPanel {
             && e.sheet.status == crate::FileStatus::Idle
             && e.selected.as_ref() == Some(&self.task)
     }
-    pub(crate) fn item<'a>(&self, e: &'a Editor) -> Option<&'a flow_domain::IoParameter> {
+    pub(crate) fn item(&self, e: &Editor) -> Option<flow_domain::IoParameter> {
+        if self.properties {
+            let p = e
+                .sheet
+                .process
+                .task_properties(&self.task)
+                .get(self.cursors[2].chosen)?;
+            return Some(flow_domain::IoParameter {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                state: p.state.clone(),
+                collection: None,
+            });
+        }
         let spec = e.sheet.process.task_io(&self.task)?;
         let items = if self.input {
             spec.inputs()
         } else {
             spec.outputs()
         };
-        items.get(self.cursors[usize::from(!self.input)].chosen)
+        items.get(self.cursors[self.index()].chosen).cloned()
     }
     pub(crate) fn prompt(&self) -> Option<crate::parameter_prompt::ParameterPrompt> {
         self.details.as_ref()?.prompt
+    }
+    fn index(&self) -> usize {
+        if self.properties {
+            2
+        } else {
+            usize::from(!self.input)
+        }
+    }
+    pub(crate) fn title(&self, t: &crate::canvas_text::CanvasText) -> &'static str {
+        if self.properties {
+            t.io_properties
+        } else {
+            t.io
+        }
+    }
+    fn properties(e: &Editor, task: &ElementId) -> Vec<(String, String)> {
+        let p = &e.sheet.process;
+        let t = e.text();
+        let mut counts = BTreeMap::new();
+        for link in p.task_links(task) {
+            if let Some(id) = link.slot.as_ref() {
+                counts.entry(id).or_insert([0_usize; 2])[usize::from(!link.input)] += 1;
+            }
+        }
+        p.task_properties(task)
+            .iter()
+            .map(|item| {
+                let label = item
+                    .name
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or(t.io_unnamed);
+                let [input, output] = counts.get(&item.id).copied().unwrap_or([0, 0]);
+                (
+                    label.into(),
+                    format!(
+                        "ID  {}   ·   {} {input}   ·   {} {output}",
+                        item.id.as_str(),
+                        t.io_input,
+                        t.io_output
+                    ),
+                )
+            })
+            .collect()
     }
     fn rows(e: &Editor, task: &ElementId, input: bool) -> Vec<(String, String)> {
         let p = &e.sheet.process;
@@ -172,9 +241,10 @@ impl ParameterPanel {
         if let Some(links) = &self.links {
             return links.cursor();
         }
-        &self.cursors[usize::from(!self.input)]
+        &self.cursors[self.index()]
     }
     pub(crate) fn cursor_mut(&mut self) -> &mut ListCursor {
+        let i = self.index();
         if let Some(s) = &mut self.sets {
             return s.cursor_mut();
         }
@@ -184,7 +254,7 @@ impl ParameterPanel {
         if let Some(links) = &mut self.links {
             return links.cursor_mut();
         }
-        &mut self.cursors[usize::from(!self.input)]
+        &mut self.cursors[i]
     }
     pub(crate) fn row(
         &self,
@@ -200,7 +270,7 @@ impl ParameterPanel {
         if let Some(links) = &self.links {
             return links.row(row);
         }
-        self.rows[usize::from(!self.input)]
+        self.rows[self.index()]
             .get(self.cursor().start() + row)
             .cloned()
     }
@@ -211,7 +281,7 @@ impl ParameterPanel {
         if let Some(links) = &self.links {
             return links.reason;
         }
-        self.reason[usize::from(!self.input)]
+        self.reason[self.index()]
     }
     pub(crate) fn hint(&self, t: &crate::canvas_text::CanvasText) -> String {
         if let Some(s) = &self.sets {
@@ -225,6 +295,9 @@ impl ParameterPanel {
         }
         if let Some(reason) = self.reason() {
             return reason.into();
+        }
+        if self.properties {
+            return format!("{}   ·   L   {}", t.io_properties, t.io_links);
         }
         let status = if self.cursor().len() == 0 {
             t.io_empty.into()
@@ -241,6 +314,9 @@ impl ParameterPanel {
             return links.tab(input, t);
         }
         let label = if input { t.io_input } else { t.io_output };
+        if self.properties {
+            return format!("{label}   ·   {}", t.io_links);
+        }
         format!("{}   {}", label, self.cursors[usize::from(!input)].len())
     }
     pub(crate) fn heading(&self) -> &str {
@@ -309,7 +385,10 @@ impl ParameterPanel {
             }
             return (key == VK::DELETE && !self.left()).then_some(Action::Accept);
         }
-        if key == VK::CHAR_S {
+        if key == VK::CHAR_P {
+            return Some(Action::Properties);
+        }
+        if !self.properties && key == VK::CHAR_S {
             return Some(Action::Set(crate::set_action::SetAction::Sets));
         }
         if key == VK::F2 {
@@ -354,12 +433,11 @@ impl ParameterPanel {
     pub(crate) fn refresh(&mut self, e: &Editor) {
         let Some(mut next) = Self::new(e) else { return };
         next.input = self.input;
-        let other = usize::from(self.input);
-        next.cursors[other].chosen = self.cursors[other].chosen;
-        if self.links.is_some() || self.details.is_some() || self.sets.is_some() {
-            let last = next.cursor().len().saturating_sub(1);
-            next.cursor_mut().chosen = self.cursors[usize::from(!self.input)].chosen.min(last);
-        } else {
+        next.properties = self.properties;
+        for (new, old) in next.cursors.iter_mut().zip(&self.cursors) {
+            new.chosen = old.chosen.min(new.len().saturating_sub(1));
+        }
+        if self.links.is_none() && self.details.is_none() && self.sets.is_none() {
             next.cursor_mut().key(VK::END);
         }
         *self = next;

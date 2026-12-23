@@ -15,6 +15,7 @@ pub(super) struct Ids {
     object: u64,
     reference: u64,
     store: u64,
+    property: u64,
     parameter: u64,
     io_set: u64,
     association: u64,
@@ -34,6 +35,7 @@ impl Ids {
             object: 1,
             reference: 1,
             store: 1,
+            property: 1,
             parameter: 1,
             io_set: 1,
             association: 1,
@@ -69,6 +71,7 @@ impl Ids {
                 "DataReference" => &mut ids.reference,
                 "DataStore" => &mut ids.store,
                 "IoSet" => &mut ids.io_set,
+                "Property" => &mut ids.property,
                 "Parameter" => &mut ids.parameter,
                 "DataAssociation" => &mut ids.association,
                 _ => continue,
@@ -124,6 +127,9 @@ impl Ids {
 
     pub(super) fn store(&mut self) -> Result<ElementId, EditRejection> {
         issue("DataStore", &mut self.store)
+    }
+    pub(super) fn property(&mut self) -> Result<ElementId, EditRejection> {
+        issue("Property", &mut self.property)
     }
     pub(super) fn parameter(&mut self) -> Result<ElementId, EditRejection> {
         issue("Parameter", &mut self.parameter)

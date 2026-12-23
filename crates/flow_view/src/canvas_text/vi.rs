@@ -123,6 +123,7 @@ pub(super) const TEXT: CanvasText = CanvasText {
     io_close: "Đóng",
     io_candidates: "Có thể liên kết",
     io_connected: "Đã liên kết",
+    io_properties: "Thuộc tính",
     io_locate: "Định vị",
     io_reconnect: "Nối lại",
     io_reference: "Tham chiếu dữ liệu",

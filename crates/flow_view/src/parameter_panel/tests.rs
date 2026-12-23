@@ -28,12 +28,21 @@ fn apply_edit(p: &Process, edit: flow_domain::Edit<'_>) -> Test<Process> {
             None
         };
         p.changed_io_set(target, change, issued).map_err(|_| "set")
+    } else if let Edit::AddProperty { task, name } = edit {
+        p.added_property(task, id(&format!("property_{index}"))?, name)
+            .map_err(|_| "property")
     } else if let Edit::AddParameter { task, input, name } = edit {
         p.added_parameter(task, id(&format!("item_{index}"))?, (input, name))
             .map_err(|_| "invalid")
     } else if let Edit::ChangeParameter { task, id, change } = edit {
         p.changed_parameter(task, id, change).map_err(|_| "change")
-    } else if let Edit::ConnectData(c) = edit {
+    } else {
+        apply_link_edit(p, edit, index)
+    }
+}
+fn apply_link_edit(p: &Process, edit: flow_domain::Edit<'_>, index: usize) -> Test<Process> {
+    use flow_domain::Edit;
+    if let Edit::ConnectData(c) = edit {
         p.connected_data(id(&format!("assoc_{index}"))?, c)
             .map_err(|_| "link")
     } else if let Edit::SetBends { id, bends } = edit {
@@ -49,6 +58,7 @@ fn apply_edit(p: &Process, edit: flow_domain::Edit<'_>) -> Test<Process> {
 
 mod fields;
 mod links;
+mod properties;
 mod sets;
 fn open(p: Process) -> Test<Controls> {
     let process = core::cell::RefCell::new(p.clone());

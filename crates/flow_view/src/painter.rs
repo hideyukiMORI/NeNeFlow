@@ -354,6 +354,7 @@ impl Painter {
             | Action::IoLocate
             | Action::IoLinks
             | Action::IoDelete
+            | Action::Properties
             | Action::IoDetails
             | Action::ListPage(_)
             | Action::StoreDelete

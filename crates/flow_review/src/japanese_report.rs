@@ -77,7 +77,7 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
             FlowReview::Execution { .. } => execution = "、実行指定",
             FlowReview::DataLink { .. } => links = "、解決済みのデータ関連（変換は除く）",
             FlowReview::TaskIo { .. } => io = "、タスクの基本入出力仕様",
-            FlowReview::Property { .. } => properties = "、同じ ID のタスク内プロパティ",
+            FlowReview::Property { .. } => properties = "、タスク内プロパティ",
             FlowReview::Data { .. } => data = "、データオブジェクト・データ参照",
             FlowReview::Definition { .. } => {
                 definitions = "、メッセージ・シグナル・エラー・エスカレーション・共通タスク・データストアの定義"
@@ -129,7 +129,7 @@ fn label(kind: ChangeKind, row: &FlowReview<'_>) -> &'static str {
         ChangeKind::Annotation => "図上の注釈・関連",
         ChangeKind::DataLink => "データ関連の受渡先",
         ChangeKind::TaskIo => "タスクの入出力仕様",
-        ChangeKind::Property => "タスク内プロパティの名称・状態",
+        ChangeKind::Property => "タスク内プロパティの有無・名称・状態",
         ChangeKind::Data => "データの名称・集合指定・参照先",
         ChangeKind::Definition => "共通定義の変更",
         ChangeKind::Documentation => match row {
@@ -185,7 +185,7 @@ fn describe(f: &mut Formatter<'_>, item: ChangeItem<'_, '_>) -> fmt::Result {
         FlowReview::Execution { id, old, new } => describe_execution(f, id, *old, *new),
         FlowReview::Names(names) => describe_names(f, names),
         FlowReview::TaskIo { id, old, new } => describe_task_io(f, id, *old, *new),
-        FlowReview::Property { task, old, new } => describe_property(f, task, old, new),
+        FlowReview::Property { task, old, new } => describe_property(f, task, *old, *new),
         FlowReview::Data { id, old, new } => {
             identity_reason(f, "データ要素", id, item.kind())?;
             let layout = item.kind() == ChangeKind::Layout;
@@ -282,18 +282,25 @@ fn describe_task_io(
 fn describe_property(
     f: &mut Formatter<'_>,
     task: &flow_domain::ElementId,
-    old: &flow_domain::DataProperty,
-    new: &flow_domain::DataProperty,
+    old: Option<&flow_domain::DataProperty>,
+    new: Option<&flow_domain::DataProperty>,
 ) -> fmt::Result {
+    let Some(item) = old.or(new) else {
+        return Ok(());
+    };
     writeln!(
         f,
-        "   根拠　タスク ID {:?} とプロパティ ID {:?} が一致。",
+        "   根拠　タスク ID {:?} 内のプロパティ ID {:?} を照合。",
         task.as_str(),
-        old.id.as_str()
+        item.id.as_str()
     )?;
     for (side, item) in [("旧版", old), ("新版", new)] {
         write!(f, "   {side}　")?;
-        item_value(f, item.name.as_deref(), item.state.as_ref())?;
+        if let Some(value) = item {
+            item_value(f, value.name.as_deref(), value.state.as_ref())?;
+        } else {
+            writeln!(f, "宣言なし")?;
+        }
     }
     Ok(())
 }

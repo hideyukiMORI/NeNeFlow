@@ -25,9 +25,15 @@ impl ParameterDetails {
     ];
     pub(crate) fn new(e: &Editor, p: &ParameterPanel) -> Option<Self> {
         let data = &e.sheet.process;
-        let item = p.item(e)?.clone();
+        let item = p.item(e)?;
         let t = e.text();
-        let direction = if p.input { t.io_input } else { t.io_output };
+        let direction = if p.properties {
+            t.io_properties
+        } else if p.input {
+            t.io_input
+        } else {
+            t.io_output
+        };
         let reason = (!p.writable(e) || !data.can_change_parameter(&p.task, &item.id))
             .then_some(t.read_only);
         let protected = if data.can_remove_parameter(&p.task, &item.id) {
@@ -50,10 +56,13 @@ impl ParameterDetails {
             reason,
             protected: reason.or(protected),
             prompt: None,
-            cursor: ListCursor::new(3),
+            cursor: ListCursor::new(if p.properties { 2 } else { 3 }),
         })
     }
     pub(crate) fn row(&self, i: usize, t: &CanvasText) -> Option<(String, String)> {
+        if i >= self.cursor.len() {
+            return None;
+        }
         let field = ParameterPrompt::FIELDS.get(i)?;
         let value = if *field == ParameterPrompt::Collection {
             Self::collection_label(self.item.collection, t)

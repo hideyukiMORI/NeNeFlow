@@ -414,3 +414,108 @@ fn imported_output_does_not_infer_slot_or_reset_di() -> Result<(), EditRejection
     assert_eq!(assigned.process().data_links()[1].layout, output.layout);
     Ok(())
 }
+
+#[test]
+fn property_has_no_io_sets_and_accepts_both_directions() -> Result<(), EditRejection> {
+    use flow_domain::ParameterChange as Change;
+    let task = &key("Task_1")?;
+    let id = &key("Property_1")?;
+    let base = EditSession::blank()?
+        .place_task("注文", 200., 60.)?
+        .apply(Edit::PlaceStore {
+            name: None,
+            x: 500.,
+            y: 40.,
+        })?;
+    let add = || Edit::AddProperty { task, name: None };
+    let change = |change| Edit::ChangeParameter { task, id, change };
+    let s = base
+        .apply(add())?
+        .apply(change(Change::Name(Some("控え"))))?
+        .apply(change(Change::StateName(Some("仮"))))?;
+    assert!(s.process().task_io(task).is_none());
+    assert!(s.apply(change(Change::Collection(None))).is_err());
+    assert!(s.apply(Edit::Remove(task)).is_err());
+    check_property_directions(&s, &base, task, id)
+}
+
+fn check_property_directions(
+    s: &EditSession,
+    base: &EditSession,
+    task: &ElementId,
+    id: &ElementId,
+) -> Result<(), EditRejection> {
+    use flow_domain::ParameterChange as Change;
+    let add = || Edit::AddProperty { task, name: None };
+    let change = |change| Edit::ChangeParameter { task, id, change };
+    let data = key("DataReference_1")?;
+    let c = input(task, id, &data);
+    let output = s.apply(Edit::ConnectData(DataConnection { input: false, ..c }))?;
+    let both = output.apply(Edit::ConnectData(c))?;
+    let links = both.process().data_links();
+    assert!(links[0].input && !links[1].input);
+    assert!(both.apply(change(Change::Remove)).is_err());
+    let one = both.apply(Edit::RemoveDataLink(&links[0].id))?;
+    assert!(one.apply(change(Change::Remove)).is_err());
+    let none = one.apply(Edit::RemoveDataLink(&links[1].id))?;
+    assert_eq!(none.process(), s.process());
+    let removed = none.apply(change(Change::Remove))?;
+    assert_eq!(removed.process(), base.process());
+    assert_eq!(
+        removed.undo().as_ref().map(EditSession::process),
+        Some(s.process())
+    );
+    assert_eq!(
+        removed.apply(add())?.process().task_properties(task)[0].id,
+        key("Property_2")?
+    );
+    Ok(())
+}
+
+#[test]
+fn property_guards_task_and_history_while_sharing_with_io() -> Result<(), EditRejection> {
+    let task = &key("Task_1")?;
+    let other = &key("Task_2")?;
+    let p = with_links()?.apply(Edit::AddProperty {
+        task,
+        name: Some("a"),
+    })?;
+    let s = EditSession::resume(p.process().clone()).ok_or(EditRejection::ReadOnly)?;
+    let next = s.apply(Edit::AddProperty {
+        task: other,
+        name: None,
+    })?;
+    assert_eq!(
+        next.process().task_properties(other)[0].id,
+        key("Property_2")?
+    );
+    let links = next.process().data_links();
+    let target = &key("Property_1")?;
+    let edit = |id| Edit::ReconnectData { id, target };
+    let changed = next.apply(edit(&links[0].id))?.apply(edit(&links[1].id))?;
+    for (a, b) in links.iter().zip(changed.process().data_links()) {
+        assert_eq!(a.layout, b.layout);
+        assert_eq!(b.slot.as_ref(), Some(target));
+    }
+    assert!(
+        next.apply(Edit::ReconnectData {
+            id: &links[0].id,
+            target: &key("Property_2")?
+        })
+        .is_err()
+    );
+    assert!(
+        next.apply(Edit::ChangeParameter {
+            task: other,
+            id: target,
+            change: flow_domain::ParameterChange::Remove
+        })
+        .is_err()
+    );
+    assert!(
+        EditSession::inspect(next.process().clone())
+            .apply(Edit::AddProperty { task, name: None })
+            .is_err()
+    );
+    Ok(())
+}

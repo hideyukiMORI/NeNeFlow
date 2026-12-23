@@ -293,6 +293,13 @@ impl Controls {
             self.stores()?.row(row, self.text().unset)
         }
     }
+    pub(crate) fn properties_label(&self) -> &'static str {
+        if self.panel().is_some_and(|p| p.properties) {
+            self.text().io
+        } else {
+            self.text().io_properties
+        }
+    }
     pub(super) fn available(&self, action: Action) -> bool {
         if let Action::Set(b) = action {
             return self.set_available(b);
@@ -488,6 +495,7 @@ impl Controls {
             | Action::IoLocate
             | Action::IoLinks
             | Action::IoDelete
+            | Action::Properties
             | Action::IoDetails
             | Action::ListRow(_)
             | Action::ListPage(_)
@@ -510,12 +518,7 @@ impl Controls {
             Action::Old => self.old = path?,
             Action::New => self.new = path?,
             Action::Swap => core::mem::swap(&mut self.old, &mut self.new),
-            Action::Origin => {
-                self.confirmed = !self.confirmed;
-                if self.confirmed {
-                    return None;
-                }
-            }
+            Action::Origin => return self.toggle_origin(),
             Action::Compare => return self.compare(),
             Action::Cancel => return Some(Intent::Cancel),
             Action::Filter => {
@@ -532,6 +535,14 @@ impl Controls {
             }
         }
         self.clear_comparison()
+    }
+    fn toggle_origin(&mut self) -> Option<Intent> {
+        self.confirmed = !self.confirmed;
+        if self.confirmed {
+            None
+        } else {
+            self.clear_comparison()
+        }
     }
     fn clear_comparison(&mut self) -> Option<Intent> {
         self.confirmed = false;

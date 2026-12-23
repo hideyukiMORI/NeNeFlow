@@ -2457,6 +2457,36 @@ fn annotation_invalid_or_unsupported_content_cannot_be_saved() -> Result<(), Fai
 }
 
 #[test]
+fn property_addition_removal_and_state_id_are_independent() -> Result<(), Failure> {
+    use flow_domain::ParameterChange as Change;
+    let xml = task_io_sample(
+        r#"<bpmn:property id="field"><bpmn:dataState id="state"/></bpmn:property>"#,
+    )?;
+    let (p, _) = super::inspect(xml.as_bytes())?;
+    let task = &key("Task_1")?;
+    let id = &key("field")?;
+    let next = p
+        .added_property(task, key("extra")?, Some("追加"))
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&next)?)?, next);
+    for (old, new) in [(&p, &next), (&next, &p)] {
+        let report = comparison_report(old, new)?;
+        assert_eq!(report.count(flow_review::ChangeKind::Property), 1);
+        let text = alloc::format!("{}", report.without_layout());
+        assert!(text.contains("宣言なし") && text.contains("extra") && text.contains("追加"));
+    }
+    let named = p
+        .changed_parameter(task, id, Change::StateName(Some("待機")))
+        .map_err(Failure::Edit)?;
+    let cleared = named
+        .changed_parameter(task, id, Change::StateName(None))
+        .map_err(Failure::Edit)?;
+    assert_eq!(cleared, p);
+    assert_eq!(read_bpmn(&write_bpmn(&cleared)?)?, p);
+    Ok(())
+}
+
+#[test]
 fn property_state_persists_and_compares_by_id() -> Result<(), Failure> {
     use flow_review::ChangeKind;
     let a = r#"<bpmn:property id="field" name="値"><bpmn:dataState id="pending" name="確認 &amp; 承認待ち"/></bpmn:property>"#;

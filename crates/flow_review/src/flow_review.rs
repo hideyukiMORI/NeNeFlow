@@ -10,8 +10,8 @@ pub enum FlowReview<'a> {
     Names(crate::NameReview<'a>),
     Property {
         task: &'a flow_domain::ElementId,
-        old: &'a flow_domain::DataProperty,
-        new: &'a flow_domain::DataProperty,
+        old: Option<&'a flow_domain::DataProperty>,
+        new: Option<&'a flow_domain::DataProperty>,
     },
     Execution {
         id: &'a flow_domain::ElementId,

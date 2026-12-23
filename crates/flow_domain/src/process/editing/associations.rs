@@ -13,6 +13,9 @@ impl Process {
     }
 
     fn check_slot(&self, c: DataConnection<'_>) -> Result<(), Reject> {
+        if self.property_index(c.task, c.slot).is_some() {
+            return Ok(());
+        }
         let spec = self.task_io(c.task).ok_or(Reject::InvalidTarget)?;
         let slots = if c.input {
             spec.inputs()

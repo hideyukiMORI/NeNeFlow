@@ -75,6 +75,7 @@ pub(crate) struct CanvasText {
     pub(crate) io_close: &'static str,
     pub(crate) io_candidates: &'static str,
     pub(crate) io_connected: &'static str,
+    pub(crate) io_properties: &'static str,
     pub(crate) io_locate: &'static str,
     pub(crate) io_reconnect: &'static str,
     pub(crate) io_reference: &'static str,

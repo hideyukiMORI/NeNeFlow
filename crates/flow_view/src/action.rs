@@ -9,6 +9,7 @@ pub(super) enum Action {
     IoLinks,
     IoLocate,
     Set(crate::set_action::SetAction),
+    Properties,
     IoDetails,
     IoDelete,
     StoreDelete,
@@ -109,6 +110,7 @@ impl Action {
                 Self::StoreDelete,
                 Self::IoLinks,
                 Self::IoLocate,
+                Self::Properties,
                 Self::IoDetails,
                 Self::IoDelete,
             ])
@@ -141,6 +143,7 @@ impl Action {
             Self::Field => [mx + 16, my + 56, mw - 32, 32],
             Self::ListRow(row) => crate::list_cursor::ListCursor::row_bounds(w, h, row),
             Self::Set(b) => b.bounds(w, h),
+            Self::Properties => [mx + mw - 296, top + 20, 88, 26],
             Self::IoDetails => [mx + mw - 104, top + 20, 88, 26],
             Self::IoTab(input) => [mx + 16 + if input { 0 } else { 228 }, top - 12, 220, 28],
             Self::StoreSetting(field) => [mx + 16 + field.column() * 152, top - 12, 144, 56],

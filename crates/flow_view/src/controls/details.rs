@@ -25,7 +25,11 @@ impl Controls {
         } else {
             p.cursor_mut().select(action);
         }
-        m.title = if p.details.is_some() { t.edit } else { t.io };
+        m.title = if p.details.is_some() {
+            t.edit
+        } else {
+            p.title(t)
+        };
         m.message = p.heading().into();
         self.focus = p.focus();
     }
@@ -76,7 +80,7 @@ impl Controls {
                 return;
             }
             if !p.writable(e)
-                || p.item(e) != Some(&d.item)
+                || p.item(e).as_ref() != Some(&d.item)
                 || !e.apply(crate::Drawing::Edit(Edit::ChangeParameter {
                     task: &p.task,
                     id: &d.item.id,
@@ -105,7 +109,7 @@ impl Controls {
         m.title = if p.details.is_some() {
             e.text().edit
         } else {
-            e.text().io
+            p.title(e.text())
         };
         m.message = p.heading().into();
         self.focus = p.focus();
