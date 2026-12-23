@@ -11,6 +11,7 @@ fn id(s: &str) -> Test<ElementId> {
 fn fixture() -> Test<Controls> {
     let root = |name: &str| -> Test<RootDefinition> {
         Ok(RootDefinition::Store {
+            attributes: flow_domain::StoreAttributes::EMPTY,
             id: id(name)?,
             name: Some("倉庫".into()),
         })

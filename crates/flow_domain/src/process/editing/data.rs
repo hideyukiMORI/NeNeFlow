@@ -165,6 +165,31 @@ impl Process {
         Ok(next)
     }
 
+    pub fn with_store_attribute(
+        &self,
+        id: &ElementId,
+        field: crate::StoreField<'_>,
+    ) -> Result<Self, Reject> {
+        let index = self.store_root(id)?;
+        let mut next = self.clone();
+        let crate::RootDefinition::Store { attributes, .. } =
+            &mut Arc::make_mut(&mut next.roots)[index]
+        else {
+            return Err(Reject::InvalidTarget);
+        };
+        match field {
+            crate::StoreField::Capacity(value) => {
+                *attributes = attributes
+                    .clone()
+                    .with_capacity(value)
+                    .ok_or(Reject::InvalidTarget)?
+            }
+            crate::StoreField::Unlimited(value) => attributes.unlimited = value,
+            crate::StoreField::StateName(name) => DataState::rename(&mut attributes.state, name),
+        }
+        Ok(next)
+    }
+
     pub fn removed_store(&self, id: &ElementId) -> Result<Self, Reject> {
         let index = self.store_root(id)?;
         if self.store_reference_counts().contains_key(id) {
@@ -226,6 +251,7 @@ impl Process {
         let mut next = self.clone();
         Arc::make_mut(&mut next.roots).push(crate::RootDefinition::Store {
             id: store.clone(),
+            attributes: crate::StoreAttributes::EMPTY,
             name: Some(name.into()),
         });
         next.assign_store(index, Some(store))?;
@@ -270,19 +296,11 @@ impl Process {
 
     pub fn with_data_state(&self, id: &ElementId, name: Option<&str>) -> Result<Self, Reject> {
         let (index, _) = self.editable_data(id)?;
-        let name = name.filter(|s| !s.trim().is_empty());
-        if self.data[index].state_name() == name {
-            return Ok(self.clone());
-        }
         let mut next = self.clone();
         let DataItem::Reference { state, .. } = &mut Arc::make_mut(&mut next.data)[index] else {
             return Err(Reject::InvalidTarget);
         };
-        let id = state.take().and_then(|s| s.id);
-        *state = (id.is_some() || name.is_some()).then(|| DataState {
-            id,
-            name: name.map(Into::into),
-        });
+        DataState::rename(state, name);
         Ok(next)
     }
 

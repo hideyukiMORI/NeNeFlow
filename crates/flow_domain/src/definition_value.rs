@@ -5,7 +5,7 @@ use crate::{ElementId, RootDefinition};
 pub enum DefinitionValue<'a> {
     GlobalTask(Option<&'a str>),
     GlobalUserTask(Option<&'a str>),
-    Store(Option<&'a str>),
+    Store(Option<&'a str>, &'a crate::StoreAttributes),
     Message(Option<&'a str>),
     Signal(Option<&'a str>),
     Error {
@@ -40,7 +40,11 @@ impl<'a> DefinitionValue<'a> {
             )),
             Root::GlobalTask { id, name } => Some((id, Self::GlobalTask(name.as_deref()))),
             Root::GlobalUserTask { id, name } => Some((id, Self::GlobalUserTask(name.as_deref()))),
-            Root::Store { id, name } => Some((id, Self::Store(name.as_deref()))),
+            Root::Store {
+                id,
+                name,
+                attributes,
+            } => Some((id, Self::Store(name.as_deref(), attributes))),
             Root::Category(_) => None,
         }
     }

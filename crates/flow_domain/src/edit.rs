@@ -9,6 +9,10 @@ pub enum Edit<'a> {
         name: Option<&'a str>,
     },
     RemoveStore(&'a ElementId),
+    SetStoreAttribute {
+        id: &'a ElementId,
+        field: crate::StoreField<'a>,
+    },
     CreateStore {
         id: &'a ElementId,
         name: &'a str,

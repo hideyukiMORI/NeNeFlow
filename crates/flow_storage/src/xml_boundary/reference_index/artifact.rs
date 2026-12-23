@@ -15,6 +15,44 @@ pub(super) enum Pending {
 }
 
 impl ReferenceIndex {
+    pub(super) fn record_store(
+        &mut self,
+        tag: &StartTag<'_>,
+        id: Option<&ElementId>,
+    ) -> Option<()> {
+        let roots = if self.seen {
+            &mut self.after_roots
+        } else {
+            &mut self.before_roots
+        };
+        if tag.depth == 2 && tag.name.local_name == "dataStore" {
+            let mut attributes = flow_domain::StoreAttributes::EMPTY
+                .with_capacity(attribute(tag.attrs, "capacity"))?;
+            attributes.unlimited = attribute(tag.attrs, "isUnlimited")
+                .map(str::parse)
+                .transpose()
+                .ok()?;
+            roots.push(flow_domain::RootDefinition::Store {
+                id: id?.clone(),
+                name: attribute(tag.attrs, "name").map(String::from),
+                attributes,
+            });
+            self.in_store = true;
+        } else if self.in_store && tag.depth == 3 && tag.name.local_name == "dataState" {
+            let flow_domain::RootDefinition::Store { attributes, .. } = roots.last_mut()? else {
+                return None;
+            };
+            if attributes.state.is_some() {
+                return None;
+            }
+            attributes.state = Some(super::data_links::read_state(tag)?);
+        } else {
+            return None;
+        }
+        self.model -= 1;
+        Some(())
+    }
+
     pub(super) fn record_root(&mut self, tag: &StartTag<'_>, id: Option<&ElementId>) -> Option<()> {
         use flow_domain::RootDefinition;
         let key = id?;
@@ -36,10 +74,6 @@ impl ReferenceIndex {
                 self.calls.register_global(&item);
                 roots.push(item);
             }
-            (2, "dataStore") => roots.push(RootDefinition::Store {
-                id: key.clone(),
-                name: text("name"),
-            }),
             (2, "signal") => roots.push(RootDefinition::Signal {
                 id: key.clone(),
                 name: text("name"),

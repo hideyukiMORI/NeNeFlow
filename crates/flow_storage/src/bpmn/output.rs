@@ -426,13 +426,19 @@ impl Output {
                 RootDefinition::Escalation { id, name, .. } => ("escalation", id, name),
                 RootDefinition::Signal { id, name } => ("signal", id, name),
                 RootDefinition::Message { id, name } => ("message", id, name),
-                RootDefinition::Store { id, name } => ("dataStore", id, name),
+                RootDefinition::Store { id, name, .. } => ("dataStore", id, name),
                 RootDefinition::GlobalTask { id, name } => ("globalTask", id, name),
                 RootDefinition::GlobalUserTask { id, name } => ("globalUserTask", id, name),
             };
             self.push(&format!("  <bpmn:{tag}"))?;
             self.optional("id", Some(id(key)?))?;
             self.optional("name", name.as_deref())?;
+            if let RootDefinition::Store { attributes, .. } = item {
+                self.optional("capacity", attributes.capacity())?;
+                self.optional_bool("isUnlimited", attributes.unlimited)?;
+                self.data_state(tag, "  ", attributes.state.as_ref())?;
+                continue;
+            }
             if let RootDefinition::Error { code, .. } = item {
                 self.optional("errorCode", code.as_deref())?;
             }
