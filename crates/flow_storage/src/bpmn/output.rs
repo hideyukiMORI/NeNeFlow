@@ -108,14 +108,14 @@ fn shape_id(value: &ElementId) -> Result<String, Failure> {
 
 impl Output {
     pub(super) fn encode(document: &Process) -> Result<Vec<u8>, Failure> {
-        if document.is_review_only() {
+        if document.diagrams().any(Process::is_review_only) {
             return Err(Failure::ReviewOnly);
         }
         let limits = document.limits();
         if limits.unsupported_model() != 0
             || limits.extensions() != 0
             || limits.unsupported_diagram() != 0
-            || !document.valid_styles()
+            || !document.diagrams().all(Process::valid_styles)
         {
             return Err(Failure::UnsupportedFormat);
         }
@@ -131,8 +131,14 @@ impl Output {
             }
             None => out.single(document)?,
         };
+        for page in document.diagrams().skip(1) {
+            out.single(page)?;
+        }
         out.roots(following)?;
-        out.diagram(document, owner)?;
+        out.diagram(document, owner, 0)?;
+        for (index, page) in document.diagrams().enumerate().skip(1) {
+            out.diagram(page, id(page.id().ok_or(Failure::InvalidId)?)?, index)?;
+        }
         out.push("</bpmn:definitions>\n")?;
         Ok(out.0.into_bytes())
     }
@@ -926,8 +932,15 @@ impl Output {
         }
         Ok(())
     }
-    fn diagram(&mut self, document: &Process, process: &str) -> Written {
-        self.push("  <bpmndi:BPMNDiagram id=\"FlowDI_Diagram\"")?;
+    fn diagram(&mut self, document: &Process, process: &str, index: usize) -> Written {
+        let suffix = if index == 0 {
+            String::new()
+        } else {
+            format!("_{index}")
+        };
+        self.push(&format!(
+            "  <bpmndi:BPMNDiagram id=\"FlowDI_Diagram{suffix}\""
+        ))?;
         if let Some(info) = document.diagram_info() {
             self.optional("name", info.name())?;
             self.optional("documentation", info.documentation())?;
@@ -935,7 +948,7 @@ impl Output {
         }
         self.push(">\n")?;
         self.push(&format!(
-            "    <bpmndi:BPMNPlane id=\"FlowDI_Plane\" bpmnElement=\"{process}\">\n"
+            "    <bpmndi:BPMNPlane id=\"FlowDI_Plane{suffix}\" bpmnElement=\"{process}\">\n"
         ))?;
         if let Some(local) = document.participant() {
             self.shape(
@@ -1003,7 +1016,7 @@ impl Output {
     }
 
     fn shape_options(n: &FlowNode) -> &'static str {
-        if n.kind() == NodeKind::SubProcess {
+        if n.kind().process_container() {
             if n.omitted_expansion() {
                 ""
             } else if n.collapsed() {

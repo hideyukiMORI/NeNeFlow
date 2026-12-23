@@ -17,6 +17,60 @@ pub fn review_flows<'a>(
         Origin::ConfirmedSame => {}
     }
     check_identity(request, old, new)?;
+    let languages = (old.expression_language(), new.expression_language());
+    let mut rows = page_rows(request, old, new, languages)?.into_vec();
+    if old.diagrams().nth(1).is_some() || new.diagrams().nth(1).is_some() {
+        check_owners(request, old, new)?;
+        let mut pages: BTreeMap<_, _> = new.diagrams().skip(1).map(|p| (p.id(), p)).collect();
+        for page in old.diagrams().skip(1) {
+            check_request(request)?;
+            let other = pages
+                .remove(&page.id())
+                .ok_or(ReviewRejection::DifferentProcess)?;
+            rows.extend(page_rows(request, page, other, languages)?.into_vec());
+        }
+        if !pages.is_empty() {
+            return Err(ReviewRejection::DifferentProcess);
+        }
+    }
+    check_request(request)?;
+    Ok(ReviewReport::new(
+        rows.into_boxed_slice(),
+        old.comparison_limits(),
+        new.comparison_limits(),
+        old,
+    ))
+}
+
+fn check_owners(
+    request: &crate::ReviewRequest,
+    old: &Process,
+    new: &Process,
+) -> Result<(), ReviewRejection> {
+    let mut owners = BTreeMap::new();
+    for page in old.diagrams() {
+        for id in page.page_ids() {
+            check_request(request)?;
+            owners.insert(id, page.id());
+        }
+    }
+    for page in new.diagrams() {
+        for id in page.page_ids() {
+            check_request(request)?;
+            if owners.get(id).is_some_and(|owner| *owner != page.id()) {
+                return Err(ReviewRejection::DifferentOwner);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn page_rows<'a>(
+    request: &crate::ReviewRequest,
+    old: &'a Process,
+    new: &'a Process,
+    languages: (Option<&'a str>, Option<&'a str>),
+) -> Result<alloc::boxed::Box<[FlowReview<'a>]>, ReviewRejection> {
     let mut rows = BTreeMap::new();
     for flow in old.flows() {
         check_request(request)?;
@@ -27,12 +81,9 @@ pub fn review_flows<'a>(
     for flow in new.flows() {
         check_request(request)?;
         let row = match rows.remove(flow.id()) {
-            Some(FlowReview::OldOnly(previous)) => FlowReview::Matched(MatchedFlow::pair(
-                previous,
-                flow,
-                old.expression_language(),
-                new.expression_language(),
-            )),
+            Some(FlowReview::OldOnly(previous)) => {
+                FlowReview::Matched(MatchedFlow::pair(previous, flow, languages.0, languages.1))
+            }
             None => FlowReview::NewOnly(flow),
             Some(
                 FlowReview::Matched(_)
@@ -53,22 +104,15 @@ pub fn review_flows<'a>(
         };
         rows.insert(flow.id(), row);
     }
-    let report = ReviewReport::new(
-        with_notes(
-            request,
-            (old, new),
-            rows.into_values().chain(
-                nodes(request, old, new)?
-                    .into_values()
-                    .map(FlowReview::Node),
-            ),
-        )?,
-        old.comparison_limits(),
-        new.comparison_limits(),
-        old.collaboration_scope(),
-    );
-    check_request(request)?;
-    Ok(report)
+    with_notes(
+        request,
+        (old, new),
+        rows.into_values().chain(
+            nodes(request, old, new)?
+                .into_values()
+                .map(FlowReview::Node),
+        ),
+    )
 }
 
 fn check_identity(

@@ -42,6 +42,16 @@ impl Calls {
         self.targets.insert(id.clone(), kind);
         Ok(())
     }
+    pub(super) fn targets(&self) -> impl Iterator<Item = (ElementId, CallKind)> + '_ {
+        self.targets.iter().map(|(id, k)| (id.clone(), *k))
+    }
+    pub(super) fn share(&mut self, targets: &BTreeMap<ElementId, CallKind>) {
+        for id in self.pending.values() {
+            if let Some(kind) = targets.get(id) {
+                self.targets.insert(id.clone(), *kind);
+            }
+        }
+    }
     pub(super) fn resolve(
         &self,
         nodes: &mut [FlowNode],

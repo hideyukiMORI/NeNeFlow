@@ -5,6 +5,7 @@ use flow_domain::ComparisonLimits;
 #[derive(Debug, PartialEq, Eq)]
 pub struct ReviewReport<'a> {
     collaboration: Option<&'a flow_domain::CollaborationScope>,
+    pages: usize,
     rows: Box<[FlowReview<'a>]>,
     old: ComparisonLimits,
     new: ComparisonLimits,
@@ -15,14 +16,18 @@ impl<'a> ReviewReport<'a> {
         rows: Box<[FlowReview<'a>]>,
         old: ComparisonLimits,
         new: ComparisonLimits,
-        collaboration: Option<&'a flow_domain::CollaborationScope>,
+        document: &'a flow_domain::Process,
     ) -> Self {
         Self {
             rows,
             old,
             new,
-            collaboration,
+            collaboration: document.collaboration_scope(),
+            pages: document.diagrams().count(),
         }
+    }
+    pub(crate) fn pages(&self) -> usize {
+        self.pages
     }
     pub fn collaboration(&self) -> Option<&'a flow_domain::CollaborationScope> {
         self.collaboration

@@ -9,6 +9,7 @@ mod notes;
 use notes::Notes;
 mod editing;
 mod model;
+mod pages;
 mod plane;
 mod references;
 mod styles;
@@ -16,6 +17,7 @@ use references::Order;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
+    pages: Arc<Vec<Process>>,
     definitions: Arc<crate::Definitions>,
     diagram_info: Option<Arc<crate::DiagramInfo>>,
     data: Arc<Vec<crate::DataItem>>,
@@ -65,6 +67,7 @@ impl Process {
         Self {
             id,
             expression_language,
+            pages: Arc::new(Vec::new()),
             definitions: Arc::new(crate::Definitions::new(None, None, None, None)),
             diagram_info: None,
             data: Arc::new(Vec::new()),
@@ -106,11 +109,20 @@ impl Process {
 
     /// 比較用の投影から元の文書を復元できるとは限らない。
     pub fn into_review_only(mut self) -> Self {
+        self.mark_review_only();
+        if !self.pages.is_empty() {
+            for page in Arc::make_mut(&mut self.pages) {
+                page.mark_review_only();
+            }
+        }
+        self
+    }
+
+    fn mark_review_only(&mut self) {
         if !self.review_only {
             self.model += self.lanes.len() + usize::from(self.lane_parent.is_some()) * 2;
         }
         self.review_only = true;
-        self
     }
 
     pub fn is_review_only(&self) -> bool {
@@ -206,6 +218,7 @@ impl Process {
 
     pub fn has_drawing(&self) -> bool {
         !self.nodes.is_empty()
+            || self.pages.iter().any(Self::has_drawing)
             || !self.lanes.is_empty()
             || !self.artifacts.is_empty()
             || self.data_shapes().next().is_some()
@@ -345,7 +358,14 @@ impl Process {
     }
 
     pub fn comparison_limits(&self) -> crate::ComparisonLimits {
-        self.limits().excluding(
+        self.pages
+            .iter()
+            .fold(self.page_comparison_limits(), |acc, p| {
+                acc.plus(p.page_comparison_limits())
+            })
+    }
+    fn page_comparison_limits(&self) -> crate::ComparisonLimits {
+        self.page_limits().excluding(
             self.artifacts.len()
                 + self
                     .roots
@@ -358,6 +378,11 @@ impl Process {
     }
 
     pub fn limits(&self) -> crate::ComparisonLimits {
+        self.pages
+            .iter()
+            .fold(self.page_limits(), |acc, p| acc.plus(p.page_limits()))
+    }
+    fn page_limits(&self) -> crate::ComparisonLimits {
         let opaque = self
             .flows
             .iter()

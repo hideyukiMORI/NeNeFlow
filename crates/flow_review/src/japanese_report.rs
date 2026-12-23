@@ -97,6 +97,13 @@ fn scope(f: &mut Formatter<'_>, report: &ReviewReport<'_>) -> fmt::Result {
             c.processes().len()
         );
     }
+    if report.pages() > 1 {
+        writeln!(
+            f,
+            "独立したプロセス図 {}件を ID ごとに照合。",
+            report.pages()
+        )?;
+    }
     writeln!(
         f,
         "対象は同一由来・同一プロセスの{scope}と対応ノード{names}{execution}{notes}{annotations}{data}{links}{io}{properties}{definitions}。文書全体の一致は判定しません。"

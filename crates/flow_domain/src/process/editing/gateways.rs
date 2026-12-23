@@ -205,6 +205,13 @@ impl Process {
 
     /// 参照の整合性は読取境界で検査する。ここでは編集固有の名称と条件を確認する。
     pub fn check_edit_rules(&self) -> Result<(), Reject> {
+        if !self.valid_calls() {
+            return Err(Reject::InvalidTarget);
+        }
+        self.diagrams().try_for_each(Self::check_page)
+    }
+
+    fn check_page(&self) -> Result<(), Reject> {
         self.check_scopes()?;
         self.check_boundaries()?;
         self.check_item_types()?;
@@ -216,7 +223,7 @@ impl Process {
         {
             return Err(Reject::InvalidLane);
         }
-        if !self.valid_groups() || !self.valid_event_references() || !self.valid_calls() {
+        if !self.valid_groups() || !self.valid_event_references() {
             return Err(Reject::InvalidTarget);
         }
         self.check_directions()?;
