@@ -141,7 +141,11 @@ impl Painter {
             } else if e.sheet.process.collaboration_scope().is_some()
                 || e.sheet.process.names_only()
             {
-                rename = format!("F2  {}", e.text().rename);
+                rename = if e.editable_link() {
+                    e.label(Tool::Parameters)
+                } else {
+                    format!("F2  {}", e.text().rename)
+                };
                 &rename
             } else {
                 e.text().shortcuts
@@ -652,6 +656,11 @@ impl Painter {
         let width = s.width - x - 12;
         cmd.push_clip(rect([x, 96, width, s.height - 126]));
         if let Some(id) = e.selected.as_ref() {
+            if let Some(link) = e.data_link() {
+                self.link_fields(cmd, (e, link), (x, width))?;
+                cmd.pop_clip();
+                return Ok(());
+            }
             self.caption(cmd, (x, 103), e.text().name_label)?;
             self.property_kind(cmd, e, (x, width))?;
             self.caption(cmd, (x, 188), "ID")?;
@@ -696,6 +705,44 @@ impl Painter {
         Ok(())
     }
 
+    fn link_fields(
+        &mut self,
+        cmd: &DrawCommand,
+        (e, link): (&Editor, &flow_domain::DataLink),
+        (x, width): (i32, i32),
+    ) -> Result<()> {
+        self.caption(cmd, (x, 103), e.text().io_links)?;
+        self.property_kind(cmd, e, (x, width))?;
+        let slot = link
+            .slot
+            .as_ref()
+            .map_or("—", flow_domain::ElementId::as_str);
+        let (from, to) = if link.input {
+            (link.data.as_str(), slot)
+        } else {
+            (slot, link.data.as_str())
+        };
+        let direction = format!("→  {to}");
+        for (y, line) in [
+            (126, link.id.as_str()),
+            (188, link.task.as_str()),
+            (222, from),
+            (246, &direction),
+        ] {
+            let label = self.property_caption(line, width)?;
+            cmd.fill(&label.position((x as f32, y as f32)), &self.ink);
+        }
+        cmd.fill(&rect([x, 214, width, 1]), &self.rule);
+        let count = link.layout.points().len() - 2;
+        if count > 0 && e.editable_link() {
+            self.caption(
+                cmd,
+                (x, 270),
+                &format!("■   {} / {count}", e.bend_index() + 1),
+            )?;
+        }
+        Ok(())
+    }
     fn placement(&mut self, cmd: &DrawCommand, e: &Editor, (x, width): (i32, i32)) -> Result<()> {
         if e.data_reference().is_some() {
             self.caption(cmd, (x, 269), e.text().data_state)?;
@@ -792,6 +839,7 @@ impl Painter {
         self.alignment_guides(cmd, e, &view);
         self.artifacts(cmd, e, &view)?;
         self.lines(cmd, e, &view)?;
+        self.link_overlay(cmd, e, &view);
         self.route_labels(cmd, e, (&view, area))?;
         self.data_shapes(cmd, e, &view)?;
         self.shapes(cmd, e, (&view, area))?;
@@ -991,6 +1039,50 @@ impl Painter {
         }
     }
 
+    fn link_overlay(&self, cmd: &DrawCommand, e: &Editor, view: &crate::viewport::Viewport) {
+        for link in e
+            .sheet
+            .process
+            .visible_data_links()
+            .filter(|l| e.selected.as_ref() == Some(&l.id) || e.route_preview(&l.id).is_some())
+        {
+            self.highlight_link(cmd, (e, link), view);
+        }
+    }
+    fn highlight_link(
+        &self,
+        cmd: &DrawCommand,
+        (e, link): (&Editor, &flow_domain::DataLink),
+        view: &crate::viewport::Viewport,
+    ) {
+        let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
+        let preview = e.route_preview(&link.id);
+        let pts = preview.unwrap_or(&link.layout).points();
+        for w in pts.windows(2) {
+            cmd.stroke(
+                &mltg::line(screen(&w[0]), screen(&w[1])),
+                &self.control,
+                3.,
+                Some(&self.association_dash),
+            );
+        }
+        if let Some(b) = pts.last()
+            && let Some(a) = pts.iter().rev().find(|p| screen(p) != screen(b))
+        {
+            diagram::arrow(cmd, &self.control, screen(a), screen(b));
+        }
+        if preview.is_some() || e.editable_link() {
+            for (i, p) in pts[1..pts.len() - 1].iter().enumerate() {
+                self.bend_handle(cmd, screen(p), preview.is_none() && i == e.bend_index());
+            }
+        }
+    }
+
+    fn bend_handle(&self, cmd: &DrawCommand, (x, y): (f32, f32), active: bool) {
+        let handle = Rect::new((x - 4., y - 4.), (8_f32, 8_f32));
+        cmd.fill(&handle, if active { &self.control } else { &self.paper });
+        cmd.stroke(&handle, &self.control, 1.5, None);
+    }
     fn artifacts(
         &self,
         cmd: &DrawCommand,
@@ -1000,6 +1092,9 @@ impl Painter {
         use flow_domain::Artifact;
         let screen = |p: &flow_domain::Waypoint| view.screen(p.x(), p.y());
         for link in e.sheet.process.visible_data_links() {
+            if e.selected.as_ref() == Some(&link.id) || e.route_preview(&link.id).is_some() {
+                continue;
+            }
             self.association_line(cmd, view, &link.layout);
             let points = link.layout.points();
             if let Some(b) = points.last()
@@ -1078,10 +1173,7 @@ impl Painter {
             self.route_start(cmd, (f.into(), brush), points.iter().map(screen))?;
             if selected && !e.sheet.read_only() && !e.sheet.process.names_only() {
                 for p in &points[1..points.len() - 1] {
-                    let (x, y) = screen(p);
-                    let handle = Rect::new((x - 4., y - 4.), (8_f32, 8_f32));
-                    cmd.fill(&handle, &self.paper);
-                    cmd.stroke(&handle, &self.control, 1.5, None);
+                    self.bend_handle(cmd, screen(p), false);
                 }
             }
             if let [.., a, b] = points {

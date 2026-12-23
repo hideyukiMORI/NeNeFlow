@@ -56,15 +56,20 @@ impl Modal {
     }
     pub(crate) fn parameter_list(e: &crate::editor::Editor, previous: Action) -> Option<Self> {
         let panel = crate::parameter_panel::ParameterPanel::new(e)?;
-        let mut modal = Self::edit(Tool::Parameters, e.text().io, String::new(), previous);
+        let mut modal = Self::edit(
+            Tool::Parameters,
+            e.parameter_title(),
+            String::new(),
+            previous,
+        );
         modal.input = None;
-        modal.message = panel.heading.clone();
+        modal.message = panel.heading().into();
         modal.parameters = Some(panel);
         Some(modal)
     }
     pub(crate) fn dismiss_label(&self, t: &CanvasText) -> &'static str {
         if let Some(p) = self.panel() {
-            if p.links.is_some() || p.details.is_some() || p.sets.is_some() {
+            if !p.replacing() && (p.links.is_some() || p.details.is_some() || p.sets.is_some()) {
                 t.io_back
             } else {
                 t.io_close
@@ -306,7 +311,9 @@ impl Modal {
         } else if self.panel().is_some_and(|p| p.details.is_some()) {
             t.edit
         } else if let Some(links) = self.parameters.as_ref().and_then(|p| p.links.as_ref()) {
-            if links.candidates {
+            if links.replacing() {
+                t.io_reconnect
+            } else if links.candidates {
                 t.connect
             } else {
                 t.io_unlink

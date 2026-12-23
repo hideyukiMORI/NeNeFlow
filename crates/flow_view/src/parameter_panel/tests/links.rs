@@ -143,3 +143,106 @@ fn review_only_and_invalid_placement_protect_both_sides() -> Test {
     assert!(!s.enabled(Action::Accept));
     Ok(())
 }
+
+fn located() -> Test<Controls> {
+    let mut s = select_input(duplicates()?)?;
+    click(&mut s, Action::IoLocate);
+    assert!(s.modal.is_none() && s.focus == Action::Draw(Tool::Canvas));
+    let e = s.editor.as_ref().ok_or("editor")?;
+    assert_eq!(e.selected, Some(id("one")?));
+    assert_eq!(e.hit(e.cursor), e.selected);
+    assert!(e.available(Tool::Parameters) && !e.available(Tool::Name));
+    Ok(s)
+}
+
+#[test]
+fn reconnect_only_selected_link_and_confirm_one_end_at_a_time() -> Test {
+    let mut s = located()?;
+    let before = links(&s)?.to_vec();
+    let f7 = Action::Draw(Tool::Parameters);
+    s.modal = Modal::parameter_list(s.editor.as_ref().ok_or("editor")?, f7);
+    click(&mut s, Action::Accept);
+    assert!(s.focus == Action::Dismiss);
+    assert!(
+        s.modal
+            .as_ref()
+            .ok_or("prompt")?
+            .message
+            .contains("left  →  right")
+    );
+    click(&mut s, Action::Dismiss);
+    assert_eq!(links(&s)?, &before);
+    click(&mut s, Action::Accept);
+    click(&mut s, Action::Accept);
+    assert_eq!(links(&s)?[0].data, id("right")?);
+    change_slot(s, &before[1])
+}
+
+fn change_slot(mut s: Controls, unchanged: &flow_domain::DataLink) -> Test {
+    assert!(s.parameter_key(VK::RIGHT));
+    assert!(!s.parameter_key(VK::DELETE));
+    click(&mut s, Action::Accept);
+    assert!(
+        s.modal
+            .as_ref()
+            .ok_or("prompt")?
+            .message
+            .contains("a  →  skip")
+    );
+    click(&mut s, Action::Accept);
+    click(&mut s, Action::Dismiss);
+    assert!(s.modal.is_none());
+    assert_eq!(links(&s)?[0].slot, Some(id("skip")?));
+    assert_eq!(&links(&s)?[1], unchanged);
+    Ok(())
+}
+
+#[test]
+fn selected_duplicate_drag_preview_bend_keys_and_cycle() -> Test {
+    let mut s = located()?;
+    let e = s.editor.as_mut().ok_or("editor")?;
+    let start = e.cursor;
+    let point = (start.0, start.1 - 53);
+    e.press(start);
+    e.motion(point);
+    let preview = e.route_preview(&id("one")?).ok_or("preview")?.clone();
+    assert!(!e.release(point));
+    let link = e.data_link().ok_or("link")?;
+    assert_eq!(link.layout, preview);
+    assert_eq!(preview.points().len(), 3);
+    assert!(e.available(Tool::Straighten));
+    e.press(point);
+    assert!(!e.release((point.0 + 28, point.1)));
+    let moved = e.data_link().ok_or("moved")?.layout.clone();
+    assert_ne!(moved, preview);
+    assert_eq!(moved.points().len(), 3);
+    bend_keys(e, (s.width, s.height))
+}
+fn bend_keys(e: &mut Editor, size: (i32, i32)) -> Test {
+    e.key(VK::INSERT, size);
+    assert_eq!(e.bend_index(), 1);
+    e.key(VK::END, size);
+    assert_eq!(e.bend_index(), 0);
+    e.key(VK::DELETE, size);
+    assert_eq!(e.data_link().ok_or("deleted")?.layout.points().len(), 3);
+    e.activate(Tool::Straighten, size, None);
+    assert!(!e.available(Tool::Straighten));
+    e.activate(Tool::Next, size, None);
+    assert_eq!(e.selected, Some(id("two")?));
+    Ok(())
+}
+
+#[test]
+fn locate_shortcut_and_read_only_protection() -> Test {
+    let mut s = select_input(duplicates()?.into_review_only())?;
+    click(&mut s, Action::ListRow(1));
+    assert!(s.parameter_key(VK::CHAR_G));
+    let e = s.editor.as_mut().ok_or("editor")?;
+    assert_eq!(e.selected, Some(id("two")?));
+    assert!(!e.available(Tool::Parameters));
+    let start = e.cursor;
+    e.press(start);
+    assert!(!e.release((start.0, start.1 - 80)));
+    assert_eq!(e.data_link().ok_or("locked")?.layout.points().len(), 2);
+    Ok(())
+}

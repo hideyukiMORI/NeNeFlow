@@ -198,6 +198,9 @@ impl Process {
     }
 
     pub fn bend_layout(&self, id: &ElementId, bends: &[Waypoint]) -> Result<EdgeLayout, Reject> {
+        if let Some(link) = self.data_link(id) {
+            return self.data_bends(link, bends);
+        }
         self.layout_for(&self.flows[self.flow_index(id)?], bends)
     }
     fn layout_for(&self, flow: &SequenceFlow, bends: &[Waypoint]) -> Result<EdgeLayout, Reject> {
@@ -208,6 +211,12 @@ impl Process {
         )
     }
     pub fn with_bends(&self, id: &ElementId, bends: &[Waypoint]) -> Result<Self, Reject> {
+        if let Some(link) = self.data_link(id) {
+            return self.replaced_link(crate::DataLink {
+                layout: self.data_bends(link, bends)?,
+                ..link.clone()
+            });
+        }
         let index = self.flow_index(id)?;
         let layout = self.layout_for(&self.flows[index], bends)?;
         let mut next = self.clone();

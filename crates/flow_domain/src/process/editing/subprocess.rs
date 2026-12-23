@@ -82,7 +82,7 @@ impl Process {
             .filter(move |n| !self.is_review_only() || n.bounds().is_some())
             .filter(move |n| n.parent().is_none_or(|p| !hidden.contains(p)))
     }
-    pub fn visible_data_links(&self) -> impl Iterator<Item = &crate::DataLink> {
+    pub fn visible_data_links(&self) -> impl DoubleEndedIterator<Item = &crate::DataLink> + Clone {
         let tasks: BTreeSet<_> = if self.data_links().is_empty() {
             BTreeSet::new()
         } else {

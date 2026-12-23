@@ -4,6 +4,10 @@ use crate::{ElementId, Expression, NodeKind, Waypoint};
 #[derive(Debug)]
 pub enum Edit<'a> {
     ConnectData(crate::DataConnection<'a>),
+    ReconnectData {
+        id: &'a ElementId,
+        target: &'a ElementId,
+    },
     RemoveDataLink(&'a ElementId),
     ChangeIoSet(crate::IoSetTarget<'a>, crate::IoSetChange<'a>),
     ChangeParameter {

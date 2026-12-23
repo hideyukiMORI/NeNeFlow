@@ -11,7 +11,8 @@ use flow_domain::{DataConnection, Edit, ElementId};
 
 pub(crate) struct AssociationPanel {
     task: ElementId,
-    slot: ElementId,
+    subject: ElementId,
+    original: Option<flow_domain::DataLink>,
     input: bool,
     pub(crate) heading: String,
     pub(crate) direction: String,
@@ -35,7 +36,8 @@ impl AssociationPanel {
         let title = if p.input { t.io_input } else { t.io_output };
         let mut list = Self {
             task: p.task.clone(),
-            slot: slot.id.clone(),
+            subject: slot.id.clone(),
+            original: None,
             input: p.input,
             heading: format!("{title}   ·   {}   ·   {label}", slot.id.as_str()),
             direction: p.heading.clone(),
@@ -50,6 +52,45 @@ impl AssociationPanel {
         };
         list.check(e);
         Some(list)
+    }
+
+    pub(crate) fn reconnect(e: &Editor, link: &flow_domain::DataLink) -> Self {
+        let p = &e.sheet.process;
+        let t = e.text();
+        let data = p
+            .data_shapes()
+            .filter(|d| d.id() != &link.data)
+            .filter_map(|d| LinkEntry::new(p, d, None, t))
+            .collect::<Vec<_>>();
+        let slots = p
+            .task_io(&link.task)
+            .into_iter()
+            .flat_map(|s| if link.input { s.inputs() } else { s.outputs() })
+            .filter(|item| Some(&item.id) != link.slot.as_ref())
+            .map(|item| LinkEntry::slot(item, t))
+            .collect::<Vec<_>>();
+        let title = if link.input { t.io_input } else { t.io_output };
+        let mut panel = Self {
+            task: link.task.clone(),
+            subject: link.id.clone(),
+            original: Some(link.clone()),
+            input: link.input,
+            heading: format!("{title}   ·   {}", link.id.as_str()),
+            direction: String::new(),
+            candidates: !data.is_empty() || slots.is_empty(),
+            confirming: false,
+            reason: None,
+            cursors: [ListCursor::new(data.len()), ListCursor::new(slots.len())],
+            rows: [data, slots],
+        };
+        panel.check(e);
+        panel
+    }
+    pub(crate) fn replacing(&self) -> bool {
+        self.original.is_some()
+    }
+    pub(crate) fn located(&self) -> Option<&ElementId> {
+        self.current()?.association.as_ref()
     }
 
     fn entries(e: &Editor, task: &ElementId, slot: &ElementId) -> [Vec<LinkEntry>; 2] {
@@ -87,7 +128,13 @@ impl AssociationPanel {
             .map(LinkEntry::row)
     }
     pub(crate) fn tab(&self, candidates: bool, t: &CanvasText) -> String {
-        let label = if candidates {
+        let label = if self.replacing() {
+            if candidates {
+                t.io_reference
+            } else {
+                t.io_items
+            }
+        } else if candidates {
             t.io_candidates
         } else {
             t.io_connected
@@ -101,20 +148,49 @@ impl AssociationPanel {
     fn connection<'a>(&'a self, entry: &'a LinkEntry) -> DataConnection<'a> {
         DataConnection {
             task: &self.task,
-            slot: &self.slot,
+            slot: &self.subject,
             data: &entry.reference,
             input: self.input,
         }
     }
     pub(crate) fn edit(&self) -> Option<Edit<'_>> {
         let entry = self.current()?;
-        Some(if let Some(id) = &entry.association {
+        Some(if self.replacing() {
+            Edit::ReconnectData {
+                id: &self.subject,
+                target: &entry.reference,
+            }
+        } else if let Some(id) = &entry.association {
             Edit::RemoveDataLink(id)
         } else {
             Edit::ConnectData(self.connection(entry))
         })
     }
+    fn replacement(&mut self, e: &Editor) {
+        let Some(old) = &self.original else { return };
+        let Some(entry) = self.current() else {
+            self.reason = Some(e.text().io_empty);
+            self.direction = old.id.as_str().into();
+            return;
+        };
+        let before = if self.candidates {
+            old.data.as_str()
+        } else {
+            old.slot.as_ref().map_or("—", ElementId::as_str)
+        };
+        let after = entry.reference.as_str();
+        let permitted = e.editable_link()
+            && e.data_link() == Some(old)
+            && e.sheet
+                .process
+                .can_reconnect_data(&old.id, &entry.reference);
+        self.direction = format!("{}   ·   {before}  →  {after}", old.task.as_str());
+        self.reason = (!permitted).then_some(e.text().io_unavailable);
+    }
     pub(crate) fn check(&mut self, e: &Editor) {
+        if self.replacing() {
+            return self.replacement(e);
+        }
         let t = e.text();
         let Some(entry) = self.current() else {
             self.reason = Some(t.io_empty);
@@ -124,7 +200,7 @@ impl AssociationPanel {
         let p = &e.sheet.process;
         let data = entry.reference.as_str();
         let task = self.task.as_str();
-        let slot = self.slot.as_str();
+        let slot = self.subject.as_str();
         let direction = if self.input {
             format!("{data}  →  {task} / {slot}")
         } else {
@@ -147,7 +223,10 @@ impl AssociationPanel {
         };
     }
     pub(crate) fn confirmation(&self) -> Option<String> {
-        let id = self.current()?.association.as_ref()?;
+        if self.replacing() {
+            return Some(format!("{}\n{}", self.heading, self.direction));
+        }
+        let id = self.located()?;
         Some(format!("{}\n{}", id.as_str(), self.direction))
     }
 }

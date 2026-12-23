@@ -35,6 +35,13 @@ impl Controls {
             return false;
         };
         self.focus = m.previous;
+        if action == Action::IoLocate {
+            self.locate_association(&m);
+            return true;
+        }
+        if action == Action::Dismiss && m.panel().is_some_and(|p| p.replacing()) {
+            return true;
+        }
         if matches!(action, Action::Set(_))
             || m.parameters.as_ref().is_some_and(|p| p.sets.is_some())
         {
@@ -58,6 +65,16 @@ impl Controls {
         true
     }
 
+    fn locate_association(&mut self, m: &Modal) {
+        let size = (self.width, self.height);
+        if let Some(id) = m.panel().and_then(|p| p.links.as_ref()?.located())
+            && let Some(e) = self.drawing()
+            && e.sheet.process.visible_data_links().any(|l| &l.id == id)
+        {
+            e.locate_link(id.clone(), size);
+            self.focus = Action::Draw(crate::tool::Tool::Canvas);
+        }
+    }
     fn list_action(&mut self, m: &mut Modal, action: Action) {
         if let Some(p) = m.parameters.as_mut() {
             if action == Action::Accept {
@@ -94,7 +111,11 @@ impl Controls {
             }
         } else if action == Action::Accept {
             if let Some(message) = p.submit_link(e) {
-                m.title = e.text().io_confirm_unlink;
+                m.title = if p.replacing() {
+                    e.text().io_confirm_reconnect
+                } else {
+                    e.text().io_confirm_unlink
+                };
                 m.message = message;
                 self.focus = Action::Dismiss;
                 return;
@@ -109,7 +130,9 @@ impl Controls {
                 links.check(e);
             }
         }
-        m.title = if p.links.is_some() {
+        m.title = if p.replacing() {
+            e.text().io_reconnect
+        } else if p.links.is_some() {
             e.text().io_links
         } else {
             e.text().io

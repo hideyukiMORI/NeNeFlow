@@ -38,6 +38,19 @@ impl LinkEntry {
             position: format!("({:.0}, {:.0})", bounds.origin().x(), bounds.origin().y()),
         })
     }
+    pub(crate) fn slot(item: &flow_domain::IoParameter, t: &CanvasText) -> Self {
+        Self {
+            reference: item.id.clone(),
+            association: None,
+            label: item
+                .name
+                .as_deref()
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or(t.io_unnamed)
+                .into(),
+            position: t.io_items.into(),
+        }
+    }
     pub(crate) fn row(&self) -> (String, String) {
         let id = self.reference.as_str();
         let position = &self.position;

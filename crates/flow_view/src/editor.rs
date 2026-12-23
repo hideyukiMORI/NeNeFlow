@@ -13,6 +13,7 @@ mod guides;
 mod maintenance;
 use crate::guide_tool::GuideTool as G;
 mod keyboard;
+mod link;
 mod pointer;
 type Dispatch = dyn Fn(crate::Language, Drawing<'_>) -> Result<Sheet, &'static str>;
 
@@ -25,6 +26,7 @@ pub(crate) struct Editor {
     pub(crate) view: Viewport,
     pub(crate) free_move: bool,
     pub(crate) tool: Tool,
+    bend: usize,
     pub(crate) selected: Option<ElementId>,
     pub(crate) source: Option<ElementId>,
     pub(crate) cursor: (i32, i32),
@@ -44,6 +46,7 @@ impl Editor {
             view: Viewport::initial(),
             free_move: false,
             tool: Tool::Select,
+            bend: 0,
             selected: None,
             source: None,
             cursor: (218, 240),
@@ -186,12 +189,15 @@ impl Editor {
             return self.flow().is_some() && !self.condition().is_empty();
         }
         if tool == Tool::Name {
-            return self.selected.is_some();
+            return self.selected.is_some() && self.data_link().is_none();
         }
         self.field_visible(tool)
     }
     fn field_visible(&self, tool: Tool) -> bool {
         if tool == Tool::Parameters {
+            if self.data_link().is_some() {
+                return self.editable_link();
+            }
             return !self.sheet.published()
                 && self
                     .node()
@@ -219,6 +225,7 @@ impl Editor {
     }
     pub(crate) fn available(&self, tool: Tool) -> bool {
         if self.sheet.process.names_only()
+            && !(tool == Tool::Straighten && self.editable_link())
             && matches!(
                 tool,
                 Tool::Straighten | Tool::Condition | Tool::DefaultFlow | Tool::ToggleSub
@@ -280,6 +287,7 @@ impl Editor {
     }
     fn can_rename(&self) -> bool {
         self.selected.is_some()
+            && self.data_link().is_none()
             && self
                 .data_reference()
                 .is_none_or(|d| self.sheet.process.can_rename_data(d.id()))
@@ -305,6 +313,12 @@ impl Editor {
         }
         self.store_target().is_some()
             && (tool == Tool::NewStore || self.sheet.process.store_ids().next().is_some())
+    }
+    fn can_straighten(&self) -> bool {
+        self.flow()
+            .and_then(|f| f.layout())
+            .or_else(|| self.data_link().map(|l| &l.layout))
+            .is_some_and(|l| l.points().len() > 2)
     }
     fn can_activate(&self, tool: Tool) -> bool {
         match tool {
@@ -349,10 +363,7 @@ impl Editor {
                 self.lane().is_some() && self.lane() != self.sheet.process.lanes().last()
             }
             Tool::Align => self.lane().is_some(),
-            Tool::Straighten => self
-                .flow()
-                .and_then(|f| f.layout())
-                .is_some_and(|l| l.points().len() > 2),
+            Tool::Straighten => self.can_straighten(),
             Tool::ZoomIn => self.view.zoom < 300,
             Tool::ZoomOut => self.view.zoom > 10,
             Tool::Language
@@ -378,6 +389,13 @@ impl Editor {
             self.tool.label(self.text()),
             self.view.zoom
         )
+    }
+    pub(crate) fn parameter_title(&self) -> &'static str {
+        if self.data_link().is_some() {
+            self.text().io_reconnect
+        } else {
+            self.text().io
+        }
     }
     pub(crate) fn label(&self, tool: Tool) -> String {
         match tool {
@@ -409,7 +427,7 @@ impl Editor {
             ),
             Tool::NewStore => self.text().new_store.into(),
             Tool::ManageStores => format!("{}  F6", self.text().stores),
-            Tool::Parameters => format!("{}  F7", self.text().io),
+            Tool::Parameters => format!("{}  F7", self.parameter_title()),
             Tool::Condition => format!("{}　{}", self.text().condition, self.condition()),
             Tool::New
             | Tool::Save
@@ -462,6 +480,13 @@ impl Editor {
                 text.message_flow
             } else {
                 text.sequence
+            };
+        }
+        if let Some(link) = self.data_link() {
+            return if link.input {
+                text.io_input
+            } else {
+                text.io_output
             };
         }
         if self.lane().is_some() {
@@ -575,6 +600,9 @@ impl Editor {
         if self.sheet.read_only() {
             return self.text().read_hint;
         }
+        if self.editable_link() {
+            return self.text().link_bend;
+        }
         if self.sheet.process.names_only() {
             return self.text().idle;
         }
@@ -614,6 +642,7 @@ impl Editor {
                     && self.flow().is_none()
                     && self.lane().is_none()
                     && self.data_reference().is_none()
+                    && self.data_link().is_none()
                 {
                     self.selected = None;
                 }

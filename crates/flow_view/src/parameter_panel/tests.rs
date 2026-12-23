@@ -36,6 +36,10 @@ fn apply_edit(p: &Process, edit: flow_domain::Edit<'_>) -> Test<Process> {
     } else if let Edit::ConnectData(c) = edit {
         p.connected_data(id(&format!("assoc_{index}"))?, c)
             .map_err(|_| "link")
+    } else if let Edit::SetBends { id, bends } = edit {
+        p.with_bends(id, bends).map_err(|_| "bends")
+    } else if let Edit::ReconnectData { id, target } = edit {
+        p.reconnected_data(id, target).map_err(|_| "target")
     } else if let Edit::RemoveDataLink(link) = edit {
         p.removed_data_link(link).map_err(|_| "remove")
     } else {

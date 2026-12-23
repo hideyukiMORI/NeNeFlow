@@ -87,11 +87,13 @@ impl EditSession {
     pub fn apply(&self, edit: Edit<'_>) -> Result<Self, EditRejection> {
         if self.process.is_review_only()
             || (self.process.names_only()
+                && !matches!(edit, Edit::SetBends { id, .. } if self.process.data_link(id).is_some())
                 && !matches!(
                     edit,
                     Edit::Rename { .. }
                         | Edit::Cancel
                         | Edit::ConnectData(_)
+                        | Edit::ReconnectData { .. }
                         | Edit::AddParameter { .. }
                         | Edit::ChangeParameter { .. }
                         | Edit::ChangeIoSet(..)
@@ -133,6 +135,7 @@ impl EditSession {
             Edit::ConnectData(connection) => {
                 diagram.connected_data(ids.association()?, connection)?
             }
+            Edit::ReconnectData { id, target } => diagram.reconnected_data(id, target)?,
             Edit::RemoveDataLink(id) => diagram.removed_data_link(id)?,
             Edit::ChangeIoSet(target, change) => diagram.changed_io_set(
                 target,

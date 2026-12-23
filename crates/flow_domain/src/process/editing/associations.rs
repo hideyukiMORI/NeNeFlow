@@ -1,5 +1,5 @@
 use super::{Process, Reject, routing::route};
-use crate::{DataConnection, DataLink, EdgeLayout, ElementId};
+use crate::{DataConnection, DataLink, EdgeLayout, ElementId, Waypoint};
 use alloc::vec::Vec;
 
 impl Process {
@@ -8,28 +8,112 @@ impl Process {
     }
 
     fn data_route(&self, c: DataConnection<'_>) -> Result<EdgeLayout, Reject> {
-        let task = self.parameter_owner(c.task)?;
+        self.check_slot(c)?;
+        self.link_route(c.task, (c.data, c.input), &[])
+    }
+
+    fn check_slot(&self, c: DataConnection<'_>) -> Result<(), Reject> {
         let spec = self.task_io(c.task).ok_or(Reject::InvalidTarget)?;
         let slots = if c.input {
             spec.inputs()
         } else {
             spec.outputs()
         };
-        if !slots.iter().any(|p| &p.id == c.slot) {
-            return Err(Reject::InvalidTarget);
-        }
-        let index = self.data_index(c.data).ok_or(Reject::InvalidTarget)?;
+        slots
+            .iter()
+            .any(|p| &p.id == c.slot)
+            .then_some(())
+            .ok_or(Reject::InvalidTarget)
+    }
+
+    fn link_route(
+        &self,
+        task: &ElementId,
+        (data, input): (&ElementId, bool),
+        bends: &[Waypoint],
+    ) -> Result<EdgeLayout, Reject> {
+        let task = self.parameter_owner(task)?;
+        let index = self.data_index(data).ok_or(Reject::InvalidTarget)?;
         self.reference_target(index)?;
         let data = self.data()[index].bounds().ok_or(Reject::MissingBounds)?;
-        if task.overlaps(data) {
+        let covered = |b: &crate::Bounds| {
+            bends.iter().any(|p| {
+                (b.origin().x()..=b.origin().x() + b.width()).contains(&p.x())
+                    && (b.origin().y()..=b.origin().y() + b.height()).contains(&p.y())
+            })
+        };
+        if task.overlaps(data) || covered(task) || covered(data) {
             return Err(Reject::InvalidTarget);
         }
-        let (from, to) = if c.input { (data, task) } else { (task, data) };
-        let layout = route((from, false), (to, false), &[])?;
-        if layout.points().first() == layout.points().last() {
+        let (from, to) = if input { (data, task) } else { (task, data) };
+        let layout = route((from, false), (to, false), bends)?;
+        if layout.points().windows(2).any(|w| w[0] == w[1])
+            || layout.points().first() == layout.points().last()
+        {
             return Err(Reject::InvalidTarget);
         }
         Ok(layout)
+    }
+
+    pub fn editable_link(&self, id: &ElementId) -> Result<&DataLink, Reject> {
+        self.check_data_scope()?;
+        let link = self.data_link(id).ok_or(Reject::UnknownFlow)?;
+        self.parameter_owner(&link.task)?;
+        Ok(link)
+    }
+
+    pub(super) fn data_bends(
+        &self,
+        link: &DataLink,
+        bends: &[Waypoint],
+    ) -> Result<EdgeLayout, Reject> {
+        self.check_data_scope()?;
+        let layout = self.link_route(&link.task, (&link.data, link.input), bends)?;
+        let points = link.layout.points();
+        if &points[1..points.len() - 1] == bends {
+            return Ok(link.layout.clone());
+        }
+        Ok(layout)
+    }
+
+    pub(super) fn replaced_link(&self, link: DataLink) -> Result<Self, Reject> {
+        let mut next = self.clone();
+        let item = alloc::sync::Arc::make_mut(&mut next.data_links)
+            .iter_mut()
+            .find(|l| l.id == link.id)
+            .ok_or(Reject::UnknownFlow)?;
+        *item = link;
+        Ok(next)
+    }
+
+    fn changed_endpoint(&self, id: &ElementId, target: &ElementId) -> Result<DataLink, Reject> {
+        let mut link = self.editable_link(id)?.clone();
+        if self.data_index(target).is_some() {
+            let pts = link.layout.points();
+            let layout =
+                self.link_route(&link.task, (target, link.input), &pts[1..pts.len() - 1])?;
+            if &link.data != target {
+                link.data = target.clone();
+                link.layout = layout;
+            }
+        } else {
+            self.check_slot(DataConnection {
+                task: &link.task,
+                slot: target,
+                data: &link.data,
+                input: link.input,
+            })?;
+            link.slot = Some(target.clone());
+        }
+        Ok(link)
+    }
+
+    pub fn can_reconnect_data(&self, id: &ElementId, target: &ElementId) -> bool {
+        self.changed_endpoint(id, target).is_ok()
+    }
+
+    pub fn reconnected_data(&self, id: &ElementId, target: &ElementId) -> Result<Self, Reject> {
+        self.replaced_link(self.changed_endpoint(id, target)?)
     }
 
     fn association_position(&self, c: DataConnection<'_>) -> usize {
