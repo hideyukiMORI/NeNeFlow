@@ -9,6 +9,7 @@ mod items;
 mod notes;
 use notes::Notes;
 mod editing;
+mod messages;
 mod model;
 mod pages;
 mod plane;

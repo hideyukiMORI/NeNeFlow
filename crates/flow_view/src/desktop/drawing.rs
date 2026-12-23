@@ -42,7 +42,7 @@ impl Desktop {
             .borrow()
             .editor
             .as_ref()
-            .is_some_and(|e| e.call_list(tool))
+            .is_some_and(|e| e.call_list(tool) || tool == Tool::Message)
             || matches!(
                 tool,
                 Tool::StoreTarget | Tool::ManageStores | Tool::Parameters | Tool::Definition
@@ -304,7 +304,9 @@ impl Desktop {
             .editor
             .as_ref()
             .and_then(|e| {
-                if e.call_list(tool) {
+                if tool == Tool::Message {
+                    crate::message_picker::MessagePicker::modal(e, previous)
+                } else if e.call_list(tool) {
                     Some(crate::call_picker::CallPicker::modal(e, tool, previous))
                 } else if tool == Tool::Definition {
                     Modal::definition(e, previous)

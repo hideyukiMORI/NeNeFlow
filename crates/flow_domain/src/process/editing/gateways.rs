@@ -205,7 +205,7 @@ impl Process {
 
     /// 参照の整合性は読取境界で検査する。ここでは編集固有の名称と条件を確認する。
     pub fn check_edit_rules(&self) -> Result<(), Reject> {
-        if !self.valid_calls() {
+        if !self.valid_calls() || !self.valid_messages() {
             return Err(Reject::InvalidTarget);
         }
         self.diagrams().try_for_each(Self::check_page)

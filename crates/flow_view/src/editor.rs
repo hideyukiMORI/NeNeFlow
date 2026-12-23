@@ -239,7 +239,8 @@ impl Editor {
         }
         if matches!(
             tool,
-            Tool::CallTarget
+            Tool::Message
+                | Tool::CallTarget
                 | Tool::CallPage
                 | Tool::LinkFlow
                 | Tool::VisitLink
@@ -421,6 +422,9 @@ impl Editor {
             .or_else(|| self.data_link().map(|l| &l.layout))
             .is_some_and(|l| l.points().len() > 2)
     }
+    fn printable(&self) -> bool {
+        self.sheet.status == crate::FileStatus::Idle && self.document().has_drawing()
+    }
     fn can_activate(&self, tool: Tool) -> bool {
         match tool {
             Tool::Guide(g) => self.guide_allowed(g),
@@ -428,9 +432,8 @@ impl Editor {
             Tool::New | Tool::Library | Tool::Open | Tool::Save | Tool::SaveAs | Tool::Review => {
                 self.sheet.status == crate::FileStatus::Idle
             }
-            Tool::Print => {
-                self.sheet.status == crate::FileStatus::Idle && self.document().has_drawing()
-            }
+            Tool::Print => self.printable(),
+            Tool::Message => self.can_assign_message(),
             Tool::CallPage => self.page_available(),
             Tool::CallTarget => self.can_assign_call(),
             Tool::Undo => self.sheet.undo,
@@ -512,6 +515,14 @@ impl Editor {
             self.text().io
         }
     }
+    fn name_label(&self) -> String {
+        let label = if self.available(Tool::Name) {
+            self.text().rename
+        } else {
+            self.text().name_label
+        };
+        format!("{}　{}", label, self.name())
+    }
     pub(crate) fn label(&self, tool: Tool) -> String {
         match tool {
             Tool::Guide(G::Row(i)) => self.guides.label(&self.sheet, i),
@@ -523,16 +534,14 @@ impl Editor {
             Tool::Select if self.sheet.read_only() || self.sheet.process.names_only() => {
                 self.text().select_only.into()
             }
-            Tool::Name if !self.available(Tool::Name) => {
-                format!("{}　{}", self.text().name_label, self.name())
-            }
+
             Tool::DefaultFlow if self.is_default() => self.text().unset_default.into(),
             Tool::Grid => self.grid_label().into(),
             Tool::Spacing => format!("{}　{}", self.text().grid_title, self.view.grid.spacing()),
             Tool::ZoomIn => self.text().zoom_in.into(),
             Tool::ZoomOut => self.text().zoom_out.into(),
             Tool::Canvas => self.canvas_label(),
-            Tool::Name => format!("{}　{}", self.text().rename, self.name()),
+            Tool::Name => self.name_label(),
             Tool::DataState => format!("{}　{}", self.text().data_state, self.state_name()),
             Tool::Collection => format!("{}　{}", self.definition_label(), self.collection_label()),
             Tool::StoreTarget => self.store_label(),
@@ -540,6 +549,7 @@ impl Editor {
                 self.pair_label(tool)
             }
             Tool::CallPage => self.page_label().into(),
+            Tool::Message => self.message_label(),
             Tool::CallTarget => self.call_label(),
             Tool::Definition => format!("{}  F5", self.text().object_title),
             Tool::NewStore => self.text().new_store.into(),
@@ -826,7 +836,7 @@ impl Editor {
             | Tool::Parameters
             | Tool::Print => {}
             Tool::CallPage => self.visit(size),
-            Tool::CallTarget => {}
+            Tool::Message | Tool::CallTarget => {}
             Tool::Guide(g) => self.guide_action(g, value, size),
             Tool::Library => self.show_book(),
             Tool::Book(b) => self.book_action(b, size, value),
@@ -1017,6 +1027,9 @@ impl Editor {
         }
         if matches!(self.tool, Tool::DataObject | Tool::DataStore) {
             return Some((self.text().name_label, self.tool.label(self.text()).into()));
+        }
+        if self.tool == Tool::CATCH {
+            return Some((self.text().name_label, String::new()));
         }
         if self.tool == Tool::Place(NodeKind::SubProcess) {
             return Some((self.text().name_label, self.text().subprocess.into()));

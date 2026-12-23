@@ -59,12 +59,12 @@ impl CallPicker {
         if current.is_some() {
             modal.message = format!("工程名　{}", e.name());
         }
-        modal.calls = Some(Self {
+        modal.targets = Some(crate::target_picker::TargetPicker::Call(Self {
             cursor,
             choices,
             confirming: false,
             current,
-        });
+        }));
         modal
     }
 
@@ -154,30 +154,5 @@ impl Editor {
                 y: y - b.height() / 2.,
             });
         }
-    }
-}
-
-impl crate::controls::Controls {
-    pub(crate) fn call_action(&mut self, action: Action) -> bool {
-        if action != Action::Accept || self.modal.as_ref().is_none_or(|m| m.calls.is_none()) {
-            return false;
-        }
-        let Some(mut m) = self.modal.take() else {
-            return false;
-        };
-        let Some(mut picker) = m.calls.take() else {
-            return false;
-        };
-        let size = (self.width, self.height);
-        if let Some(e) = self.drawing()
-            && let Some(focus) = picker.accept(&mut m, e, size)
-        {
-            m.calls = Some(picker);
-            self.modal = Some(m);
-            self.focus = focus;
-        } else {
-            self.focus = Action::Draw(Tool::Canvas);
-        }
-        true
     }
 }
