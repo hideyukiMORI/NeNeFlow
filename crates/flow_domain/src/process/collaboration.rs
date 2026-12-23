@@ -126,7 +126,9 @@ impl Process {
             .chain(self.error_ids())
             .chain(self.store_ids())
             .chain(self.artifacts().iter().map(crate::Artifact::id))
-            .chain(self.data().iter().map(crate::DataItem::id))
+            .chain(self.data().iter().flat_map(|item| {
+                core::iter::once(item.id()).chain(item.state().and_then(|s| s.id.as_ref()))
+            }))
             .chain(self.data_links().iter().map(|link| &link.id))
             .chain(self.properties.values().flatten().flat_map(|item| {
                 core::iter::once(&item.id).chain(item.state.as_ref().and_then(|s| s.id.as_ref()))

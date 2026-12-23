@@ -4,11 +4,37 @@ use super::{
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
 use flow_domain::{DataItem, DataTarget};
 
-pub(super) enum Pending {
-    Object(ElementId, Option<String>, Option<bool>),
-    Reference(ElementId, Option<String>, DataTarget),
+mod kind;
+use kind::Kind;
+pub(super) struct Pending {
+    id: ElementId,
+    name: Option<String>,
+    kind: Kind,
+    state: Option<flow_domain::DataState>,
+}
+impl Pending {
+    pub(super) fn child(&mut self, tag: &StartTag<'_>) -> Option<()> {
+        if tag.depth != 4
+            || tag.name.namespace.as_deref() != Some(super::MODEL)
+            || tag.name.local_name != "dataState"
+            || self.state.is_some()
+        {
+            return None;
+        }
+        self.state = Some(super::data_links::read_state(tag)?);
+        Some(())
+    }
 }
 impl ReferenceIndex {
+    pub(super) fn close_data(&mut self, depth: usize) {
+        if depth == 3
+            && let Some(item) = self.open_data.take()
+        {
+            self.data.push(item);
+        }
+        self.data_links.close(depth);
+    }
+
     pub(super) fn record_data(
         &mut self,
         tag: &StartTag<'_>,
@@ -17,8 +43,7 @@ impl ReferenceIndex {
         self.process?;
         let id = key?;
         let attr = |k| attribute(tag.attrs, k);
-        let name = || attr("name").map(String::from);
-        let data = match (tag.depth, tag.name.local_name.as_str()) {
+        let kind = match (tag.depth, tag.name.local_name.as_str()) {
             (3, "dataObject") => {
                 let collection = match attr("isCollection") {
                     None => None,
@@ -26,30 +51,29 @@ impl ReferenceIndex {
                     Some("false") => Some(false),
                     Some(_) => return None,
                 };
-                Pending::Object(id.clone(), name(), collection)
+                Kind::Object(collection)
             }
-            (3, "dataObjectReference") => Pending::Reference(
-                id.clone(),
-                name(),
-                DataTarget::Object(ElementId::parse(attr("dataObjectRef")?).ok()?),
-            ),
-            (3, "dataStoreReference") => Pending::Reference(
-                id.clone(),
-                name(),
-                DataTarget::Store(
-                    attr("dataStoreRef")
-                        .map(ElementId::parse)
-                        .transpose()
-                        .ok()?,
-                ),
-            ),
+            (3, "dataObjectReference") => Kind::Reference(DataTarget::Object(
+                ElementId::parse(attr("dataObjectRef")?).ok()?,
+            )),
+            (3, "dataStoreReference") => Kind::Reference(DataTarget::Store(
+                attr("dataStoreRef")
+                    .map(ElementId::parse)
+                    .transpose()
+                    .ok()?,
+            )),
             _ => return None,
         };
         self.declaration_order.push(id.clone());
-        if matches!(data, Pending::Reference(..)) {
+        if matches!(kind, Kind::Reference(..)) {
             self.data_links.reference(id, self.scopes.ordinal());
         }
-        self.data.push(data);
+        self.open_data = Some(Pending {
+            id: id.clone(),
+            name: attr("name").map(String::from),
+            kind,
+            state: None,
+        });
         Some(())
     }
 
@@ -88,21 +112,28 @@ impl ReferenceIndex {
         let entries = core::mem::take(&mut self.data);
         let objects: BTreeSet<_> = entries
             .iter()
-            .filter_map(|d| match d {
-                Pending::Object(id, ..) => Some(id.clone()),
-                Pending::Reference(..) => None,
+            .filter_map(|d| match d.kind {
+                Kind::Object(..) => Some(d.id.clone()),
+                Kind::Reference(..) => None,
             })
             .collect();
         let mut data = Vec::with_capacity(entries.len());
         for entry in entries {
             check_request(cancelled, position)?;
-            match entry {
-                Pending::Object(id, name, collection) => data.push(DataItem::Object {
+            let Pending {
+                id,
+                name,
+                kind,
+                state,
+            } = entry;
+            match kind {
+                Kind::Object(collection) => data.push(DataItem::Object {
                     id,
                     name,
                     collection,
+                    state,
                 }),
-                Pending::Reference(id, name, target) => {
+                Kind::Reference(target) => {
                     let resolved = match &target {
                         DataTarget::Object(key) => objects.contains(key),
                         DataTarget::Store(key) => key.as_ref().is_none_or(|k| stores.contains(k)),
@@ -118,6 +149,7 @@ impl ReferenceIndex {
                         id,
                         name,
                         target,
+                        state,
                         bounds,
                         label,
                     });
@@ -125,7 +157,7 @@ impl ReferenceIndex {
             }
         }
         // count_unsupported で集計したうち、図と参照を解決できた要素だけを戻す。
-        self.model -= data.len();
+        self.model -= data.len() + data.iter().filter_map(DataItem::state).count();
         Ok(data)
     }
 }
