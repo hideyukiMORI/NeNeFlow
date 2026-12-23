@@ -23,6 +23,14 @@ impl Process {
         node: &FlowNode,
         b: &crate::Bounds,
     ) -> Result<Option<&ElementId>, Reject> {
+        if matches!(node.kind(), NodeKind::SubProcess | NodeKind::Pool)
+            && self
+                .data_shapes()
+                .filter_map(crate::DataItem::bounds)
+                .any(|area| area.overlaps(b))
+        {
+            return Err(Reject::InvalidTarget);
+        }
         let mut parent = None;
         for n in self.nodes().iter().filter(|n| {
             n.id() != node.id()
@@ -31,11 +39,7 @@ impl Process {
                 && (n.kind() == NodeKind::SubProcess || node.kind() == NodeKind::SubProcess)
         }) {
             let Some(a) = n.bounds() else { continue };
-            if a.origin().x() + a.width() <= b.origin().x()
-                || b.origin().x() + b.width() <= a.origin().x()
-                || a.origin().y() + a.height() <= b.origin().y()
-                || b.origin().y() + b.height() <= a.origin().y()
-            {
+            if !a.overlaps(b) {
                 continue;
             }
             if parent.is_some()

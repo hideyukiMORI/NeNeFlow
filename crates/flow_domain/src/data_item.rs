@@ -20,6 +20,13 @@ pub enum DataItem {
     },
 }
 impl DataItem {
+    pub fn state_name(&self) -> Option<&str> {
+        self.state()?
+            .name
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+    }
+
     /// この要素に直接指定された状態。参照先の状態は引き継がない。
     pub fn state(&self) -> Option<&crate::DataState> {
         match self {

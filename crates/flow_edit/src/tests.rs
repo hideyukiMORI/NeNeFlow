@@ -1,6 +1,7 @@
 use crate::{EditRejection, EditSession};
 use flow_domain::{Bounds, ElementId, LayoutRejection, NodeKind};
 
+mod data;
 mod history;
 
 #[test]

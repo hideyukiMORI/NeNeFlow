@@ -36,6 +36,12 @@ impl Bounds {
             self.origin.y() + self.height * 0.5,
         )
     }
+    pub(crate) fn overlaps(&self, other: &Self) -> bool {
+        self.origin.x() + self.width > other.origin.x()
+            && other.origin.x() + other.width > self.origin.x()
+            && self.origin.y() + self.height > other.origin.y()
+            && other.origin.y() + other.height > self.origin.y()
+    }
     pub fn origin(&self) -> &Waypoint {
         &self.origin
     }

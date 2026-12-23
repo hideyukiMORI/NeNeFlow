@@ -270,6 +270,18 @@ impl Process {
             .is_some_and(crate::DataItem::is_collection)
     }
 
+    /// 状態名を持つ参照で、別名よりも優先される定義名。
+    pub fn data_definition_name(&self, item: &crate::DataItem) -> Option<&str> {
+        item.state_name()?;
+        let crate::DataItem::Reference { target, .. } = item else {
+            return None;
+        };
+        let crate::DataItem::Object { name, .. } = self.referenced_object(target)? else {
+            return None;
+        };
+        name.as_deref().filter(|s| !s.trim().is_empty())
+    }
+
     pub fn referenced_object(&self, target: &crate::DataTarget) -> Option<&crate::DataItem> {
         match target {
             crate::DataTarget::Object(key) => self.data.get(*self.object_indices.get(key)?),
