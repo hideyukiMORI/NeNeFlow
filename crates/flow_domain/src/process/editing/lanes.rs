@@ -96,12 +96,15 @@ impl Process {
         let Some(b) = node.bounds() else {
             return Ok(None);
         };
+        self.lane_at(b, node.process_scope())
+    }
+
+    fn lane_at(&self, b: &Bounds, scope: Option<&ElementId>) -> Result<Option<&Lane>, Reject> {
         let center = if self.vertical_lanes() {
             b.origin().x() + b.width() / 2.
         } else {
             b.origin().y() + b.height() / 2.
         };
-        let scope = node.process_scope();
         let end = self.lanes.partition_point(|l| {
             l.process_scope() < scope || (l.process_scope() == scope && l.start() <= center)
         });
@@ -115,6 +118,26 @@ impl Process {
             return Err(Reject::InvalidLane);
         }
         Ok(first)
+    }
+
+    pub(crate) fn boundary_fits_lane(&self, host: &FlowNode, area: &Bounds) -> bool {
+        if self.lanes.is_empty() {
+            return true;
+        }
+        if host.parent().is_some() {
+            return false;
+        }
+        match self.checked_lane(host) {
+            Ok(Some(lane)) => {
+                let row = lane.bounds();
+                area.origin().x() >= row.origin().x()
+                    && area.origin().y() >= row.origin().y()
+                    && area.origin().x() + area.width() <= row.origin().x() + row.width()
+                    && area.origin().y() + area.height() <= row.origin().y() + row.height()
+            }
+            Ok(None) => matches!(self.lane_at(area, host.process_scope()), Ok(None)),
+            Err(_) => false,
+        }
     }
 
     pub fn with_lanes(mut self, lanes: Vec<Lane>) -> Result<Self, Reject> {
@@ -171,7 +194,7 @@ impl Process {
             .is_some_and(|p| p.horizontal == Some(false))
     }
     pub fn can_add_lane(&self) -> bool {
-        self.lane_parent.is_none() && !self.vertical_pool() && !self.has_boundaries()
+        self.lane_parent.is_none() && !self.vertical_pool()
     }
     pub fn add_lane(&self, id: ElementId, name: &str) -> Result<Self, Reject> {
         if !self.can_add_lane() {
@@ -191,6 +214,7 @@ impl Process {
         next.declarations.remove(&crate::Declaration::EmptyLaneSet);
         Arc::make_mut(&mut next.lanes).push(Lane::new(id, name, area)?);
         Arc::make_mut(&mut next.lane_order).push(self.lanes.len());
+        next.check_boundaries()?;
         next.refresh_members();
         next.refresh_plane();
         Ok(next)
@@ -244,17 +268,26 @@ impl Process {
             .ok_or(Reject::InvalidLane)?;
         let area = lane.bounds();
         let mut offsets = BTreeMap::new();
-        let mut spans = Vec::new();
+        let mut groups = BTreeMap::new();
         for node in self.nodes.iter() {
             let Some(b) = node.bounds().filter(|_| self.lane_of(node) == Some(lane)) else {
                 continue;
             };
-            spans.push((b.origin().x(), b.origin().x() + b.width()));
+            let owner = node.attachment().map_or(node.id(), |a| &a.activity);
+            let left = b.origin().x();
+            let right = left + b.width();
+            let span = groups.entry(owner).or_insert((left, right));
+            span.0 = span.0.min(left);
+            span.1 = span.1.max(right);
+            if node.attachment().is_some() {
+                continue;
+            }
             let y = area.origin().y() + (area.height() - b.height()) / 2.;
             if y != b.origin().y() {
                 offsets.insert(node.id(), y - b.origin().y());
             }
         }
+        let mut spans: Vec<_> = groups.into_values().collect();
         spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         if spans.windows(2).any(|p| p[0].1 > p[1].0) {
             return Err(Reject::AlignmentOverlap);
@@ -275,9 +308,11 @@ impl Process {
         }
         let mut offsets = offsets.clone();
         for n in before.nodes() {
-            if n.parent() != before.subplane()
-                && let Some(dy) = n.parent().and_then(|id| offsets.get(id)).copied()
-            {
+            let owner = n
+                .attachment()
+                .map(|a| &a.activity)
+                .or_else(|| n.parent().filter(|id| Some(*id) != before.subplane()));
+            if let Some(dy) = owner.and_then(|id| offsets.get(id)).copied() {
                 offsets.insert(n.id(), dy);
             }
         }
@@ -303,6 +338,7 @@ impl Process {
         {
             return Err(Reject::InvalidLane);
         }
+        self.check_boundaries()?;
         self.reroute(&offsets, carry, 0.)
     }
 }

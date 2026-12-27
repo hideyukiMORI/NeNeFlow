@@ -9,7 +9,7 @@ impl Process {
         host.parent().is_none()
             && host.kind().is_activity()
             && !host.event_subprocess()
-            && self.lanes().is_empty()
+            && !self.vertical_lanes()
     }
 
     fn free_boundary_position(&self, host: &FlowNode) -> Result<Bounds, Reject> {
@@ -28,7 +28,7 @@ impl Process {
             (cx - 2. * dx, cy),
         ] {
             let area = shape.shifted(x - rx, y - ry)?;
-            if !self.boundary_blocked(host.id(), &area) {
+            if self.boundary_fits_lane(host, &area) && !self.boundary_blocked(host.id(), &area) {
                 return Ok(area);
             }
         }
