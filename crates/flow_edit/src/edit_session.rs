@@ -109,7 +109,11 @@ impl EditSession {
             || (self.process.collaboration_scope().is_some()
                 && !matches!(
                     edit,
-                    Edit::Rename { .. }
+                    Edit::Place {
+                        kind: NodeKind::Pool,
+                        ..
+                    } | Edit::Connect { .. }
+                        | Edit::Rename { .. }
                         | Edit::Move { .. }
                         | Edit::SetBends { .. }
                         | Edit::Reconnect { .. }
@@ -149,6 +153,11 @@ impl EditSession {
             kind.initial_bounds(x, y)
                 .map_err(EditRejection::InvalidLayout)?,
         )?;
+        if self.process.collaboration_scope().is_some() {
+            return Ok(self
+                .process
+                .added_internal_pool(node, ids.target(flow_domain::CallKind::Process)?)?);
+        }
         self.process
             .with_added_node(self.process.scoped_node(node)?)
             .map_err(EditRejection::DuplicateId)
@@ -197,9 +206,18 @@ impl EditSession {
         Ok(self.process.changed_io_set(target, change, issued)?)
     }
 
+    fn start_communication(&self, ids: &mut Ids) -> Result<Process, EditRejection> {
+        Ok(self.process.started_communication(
+            [ids.node(NodeKind::Pool)?, ids.node(NodeKind::Pool)?],
+            ids.target(flow_domain::CallKind::Process)?,
+            ids.flow()?,
+        )?)
+    }
+
     fn execute(&self, edit: Edit<'_>, ids: &mut Ids) -> Result<Process, EditRejection> {
         let diagram = &self.process;
         Ok(match edit {
+            Edit::StartCommunication => self.start_communication(ids)?,
             Edit::Boundary(change) => self.boundary(change, ids)?,
             Edit::Item(change) => self.item(None, change, ids)?,
             Edit::SetMessage { node, target } => self.message(None, (node, target), ids)?,

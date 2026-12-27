@@ -218,6 +218,12 @@ impl Process {
         let layout = self.initial_route(from, to)?;
         let flow = SequenceFlow::new(id, FlowSource::Node(from.clone()), to.clone(), None);
         let mut next = self.clone();
+        if let Some(scope) = &mut next.collaboration_scope {
+            if !message || self.names_only() || self.is_review_only() {
+                return Err(Reject::InvalidTarget);
+            }
+            Arc::make_mut(scope).add_message_flow(flow.id().clone());
+        }
         let flows = next.edit_flows();
         let parent = self.node(from)?.parent();
         let at = if let Some(id) = parent {

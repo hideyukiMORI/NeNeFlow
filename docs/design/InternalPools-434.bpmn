@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" targetNamespace="urn:neneflow:bpmn:1">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Pool_1" name="依頼元" processRef="Process_1"/>
+    <bpmn:participant id="Pool_2" name="受付先" processRef="Process_2"/>
+    <bpmn:participant id="Pool_3" name="配送担当" processRef="Process_3"/>
+    <bpmn:messageFlow id="Flow_1" sourceRef="Pool_1" targetRef="Pool_2" name="注文内容"/>
+    <bpmn:messageFlow id="Flow_2" sourceRef="Pool_2" targetRef="Pool_3" name="出荷依頼"/>
+  </bpmn:collaboration>
+  <bpmn:process id="Process_1" isExecutable="false">
+  </bpmn:process>
+  <bpmn:process id="Process_2" isExecutable="false">
+  </bpmn:process>
+  <bpmn:process id="Process_3" isExecutable="false">
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="FlowDI_Diagram">
+    <bpmndi:BPMNPlane id="FlowDI_Plane" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="FlowDI_S_Pool_1" bpmnElement="Pool_1" isHorizontal="true">
+        <dc:Bounds x="120" y="40" width="320" height="72"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Pool_2" bpmnElement="Pool_2" isHorizontal="true">
+        <dc:Bounds x="120" y="240" width="320" height="72"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="FlowDI_S_Pool_3" bpmnElement="Pool_3" isHorizontal="true">
+        <dc:Bounds x="120" y="440" width="320" height="72"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_1" bpmnElement="Flow_1">
+        <di:waypoint x="280" y="112"/>
+        <di:waypoint x="280" y="240"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="FlowDI_E_Flow_2" bpmnElement="Flow_2">
+        <di:waypoint x="280" y="312"/>
+        <di:waypoint x="280" y="440"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

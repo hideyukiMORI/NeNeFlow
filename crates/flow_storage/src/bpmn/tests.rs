@@ -1026,6 +1026,41 @@ fn internal_pool_orientation_keeps_omission_and_protects_bad_values() -> Result<
 }
 
 #[test]
+fn internal_pools_reopen_before_and_after_extension() -> Result<(), Failure> {
+    let a = key("Pool_1")?;
+    let b = key("Pool_2")?;
+    let c = key("Pool_3")?;
+    let pair = blank()?
+        .started_communication([a.clone(), b.clone()], key("Process_2")?, key("Flow_1")?)
+        .map_err(Failure::Edit)?;
+    let reopened = read_bpmn(&write_bpmn(&pair)?)?;
+    assert_eq!(pair, reopened);
+    let node = FlowNode::placed(
+        c.clone(),
+        NodeKind::Pool,
+        Some("配送"),
+        Bounds::new(120., 440., 320., 72.)
+            .map_err(DiagramRejection::from)
+            .map_err(Failure::Edit)?,
+    )
+    .map_err(Failure::Edit)?;
+    let three = reopened
+        .added_internal_pool(node, key("Process_3")?)
+        .map_err(Failure::Edit)?;
+    assert_eq!(read_bpmn(&write_bpmn(&three)?)?, three);
+    let linked = three
+        .with_connection(key("Flow_2")?, &b, &c)
+        .map_err(Failure::Edit)?;
+    let saved = xml(&linked)?;
+    assert_eq!(saved.matches("processRef=").count(), 3);
+    assert_eq!(saved.matches("<bpmn:messageFlow ").count(), 2);
+    assert_eq!(read_bpmn(saved.as_bytes())?, linked);
+    let renamed = linked.renamed(&a, Some("販売部")).map_err(Failure::Edit)?;
+    assert_eq!(comparison_report(&linked, &renamed)?.changes().count(), 1);
+    Ok(())
+}
+
+#[test]
 fn pool_communication_round_trip_preserves_each_process() -> Result<(), Failure> {
     let input = sample_file("fixtures/pool-communication.bpmn")?;
     let (p, access) = super::inspect(input.as_bytes())?;

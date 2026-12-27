@@ -280,6 +280,11 @@ impl Editor {
         self.tool = tool;
     }
     fn scope_allows(&self, tool: Tool) -> bool {
+        if matches!(tool, Tool::Place(NodeKind::Pool) | Tool::Connect)
+            && self.sheet.process.collaboration_scope().is_some()
+        {
+            return !self.sheet.process.names_only() && self.sheet.process.pool_communication();
+        }
         if tool == Tool::Place(NodeKind::Pool) && self.root.is_some() {
             return false;
         }
@@ -508,6 +513,29 @@ impl Editor {
                         .visible_artifacts()
                         .any(|a| matches!(a, flow_domain::Artifact::Annotation { .. }))))
     }
+    pub(crate) fn shortcut_guide(&self) -> String {
+        let t = self.text();
+        if self.sheet.read_only() {
+            return t.read_tools.into();
+        }
+        if self.sheet.process.names_only() {
+            return if self.editable_link() {
+                self.label(Tool::Parameters)
+            } else {
+                format!("F2  {}", t.rename)
+            };
+        }
+        if self.sheet.process.collaboration_scope().is_some() {
+            return format!(
+                "8  {}    C  {}    F2  {}",
+                t.internal_pool,
+                self.label(Tool::Connect),
+                t.rename
+            );
+        }
+        t.shortcuts.into()
+    }
+
     fn canvas_label(&self) -> String {
         if self.sheet.read_only() {
             return format!("{}　{}%", self.text().read_canvas, self.view.zoom);
@@ -515,9 +543,17 @@ impl Editor {
         format!(
             "{}　{}　{}%",
             self.text().canvas,
-            self.tool.label(self.text()),
+            self.tool_caption(self.tool),
             self.view.zoom
         )
+    }
+    fn tool_caption(&self, tool: Tool) -> &'static str {
+        if tool == Tool::Place(NodeKind::Pool) && self.sheet.process.collaboration_scope().is_some()
+        {
+            self.text().internal_pool
+        } else {
+            tool.label(self.text())
+        }
     }
     pub(crate) fn parameter_title(&self) -> &'static str {
         if self.data_link().is_some() {
@@ -594,7 +630,7 @@ impl Editor {
             | Tool::Straighten
             | Tool::Annotation
             | Tool::Associate
-            | Tool::Connect => tool.label(self.text()).into(),
+            | Tool::Connect => self.tool_caption(tool).into(),
         }
     }
     pub(crate) fn definition_label(&self) -> String {
@@ -1054,7 +1090,7 @@ impl Editor {
             return Some((self.text().name_label, self.text().subprocess.into()));
         }
         if self.tool == Tool::Place(NodeKind::Pool) {
-            return Some((self.text().name_label, self.text().pool.into()));
+            return Some((self.text().name_label, self.tool_caption(self.tool).into()));
         }
 
         None

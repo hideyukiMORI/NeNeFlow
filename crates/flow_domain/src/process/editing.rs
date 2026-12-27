@@ -13,6 +13,7 @@ mod lanes;
 mod link_pairs;
 mod links;
 mod parameters;
+mod pools;
 mod routing;
 mod subprocess;
 

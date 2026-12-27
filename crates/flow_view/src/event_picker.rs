@@ -35,12 +35,23 @@ impl EventPicker {
         let current = selected
             .and_then(|n| n.attachment())
             .map(flow_domain::Attachment::interrupts);
-        let mut cursor = ListCursor::new(EVENTS.len() + if selected.is_some() { 2 } else { 0 });
+        let start = e.document().can_start_communication();
+        let extra = if selected.is_some() {
+            2
+        } else {
+            usize::from(start)
+        };
+        let mut cursor = ListCursor::new(EVENTS.len() + extra);
         cursor.chosen = EVENTS
             .iter()
             .position(|(k, _)| Tool::Place(*k) == e.tool)
             .unwrap_or(0);
-        let mut m = Modal::edit(Tool::Events, "メッセージイベント", String::new(), previous);
+        let title = if start {
+            "メッセージイベントと通信図"
+        } else {
+            "メッセージイベント"
+        };
+        let mut m = Modal::edit(Tool::Events, title, String::new(), previous);
         m.input = None;
         m.message = if let Some(node) = selected {
             cursor.chosen = EVENTS.len() + usize::from(current == Some(false));
@@ -51,7 +62,12 @@ impl EventPicker {
             };
             format!("{action}　{}", node.name().unwrap_or(node.id().as_str()))
         } else {
-            "種類を選んで配置".into()
+            if start {
+                "イベントを配置、または次のページで通信図を作成"
+            } else {
+                "種類を選んで配置"
+            }
+            .into()
         };
         m.targets = Some(crate::target_picker::TargetPicker::Event(Self {
             cursor,
@@ -63,6 +79,12 @@ impl EventPicker {
     }
     pub(crate) fn row(&self, row: usize) -> Option<(String, String)> {
         let index = self.cursor.start() + row;
+        if self.selected.is_none() && index == EVENTS.len() && index < self.cursor.len() {
+            return Some((
+                "内部プールの通信図を作成".into(),
+                "依頼元と受付先をメッセージフローで接続".into(),
+            ));
+        }
         if self.selected.is_some() && (EVENTS.len()..self.cursor.len()).contains(&index) {
             let interrupt = index == EVENTS.len();
             let mark = if self.current == Some(interrupt) {
@@ -84,6 +106,16 @@ impl EventPicker {
         ))
     }
     pub(crate) fn accept(&self, e: &mut Editor, size: (i32, i32)) -> Option<Action> {
+        if self.selected.is_none() && self.cursor.chosen == EVENTS.len() {
+            if self.cursor.chosen < self.cursor.len()
+                && e.available(Tool::Events)
+                && e.document().can_start_communication()
+            {
+                e.place_and_select(Edit::StartCommunication);
+                e.activate(Tool::Fit, size, None);
+            }
+            return None;
+        }
         if self.cursor.chosen >= EVENTS.len() {
             let id = self.selected.as_ref()?;
             if e.node()?.id() != id || !e.available(Tool::Events) {
