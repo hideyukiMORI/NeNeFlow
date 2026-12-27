@@ -19,6 +19,38 @@ fn state() -> Result<Controls, Reject> {
 }
 
 #[test]
+fn internal_pool_start_is_offered_only_on_blank_diagrams() -> Result<(), Reject> {
+    let mut s = state()?;
+    let e = s.drawing().ok_or(Reject::InvalidTarget)?;
+    let key = |name| ElementId::parse(name).map_err(|_| Reject::InvalidTarget);
+    let mut m = EventPicker::modal(e, Action::Draw(Tool::Events));
+    let c = m.choice_cursor().ok_or(Reject::InvalidTarget)?;
+    for _ in 0..EVENTS.len() {
+        c.key(VK::DOWN);
+    }
+    let row = c.chosen - c.start();
+    assert_eq!(
+        m.target_list().and_then(|p| p.row(row)).map(|r| r.0),
+        Some("内部プールの通信図を作成".into())
+    );
+    let tool = Tool::Place(NodeKind::Pool);
+    assert_eq!(e.label(tool), e.text().pool);
+    let base = e.document().clone();
+    e.sheet.process = base.add_lane(key("Lane")?, "営業")?;
+    let list = EventPicker::modal(e, Action::Draw(Tool::Events));
+    assert_eq!(
+        list.target_list().map(|p| p.cursor().len()),
+        Some(EVENTS.len())
+    );
+    e.sheet.process =
+        base.started_communication([key("A")?, key("B")?], key("Second")?, key("Flow")?)?;
+    assert!(e.available(tool) && e.available(Tool::Connect));
+    assert_eq!(e.label(tool), e.text().internal_pool);
+    assert!(!e.available(Tool::Events) && !e.available(Tool::Place(NodeKind::Task)));
+    Ok(())
+}
+
+#[test]
 fn event_picker_uses_one_palette_row_and_keeps_direct_catch() -> Result<(), Reject> {
     let mut s = state()?;
     let size = (680, 420);

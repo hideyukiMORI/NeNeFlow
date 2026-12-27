@@ -5,6 +5,7 @@ mod calls;
 mod items;
 mod link_pairs;
 mod messages;
+mod pools;
 use flow_domain::{
     BranchRole, Condition, DiagramRejection as Reject, ElementId, Expression, FlowSource, NodeKind,
     Waypoint,

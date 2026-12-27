@@ -137,22 +137,7 @@ impl Painter {
                 cmd.pop_clip();
             }
         } else if w >= 1080 {
-            let rename;
-            let guide = if e.sheet.read_only() {
-                e.text().read_tools
-            } else if e.sheet.process.collaboration_scope().is_some()
-                || e.sheet.process.names_only()
-            {
-                rename = if e.editable_link() {
-                    e.label(Tool::Parameters)
-                } else {
-                    format!("F2  {}", e.text().rename)
-                };
-                &rename
-            } else {
-                e.text().shortcuts
-            };
-            self.text(cmd, (492, 41), (guide, |p| &p.muted))?;
+            self.text(cmd, (492, 41), (&e.shortcut_guide(), |p| &p.muted))?;
         }
         self.reference_guide(cmd, e)
     }

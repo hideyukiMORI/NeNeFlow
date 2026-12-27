@@ -140,6 +140,11 @@ impl Process {
                     .and_then(|parent| parent.child_set.as_ref()),
             )
             .chain(self.root_ids())
+            .chain(
+                self.collaboration_scope()
+                    .into_iter()
+                    .flat_map(|scope| core::iter::once(scope.id()).chain(scope.processes().keys())),
+            )
             .chain(self.artifacts().iter().map(crate::Artifact::id))
             .chain(self.data().iter().flat_map(|item| {
                 core::iter::once(item.id()).chain(item.state().and_then(|s| s.id.as_ref()))

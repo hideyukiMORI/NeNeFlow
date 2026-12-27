@@ -2,7 +2,7 @@ use crate::ElementId;
 use alloc::{collections::BTreeMap, string::String, sync::Arc, vec::Vec};
 
 /// 単一平面の協調図で確認した宣言の所属。外部プールとメッセージは協調図に属する。
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CollaborationScope {
     id: ElementId,
     processes: BTreeMap<ElementId, Option<String>>,
@@ -12,6 +12,16 @@ pub struct CollaborationScope {
 }
 
 impl CollaborationScope {
+    pub(crate) fn add_party(&mut self, pool: ElementId, process: ElementId) {
+        self.processes.insert(process.clone(), None);
+        self.declarations.push((process.clone(), true));
+        self.owners.insert(pool, Arc::new(process));
+    }
+
+    pub(crate) fn add_message_flow(&mut self, flow: ElementId) {
+        self.owners.insert(flow, Arc::new(self.id.clone()));
+    }
+
     pub fn new(
         id: ElementId,
         entries: impl Iterator<Item = (ElementId, Option<String>, bool)>,

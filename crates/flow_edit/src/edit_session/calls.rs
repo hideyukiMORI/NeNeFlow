@@ -41,7 +41,7 @@ impl EditSession {
         if let Edit::RemoveMessage(key) = edit {
             return Ok(self.process.removed_message(key)?);
         }
-        if matches!(edit, Edit::OnPage(..)) {
+        if matches!(edit, Edit::OnPage(..) | Edit::StartCommunication) {
             return Err(EditRejection::ReadOnly);
         }
         if matches!(edit, Edit::PlaceCall { .. } | Edit::AssignCall { .. }) {
