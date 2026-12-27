@@ -4320,7 +4320,7 @@ fn boundary_event_moves_with_host() -> Result<(), Failure> {
     let (p, _access) = super::inspect(text.as_bytes())?;
     let host = key("Host")?;
     let receive = key("Receive")?;
-    assert!(!p.can_add_lane());
+    assert!(p.add_lane(key("Row")?, "担当").is_err());
     assert!(p.removed(&host).is_err());
     assert!(p.moved(&receive, 12., 12.).is_err());
     assert!(p.with_connection(key("Extra")?, &host, &receive).is_err());
@@ -4343,6 +4343,52 @@ fn boundary_event_moves_with_host() -> Result<(), Failure> {
         .points();
     assert_eq!((points[0].x(), points[0].y()), (269., 158.));
     assert_eq!(read_bpmn(&write_bpmn(&moved)?)?, moved);
+    Ok(())
+}
+
+#[test]
+fn boundary_lane_reopens_multiple_events_and_protects_members() -> Result<(), Failure> {
+    let text = sample_file("fixtures/boundary.bpmn")?;
+    let (source, _) = super::inspect(text.as_bytes())?;
+    let host = key("Host")?;
+    let row = key("Row")?;
+    let second = key("Second")?;
+    let p = source
+        .moved(&host, 138., 50.)
+        .and_then(|p| p.add_lane(row.clone(), "担当"))
+        .and_then(|p| p.add_lane(second.clone(), "確認"))
+        .map_err(Failure::Edit)?;
+    let text = xml(&p)?;
+    assert_eq!(read_bpmn(text.as_bytes())?, p);
+    let moved = p.moved(&host, 138., 260.).map_err(Failure::Edit)?;
+    assert!(
+        moved
+            .lane_refs(&second)
+            .ends_with(&[host, key("Receive")?, key("Deadline")?])
+    );
+    assert_eq!(read_bpmn(&write_bpmn(&moved)?)?, moved);
+    let report = comparison_report(&p, &moved)?;
+    assert_eq!(report.count(flow_review::ChangeKind::Lane), 3);
+    check_boundary_members(&text)
+}
+
+fn check_boundary_members(text: &str) -> Result<(), Failure> {
+    let member = "<bpmn:flowNodeRef>Receive</bpmn:flowNodeRef>";
+    assert!(text.contains(member));
+    for changed in [
+        text.replace(member, ""),
+        text.replace(member, &member.repeat(2)),
+        text.replace(member, "").replace(
+            "<bpmn:flowNodeRef>End_2",
+            &alloc::format!("{member}<bpmn:flowNodeRef>End_2"),
+        ),
+    ] {
+        assert!(read_bpmn(changed.as_bytes()).is_err());
+        if let Ok((doc, access)) = super::inspect(changed.as_bytes()) {
+            assert!(matches!(access, crate::DocumentAccess::ReadOnly(_)));
+            assert!(write_bpmn(&doc).is_err());
+        }
+    }
     Ok(())
 }
 

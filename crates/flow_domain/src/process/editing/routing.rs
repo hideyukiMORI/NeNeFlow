@@ -347,6 +347,7 @@ impl Process {
             )?;
             offsets.insert(child.id(), dy);
         }
+        next.check_boundaries()?;
         next.refresh_members();
         next.reroute(&offsets, offsets.len() > 1, dx)?;
         Ok(next)

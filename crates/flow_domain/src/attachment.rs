@@ -47,7 +47,7 @@ fn activities(nodes: &[FlowNode]) -> BTreeMap<&crate::ElementId, &FlowNode> {
 }
 
 impl crate::Process {
-    pub(crate) fn has_boundaries(&self) -> bool {
+    fn has_boundaries(&self) -> bool {
         self.nodes()
             .iter()
             .any(|n| matches!(n.kind(), NodeKind::Boundary(_)))
@@ -57,22 +57,20 @@ impl crate::Process {
         if !self.has_boundaries() {
             return Ok(());
         }
-        if !self.lanes().is_empty() {
-            return Err(Reject::InvalidLane);
-        }
         let hosts = activities(self.nodes());
         for node in self.nodes() {
             if let NodeKind::Boundary(event) = node.kind() {
                 let a = node.attachment().ok_or(Reject::InvalidTarget)?;
                 let host = hosts.get(&a.activity).ok_or(Reject::InvalidTarget)?;
+                let area = node.bounds().ok_or(Reject::MissingBounds)?;
+                if !self.boundary_fits_lane(host, area) {
+                    return Err(Reject::InvalidLane);
+                }
                 if node.parent() != host.parent()
                     || event == crate::BoundaryEvent::Unknown
                     || (event == crate::BoundaryEvent::Error && node.non_interrupting())
                     || a.parallel_multiple()
-                    || !Attachment::aligned(
-                        node.bounds().ok_or(Reject::MissingBounds)?,
-                        host.bounds().ok_or(Reject::MissingBounds)?,
-                    )
+                    || !Attachment::aligned(area, host.bounds().ok_or(Reject::MissingBounds)?)
                 {
                     return Err(Reject::InvalidTarget);
                 }
